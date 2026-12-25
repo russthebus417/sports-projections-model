@@ -49,10 +49,11 @@ def parse(sport: str, stat: str, j: dict, slate: dict) -> dict:
     t = "core_bet_type_" + TYPES[sport][stat]
     norm, players, where, teams = NORM[sport], {}, {}, {}
     for g in j.get("games") or []:
-        ab = {x["id"]: norm(ALIASES.get(x.get("abbr"), str(x.get("abbr")))) for x in g.get("teams") or []}
-        pair, start = (ab.get(g.get("away_team_id")), ab.get(g.get("home_team_id"))), when(g.get("start_time"))
+        two = [g.get("away_team") or {}, g.get("home_team") or {}]
+        ab = {x.get("id"): norm(ALIASES.get(x.get("abbr"), str(x.get("abbr")))) for x in two}
+        pair, start = tuple(ab.values()), when(g.get("start_time"))
         key = next((k for k, s in slate.get(pair, []) if start and abs(start - s) < timedelta(hours=12)), None)
-        if key:
+        if key and g.get("status", "scheduled") == "scheduled":
             where[g["id"]], teams = key, {**teams, **ab}
     for p in j.get("players") or []:
         players[p["id"]] = (p.get("full_name"), teams.get(p.get("team_id")))
