@@ -61,6 +61,7 @@ jobs:
           python -m tests.test_price_watch
           python -m tests.test_feed_outage
           python -m tests.test_alerts
+          python -m tests.test_props
           python -m tests.test_calibration
           python -m tests.test_nba_lineup
       - name: Get previous public dashboard for safe fallback
@@ -103,7 +104,9 @@ jobs:
           # Optional extra: a failure here must not block fresh projections or touch the saved record.
           python model/price_watch.py --dashboard "$RUNNER_TEMP/dashboard.json" --data-dir "$dest" --outbox "$RUNNER_TEMP/alerts.json" || echo "::warning::Price watch did not update"
           cp "$RUNNER_TEMP/dashboard.json" "$dest/dashboard.json"
-          git -C "$dest" add -A -- dashboard.json $(cd "$dest" && ls -d price_watch.json prices 2>/dev/null || true)
+          # Also optional. The last props file stays up if this one fails, and the app hides games that have started.
+          (cd model && timeout 240 python props.py --dashboard "$RUNNER_TEMP/dashboard.json" --out "$dest/props.json") || echo "::warning::Player props did not update"
+          git -C "$dest" add -A -- dashboard.json $(cd "$dest" && ls -d price_watch.json prices props.json 2>/dev/null || true)
           if ! git -C "$dest" diff --cached --quiet; then
             git -C "$dest" commit -m "Update automated projection snapshot"
             git -C "$dest" push origin HEAD:refs/heads/model-data

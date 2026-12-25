@@ -39,7 +39,9 @@
     confirmCool: null,
     changes: [],
     storageFailed: false,
-    images: Object.create(null)
+    images: Object.create(null),
+    props: null,
+    propStat: {}
   };
 
   var TIER_RANK = { strong: 4, actionable: 3, watch: 2, suspect: 1, none: 0 };
@@ -491,7 +493,9 @@
       '<table class="compare"><thead><tr><th></th><th>Model</th><th>Market</th></tr></thead><tbody><tr><th>To win</th><td>' + esc(favText(g, best.model)) + "</td><td>" + esc(favText(g, best.consensus)) + '</td></tr><tr><th>Margin</th><td>' + esc(byText(g, num(proj.margin_home) ? -proj.margin_home : (sp.model || {}).line)) + "</td><td>" + esc(byText(g, (sp.consensus || {}).line)) + "</td></tr>" +
       "<tr><th>Total</th><td>" + (num(proj.total) ? lineFmt(Math.round(proj.total * 2) / 2) : "—") + "</td><td>" + lineFmt((tot.consensus || {}).line) + "</td></tr></tbody></table>" + line +
       '<div class="game-foot"><button class="details-link" type="button" data-act="toggle" data-id="' + esc(id) + '" aria-expanded="' + open + '">' + (open ? "Hide details" : "Prices and details") + "</button>" +
+      (propsFor(g) ? '<button class="details-link" type="button" data-act="props" data-id="' + esc(id) + '" aria-expanded="' + !!state.open["p:" + id] + '">' + (state.open["p:" + id] ? "Hide props" : "Player props") + "</button>" : "") +
       (started(g) || ended ? "" : '<button class="details-link" type="button" data-act="log-game" data-id="' + esc(id) + '">Log a bet</button>') + "</div>";
+    if (state.open["p:" + id]) html += propsBlock(g);
     if (open) html += '<div class="market-cards">' + marketCards(g) + "</div>" + detailBlock(g);
     return html + "</article>";
   }
@@ -959,6 +963,53 @@
     }).join("") + "</tbody></table>";
   }
 
+  // ---------- Player props: fair line, best price, every book, and our projection for context ----------
+  var PROP_STATS = [["pts", "Points"], ["reb", "Rebounds"], ["ast", "Assists"], ["fg3m", "Threes"], ["pra", "Pts+Reb+Ast"],
+    ["pass_yds", "Pass yards"], ["pass_tds", "Pass TDs"], ["rush_yds", "Rush yards"], ["rec", "Catches"], ["rec_yds", "Rec yards"]];
+  function propsFor(g) {
+    var p = state.props && state.props.games && state.props.games[gameKey(g)];
+    return p && !started(g) && !g.result && Object.keys(p).length ? p : null;
+  }
+  function propsBlock(g) {
+    var all = propsFor(g), id = gameKey(g);
+    if (!all) return "";
+    var stats = PROP_STATS.filter(function (s) { return Object.keys(all).some(function (n) { return all[n].stats[s[0]]; }); });
+    if (!stats.length) return "";
+    var cur = stats.filter(function (s) { return s[0] === state.propStat[id]; })[0] || stats[0], k = cur[0];
+    var rows = Object.keys(all).filter(function (n) { return all[n].stats[k]; }).sort(function (a, b) { return all[b].stats[k].line - all[a].stats[k].line || a.localeCompare(b); });
+    var full = !!state.open["pa:" + id], age = (Date.now() - Date.parse(state.props.generated_at)) / 60000;
+    var html = '<section class="props"><h3>Player props</h3>' + (age > MAX_PRICE_AGE ? '<p class="warn-text small">These prices are over ' + Math.floor(age / 60) + (age < 120 ? " hour" : " hours") + " old. Check your book first.</p>" : "") +
+      '<p class="section-note">The best price for each player. Tap a player to compare books.' + (g.sport === "nba" ? " Our projection is for context: on past games it didn't beat these lines." : "") + "</p>" +
+      '<div class="seg" role="group" aria-label="Stat">' + stats.map(function (s) {
+        return '<button type="button" data-act="prop-stat" data-id="' + esc(id) + '" data-k="' + s[0] + '" class="' + (s[0] === k ? "active" : "") + '" aria-pressed="' + (s[0] === k) + '">' + s[1] + "</button>";
+      }).join("") + "</div>";
+    html += rows.slice(0, full ? rows.length : 8).map(function (n) { return propRow(g, n, all[n], k); }).join("");
+    if (rows.length > 8) html += '<button class="btn" type="button" data-act="props-all" data-id="' + esc(id) + '">' + (full ? "Show fewer" : "Show all " + rows.length + " players") + "</button>";
+    return html + "</section>";
+  }
+  function propRow(g, name, p, k) {
+    var m = p.stats[k], key = "prop:" + gameKey(g) + ":" + k + ":" + name, same = m.books.filter(function (b) { return b.line === m.line; });
+    function top(side) { return same.reduce(function (a, b) { return !a || americanToDecimal(b[side]) > americanToDecimal(a[side]) ? b : a; }, null); }
+    var o = top("over"), u = top("under");
+    function cell(b, side) { return "<td" + (b.line === m.line && americanToDecimal(b[side]) === americanToDecimal(top(side)[side]) ? ' class="best"' : "") + ">" + lineFmt(b.line) + " " + american(b[side]) + "</td>"; }
+    var facts = [num(m.proj) ? "We project " + fixed(m.proj, 1) : "", num(m.avg) ? "last 10 games " + fixed(m.avg, 1) : "", p.sit >= 0.25 ? '<span class="warn-text">may sit out</span>' : ""].filter(Boolean).join(" · ");
+    return '<details class="prop"' + (state.open["m:" + key] ? " open" : "") + '><summary data-act="more" data-id="' + esc(key) + '"><span class="prop-who"><b>' + esc(name) + "</b>" + (p.team ? " <small>" + esc(p.team) + "</small>" : "") + '</span><span class="prop-line">' + lineFmt(m.line) + "</span>" +
+      (facts ? '<span class="prop-facts">' + facts + "</span>" : "") +
+      '<span class="prop-price">Over <b>' + american(o.over) + "</b> <small>" + esc(o.book) + '</small></span><span class="prop-price">Under <b>' + american(u.under) + "</b> <small>" + esc(u.book) + "</small></span></summary>" +
+      '<table class="data shop"><thead><tr><th>Book</th><th>Over</th><th>Under</th></tr></thead><tbody>' + m.books.map(function (b) { return "<tr><td>" + esc(b.book) + "</td>" + cell(b, "over") + cell(b, "under") + "</tr>"; }).join("") + "</tbody></table>" +
+      '<p class="muted small">' + (m.n > 1 ? m.n + " books at " + lineFmt(m.line) + " put the chance of going over at " : "With the book's fee removed, the chance of going over is ") + pct(m.p_over, 0) + "." + (num(p.minutes) ? " We expect about " + fixed(p.minutes, 0) + " minutes." : "") + "</p></details>";
+  }
+  // A separate file, so slow or missing props never hold up the projections.
+  async function loadProps() {
+    if (!state.automationUrl) return;
+    try {
+      var p = await getJSON(state.automationUrl.replace("dashboard.json", "props.json"));
+      if (!p || typeof p.games !== "object" || !p.games || !isFinite(Date.parse(p.generated_at)) || (state.props && p.generated_at === state.props.generated_at)) return;
+      state.props = p;
+      if (state.data && state.view === "slate") { if (editingField()) state.pendingLiveRender = true; else render(); }
+    } catch (e) {}
+  }
+
   function recordSwitch() {
     return '<div class="seg scope two" role="group" aria-label="Track record">' + [["perf", "Live"], ["audit", "Backtest"]].map(function (x) {
       return '<button type="button" data-act="view" data-v="' + x[0] + '" class="' + (state.view === x[0] ? "active" : "") + '" aria-pressed="' + (state.view === x[0]) + '">' + x[1] + "</button>";
@@ -986,6 +1037,9 @@
     if (act === "more") { state.open["m:" + id] = !state.open["m:" + id]; return true; }
     if (act === "game-filter") { state.sport = t.getAttribute("data-sport"); state.scope = t.getAttribute("data-scope"); }
     else if (act === "pick-nums") state.open["n:" + id] = !state.open["n:" + id];
+    else if (act === "props") state.open["p:" + id] = !state.open["p:" + id];
+    else if (act === "props-all") state.open["pa:" + id] = !state.open["pa:" + id];
+    else if (act === "prop-stat") state.propStat[id] = k;
     else if (act === "changes-clear") state.changes = [];
     else if (act === "form-cancel") { state.form = null; state.formError = null; }
     else if (act === "form-kind") state.form.kind = k;
@@ -1123,7 +1177,7 @@
     return '<details class="more"' + (state.open["m:help"] ? " open" : "") + '><summary data-act="more" data-id="help">How to read this</summary><dl>' +
       [["Edge", "The price pays more than the bet's real chance suggests it should."], ["Cautious edge", "The edge left after allowing for the model being wrong. This is the number to trust."],
         ["Price to watch", "One book pays more than the others suggest is fair. Promising on past games, not proven."], ["Good down to", "The worst odds worth taking. If your book is lower, skip it."], ["Best estimate", "Our most accurate projection. It follows the market closely, because on past games the market was closer than our model. It won't find edges by itself."], ["Model", "Our own projection from team and player stats."], ["Market", "The average chance across sportsbooks with their fee removed. It's hard to beat."],
-        ["No call", "The app is missing information, so it won't recommend anything on that game."]].map(function (x) { return "<dt>" + x[0] + "</dt><dd>" + x[1] + "</dd>"; }).join("") + "</dl></details>";
+        ["Player props", "The number shown is the line most books use. Over and Under show the best price at that line."], ["No call", "The app is missing information, so it won't recommend anything on that game."]].map(function (x) { return "<dt>" + x[0] + "</dt><dd>" + x[1] + "</dd>"; }).join("") + "</dl></details>";
   }
 
   function opt(v, label, cur) {
@@ -1494,6 +1548,7 @@
         oldError !== state.refreshError) {
       if (!manual && editingField() && state.data) liveRender(); else render();
     } else renderStatus();
+    loadProps();
   }
 
   function onClick(ev) {
