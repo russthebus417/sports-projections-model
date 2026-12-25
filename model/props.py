@@ -1,0 +1,192 @@
+"""Player props for today's NBA and NFL games: fair lines, the best price at each book, and our NBA projection.
+
+Runs after the dashboard is built and writes props.json next to it on the model-data branch. It never picks bets:
+on past games our projections did not beat the books' lines (research/nba_props_market.py).
+"""
+from __future__ import annotations
+
+import argparse
+import json
+import time
+from collections import Counter
+from datetime import date, datetime, timedelta, timezone
+from pathlib import Path
+
+import pandas as pd
+import requests
+
+import config
+from models.nba_lineup import norm_name
+from price_watch import ET, dec, logit_mean, when, write
+
+URL = "https://api.actionnetwork.com/web/v2/scoreboard/{}/markets"
+BOOKS = {68: "DraftKings", 69: "FanDuel", 75: "BetMGM", 49: "Caesars", 71: "BetRivers"}
+TYPES = {
+    "nba": {"pts": "27_points", "reb": "23_rebounds", "ast": "26_assists", "fg3m": "21_3fgm", "pra": "85_points_rebounds_assists"},
+    "nfl": {"pass_yds": "9_passing_yards", "pass_tds": "11_passing_tds", "rush_yds": "12_rushing_yards", "rec": "15_receptions", "rec_yds": "16_receiving_yards"},
+}
+NORM = {"nba": config.norm_nba, "nfl": config.norm_nfl}
+ALIASES = {"PHO": "PHX", "BRK": "BKN", "JAC": "JAX"}
+MAX_LOG_AGE_DAYS = 5
+
+
+def fetch(sport: str, stat: str, params: dict) -> dict:
+    t = "core_bet_type_" + TYPES[sport][stat]
+    for attempt in range(3):
+        try:
+            r = requests.get(URL.format(sport), params={"customPickTypes": t, **params}, timeout=30,
+                             headers={"User-Agent": config.USER_AGENT, "Accept": "application/json"})
+            if r.status_code == 200 and isinstance(j := r.json(), dict) and "markets" in j:
+                return j
+        except (requests.RequestException, ValueError):
+            pass
+        time.sleep(1 + 2 * attempt)
+    raise RuntimeError(f"{sport} {stat} prices unavailable")
+
+
+def parse(sport: str, stat: str, j: dict, slate: dict) -> dict:
+    """{game key: {player name: {"team", "quotes": [(book, line, over, under)]}}}. slate: (away, home) -> [(key, start)]."""
+    t = "core_bet_type_" + TYPES[sport][stat]
+    norm, players, where, teams = NORM[sport], {}, {}, {}
+    for g in j.get("games") or []:
+        ab = {x["id"]: norm(ALIASES.get(x.get("abbr"), str(x.get("abbr")))) for x in g.get("teams") or []}
+        pair, start = (ab.get(g.get("away_team_id")), ab.get(g.get("home_team_id"))), when(g.get("start_time"))
+        key = next((k for k, s in slate.get(pair, []) if start and abs(start - s) < timedelta(hours=12)), None)
+        if key:
+            where[g["id"]], teams = key, {**teams, **ab}
+    for p in j.get("players") or []:
+        players[p["id"]] = (p.get("full_name"), teams.get(p.get("team_id")))
+    sides: dict = {}
+    for book, m in (j.get("markets") or {}).items():
+        if int(book) not in BOOKS:
+            continue
+        for o in (m.get("event") or {}).get(t) or []:
+            ok = o.get("event_id") in where and not o.get("is_live") and not o.get("is_alt_market") and o.get("line_status", "normal") == "normal"
+            if ok and o.get("side") in ("over", "under") and dec(o.get("odds")) and isinstance(o.get("value"), (int, float)):
+                sides.setdefault((o["event_id"], o.get("player_id"), int(book), float(o["value"])), {})[o["side"]] = o["odds"]
+    best: dict = {}
+    for (event, pid, book, line), q in sides.items():
+        if len(q) == 2 and players.get(pid, (None,))[0]:
+            a, b = 1 / dec(q["over"]), 1 / dec(q["under"])
+            if 1 <= a + b <= 1.15:      # one line per book: the most evenly priced
+                gap = abs(a / (a + b) - 0.5)
+                if gap < best.get((event, pid, book), (9,))[0]:
+                    best[(event, pid, book)] = (gap, line, q["over"], q["under"])
+    out: dict = {}
+    for (event, pid, book), (_, line, over, under) in sorted(best.items(), key=lambda x: x[0][2]):
+        name, team = players[pid]
+        out.setdefault(where[event], {}).setdefault(name, {"team": team, "quotes": []})["quotes"].append((BOOKS[book], line, over, under))
+    return out
+
+
+def market(quotes: list) -> dict:
+    """The most common line, its fair chance of going over, and every book's price."""
+    n = Counter(q[1] for q in quotes)
+    mid = sorted(q[1] for q in quotes)[len(quotes) // 2]
+    line = max(n, key=lambda x: (n[x], -abs(x - mid), -x))
+    ps = [(1 / dec(o)) / (1 / dec(o) + 1 / dec(u)) for _, ln, o, u in quotes if ln == line]
+    return {"line": line, "p_over": round(logit_mean(ps), 3), "n": len(ps),
+            "books": [{"book": b, "line": ln, "over": o, "under": u} for b, ln, o, u in quotes]}
+
+
+class NbaProjector:
+    def __init__(self, today: str) -> None:
+        from data import advanced, espn
+        from models import nba_props
+        from models.adjustments import injury_miss_prob
+        d = date.fromisoformat(today)
+        self.P, season = nba_props, d.year + (d.month >= 9)
+        logs = pd.concat([advanced.nba_player_game_logs(season - 1).assign(season=season - 1), advanced.nba_season_logs(season)[1].assign(season=season)])
+        self.state, self.ids, self.last10 = nba_props.State(), {}, {}
+        for s, day, _, box, names in nba_props.box_scores(logs):
+            if day >= today:
+                break
+            self.state.add_game(s, day, box)
+            for team, who in names.items():
+                for name, pid in who.items():
+                    self.ids[name] = pid
+                    self.last10.setdefault(pid, []).append((s, *box[team][pid]))
+        latest = max(self.state.last.values(), default="")
+        if self.state.season != season or (d - date.fromisoformat(latest)).days > MAX_LOG_AGE_DAYS:
+            raise RuntimeError(f"player logs stop at {latest}")
+        self.miss = {}
+        for items in espn.league_injuries("nba").values():
+            for i in items:
+                pid = self.ids.get(norm_name(i.get("player")))
+                if pid is not None:
+                    self.miss[pid] = injury_miss_prob(i.get("status"))
+        if not self.miss:
+            raise RuntimeError("no injury report")
+
+    def game(self, away: str, home: str, start: datetime, names: dict[str, str]) -> dict[str, dict]:
+        """names: player name -> team. Returns {name: {minutes, stat: {proj, avg10}}}."""
+        day = start.astimezone(ET).date()
+        out: dict = {}
+        for team, opp in ((away, home), (home, away)):
+            who = {self.ids[norm_name(n)]: n for n, t in names.items() if norm_name(n) in self.ids and t == team}
+            b2b = self.state.last.get(team) == (day - timedelta(days=1)).isoformat()
+            for pid, f in self.state.project(team, opp, list(who), self.miss, team == home, b2b).items():
+                if self.miss.get(pid, 0.0) >= 0.95:
+                    continue
+                recent = [g for g in self.last10[pid] if g[0] == self.state.season][-10:]
+                r = {"minutes": round(f["minutes"], 1), "sit": round(self.miss.get(pid, 0.0), 2)}
+                for k, s in enumerate(self.P.STATS):
+                    r[s] = {"proj": round(self.P.mean(self.P.COEF[s], f["x"][s]), 1), "avg": round(sum(g[k + 2] for g in recent) / len(recent), 1)}
+                out[who[pid]] = r
+        return out
+
+
+def build(dash: dict, now: datetime, get=fetch, projector=NbaProjector) -> dict:
+    out = {"generated_at": now.isoformat(timespec="seconds"), "games": {}, "missing": []}
+    for sport in TYPES:
+        slate: dict = {}
+        info = {}
+        for g in dash.get("slate") or []:
+            start = when(g.get("start_utc"))
+            if g["sport"] == sport and start and start > now and not g.get("result"):
+                pair, key = (NORM[sport](g["away"]["abbr"]), NORM[sport](g["home"]["abbr"])), f"{sport}:{g['event_id']}"
+                slate.setdefault(pair, []).append((key, start))
+                info[key] = (*pair, start)
+        if not slate:
+            continue
+        days = sorted({s.astimezone(ET).strftime("%Y%m%d") for v in info.values() for s in v[2:]}) if sport == "nba" else [None]
+        for stat in TYPES[sport]:
+            for day in days:
+                try:
+                    found = parse(sport, stat, get(sport, stat, {"date": day} if day else {}), slate)
+                except Exception as e:  # one missing market must not lose the others
+                    print(f"WARNING: {e}")
+                    out["missing"].append(f"{sport} {stat}")
+                    continue
+                for key, players in found.items():
+                    for name, p in players.items():
+                        row = out["games"].setdefault(key, {}).setdefault(name, {"team": p["team"], "stats": {}})
+                        row["stats"][stat] = market(p["quotes"])
+        if sport == "nba" and any(k in out["games"] for k in info):
+            try:
+                model = projector(now.astimezone(ET).date().isoformat())
+                for key, (away, home, start) in info.items():
+                    rows = out["games"].get(key, {})
+                    for name, f in model.game(away, home, start, {n: r["team"] for n, r in rows.items()}).items():
+                        rows[name].update(minutes=f["minutes"], sit=f["sit"])
+                        for stat, m in rows[name]["stats"].items():
+                            m.update(f[stat])
+            except Exception as e:
+                print(f"WARNING: NBA prop projections unavailable: {e!r}")
+                out["missing"].append("nba projections")
+    return out
+
+
+def main(argv=None) -> None:
+    ap = argparse.ArgumentParser()
+    ap.add_argument("--dashboard", type=Path, required=True)
+    ap.add_argument("--out", type=Path, required=True)
+    args = ap.parse_args(argv)
+    found = build(json.loads(args.dashboard.read_text()), datetime.now(timezone.utc))
+    write(args.out, found, indent=None)
+    rows = [r for g in found["games"].values() for r in g.values()]
+    print(f"Props: {len(found['games'])} games, {len(rows)} players, {sum('minutes' in r for r in rows)} projected, missing {found['missing']}")
+
+
+if __name__ == "__main__":
+    main()

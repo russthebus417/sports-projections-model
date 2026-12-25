@@ -3,6 +3,9 @@
 Expected minutes come from the lineup model (likely lineup, minutes shared out when someone sits). Each stat is then
 minutes times how often the player produces it, adjusted for absent teammates, opponent, home court and rest.
 All inputs use games strictly before the date being projected.
+
+Coefficients were fitted on games before 2026-03-16 (research/nba_props_study.py). On 40,354 later props these
+projections beat a plain player average but not the sportsbooks' lines, so they are context and never pick bets.
 """
 from __future__ import annotations
 
@@ -21,6 +24,14 @@ CARRY = 0.35              # last season's weight
 PRIOR_MIN = 120.0         # minutes of an average player mixed into every rate
 LEAGUE = {"pts": 0.475, "reb": 0.182, "ast": 0.110, "fg3m": 0.055, "pra": 0.767}   # per minute
 MIN_PLAYER_GAMES = 5
+# In FEATURES order, for the log of the expected stat
+COEF = {
+    "pts": (-0.0171, 0.8461, 0.7202, 0.4060, 0.3445, 1.0646, 0.0200, -0.0157, 0.1822),
+    "reb": (0.4123, 0.7029, 0.9427, 0.2080, 0.2094, 0.9496, 0.0132, -0.0131, 0.2468),
+    "ast": (0.0105, 0.7104, 0.7215, 0.3819, 0.4690, 1.1044, 0.0327, -0.0281, 0.3448),
+    "fg3m": (0.2061, 0.7565, 0.3538, 0.6998, 0.2490, 0.8780, 0.0373, -0.0201, 0.2229),
+    "pra": (0.0171, 0.8424, 0.6333, 0.5124, 0.3089, 1.1899, 0.0201, -0.0136, 0.1603),
+}
 
 
 @dataclass
@@ -58,12 +69,11 @@ class State:
         self.last: dict[str, str] = {}
         self.allowed: dict[str, list] = {}           # team -> [games, stats given up...]
         self.league = [0.0] * 6
-        self.names: dict[str, dict[str, int]] = {}
 
     def add_game(self, season: int, day: str, box: dict[str, dict[int, tuple]]) -> None:
         """box: team -> {player_id: (minutes, pts, reb, ast, fg3m, pra)}"""
         if season != self.season:
-            self.season, self.teams, self.last, self.allowed, self.league, self.names = season, {}, {}, {}, [0.0] * 6, {}
+            self.season, self.teams, self.last, self.allowed, self.league = season, {}, {}, {}, [0.0] * 6
         (a, x), (b, y) = box.items()
         for team, own, other in ((a, x, y), (b, y, x)):
             self.teams.setdefault(team, TeamHistory()).minutes.append({p: s[0] for p, s in own.items()})
