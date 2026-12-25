@@ -95,6 +95,10 @@ def canonical_ensemble_blend(
         w_tot = w_tot or fallback_w
         _mark_proj_degraded(proj, "equal_ensemble_weights_fallback")
 
+    # The NBA lineup model is far more accurate than Elo, so Elo keeps only a small say in its winner and margin.
+    if (proj.adjustments or {}).get("method") == "lineup":
+        w_ml, w_sp = {**w_ml, "weights": [0.9, 0.1]}, {**w_sp, "weights": [0.9, 0.1]}
+
     pA_ml = proj.home_win_prob if proj.home_win_prob is not None else 0.5
     ens_ml = combine_ensemble(
         [pA_ml, elo_pred["home_win_prob"]], w_ml["weights"],

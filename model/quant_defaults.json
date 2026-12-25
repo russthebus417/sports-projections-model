@@ -231,7 +231,7 @@
     },
     "market_anchor": {
       "space": "logit",
-      "model_weight_note": "Fitted 2026-12-25 on games before each test window (model/research/edge_study.py). Negative fits are set to 0. No market showed a reliable gain from the model. NHL and MLB set to 0 after replaying the full live models (full_model_study.py).",
+      "model_weight_note": "Fitted 2026-12-25 on games before each test window (model/research/edge_study.py). Negative fits are set to 0. No market showed a reliable gain from the model. NHL and MLB set to 0 after replaying the full live models (full_model_study.py), NBA after testing the lineup model (nba_lineup_study.py).",
       "model_weight_w": {
         "NFL": {
           "moneyline": 0,
@@ -239,7 +239,7 @@
           "total": 0
         },
         "NBA": {
-          "moneyline": 0.14,
+          "moneyline": 0,
           "spread": 0,
           "total": 0
         },

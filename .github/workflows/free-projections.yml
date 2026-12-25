@@ -62,6 +62,7 @@ jobs:
           python -m tests.test_feed_outage
           python -m tests.test_alerts
           python -m tests.test_calibration
+          python -m tests.test_nba_lineup
       - name: Get previous public dashboard for safe fallback
         shell: bash
         run: |

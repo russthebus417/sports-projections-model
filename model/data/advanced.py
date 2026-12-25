@@ -74,6 +74,7 @@ NFLVERSE_PLAYER_WEEK = "https://github.com/nflverse/nflverse-data/releases/downl
 NFLVERSE_SNAP_COUNTS = "https://github.com/nflverse/nflverse-data/releases/download/snap_counts/snap_counts_{season}.csv"
 SDV_NBA_CURRENT_IMPACT = "https://github.com/sportsdataverse/sportsdataverse-data/releases/download/nba_current_impact/nba_current_impact_{season_year}.csv"
 SDV_NBA_INJURY_REPORT = "https://github.com/sportsdataverse/sportsdataverse-data/releases/download/nba_stats_injury_report/injury_report_{season_year}.csv"
+SDV_NBA_TEAM_LOGS = "https://github.com/sportsdataverse/sportsdataverse-data/releases/download/nba_stats_team_game_logs/team_game_logs_{season_year}.csv"
 SDV_NBA_PLAYER_LOGS = "https://github.com/sportsdataverse/sportsdataverse-data/releases/download/nba_stats_player_game_logs/player_game_logs_{season_year}.csv"
 SDV_NHL_GOALIE_BOX = "https://github.com/sportsdataverse/sportsdataverse-data/releases/download/nhl_goalie_boxscores/goalie_box_{season_year}.csv"
 
@@ -106,6 +107,15 @@ def nba_player_game_logs(season_year: int = 2026) -> pd.DataFrame:
     """sportsdataverse NBA player game logs (minutes, player_id, player_name, team, game_date)."""
     raw = http.get(SDV_NBA_PLAYER_LOGS.format(season_year=season_year), as_json=False, cache_seconds=86400, timeout=90)
     return pd.read_csv(io.BytesIO(raw), low_memory=False)
+
+
+def nba_season_logs(season_year: int) -> tuple[pd.DataFrame, pd.DataFrame]:
+    """This season's (team game logs, player game logs), refreshed hourly. Used by the live lineup model."""
+    out = []
+    for url in (SDV_NBA_TEAM_LOGS, SDV_NBA_PLAYER_LOGS):
+        raw = http.get(url.format(season_year=season_year), as_json=False, cache_seconds=3600, timeout=90, stale_seconds=MAX_STALE)
+        out.append(pd.read_csv(io.BytesIO(raw), low_memory=False))
+    return out[0], out[1]
 
 
 def nhl_goalie_boxscores(season_year: int = 2026) -> pd.DataFrame:
