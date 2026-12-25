@@ -82,6 +82,15 @@ class PriceWatchTests(unittest.TestCase):
             self.assertEqual(json.loads(src.read_text())["price_watch"]["open"], 1)
             day, = (td / "data" / "prices").glob("*.json")
             self.assertEqual(len(json.loads(day.read_text())["nfl:1"]["markets"]["spread"]), 3)
+            # History grows only when something changes, and keeps the earlier view.
+            hist = lambda: json.loads(day.read_text())["nfl:1"]["history"]
+            self.assertEqual(len(hist()), 1)
+            self.assertEqual(hist()[0]["fair"]["spread"]["line"], -3.5)
+            d["slate"][0]["markets"][0]["books"] = [book("X", -110, -110, -5), book("Y", -110, -110, -5)]
+            d["slate"][0]["proj"] = {"margin_home": 5.25}; d["slate"][0]["drivers"] = ["OUT: GB Someone (-2pts)", "other"]
+            src.write_text(json.dumps(d)); pw.main(["--dashboard", str(src), "--data-dir", str(td / "data")])
+            self.assertEqual([h["fair"]["spread"]["line"] for h in hist()], [-3.5, -5])
+            self.assertEqual((hist()[1]["model"], hist()[1]["news"]), ({"margin_home": 5.25}, ["OUT: GB Someone (-2pts)"]))
             (td / "data" / "price_watch.json").write_text("{broken")
             with self.assertRaises(ValueError):
                 pw.main(["--dashboard", str(src), "--data-dir", str(td / "data")])

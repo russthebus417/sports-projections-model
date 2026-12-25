@@ -19,12 +19,18 @@ Live site: https://russthebus417.github.io/sports-projections-model/
 `model/research/edge_study.py` runs in GitHub Actions from the `model-research` branch.
 
 - **Model weight.** Fitted on games before each test window, the model's opinion never added a reliable gain over the market. `model_weight_w` now uses those fitted weights, and most are 0. The earlier weights did worse than the market alone in 11 of 12 sport and bet-type tests.
+- **Full NHL and MLB models.** `model/research/full_model_study.py` replays the live inputs (expected goals, goalies, starting pitchers, park factors) on 3,127 NHL and 7,150 MLB games. Starting pitchers clearly improve the MLB model, but no version beat the final price, so both weights are 0. Confirmed goalies and last-season ratings didn't change that. Weather, platoon splits and bullpen fatigue were not replayed.
+- **Next test.** `prices/` on the `model-data` branch now keeps a history of fair prices, the model's view and injury news through the day, to test the model against earlier lines.
 - **Price watch.** Betting the one side per market where a book pays 1–5% more than at least two others suggest (odds up to +200) returned +2.1% over 1,015 bets, 90% interval −3.5% to +8.4%. The latest 225 returned −2.5%. It is labeled as unproven and is for paper tracking. NFL price history was too thin to test.
 - Prices in the study are the last stored pregame prices, which may differ from what was available.
 
 ### Automatic price-watch record
 
 After each run, `model/price_watch.py` logs every new flag at the first price seen, grades it from the final score and compares it with the last pregame price. The full record is `price_watch.json` on the `model-data` branch. Each game day's last pregame prices from every book, all sports, are in `prices/`.
+
+### Phone alerts
+
+New price flags can go to your phone through [ntfy](https://ntfy.sh). Add a repository secret named `NTFY_TOPIC` with a long random topic (16 to 64 letters, numbers, dashes or underscores), and subscribe to the same topic in the ntfy app. Anyone who knows the topic can read or send its messages, so keep it private. Delete the secret to turn alerts off.
 
 ### Safety gates
 

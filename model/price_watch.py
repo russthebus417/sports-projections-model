@@ -165,18 +165,42 @@ def summary(ledger):
             "latest": [{**{k: b.get(k) for k in public}, "beat_close": beat_close(b) if b["status"] != "open" else None} for b in reversed(bets[-30:])]}
 
 
+def moment(game, now):
+    """Fair prices, the model's view and injury news at one point in time. a=away/over, line is the home or total line."""
+    fair = {}
+    for m in game.get("markets") or []:
+        rs = rows(m)
+        if rs:
+            lines = [r[1] for r in rs]
+            line = max(sorted(set(lines)), key=lines.count)
+            fair[m["market"]] = {"line": None if m["market"] == "moneyline" else line, "p_a": round(logit_mean([r[2] for r in rs if r[1] == line]), 4)}
+    p = game.get("proj") or {}
+    news = [c["text"] for c in game.get("context_chips") or [] if c.get("kind") in ("injury", "goalie", "pitcher")] + [str(x) for x in game.get("drivers") or [] if str(x).startswith(("OUT", "Q:", "G:", "SP:"))]
+    return {"t": now.isoformat(timespec="seconds"), "fair": fair, "news": news, "data": game.get("data_quality_badge"),
+            "model": {k: round(p[k], 3) for k in ("margin_home", "total", "home_win_prob") if isinstance(p.get(k), (int, float))}}
+
+
 def save_prices(dash, folder, now):
-    """Last pregame quotes from every book, one file per game day. Stops changing at the start time."""
+    """Pregame prices, one file per game day: every book's latest quotes, plus a history of each change.
+
+    The history is what lets us test the model against earlier lines and see how fast prices react to news.
+    """
     days = {}
     for g in dash.get("slate") or []:
         markets = {m["market"]: m["books"] for m in g.get("markets") or [] if m.get("books")}
         if pregame(g, now) and markets:
             days.setdefault(when(g["start_utc"]).astimezone(ET).date().isoformat(), {})[f"{g['sport']}:{g['event_id']}"] = {
                 "away": g["away"]["abbr"], "home": g["home"]["abbr"], "start_utc": g["start_utc"],
-                "captured_at": now.isoformat(timespec="seconds"), "markets": markets}
+                "captured_at": now.isoformat(timespec="seconds"), "markets": markets, "now": moment(g, now)}
     for day, found in days.items():
         path = folder / f"{day}.json"
         old = json.loads(path.read_text()) if path.exists() else {}
+        for key, game in found.items():
+            history = (old.get(key) or {}).get("history") or []
+            if game["now"]["fair"] and (not history or any(history[-1][k] != game["now"][k] for k in ("fair", "model", "news"))):
+                history = history + [game["now"]]
+            game["history"] = history
+            del game["now"]
         write(path, {**old, **found}, indent=None)
 
 
@@ -191,15 +215,22 @@ def main(argv=None):
     ap = argparse.ArgumentParser()
     ap.add_argument("--dashboard", type=Path, required=True)
     ap.add_argument("--data-dir", type=Path, required=True)
+    ap.add_argument("--outbox", type=Path, help="where to leave new flags for alerts.py")
     args = ap.parse_args(argv)
     now = datetime.now(timezone.utc)
     dash = json.loads(args.dashboard.read_text())
     path = args.data_dir / "price_watch.json"
     ledger = json.loads(path.read_text()) if path.exists() else {"bets": []}   # a damaged ledger stops here, never overwritten
+    before = len(ledger["bets"])
     dash["price_watch"] = summary(update(ledger, dash, now))
+    alerts_on = os.environ.get("ALERTS_ON") == "true"
+    welcome = alerts_on and not ledger.get("alerts_on")
+    ledger["alerts_on"] = alerts_on
     save_prices(dash, args.data_dir / "prices", now)
     write(path, ledger)
     write(args.dashboard, dash, indent=2)
+    if args.outbox:   # written last, so an alert is only sent for a flag that was saved
+        write(args.outbox, {"flags": ledger["bets"][before:], "welcome": welcome})
     s = dash["price_watch"]
     print(f"Price watch: {s['open']} open, {s['all']['graded']} graded")
 
