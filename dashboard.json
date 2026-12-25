@@ -2,7 +2,7 @@
   "meta": {
     "schema_version": "v2.4",
     "dashboard_revision": "v2.5-wave2",
-    "generated_at_et": "2026-12-25T16:56:21-05:00",
+    "generated_at_et": "2026-12-25T17:09:46-05:00",
     "date": "2026-12-25",
     "date_to": "2026-12-25",
     "sports": [
@@ -5948,7 +5948,7 @@
     {
       "sport": "nba",
       "event_id": "401909100",
-      "snapshot_id": "nba_401909100_1603bae60d",
+      "snapshot_id": "nba_401909100_b8d98c359c",
       "model_version": "nba_netrtg_v2+elo_v22",
       "away": {
         "abbr": "OKC",
@@ -5982,9 +5982,9 @@
           "market_informed": null,
           "consensus": {
             "line": null,
-            "fair_prob_a": 0.3675,
-            "fair_prob_b": 0.6325,
-            "fair_value": 0.632,
+            "fair_prob_a": 0.3711,
+            "fair_prob_b": 0.6289,
+            "fair_value": 0.629,
             "n_books": 3,
             "books": [
               "DraftKings",
@@ -6001,18 +6001,18 @@
               "price": 156,
               "ev": null,
               "edge": null,
-              "quote_age_min": 0.2,
+              "quote_age_min": 0.1,
               "stale": false
             },
             {
               "side": "MIN",
-              "book": "draftkings",
-              "book_display": "DraftKings",
+              "book": "williamhill_us",
+              "book_display": "Caesars",
               "line": null,
-              "price": -185,
+              "price": -180,
               "ev": null,
               "edge": null,
-              "quote_age_min": 0.2,
+              "quote_age_min": 0.1,
               "stale": false
             }
           ],
@@ -6021,11 +6021,11 @@
               "book": "Caesars",
               "a": {
                 "line": null,
-                "price": 155
+                "price": 145
               },
               "b": {
                 "line": null,
-                "price": -190
+                "price": -180
               },
               "stale": false
             },
@@ -6070,9 +6070,9 @@
           "market_informed": null,
           "consensus": {
             "line": -4.5,
-            "fair_prob_a": 0.4994,
-            "fair_prob_b": 0.5006,
-            "fair_value": 4.149,
+            "fair_prob_a": 0.5029,
+            "fair_prob_b": 0.4971,
+            "fair_value": 4.02,
             "n_books": 3,
             "books": [
               "DraftKings",
@@ -6089,7 +6089,7 @@
               "price": -109,
               "ev": null,
               "edge": null,
-              "quote_age_min": 0.2,
+              "quote_age_min": 0.1,
               "stale": false
             },
             {
@@ -6097,10 +6097,10 @@
               "book": "williamhill_us",
               "book_display": "Caesars",
               "line": -4.5,
-              "price": -109,
+              "price": -102,
               "ev": null,
               "edge": null,
-              "quote_age_min": 0.2,
+              "quote_age_min": 0.1,
               "stale": false
             }
           ],
@@ -6109,11 +6109,11 @@
               "book": "Caesars",
               "a": {
                 "line": 4.5,
-                "price": -110
+                "price": -115
               },
               "b": {
                 "line": -4.5,
-                "price": -109
+                "price": -102
               },
               "stale": false
             },
@@ -6178,7 +6178,7 @@
               "price": -104,
               "ev": null,
               "edge": null,
-              "quote_age_min": 0.2,
+              "quote_age_min": 0.1,
               "stale": false
             },
             {
@@ -6189,7 +6189,7 @@
               "price": -112,
               "ev": null,
               "edge": null,
-              "quote_age_min": 0.2,
+              "quote_age_min": 0.1,
               "stale": false
             }
           ],
@@ -6297,7 +6297,7 @@
         "total_open": 233.5,
         "total_now": 223.5
       },
-      "snapshot_captured_at": "2026-12-25T21:56:20+00:00",
+      "snapshot_captured_at": "2026-12-25T22:09:46+00:00",
       "model_weight": {
         "moneyline": 0,
         "spread": 0,
@@ -6305,11 +6305,6 @@
       },
       "data_quality_reasons": [],
       "line_history": [
-        {
-          "t": "2026-12-25T20:23",
-          "spread": -4.5,
-          "total": 223.5
-        },
         {
           "t": "2026-12-25T20:36",
           "spread": -4.5,
@@ -6364,6 +6359,11 @@
           "t": "2026-12-25T21:56",
           "spread": -4.5,
           "total": 223.5
+        },
+        {
+          "t": "2026-12-25T22:09",
+          "spread": -4.5,
+          "total": 223.5
         }
       ],
       "proj": {
@@ -6377,7 +6377,7 @@
     {
       "sport": "nfl",
       "event_id": "401873143",
-      "snapshot_id": "nfl_401873143_f1a29e12d5",
+      "snapshot_id": "nfl_401873143_140b98286b",
       "model_version": "nfl_epa_v2+elo_v22",
       "away": {
         "abbr": "LAR",
@@ -6431,7 +6431,7 @@
               "price": 178,
               "ev": null,
               "edge": null,
-              "quote_age_min": 0.3,
+              "quote_age_min": 0.2,
               "stale": false
             },
             {
@@ -6442,7 +6442,7 @@
               "price": -198,
               "ev": null,
               "edge": null,
-              "quote_age_min": 0.3,
+              "quote_age_min": 0.2,
               "stale": false
             }
           ],
@@ -6532,7 +6532,7 @@
               "price": -118,
               "ev": null,
               "edge": null,
-              "quote_age_min": 0.3,
+              "quote_age_min": 0.2,
               "stale": false
             },
             {
@@ -6543,7 +6543,7 @@
               "price": -112,
               "ev": null,
               "edge": null,
-              "quote_age_min": 0.3,
+              "quote_age_min": 0.2,
               "stale": false
             }
           ],
@@ -6633,7 +6633,7 @@
               "price": -104,
               "ev": null,
               "edge": null,
-              "quote_age_min": 0.3,
+              "quote_age_min": 0.2,
               "stale": false
             },
             {
@@ -6644,7 +6644,7 @@
               "price": -115,
               "ev": null,
               "edge": null,
-              "quote_age_min": 0.3,
+              "quote_age_min": 0.2,
               "stale": false
             }
           ],
@@ -6803,7 +6803,7 @@
         "total_open": 46.5,
         "total_now": 38.25
       },
-      "snapshot_captured_at": "2026-12-25T21:56:20+00:00",
+      "snapshot_captured_at": "2026-12-25T22:09:46+00:00",
       "model_weight": {
         "moneyline": 0,
         "spread": 0,
@@ -6811,11 +6811,6 @@
       },
       "data_quality_reasons": [],
       "line_history": [
-        {
-          "t": "2026-12-25T20:23",
-          "spread": -3.5,
-          "total": 38.25
-        },
         {
           "t": "2026-12-25T20:36",
           "spread": -3.5,
@@ -6870,6 +6865,11 @@
           "t": "2026-12-25T21:56",
           "spread": -4.0,
           "total": 38.25
+        },
+        {
+          "t": "2026-12-25T22:09",
+          "spread": -4.0,
+          "total": 38.25
         }
       ],
       "proj": {
@@ -6883,7 +6883,7 @@
     {
       "sport": "nba",
       "event_id": "401909101",
-      "snapshot_id": "nba_401909101_0f3b56b955",
+      "snapshot_id": "nba_401909101_eb5c51ea65",
       "model_version": "nba_netrtg_v2+elo_v22",
       "away": {
         "abbr": "DEN",
@@ -6937,7 +6937,7 @@
               "price": -130,
               "ev": null,
               "edge": null,
-              "quote_age_min": 0.2,
+              "quote_age_min": 0.1,
               "stale": false
             },
             {
@@ -6948,7 +6948,7 @@
               "price": 160,
               "ev": null,
               "edge": null,
-              "quote_age_min": 0.2,
+              "quote_age_min": 0.1,
               "stale": false
             }
           ],
@@ -7037,7 +7037,7 @@
               "price": -108,
               "ev": null,
               "edge": null,
-              "quote_age_min": 0.2,
+              "quote_age_min": 0.1,
               "stale": false
             },
             {
@@ -7048,7 +7048,7 @@
               "price": -110,
               "ev": null,
               "edge": null,
-              "quote_age_min": 0.2,
+              "quote_age_min": 0.1,
               "stale": false
             }
           ],
@@ -7106,9 +7106,9 @@
           "market_informed": null,
           "consensus": {
             "line": 235.5,
-            "fair_prob_a": 0.491,
-            "fair_prob_b": 0.509,
-            "fair_value": 235.941,
+            "fair_prob_a": 0.4898,
+            "fair_prob_b": 0.5102,
+            "fair_value": 235.999,
             "n_books": 4,
             "books": [
               "DraftKings",
@@ -7120,24 +7120,24 @@
           "best": [
             {
               "side": "over",
-              "book": "williamhill_us",
-              "book_display": "Caesars",
-              "line": 236.0,
-              "price": -110,
+              "book": "betmgm",
+              "book_display": "BetMGM",
+              "line": 235.5,
+              "price": -112,
               "ev": null,
               "edge": null,
-              "quote_age_min": 0.2,
+              "quote_age_min": 0.1,
               "stale": false
             },
             {
               "side": "under",
-              "book": "williamhill_us",
-              "book_display": "Caesars",
-              "line": 236.0,
-              "price": -111,
+              "book": "fanduel",
+              "book_display": "FanDuel",
+              "line": 235.5,
+              "price": -105,
               "ev": null,
               "edge": null,
-              "quote_age_min": 0.2,
+              "quote_age_min": 0.1,
               "stale": false
             }
           ],
@@ -7157,12 +7157,12 @@
             {
               "book": "Caesars",
               "a": {
-                "line": 236.0,
-                "price": -110
+                "line": 235.5,
+                "price": -118
               },
               "b": {
-                "line": 236.0,
-                "price": -111
+                "line": 235.5,
+                "price": -105
               },
               "stale": false
             },
@@ -7268,7 +7268,7 @@
         "total_open": 237.0,
         "total_now": 235.5
       },
-      "snapshot_captured_at": "2026-12-25T21:56:20+00:00",
+      "snapshot_captured_at": "2026-12-25T22:09:46+00:00",
       "model_weight": {
         "moneyline": 0,
         "spread": 0,
@@ -7276,11 +7276,6 @@
       },
       "data_quality_reasons": [],
       "line_history": [
-        {
-          "t": "2026-12-25T20:23",
-          "spread": 4.5,
-          "total": 235.5
-        },
         {
           "t": "2026-12-25T20:36",
           "spread": 4.5,
@@ -7333,6 +7328,11 @@
         },
         {
           "t": "2026-12-25T21:56",
+          "spread": 4.5,
+          "total": 235.5
+        },
+        {
+          "t": "2026-12-25T22:09",
           "spread": 4.5,
           "total": 235.5
         }
@@ -7736,6 +7736,27 @@
   "recent": [],
   "archive": [
     {
+      "snapshot_id": "nfl_401873143_140b98286b",
+      "sport": "nfl",
+      "event_id": "401873143",
+      "model_version": "nfl_epa_v2+elo_v22",
+      "captured_at": "2026-12-25T22:09:46+00:00"
+    },
+    {
+      "snapshot_id": "nba_401909100_b8d98c359c",
+      "sport": "nba",
+      "event_id": "401909100",
+      "model_version": "nba_netrtg_v2+elo_v22",
+      "captured_at": "2026-12-25T22:09:46+00:00"
+    },
+    {
+      "snapshot_id": "nba_401909101_eb5c51ea65",
+      "sport": "nba",
+      "event_id": "401909101",
+      "model_version": "nba_netrtg_v2+elo_v22",
+      "captured_at": "2026-12-25T22:09:46+00:00"
+    },
+    {
       "snapshot_id": "nfl_401873143_f1a29e12d5",
       "sport": "nfl",
       "event_id": "401873143",
@@ -8062,27 +8083,6 @@
       "sport": "nfl",
       "event_id": "401873142",
       "model_version": "nfl_epa_v2+elo_v22",
-      "captured_at": "2026-12-25T20:36:51+00:00"
-    },
-    {
-      "snapshot_id": "nfl_401873143_35545c406c",
-      "sport": "nfl",
-      "event_id": "401873143",
-      "model_version": "nfl_epa_v2+elo_v22",
-      "captured_at": "2026-12-25T20:36:51+00:00"
-    },
-    {
-      "snapshot_id": "nba_401909099_d9997dde1b",
-      "sport": "nba",
-      "event_id": "401909099",
-      "model_version": "nba_netrtg_v2+elo_v22",
-      "captured_at": "2026-12-25T20:36:51+00:00"
-    },
-    {
-      "snapshot_id": "nba_401909100_9f859f0ffa",
-      "sport": "nba",
-      "event_id": "401909100",
-      "model_version": "nba_netrtg_v2+elo_v22",
       "captured_at": "2026-12-25T20:36:51+00:00"
     }
   ],
