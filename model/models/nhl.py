@@ -19,7 +19,7 @@ from data import advanced, nhl as nhl_api
 from data.types import Game
 from models.adjustments import injury_miss_prob
 from models.base import GameContext, Projection, ProjectionEngine
-from models.distributions import load_quant_defaults, nhl_game_distribution, shrinkage
+from models.distributions import load_quant_defaults, nhl_game_distribution, shrinkage, total_shift
 
 
 class NHLEngine(ProjectionEngine):
@@ -225,6 +225,9 @@ class NHLEngine(ProjectionEngine):
         mu_h = max(1.4, min(4.8, mu_h))
         mu_a = max(1.4, min(4.8, mu_a))
 
+        shift = total_shift("nhl", nhl_game_distribution(mu_h, mu_a)["mean_total"])
+        mu_h = max(1.0, mu_h + shift)
+        mu_a = max(1.0, mu_a + shift)
         dist = nhl_game_distribution(mu_h, mu_a)
         notes = [
             f"G: {game.home.abbr} {hg['name']} ({hg['status']}, GSAx60={hg['gsax60']:+.2f})",

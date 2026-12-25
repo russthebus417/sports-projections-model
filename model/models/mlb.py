@@ -19,7 +19,7 @@ from data.quality import DataProvenance
 from data.types import Game
 from models.adjustments import mlb_weather_and_park_delta
 from models.base import GameContext, Projection, ProjectionEngine
-from models.distributions import load_quant_defaults, mlb_game_distribution, shrinkage
+from models.distributions import load_quant_defaults, mlb_game_distribution, shrinkage, total_shift
 
 LG_RUNS_TEAM = 4.45
 LG_FIP = 4.10
@@ -42,6 +42,15 @@ class MLBEngine(ProjectionEngine):
         qd = load_quant_defaults()
         k_pa = qd["weighting"]["shrinkage_k"]["MLB_team"]["k"]
         out: dict[str, dict[str, float]] = {}
+        # Part of last season keeps counting, which matters most in the first weeks.
+        w = load_quant_defaults()["calibration"]["mlb_last_season_weight"]["team"]
+        last: dict[str, tuple[float, float, float]] = {}
+        try:
+            for blk in mlb_api.standings(self.season - 1).get("records") or []:
+                for tr in blk.get("teamRecords") or []:
+                    last[str(tr.get("team", {}).get("id"))] = (float(tr.get("runsScored") or 0), float(tr.get("runsAllowed") or 0), float(tr.get("gamesPlayed") or 0))
+        except Exception as e:
+            print(f"WARNING: last season's MLB standings unavailable: {e!r}")
         try:
             st = mlb_api.standings(self.season)
             for rec_blk in st.get("records") or []:
@@ -49,13 +58,16 @@ class MLBEngine(ProjectionEngine):
                     tid = tr.get("team", {}).get("id")
                     rs = float(tr.get("runsScored") or 0)
                     ra = float(tr.get("runsAllowed") or 0)
-                    gp = max(float(tr.get("gamesPlayed") or 0), 1.0)
-                    pa = gp * 38.0
+                    gp0 = float(tr.get("gamesPlayed") or 0)
+                    gp = max(gp0, 1.0)
+                    p_rs, p_ra, p_gp = last.get(str(tid), (0.0, 0.0, 0.0))
+                    n = gp0 + w * p_gp
+                    pa = n * 38.0
                     # Lookup abbr via team endpoint or map
                     out[str(tid)] = {
                         "name": tr.get("team", {}).get("name", ""),
-                        "rs_g": shrinkage(rs / gp, pa, LG_RUNS_TEAM, k_pa),
-                        "ra_g": shrinkage(ra / gp, pa, LG_RUNS_TEAM, k_pa),
+                        "rs_g": shrinkage((rs + w * p_rs) / max(n, 1.0), pa, LG_RUNS_TEAM, k_pa),
+                        "ra_g": shrinkage((ra + w * p_ra) / max(n, 1.0), pa, LG_RUNS_TEAM, k_pa),
                         "games": gp,
                         "team_id": int(tid) if tid else None,
                     }
@@ -76,7 +88,15 @@ class MLBEngine(ProjectionEngine):
         if not pitcher_id:
             return LG_FIP, "TBD"
         if self._pitcher_fips is None:
-            self._pitcher_fips = mlb_api.pitcher_season_fip(self.season, k_shrink_ip=60.0, lg_fip=LG_FIP)
+            now = mlb_api.pitcher_season_fip(self.season, k_shrink_ip=60.0, lg_fip=LG_FIP)
+            last = mlb_api.pitcher_season_fip(self.season - 1, k_shrink_ip=60.0, lg_fip=LG_FIP)
+            w = load_quant_defaults()["calibration"]["mlb_last_season_weight"]["pitcher"]
+            self._pitcher_fips = {}
+            for pid in {*now, *last}:
+                a, b = now.get(pid) or {"ip": 0.0, "raw_fip": 0.0}, last.get(pid) or {"ip": 0.0, "raw_fip": 0.0}
+                ip = a["ip"] + w * b["ip"]
+                fip = (a["ip"] * a["raw_fip"] + w * b["ip"] * b["raw_fip"] + 60.0 * LG_FIP) / (ip + 60.0)
+                self._pitcher_fips[pid] = {"name": a.get("name") or b.get("name"), "fip": round(fip, 3)}
         bulk = self._pitcher_fips.get(int(pitcher_id))
         if bulk:
             return float(bulk["fip"]), str(bulk.get("name") or "TBD")
@@ -172,16 +192,18 @@ class MLBEngine(ProjectionEngine):
         # Park Factor + Open-Meteo temp & wind vector
         wp = mlb_weather_and_park_delta(h_ab, ctx.weather)
         pf = wp["park_factor"]
-        mu_h = mu_h * pf + 0.5 * wp["delta_runs"]
-        mu_a = mu_a * pf + 0.5 * wp["delta_runs"]
+        mu_h *= pf
+        mu_a *= pf
 
         # HFA (+0.16 runs)
         hfa = 0.0 if game.neutral_site else config.SPORTS["mlb"].home_adv_pts
         mu_h += 0.5 * hfa
         mu_a -= 0.5 * hfa
 
-        mu_h = max(1.8, min(9.5, mu_h))
-        mu_a = max(1.8, min(9.5, mu_a))
+        # Calibrate the total before weather, which the calibration games didn't include.
+        shift = total_shift("mlb", mlb_game_distribution(max(1.8, min(9.5, mu_h)), max(1.8, min(9.5, mu_a)))["mean_total"])
+        mu_h = max(1.8, min(9.5, mu_h + shift + 0.5 * wp["delta_runs"]))
+        mu_a = max(1.8, min(9.5, mu_a + shift + 0.5 * wp["delta_runs"]))
 
         dist = mlb_game_distribution(mu_h, mu_a)
         notes = [f"SP: {game.home.abbr} {h_pname} (FIP {h_fip:.2f}) vs {game.away.abbr} {a_pname} (FIP {a_fip:.2f})",

@@ -323,6 +323,11 @@
     "canopy_wind_factor": 0.5,
     "canopy_skip_precipitation": true
   },
+  "calibration": {
+    "note": "Projected total = intercept + slope * raw total. Fitted 2026-12-25 on games before the test window (model/research/calibration_study.py).",
+    "total_line": {"NHL": [4.824, 0.2315], "MLB": [2.1221, 0.7422]},
+    "mlb_last_season_weight": {"pitcher": 0.5, "team": 0.333333}
+  },
   "alerts": {
     "tiers": {
       "watch": {

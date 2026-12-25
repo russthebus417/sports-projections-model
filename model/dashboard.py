@@ -14,6 +14,7 @@ from pathlib import Path
 from zoneinfo import ZoneInfo
 
 import config
+from models.distributions import load_quant_defaults
 from data.books import canonical_book, display_book
 from data.quality import parse_iso_utc, quote_age_minutes
 from data.types import MarketLine
@@ -342,6 +343,8 @@ def build_card(con, g: dict, snap: dict | None, downgrade: bool, results: dict) 
         card["data_quality_badge"] = "degraded"
     else:
         card["data_quality_badge"] = "good"
+    w = ((load_quant_defaults().get("weighting") or {}).get("market_anchor") or {}).get("model_weight_w", {}).get(str(card["sport"]).upper(), {})
+    card["model_weight"] = {m: w.get(m, 0) for m in ("moneyline", "spread", "total")}
     card["data_quality_reasons"] = [str(r) for r in (dq.get("degraded_reasons") or [])][:8]
 
     cons = {}
