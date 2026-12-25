@@ -638,9 +638,27 @@
   function watchBlock() {
     var list = priceWatch();
     if (!list.length) return "";
-    return '<section class="watch"><h2>Prices to watch</h2><p class="section-note">One book is paying more than the others say is fair. We\'re still testing whether these pay off, so track them on paper. Check the price first, because these gaps close fast.</p><ul>' + list.slice(0, 6).map(function (x) {
+    return '<section class="watch"><h2>Prices to watch</h2><p class="section-note">One book is paying more than the others say is fair. We\'re still testing whether these pay off, and the app grades every one automatically. Check the price first, because these gaps close fast.' + (state.data.price_watch && state.data.price_watch.all.graded ? " So far: " + watchScore(state.data.price_watch.all) + "." : "") + '</p><ul>' + list.slice(0, 6).map(function (x) {
       return "<li>" + matchBadges(x) + "<span><b>" + esc(pickName(x)) + " " + american(x.price) + "</b><small>" + esc(x.book) + " · " + signedPct(x.ev) + " vs " + x.n + ' other books</small></span><button class="btn" type="button" data-act="log-price" data-id="' + esc(watchId(x)) + '">Track</button></li>';
     }).join("") + "</ul></section>";
+  }
+
+  // Graded automatically by model/price_watch.py, one unit per flag at the first flagged price.
+  function watchScore(x) { return x.w + "-" + x.l + (x.p ? "-" + x.p : "") + " · " + (x.units > 0 ? "+" : "") + fixed(x.units, 1) + " units"; }
+  function watchRecord() {
+    var r = state.data.price_watch, a = r && r.all;
+    if (!a) return '<section class="card"><h3>Prices to watch</h3><p>Automatic tracking starts with the next update.</p></section>';
+    var html = '<section class="card"><h3>Prices to watch</h3>';
+    if (a.graded) html += '<div class="kpi">' + kpi("Record", a.w + "-" + a.l + "-" + a.p) + kpi("Return", a.roi == null ? "—" : signedPct(a.roi)) + kpi("Beat last line", a.close_n ? a.beat_close + " of " + a.close_n : "—") + kpi("Waiting", String(r.open)) + "</div>" +
+      '<p class="muted small">' + (a.graded < 500 ? "Too few to judge yet. It takes several hundred to tell skill from luck." : "One unit on each flag.") + "</p>";
+    else html += "<p>" + (r.open ? r.open + (r.open === 1 ? " flag is" : " flags are") + " waiting on final scores." : "Nothing flagged yet.") + "</p>";
+    var sp = Object.keys(r.by_sport || {}).filter(function (k) { return r.by_sport[k].graded; });
+    if (sp.length > 1) html += '<ul class="plain">' + sp.map(function (k) { return "<li><b>" + esc(sportLabel(k)) + "</b> " + esc(watchScore(r.by_sport[k])) + "</li>"; }).join("") + "</ul>";
+    if ((r.latest || []).length) html += '<details class="more"' + (state.open["m:watch"] ? " open" : "") + '><summary data-act="more" data-id="watch">Latest flags</summary><ul>' + r.latest.map(function (b) {
+      var word = { W: "Won", L: "Lost", P: "Push", "void": "No result" }[b.status] || "Waiting";
+      return "<li>" + matchBadges(b) + "<span><b>" + esc(pickName(b)) + " " + american(b.price) + "</b><small>" + esc(b.book) + " · " + esc(b.score || formatET(b.start_utc)) + '</small></span><b class="res ' + (b.status === "W" ? "up" : b.status === "L" ? "down" : "") + '">' + word + "</b></li>";
+    }).join("") + "</ul></details>";
+    return html + '<p class="muted small">Every flag is logged at the first price seen, win or lose. Started ' + esc(formatET(r.started_at)) + ".</p></section>";
   }
 
   function sameGameNote(list) {
@@ -1274,7 +1292,7 @@
     var meta = state.data.meta || {};
     var graded = p.graded_games || 0;
     var html = '<div class="banner"><strong>Live prospective paper-tracking.</strong> Only games graded after the prediction was made count here.</div>';
-    html += recordSwitch() + "<h2>Live record</h2>";
+    html += recordSwitch() + "<h2>Live record</h2>" + watchRecord() + "<h3>The model</h3>";
     html += '<p class="section-note">Drift status: <b>' + esc((meta.drift_status && meta.drift_status.level) || "unknown") + "</b> · evaluation runs: " + esc(p.evaluation_runs == null ? "—" : p.evaluation_runs) + "</p>";
     if (!graded) {
       html += '<div class="empty"><b>Waiting on finished games.</b><br>' + esc(p.message || "No completed games have been graded yet.") +

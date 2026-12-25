@@ -442,3 +442,6 @@ input::placeholder { color: #8ea0ba; }
 .watch li { display: flex; align-items: center; gap: 4px; padding: 10px 0; }
 .watch li + li { border-top: 1px solid var(--line); }
 .watch li > span:nth-last-child(2) { flex: 1; min-width: 0; } .watch small { display: block; color: var(--muted); font-size: .79rem; }
+
+.plain { list-style: none; margin: 8px 0 0; padding: 0; font-size: .88rem; } .plain li { padding: 4px 0; }
+.more li > span:not(.pair) { flex: 1; min-width: 0; } .res { font-size: .84rem; }

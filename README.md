@@ -22,6 +22,10 @@ Live site: https://russthebus417.github.io/sports-projections-model/
 - **Price watch.** Betting the one side per market where a book pays 1–5% more than at least two others suggest (odds up to +200) returned +2.1% over 1,015 bets, 90% interval −3.5% to +8.4%. The latest 225 returned −2.5%. It is labeled as unproven and is for paper tracking. NFL price history was too thin to test.
 - Prices in the study are the last stored pregame prices, which may differ from what was available.
 
+### Automatic price-watch record
+
+After each run, `model/price_watch.py` logs every new flag at the first price seen, grades it from the final score and compares it with the last pregame price. The full record is `price_watch.json` on the `model-data` branch. Each game day's last pregame prices from every book, all sports, are in `prices/`.
+
 ### Safety gates
 
 Set in `alerts.risk_gates` in `model/quant_defaults.json` and applied in `model/markets/discrepancy.py`. The app applies the same rules to older snapshots.
