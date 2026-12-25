@@ -18,7 +18,7 @@ DASH = {"slate": [{"sport": "nba", "event_id": "9", "start_utc": START.isoformat
 def feed(stat="pts", quotes=((68, 25.5, -110, -110), (69, 25.5, 100, -125), (75, 26.5, -105, -115)), **k):
     t = "core_bet_type_" + props.TYPES["nba"][stat]
     side = lambda b, ln, s, o: {"event_id": 1, "player_id": 7, "side": s, "odds": o, "value": ln, "is_live": False, **k}
-    return {"games": [{"id": 1, "start_time": START.isoformat(), "away_team_id": 10, "home_team_id": 20, "teams": [{"id": 10, "abbr": "GSW"}, {"id": 20, "abbr": "SAS"}]}],
+    return {"games": [{"id": 1, "start_time": START.isoformat(), "status": "scheduled", "away_team": {"id": 10, "abbr": "GSW"}, "home_team": {"id": 20, "abbr": "SAS"}}],
             "players": [{"id": 7, "full_name": "Star Player", "team_id": 10}],
             "markets": {str(b): {"event": {t: [side(b, ln, "over", o), side(b, ln, "under", u)]}} for b, ln, o, u in quotes}}
 
