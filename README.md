@@ -8,7 +8,7 @@ Live site: https://russthebus417.github.io/sports-projections-model/
 
 ## Views
 
-- **Slate** — sport filters, team search, and sorting by start time, top EV, top stake, or closest spread (smallest gap between the model spread and the consensus spread). Each card shows the projected final score, fair spread and total, market-independent vs market-informed probabilities, consensus lines, best-book prices, quote age, and degraded/stale warnings. Open a game for Questionable/Day-To-Day scenario toggles (Weighted Mix / Star Plays / Star Out), simulation quantile charts, open-to-current line movement, and projection drivers.
+- **Game day** — a compact cheat sheet for the published slate: projected team scores, win probabilities, best stored moneyline quotes, model vs market spread/total, and stored research signals. Filter by sport, team, signal presence, or saved matchups. Saved games are kept on this device and separated by sport and event ID. Expand a card for exact-line probabilities, quotes, scenario toggles, simulation quantile charts, line movement, and projection drivers.
 - **Signals** — consolidated discrepancies across sports and markets, filterable by sport, market, tier, and paper positions vs all research signals. Stakes are the stored exposure-capped paper fractions (1.0% per bet, 1.5% per game, 5.0% per slate).
 - **Calculator** — bankroll saved in the browser (default $1,000), slate exposure meter, custom American-odds EV and quarter-Kelly, and a two-way proportional devig.
 - **Performance** — live prospective paper-tracking. When no completed games have been graded, this view says so and shows zero graded games.
@@ -19,7 +19,11 @@ Live site: https://russthebus417.github.io/sports-projections-model/
 - `data/dashboard.json` — slate, signals, live performance, and the historical audit summary.
 - `data/backtest_v25_report.json` — V2.5 backtest report, used for odds-covered test counts.
 
-The page fetches both files with a cache-busting timestamp on load and when Refresh is tapped. "Last updated" is the dashboard generation time in Eastern Time.
+The page checks both published JSON files on load, when Refresh is tapped, and approximately every minute while visible and not editing a field. Refresh does **not** trigger the projection engine. The header shows the original dashboard publication timestamp in Eastern Time. A snapshot older than 30 minutes, an invalid timestamp, or a failed subsequent refresh produces a visible warning; the last successfully loaded slate is retained in memory on refresh failure. Quote age refers to the age recorded at snapshot generation, not the current age.
+
+### Total-probability compatibility
+
+The V2.4 exporter used under/over ordering for the total probability pairs despite labels claiming over/under. The frontend corrects this for the known V2.4 / V2.5-wave2 snapshot format without changing the published JSON, signals, stakes, or history. For future exports, set `meta.total_probability_order` to `"over_under"` after correcting the exporter (or `"under_over"` for legacy ordering). Unrecognized formats do not display unverified total-side probabilities. Projected lines and the actual consensus thresholds used to evaluate probabilities are distinct; market-informed probabilities are shown at the exact stored signal quote only.
 
 ## Add to Home Screen
 
@@ -32,3 +36,7 @@ python3 -m http.server 8765
 ```
 
 Then open http://127.0.0.1:8765/.
+
+## Offline smoke tests
+
+Run `node tests/companion.test.js` to test rendering, probability mapping, exact line formatting, saved games, refresh failure, and tab navigation without external dependencies.

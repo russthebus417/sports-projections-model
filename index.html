@@ -13,7 +13,7 @@
 <link rel="manifest" href="./manifest.json">
 <link rel="icon" href="./icon.svg" type="image/svg+xml">
 <link rel="apple-touch-icon" href="./apple-touch-icon.png">
-<link rel="stylesheet" href="./styles.css">
+<link rel="stylesheet" href="./styles.css?v=companion-1">
 </head>
 <body>
 <header class="topbar">
@@ -25,24 +25,24 @@
     </div>
   </div>
   <div class="top-actions">
-    <span class="mode-pill" title="Research only. No real-money bets are placed.">Paper-tracking mode</span>
-    <button class="btn" id="refreshBtn" type="button" aria-label="Refresh data">Refresh</button>
+    <span class="mode-pill" title="Research only. No real-money bets are placed.">Paper mode</span>
+    <button class="btn" id="refreshBtn" type="button" aria-label="Check for a new published snapshot">Refresh</button>
   </div>
 </header>
 
 <nav class="tabs" aria-label="Views">
-  <button class="tab active" data-view="slate" type="button"><span class="ico" aria-hidden="true">▦</span>Slate</button>
+  <button class="tab active" data-view="slate" type="button"><span class="ico" aria-hidden="true">▦</span>Game day</button>
   <button class="tab" data-view="signals" type="button"><span class="ico" aria-hidden="true">◎</span>Signals</button>
   <button class="tab" data-view="calc" type="button"><span class="ico" aria-hidden="true">％</span>Calculator</button>
   <button class="tab" data-view="perf" type="button"><span class="ico" aria-hidden="true">◷</span>Performance</button>
   <button class="tab" data-view="audit" type="button"><span class="ico" aria-hidden="true">☰</span>Audit</button>
 </nav>
 
-<main id="app" aria-live="polite">
+<main id="app">
   <p class="loading">Loading projections…</p>
 </main>
 
 <noscript><p style="padding:16px">This app needs JavaScript to show the projections.</p></noscript>
-<script src="./app.js"></script>
+<script src="./app.js?v=companion-1"></script>
 </body>
 </html>

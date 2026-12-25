@@ -3,6 +3,7 @@
 
   var CAPS = { bet: 0.01, game: 0.015, slate: 0.05 };
   var BANK_KEY = "spm_bankroll";
+  var SAVED_KEY = "spm_saved_games_v1";
   var state = {
     data: null,
     audit: null,
@@ -10,6 +11,10 @@
     sport: "all",
     query: "",
     slateSort: "start",
+    scope: "all",
+    saved: Object.create(null),
+    refreshing: false,
+    refreshError: null,
     open: {},
     scenario: {},
     sigSport: "all",
@@ -47,10 +52,11 @@
     if (!num(x)) return "—";
     return Number(x).toFixed(d == null ? 1 : d);
   }
+  function lineFmt(x) { return num(x) ? String(Number(x.toFixed(3))) : "—"; }
   function spreadFmt(x) {
     if (!num(x)) return "—";
     var v = Number(x);
-    var s = Math.abs(v).toFixed(Math.abs(v % 1) < 0.001 ? 0 : 1);
+    var s = lineFmt(Math.abs(v));
     if (v > 0) return "+" + s;
     if (v < 0) return "−" + s;
     return "PK";
@@ -105,30 +111,75 @@
   function games() { return (state.data && state.data.slate) || []; }
   function signals() { return (state.data && state.data.consolidated_discrepancies) || []; }
 
-  function gameById(id) {
-    var list = games();
-    for (var i = 0; i < list.length; i++) if (String(list[i].event_id) === String(id)) return list[i];
-    return null;
+  function gameKey(g) { return String(g.sport) + ":" + String(g.event_id); }
+  function signalsFor(g) {
+    return signals().filter(function (s) { return gameKey(s) === gameKey(g); });
   }
 
-  function signalsFor(eventId) {
-    return signals().filter(function (s) { return String(s.event_id) === String(eventId); });
+  function loadSaved() {
+    try {
+      var x = JSON.parse(localStorage.getItem(SAVED_KEY) || "[]");
+      if (Array.isArray(x)) x.forEach(function (id) { if (typeof id === "string") state.saved[id] = true; });
+    } catch (e) {}
+  }
+  function saveSaved() {
+    try { localStorage.setItem(SAVED_KEY, JSON.stringify(Object.keys(state.saved))); } catch (e) {}
+  }
+
+  // The legacy V2.4 exporter stored total probabilities as under/over while
+  // declaring over/under labels. Explicit producer metadata takes precedence.
+  function normalizeDashboard(data) {
+    if (!data || !data.meta || !Array.isArray(data.slate) || !Array.isArray(data.consolidated_discrepancies)) {
+      throw new Error("Invalid dashboard snapshot");
+    }
+    var meta = data.meta;
+    var order = meta.total_probability_order ||
+      (meta.schema_version === "v2.4" && (!meta.dashboard_revision || meta.dashboard_revision === "v2.5-wave2") ? "under_over" : "unknown");
+    meta.client_total_order = order === "under_over" ? "corrected" : order === "over_under" ? "verified" : "unknown";
+    if (order === "under_over") {
+      function swap(obj, a, b) {
+        if (!obj) return;
+        var x = obj[a]; obj[a] = obj[b]; obj[b] = x;
+      }
+      data.slate.forEach(function (g) {
+        (g.markets || []).forEach(function (m) {
+          if (m.market !== "total") return;
+          swap(m.model, "prob_a", "prob_b");
+          swap(m.consensus, "fair_prob_a", "fair_prob_b");
+          swap(m.market_informed, "prob_a", "prob_b");
+        });
+      });
+      meta.total_probability_order = "over_under";
+    }
+    return data;
+  }
+
+  function totalOrderKnown(m) {
+    return m.market !== "total" || state.data.meta.client_total_order !== "unknown";
+  }
+  function snapshotAge() {
+    var t = Date.parse(state.data && state.data.meta.generated_at_et);
+    return isFinite(t) && t <= Date.now() + 60000 ? Math.max(0, (Date.now() - t) / 60000) : null;
+  }
+  function snapshotWarning() {
+    var age = snapshotAge();
+    if (state.refreshError) return '<div class="snapshot-warning" role="status"><b>Refresh failed.</b> Showing the last loaded snapshot. ' + esc(state.refreshError) + '</div>';
+    if (age === null) return '<div class="snapshot-warning" role="status">Snapshot timestamp unavailable or invalid. Verify freshness before using these figures.</div>';
+    if (age >= 30) return '<div class="snapshot-warning" role="status"><b>Older snapshot.</b> Published ' + (age >= 60 ? Math.floor(age / 60) + 'h ' + Math.floor(age % 60) + 'm' : Math.floor(age) + 'm') + ' ago. Lines and injuries may have changed.</div>';
+    return "";
   }
 
   function topEV(g) {
     var best = null;
-    signalsFor(g.event_id).forEach(function (s) {
+    signalsFor(g).forEach(function (s) {
       if (num(s.ev) && (best == null || s.ev > best)) best = s.ev;
-    });
-    (g.alerts || []).forEach(function (a) {
-      if (num(a.ev) && (best == null || a.ev > best)) best = a.ev;
     });
     return best;
   }
 
   function gameStake(g) {
     var sum = 0;
-    signalsFor(g.event_id).forEach(function (s) { sum += num(s.stake_fraction) ? s.stake_fraction : 0; });
+    signalsFor(g).forEach(function (s) { sum += num(s.stake_fraction) ? s.stake_fraction : 0; });
     return sum;
   }
 
@@ -142,6 +193,8 @@
     var q = state.query.trim().toLowerCase();
     var list = games().filter(function (g) {
       if (state.sport !== "all" && g.sport !== state.sport) return false;
+      if (state.scope === "saved" && !state.saved[gameKey(g)]) return false;
+      if (state.scope === "signals" && !signalsFor(g).length) return false;
       if (!q) return true;
       var blob = [
         g.sport, g.away && g.away.abbr, g.away && g.away.name,
@@ -188,50 +241,43 @@
 
   function lineForSide(market, line, side, g) {
     if (market === "moneyline" || line == null) return "";
-    if (market === "total") return " " + fixed(line, 1);
+    if (market === "total") return " " + lineFmt(line);
     return " " + spreadFmt(line);
   }
 
-  function marketRows(g) {
+  function marketLine(g, m, value) {
+    if (m.market === "moneyline") return "Moneyline";
+    if (!num(value)) return "—";
+    return m.market === "spread" ? (g.home && g.home.abbr || "Home") + " " + spreadFmt(value) : lineFmt(value);
+  }
+  function probPair(m, a, b) {
+    var L = m.side_labels || { a: "A", b: "B" };
+    if (!totalOrderKnown(m)) return "Side order unverified";
+    if (!num(a) || !num(b)) return "—";
+    return esc(m.market === "total" ? titleCase(L.a) : L.a) + " " + pct(a) + " · " + esc(m.market === "total" ? titleCase(L.b) : L.b) + " " + pct(b);
+  }
+  function marketCards(g) {
     return (g.markets || []).map(function (m) {
-      var L = m.side_labels || { a: "A", b: "B" };
-      var model = m.model || {};
-      var cons = m.consensus || {};
-      var informed = m.market_informed;
-      var modelLine = "";
-      var consLine = "";
-      if (m.market === "spread") {
-        modelLine = "home " + spreadFmt(model.line);
-        consLine = "home " + spreadFmt(cons.line);
-      } else if (m.market === "total") {
-        modelLine = fixed(model.line, 2);
-        consLine = fixed(cons.line, 1);
-      } else {
-        modelLine = "ML";
-        consLine = "ML";
-      }
-      var informedTxt = informed
-        ? esc(L.a) + " " + pct(informed.prob_a) + " / " + esc(L.b) + " " + pct(informed.prob_b)
-        : "—";
-      var best = (m.best || []).map(function (b) {
-        var ln = m.market === "moneyline" ? "" : (m.market === "total" ? " " + fixed(b.line, 1) : " " + spreadFmt(b.line));
-        return '<span class="bookpill"><b>' + esc(b.book_display || b.book) + "</b> " +
-          esc(sideName(g, m.market, b.side)) + esc(ln) + " (" + american(b.price) + ")" +
-          (b.stale ? ' <span class="warn-text">stale</span>' : "") +
-          (num(b.quote_age_min) ? ' <span class="muted">' + fixed(b.quote_age_min, 1) + "m</span>" : "") +
-          "</span>";
+      var model = m.model || {}, cons = m.consensus || {};
+      var threshold = m.market === "moneyline" ? "" : " at " + marketLine(g, m, cons.line);
+      var hasThreshold = m.market === "moneyline" || num(cons.line);
+      var informed = signalsFor(g).filter(function (sig) { return sig.market === m.market && num(sig.p_informed); }).map(function (sig) {
+        return '<div>' + esc(sig.market === "total" ? titleCase(sig.side) : sig.side) + ' ' + esc(signalLine(sig)) + ' · ' + esc(sig.book) + ' · ' + pct(sig.p_informed) + '</div>';
       }).join("");
-      return {
-        row: "<tr><td>" + esc(marketLabel(m.market)) + "</td>" +
-          "<td class=\"num\">" + esc(L.a) + " " + pct(model.prob_a) + "<br>" + esc(L.b) + " " + pct(model.prob_b) +
-          '<div class="muted">model ' + esc(modelLine) + "</div></td>" +
-          "<td>" + informedTxt + "</td>" +
-          "<td class=\"num\">" + esc(consLine) + "<br>" +
-          (num(cons.fair_prob_a) ? esc(L.a) + " " + pct(cons.fair_prob_a) + " / " + esc(L.b) + " " + pct(cons.fair_prob_b) : "—") +
-          '<div class="muted">' + (cons.n_books != null ? cons.n_books + " books" : "") + "</div></td></tr>",
-        best: best ? '<div class="bookpills">' + best + "</div>" : ""
-      };
-    });
+      var quotes = (m.best || []).map(function (b) {
+        return '<span class="bookpill"><b>' + esc(b.book_display || b.book) + '</b> ' + esc(m.market === "total" ? titleCase(b.side) : b.side) +
+          esc(lineForSide(m.market, b.line, b.side, g)) + ' (' + american(b.price) + ')' +
+          (b.stale ? ' <span class="warn-text">stale</span>' : "") +
+          (num(b.quote_age_min) ? ' <span class="muted">' + fixed(b.quote_age_min, 1) + 'm at snapshot</span>' : "") + '</span>';
+      }).join("");
+      return '<section class="market-card"><h4>' + esc(marketLabel(m.market)) + '</h4>' +
+        (m.market !== "moneyline" ? '<div class="line"><span>Projected line</span><b>' + esc(marketLine(g, m, model.line)) + '</b></div>' : "") +
+        '<div class="line"><span>Model' + esc(threshold) + '</span><span>' + (hasThreshold ? probPair(m, model.prob_a, model.prob_b) : "No market threshold") + '</span></div>' +
+        '<div class="line"><span>Consensus' + esc(threshold) + '</span><span>' + (hasThreshold ? probPair(m, cons.fair_prob_a, cons.fair_prob_b) : "—") +
+        (num(cons.n_books) ? '<div class="muted">' + cons.n_books + ' books</div>' : "") + '</span></div>' +
+        '<div class="line"><span>Market-informed<br><small>Signal-specific</small></span><span>' + (informed || "No stored signal") + '</span></div>' +
+        (quotes ? '<div class="bookpills">' + quotes + '</div>' : "") + '</section>';
+    }).join("");
   }
 
   function scoresFromScenario(marginHome, total) {
@@ -243,7 +289,7 @@
   }
 
   function scenarioState(g) {
-    var id = String(g.event_id);
+    var id = gameKey(g);
     if (!state.scenario[id]) state.scenario[id] = { player: 0, mode: "mix" };
     return state.scenario[id];
   }
@@ -255,7 +301,7 @@
     if (st.player >= sc.length) st.player = 0;
     var cur = sc[st.player];
     var playerBtns = sc.length > 1 ? '<div class="seg" role="group" aria-label="Scenario player">' + sc.map(function (s, i) {
-      return '<button type="button" data-act="sc-player" data-id="' + esc(g.event_id) + '" data-player="' + i + '" class="' + (i === st.player ? "active" : "") + '">' +
+      return '<button type="button" data-act="sc-player" data-id="' + esc(gameKey(g)) + '" data-player="' + i + '" class="' + (i === st.player ? "active" : "") + '">' +
         esc(s.team) + " " + esc(s.player) + "</button>";
     }).join("") + "</div>" : '<p class="small"><b>' + esc(cur.team) + " " + esc(cur.player) + "</b> · " + esc(cur.status) +
       (num(cur.p_out) ? ' · stored P(out) ' + pct(cur.p_out, 0) : "") + "</p>";
@@ -266,7 +312,7 @@
       ["out", "Star Out"]
     ];
     var modeBtns = '<div class="seg" role="group" aria-label="Scenario">' + modes.map(function (m) {
-      return '<button type="button" data-act="sc-mode" data-id="' + esc(g.event_id) + '" data-mode="' + m[0] + '" class="' + (st.mode === m[0] ? "active" : "") + '">' + m[1] + "</button>";
+      return '<button type="button" data-act="sc-mode" data-id="' + esc(gameKey(g)) + '" data-mode="' + m[0] + '" class="' + (st.mode === m[0] ? "active" : "") + '">' + m[1] + "</button>";
     }).join("") + "</div>";
 
     var margin, total, homeWin, score, note;
@@ -395,7 +441,7 @@
     var ci = u.home_win_prob_ci80;
     var alerts = (g.alerts || []).map(function (a) {
       return '<div class="chip ' + esc(a.tier_displayed || a.tier || "") + '">' + esc(marketLabel(a.market)) + " " + esc(a.side) +
-        (a.line != null ? " " + (a.market === "total" ? fixed(a.line, 1) : spreadFmt(a.line)) : "") +
+        (a.line != null ? " " + (a.market === "total" ? lineFmt(a.line) : spreadFmt(a.line)) : "") +
         " · " + esc(a.book_display || a.book) + " " + american(a.price) +
         " · stake " + pct(a.stake_fraction || 0, 2) + "</div>" +
         (a.reason ? '<p class="muted small">' + esc(a.reason) + "</p>" : "");
@@ -418,106 +464,82 @@
   }
 
 
-  function marketCards(g) {
-    return (g.markets || []).map(function (m) {
-      var L = m.side_labels || { a: "A", b: "B" };
-      var model = m.model || {};
-      var cons = m.consensus || {};
-      var informed = m.market_informed;
-      var modelLine = m.market === "spread" ? "home " + spreadFmt(model.line) : (m.market === "total" ? fixed(model.line, 2) : "moneyline");
-      var consLine = m.market === "spread" ? "home " + spreadFmt(cons.line) : (m.market === "total" ? fixed(cons.line, 1) : "moneyline");
-      var informedTxt = informed ? esc(L.a) + " " + pct(informed.prob_a) + " / " + esc(L.b) + " " + pct(informed.prob_b) : "not stored";
-      return '<div class="market-card"><h4>' + esc(marketLabel(m.market)) + "</h4>" +
-        '<div class="line"><span>Market-independent</span><span>' + esc(L.a) + " " + pct(model.prob_a) + " · " + esc(L.b) + " " + pct(model.prob_b) + '<br><span class="muted">model ' + esc(modelLine) + "</span></span></div>" +
-        '<div class="line"><span>Market-informed</span><span>' + informedTxt + "</span></div>" +
-        '<div class="line"><span>Consensus</span><span>' + esc(consLine) + "<br>" +
-        (num(cons.fair_prob_a) ? esc(L.a) + " " + pct(cons.fair_prob_a) + " · " + esc(L.b) + " " + pct(cons.fair_prob_b) : "—") +
-        (cons.n_books != null ? ' <span class="muted">' + cons.n_books + " books</span>" : "") + "</span></div></div>";
-    }).join("");
-  }
-
   function gameCard(g) {
-    var id = String(g.event_id);
-    var open = !!state.open[id];
-    var qa = quoteAge(g);
-    var proj = g.proj || {};
-    var rows = marketRows(g);
-    var tier = g.top_tier || "none";
-    var stake = gameStake(g);
-    var sp = (g.markets || []).filter(function (m) { return m.market === "spread"; })[0];
-    var tot = (g.markets || []).filter(function (m) { return m.market === "total"; })[0];
-    var fairSpread = sp && sp.model ? sp.model.line : null;
-    var fairTotal = tot && tot.model ? tot.model.line : (proj.total);
-    var warn = "";
-    if (g.data_quality_badge && g.data_quality_badge !== "good") {
-      warn += '<div class="chip warn">Data quality: ' + esc(g.data_quality_badge) + "</div>";
+    var id = gameKey(g), open = !!state.open[id], saved = !!state.saved[id];
+    var qa = quoteAge(g), proj = g.proj || {}, list = signalsFor(g);
+    var sp = (g.markets || []).find(function (m) { return m.market === "spread"; });
+    var tot = (g.markets || []).find(function (m) { return m.market === "total"; });
+    var ml = (g.markets || []).find(function (m) { return m.market === "moneyline"; });
+    var modelML = ml && ml.model || {};
+    var away = g.away || {}, home = g.home || {};
+    var start = Date.parse(g.start_utc);
+    var ended = g.result && num(g.result.away_score) && num(g.result.home_score);
+    var time = isFinite(start) ? formatET(g.start_utc) : (g.start_time_et || "Time unavailable");
+    var status = ended ? "Final: " + away.abbr + " " + g.result.away_score + " – " + home.abbr + " " + g.result.home_score : isFinite(start) && start <= Date.now() ? "Scheduled start passed" : time;
+    function team(t, score, p) {
+      var quote = (ml && ml.best || []).find(function (b) { return b.side === t.abbr; });
+      return '<div class="teamrow"><div class="teamname"><b>' + esc(t.abbr) + '</b><span>' + esc(t.name || "") + '</span></div><strong>' + fixed(score, 1) + '</strong><span class="winprob">' + pct(p) + '</span><span class="winprob">' + (quote ? american(quote.price) + '<small>' + esc(quote.book_display || quote.book) + (quote.stale ? ' · stale' : '') + '</small>' : '—') + '</span></div>';
     }
-    if (qa.stale) warn += '<div class="chip bad">Stale quote</div>';
-    var html = '<article class="card" data-game="' + esc(id) + '">';
-    html += '<div class="card-head"><div><div class="matchup">' + esc(g.away.abbr) + " @ " + esc(g.home.abbr) + "</div>" +
-      '<div class="meta-line">' + esc(g.away.name) + " (" + esc(g.away.record || "—") + ") at " + esc(g.home.name) + " (" + esc(g.home.record || "—") + ")</div>" +
-      '<div class="meta-line">' + esc(g.start_time_et || "") + (qa.max != null ? " · quote age " + fixed(qa.max, 1) + " min" : "") + "</div></div>" +
-      '<div class="badges"><span class="badge sport">' + esc(sportLabel(g.sport)) + "</span>" +
-      '<span class="badge ' + esc(g.data_quality_badge || "none") + '">' + esc(g.data_quality_badge || "n/a") + "</span>" +
-      (tier && tier !== "none" ? '<span class="badge ' + esc(tier) + '">' + esc(tier) + "</span>" : "") +
-      (stake > 0 ? '<span class="badge paper">paper ' + pct(stake, 2) + "</span>" : "") +
-      "</div></div>";
-    html += '<div class="scorebox"><div class="score-label">Projected final score</div>' +
-      '<div class="score"><span class="team">' + esc(g.away.abbr) + "</span> " + fixed(proj.away_score, 1) +
-      ' <span class="muted">–</span> <span class="team">' + esc(g.home.abbr) + "</span> " + fixed(proj.home_score, 1) + "</div>" +
-      '<div class="fairline"><span>Fair spread <b>' + esc(g.home.abbr) + " " + spreadFmt(fairSpread) + "</b></span>" +
-      "<span>Fair total <b>" + fixed(fairTotal, 2) + "</b></span>" +
-      "<span>" + esc(g.home.abbr) + " win <b>" + pct(proj.home_win_prob) + "</b></span></div></div>";
-    if (warn) html += '<div class="chips">' + warn + "</div>";
-    html += '<div class="market-cards mobile-only">' + marketCards(g) + "</div>";
-    html += '<div class="desktop-only"><table class="mkt"><thead><tr><th>Market</th><th>Market-independent</th><th>Market-informed</th><th>Consensus</th></tr></thead><tbody>' +
-      rows.map(function (r) { return r.row; }).join("") + "</tbody></table></div>";
-    html += rows.map(function (r) { return r.best; }).join("");
-    if (stake > 0) {
-      html += '<p class="small">Paper stake on this game: <b>' + pct(stake, 2) + "</b> · " + money(stake * state.bankroll) + " at current bankroll.</p>";
+    function mini(m, kind, fallback) {
+      var mod = m && m.model || {}, con = m && m.consensus || {};
+      var line = num(mod.line) ? mod.line : fallback;
+      var format = kind === "spread" ? spreadFmt : lineFmt;
+      return '<div class="mini-market"><div class="mini-label">' + (kind === "spread" ? esc(home.abbr) + ' spread' : 'Total') + '</div>' +
+        '<div><span>Model</span><b>' + format(line) + '</b></div><div><span>Market</span><b>' + format(con.line) + '</b></div>' +
+        (m && num(con.line) && totalOrderKnown(m) ? '<p>' + probPair(m, mod.prob_a, mod.prob_b) + ' at market line</p>' : '') + '</div>';
     }
-    html += '<button class="expand" type="button" data-act="toggle" data-id="' + esc(id) + '" aria-expanded="' + (open ? "true" : "false") + '">' +
-      (open ? "Hide game details" : "Game details, scenarios & charts") + "</button>";
-    if (open) html += detailBlock(g);
-    html += "</article>";
-    return html;
+    var quality = g.data_quality_badge || "unknown";
+    var html = '<article class="card game-card" data-game="' + esc(id) + '">' +
+      '<div class="game-top"><div><span class="league">' + esc(sportLabel(g.sport)) + '</span> <span class="badge ' + esc(quality) + '">' + esc(quality) + '</span>' +
+      (qa.stale ? ' <span class="badge bad">Stale quote</span>' : '') +
+      '<div class="meta-line">' + esc(status) + (status !== time ? ' · ' + esc(time) : '') + '</div></div>' +
+      '<button class="save-game' + (saved ? ' saved' : '') + '" data-act="save" data-id="' + esc(id) + '" aria-pressed="' + saved + '" aria-label="' + (saved ? 'Unsave ' : 'Save ') + esc(away.abbr + " at " + home.abbr) + '" type="button">' + (saved ? '★ Saved' : '☆ Save') + '</button></div>' +
+      '<div class="teamhead"><span>Matchup</span><span>Proj.</span><span>Win %</span><span>Best ML</span></div>' +
+      team(away, proj.away_score, modelML.prob_a) + team(home, proj.home_score, num(modelML.prob_b) ? modelML.prob_b : proj.home_win_prob) +
+      '<div class="mini-grid">' + mini(sp, "spread", num(proj.margin_home) ? -proj.margin_home : null) + mini(tot, "total", proj.total) + '</div>';
+    if (list.length) {
+      html += '<div class="game-signals"><div class="sig-heading">Research signals <span>' + list.length + '</span></div>' + list.map(function (sig) {
+        return '<div class="quick-sig"><div><b>' + esc(sig.market === "total" ? titleCase(sig.side) : sig.side) + ' ' + esc(signalLine(sig)) + '</b><span>' + esc(marketLabel(sig.market)) + ' · ' + esc(sig.book) + '</span></div><div><span class="badge ' + esc(sig.tier) + '">' + esc(sig.tier) + '</span><span>Est. EV ' + signedPct(sig.ev) + (sig.stake_fraction > 0 ? ' · paper' : '') + '</span></div></div>';
+      }).join("") + '</div>';
+    }
+    html += '<div class="game-foot"><span>' + (qa.max !== null ? 'Quote age at snapshot: ' + fixed(qa.max, 1) + 'm' : 'Quote age not stored') + '</span><button class="details-link" type="button" data-act="toggle" data-id="' + esc(id) + '" aria-expanded="' + open + '">' + (open ? 'Hide details −' : 'Game details +') + '</button></div>';
+    if (open) html += '<p class="small muted market-note">Spread and total probabilities are evaluated at the stored market line, excluding pushes. Best prices are snapshot quotes, not live odds.</p><div class="market-cards">' + marketCards(g) + '</div>' + detailBlock(g);
+    return html + "</article>";
   }
 
   function sportPills(current, attr) {
     var sports = ["all", "nfl", "nba", "nhl", "mlb"];
     return '<div class="pills" role="group" aria-label="Sport filter">' + sports.map(function (s) {
-      return '<button type="button" class="pill' + (current === s ? " active" : "") + '" data-act="' + attr + '" data-sport="' + s + '">' +
+      return '<button type="button" class="pill' + (current === s ? " active" : "") + '" data-act="' + attr + '" data-sport="' + s + '" aria-pressed="' + (current === s) + '">' +
         (s === "all" ? "All" : sportLabel(s)) + "</button>";
     }).join("") + "</div>";
   }
 
   function renderSlate() {
-    var list = filteredGames();
-    var meta = state.data.meta || {};
-    var dq = meta.data_quality || {};
-    var html = '<div class="banner"><strong>Paper-tracking mode.</strong> Projections and stakes are research records, not bets. Live results stay separate from the historical audit.</div>';
-    html += "<h2>Today's slate</h2>";
-    html += '<p class="section-note">' + games().length + " games stored · " +
-      (dq.degraded != null ? dq.degraded + " marked degraded" : "") +
-      (dq.stale_quotes != null ? " · " + dq.stale_quotes + " stale quotes" : "") +
-      " · generated " + esc(formatET(meta.generated_at_et)) + "</p>";
-    html += '<div class="toolbar">' + sportPills(state.sport, "sport") + "</div>";
-    html += '<div class="toolbar">' +
-      '<div class="field search"><label for="q">Search teams</label><input id="q" type="search" placeholder="Team or matchup" value="' + esc(state.query) + '" data-act="query"></div>' +
+    var list = filteredGames(), meta = state.data.meta || {};
+    var date = meta.date || "Published slate";
+    if (meta.date_to && meta.date_to !== date) date += " – " + meta.date_to;
+    var savedCount = games().filter(function (g) { return state.saved[gameKey(g)]; }).length;
+    var signalGames = games().filter(function (g) { return signalsFor(g).length; }).length;
+    var html = '<section class="slate-intro"><div><h2>Game day</h2><div class="section-note">' + esc(date) + ' · Research / paper tracking</div></div><button class="btn signal-nav" data-act="signals-view" type="button">View signals ›</button></section>';
+    html += '<div class="slate-summary"><div><b>' + games().length + '</b><span>Games</span></div><div><b>' + signals().length + '</b><span>Signals</span></div><div><b>' + savedCount + '</b><span>Saved on slate</span></div></div>';
+    html += '<div class="toolbar scope-toolbar"><div class="seg scope" role="group" aria-label="Game list">' + [["all","All games"],["signals","With signals (" + signalGames + ")"],["saved","Saved (" + savedCount + ")"]].map(function (x) {
+      return '<button type="button" data-act="scope" data-scope="' + x[0] + '" class="' + (state.scope === x[0] ? "active" : "") + '" aria-pressed="' + (state.scope === x[0]) + '">' + x[1] + '</button>';
+    }).join("") + '</div></div>';
+    html += '<div class="toolbar">' + sportPills(state.sport, "sport") + '</div>';
+    html += '<div class="toolbar cheat-filters"><div class="field search"><label for="q">Search teams</label><input id="q" type="search" placeholder="Team or matchup" value="' + esc(state.query) + '" data-act="query"></div>' +
       '<div class="field"><label for="sort">Sort</label><select id="sort" data-act="slate-sort">' +
-        opt("start", "Start time", state.slateSort) +
-        opt("ev", "Top EV", state.slateSort) +
-        opt("stake", "Top stake", state.slateSort) +
-        opt("spread", "Closest spread", state.slateSort) +
-      "</select></div></div>";
-    if (!list.length) html += '<div class="empty">No games match this filter.</div>';
-    else html += '<div class="grid cards">' + list.map(gameCard).join("") + "</div>";
+      opt("start", "Start time", state.slateSort) + opt("ev", "Highest signal EV", state.slateSort) +
+      opt("stake", "Paper exposure", state.slateSort) + opt("spread", "Closest to market", state.slateSort) + '</select></div></div>';
+    html += '<div class="list-caption">' + list.length + ' of ' + games().length + ' games</div>';
+    if (!list.length) html += '<div class="empty">' + (state.scope === "saved" ? "No saved games match. Save matchups from All games to build your cheat sheet." : "No games match these filters.") + '</div>';
+    else html += '<div class="grid cards">' + list.map(gameCard).join("") + '</div>';
     var up = state.data.upcoming || [];
-    if (up.length) {
-      html += "<h2>Upcoming</h2><p class=\"section-note\">Scheduled games stored without a full projection card yet.</p><div class=\"chips\">" +
-        up.slice(0, 12).map(function (u) {
-          return '<span class="chip">' + esc(sportLabel(u.sport)) + " " + esc(u.matchup) + " · " + esc(u.start_time_et || "") + "</span>";
-        }).join("") + "</div>";
+    if (up.length && state.scope === "all" && !state.query.trim()) {
+      up = up.filter(function (u) { return state.sport === "all" || u.sport === state.sport; });
+      if (up.length) html += '<h2 class="upcoming-title">Upcoming</h2><p class="section-note">Scheduled without a full projection.</p><div class="chips">' + up.slice(0, 12).map(function (u) {
+        return '<span class="chip">' + esc(sportLabel(u.sport)) + ' ' + esc(u.matchup) + ' · ' + esc(u.start_time_et || "") + '</span>';
+      }).join("") + '</div>';
     }
     return html;
   }
@@ -554,7 +576,7 @@
 
   function signalLine(s) {
     if (s.market === "moneyline" || s.line == null) return american(s.price);
-    if (s.market === "total") return fixed(s.line, 1) + " (" + american(s.price) + ")";
+    if (s.market === "total") return lineFmt(s.line) + " (" + american(s.price) + ")";
     return spreadFmt(s.line) + " (" + american(s.price) + ")";
   }
 
@@ -577,7 +599,7 @@
         "<div><span>EV</span>" + signedPct(s.ev) + "</div>" +
         "<div><span>Conservative EV</span>" + signedPct(s.ev_cons) + "</div>" +
         "<div><span>Fair price</span>" + american(s.fair_american) + "</div>" +
-        "<div><span>Quote age</span>" + (num(s.age_min) ? fixed(s.age_min, 1) + " min" : "—") + "</div>" +
+        "<div><span>Quote age at snapshot</span>" + (num(s.age_min) ? fixed(s.age_min, 1) + " min" : "—") + "</div>" +
       "</div></article>";
   }
 
@@ -663,7 +685,7 @@
   }
 
   function americanToDecimal(odds) {
-    if (!num(odds) || odds === 0 || (odds > -100 && odds < 100)) return null;
+    if (!num(odds) || !Number.isInteger(odds) || odds === 0 || (odds > -100 && odds < 100)) return null;
     if (odds > 0) return 1 + odds / 100;
     return 1 + 100 / Math.abs(odds);
   }
@@ -673,8 +695,9 @@
   }
 
   function calcResults() {
-    var odds = parseFloat(state.calc.odds);
-    var probPct = parseFloat(state.calc.prob);
+    function strictNumber(v) { return /^[+-]?(?:\d+(?:\.\d*)?|\.\d+)$/.test(String(v).trim()) ? Number(v) : NaN; }
+    var odds = strictNumber(state.calc.odds);
+    var probPct = strictNumber(state.calc.prob);
     var p = probPct / 100;
     var dec = americanToDecimal(odds);
     var out = { ev: null, kelly: null, qkelly: null, dec: dec, fairOdds: null };
@@ -688,8 +711,8 @@
         out.fairOdds = p >= 0.5 ? -100 * p / (1 - p) : 100 * (1 - p) / p;
       }
     }
-    var oa = parseFloat(state.calc.oddsA);
-    var ob = parseFloat(state.calc.oddsB);
+    var oa = strictNumber(state.calc.oddsA);
+    var ob = strictNumber(state.calc.oddsB);
     var ia = implied(oa), ib = implied(ob);
     var devig = { ia: ia, ib: ib, vig: null, fairA: null, fairB: null };
     if (ia != null && ib != null && ia + ib > 0) {
@@ -702,7 +725,7 @@
 
   function renderCalc() {
     var r = calcResults();
-    var html = '<div class="banner"><strong>Paper-tracking mode.</strong> This calculator is a planning tool. It does not place bets and does not change stored paper stakes.</div>';
+    var html = '<div class="banner"><strong>Paper-tracking mode.</strong> This calculator assumes a two-outcome market with no pushes. It does not place bets or change stored paper stakes.</div>';
     html += "<h2>Bankroll &amp; Kelly</h2>";
     html += '<div class="two-col">';
     html += '<section class="card"><h3>Bankroll</h3>' +
@@ -878,21 +901,22 @@
 
     var ch = hb.challengers || [];
     html += "<h3>Pure-NumPy ML challengers</h3>";
-    html += '<p class="section-note">' + ch.length + " challengers. Promotion requires beating the champion on the untouched split and passing the error-correlation gate. None are promoted.</p>";
+    html += '<p class="section-note">' + ch.length + " challengers. Promotion requires beating the champion on the untouched split and passing the error-correlation gate. Review the stored status for each challenger.</p>";
     html += '<div class="card table-scroll"><table class="data"><thead><tr><th>Sport</th><th>Challenger</th><th>Status</th><th>Weight</th><th>Brier C</th><th>Brier A/B</th><th>Δ log-loss</th><th>p</th><th>Corr</th></tr></thead><tbody>';
     ch.forEach(function (c) {
       html += "<tr><td>" + esc(sportLabel(c.sport)) + "</td><td>" + esc(c.challenger) + "</td><td>" + esc(c.status) + "</td><td>" + fixed(c.w_C, 1) + "</td>" +
         "<td>" + fixed(c.brier_C, 4) + "</td><td>" + fixed(c.brier_AB, 4) + "</td><td>" + fixed(c.delta_ll, 5) + "</td><td>" + fixed(c.p_ll, 4) + "</td><td>" + fixed(c.corr_CA, 4) + "</td></tr>";
     });
     html += "</tbody></table></div>";
-    html += '<p class="foot">No sport is shown as beating the closing line on these stored test metrics. Paper-tracking continues.</p>';
+    html += '<p class="foot">Compare model and closing-line metrics on the same stored split. Paper-tracking continues.</p>';
     return html;
   }
 
   function render() {
     var app = $("#app");
-    if (state.error) {
+    if (state.error && !state.data) {
       app.innerHTML = '<div class="err">' + esc(state.error) + '</div><p><button class="btn primary" type="button" data-act="refresh">Try again</button></p>';
+      updateStamp();
       return;
     }
     if (!state.data) {
@@ -905,9 +929,11 @@
     else if (state.view === "calc") html = renderCalc();
     else if (state.view === "perf") html = renderPerf();
     else html = renderAudit();
-    app.innerHTML = html;
+    app.innerHTML = '<div id="snapshotNotice">' + snapshotWarning() + "</div>" + html;
     document.querySelectorAll(".tab").forEach(function (t) {
-      t.classList.toggle("active", t.getAttribute("data-view") === state.view);
+      var active = t.getAttribute("data-view") === state.view;
+      t.classList.toggle("active", active);
+      if (active) t.setAttribute("aria-current", "page"); else t.removeAttribute("aria-current");
     });
     updateStamp();
   }
@@ -917,7 +943,7 @@
     if (!el) return;
     if (!state.data) { el.textContent = state.error ? "Data unavailable" : "Loading data…"; return; }
     var gen = state.data.meta && state.data.meta.generated_at_et;
-    el.textContent = "Last updated " + formatET(gen);
+    el.textContent = "Published " + formatET(gen);
   }
 
   function setView(v) {
@@ -930,28 +956,45 @@
   }
 
   async function loadData(manual) {
+    if (state.refreshing) return;
+    state.refreshing = true;
     var btn = $("#refreshBtn");
-    if (btn) btn.textContent = "Refreshing…";
-    try {
-      var res = await fetch("./data/dashboard.json?v=" + Date.now(), { cache: "no-store" });
-      if (!res.ok) throw new Error("Dashboard data returned HTTP " + res.status);
-      var data = await res.json();
-      state.data = data;
-      state.error = null;
-      state.loadedAt = new Date();
-    } catch (e) {
-      if (!state.data) state.error = "Could not load projections: " + (e && e.message ? e.message : e);
+    if (btn) { btn.textContent = "Checking…"; btn.disabled = true; }
+    async function get(path) {
+      var res = await fetch(path + "?v=" + Date.now(), { cache: "no-store" });
+      if (!res.ok) throw new Error("HTTP " + res.status);
+      return res.json();
     }
-    try {
-      var ar = await fetch("./data/backtest_v25_report.json?v=" + Date.now(), { cache: "no-store" });
-      if (!ar.ok) throw new Error("audit " + ar.status);
-      state.audit = await ar.json();
-      state.auditError = null;
-    } catch (e) {
-      state.auditError = String(e && e.message ? e.message : e);
+    var oldGeneration = state.data && state.data.meta.generated_at_et;
+    var oldError = state.refreshError, oldAuditError = state.auditError;
+    var oldAudit = state.audit;
+    await Promise.all([
+      get("./data/dashboard.json").then(function (data) {
+        state.data = normalizeDashboard(data);
+        state.error = null;
+        state.refreshError = null;
+        state.loadedAt = new Date();
+      }).catch(function (e) {
+        state.refreshError = String(e && e.message ? e.message : e);
+        if (!state.data) state.error = "Could not load projections: " + state.refreshError;
+      }),
+      get("./data/backtest_v25_report.json").then(function (data) {
+        state.audit = data;
+        state.auditError = null;
+      }).catch(function (e) {
+        state.audit = null;
+        state.auditError = String(e && e.message ? e.message : e);
+      })
+    ]);
+    state.refreshing = false;
+    if (btn) { btn.textContent = "Refresh"; btn.disabled = false; }
+    if (manual || !oldGeneration || !state.data || oldGeneration !== state.data.meta.generated_at_et ||
+        oldError !== state.refreshError || oldAuditError !== state.auditError || (!oldAudit && state.audit)) render();
+    else {
+      updateStamp();
+      var notice = $("#snapshotNotice");
+      if (notice) notice.innerHTML = snapshotWarning();
     }
-    if (btn) btn.textContent = "Refresh";
-    render();
   }
 
   function onClick(ev) {
@@ -967,6 +1010,9 @@
     }
     var act = t.getAttribute("data-act");
     if (act === "sport") { state.sport = t.getAttribute("data-sport"); render(); }
+    else if (act === "signals-view") { setView("signals"); }
+    else if (act === "scope") { state.scope = t.getAttribute("data-scope"); render(); }
+    else if (act === "save") { var key = t.getAttribute("data-id"); if (state.saved[key]) delete state.saved[key]; else state.saved[key] = true; saveSaved(); render(); }
     else if (act === "sig-sport") { state.sigSport = t.getAttribute("data-sport"); render(); }
     else if (act === "toggle") {
       var id = t.getAttribute("data-id");
@@ -1034,12 +1080,16 @@
 
   function boot() {
     loadBankroll();
+    loadSaved();
     var hash = (location.hash || "").replace("#", "");
     if (["slate", "signals", "calc", "perf", "audit"].indexOf(hash) !== -1) state.view = hash;
     document.addEventListener("click", onClick);
     document.addEventListener("input", onInput);
     document.addEventListener("change", onChange);
     loadData(false);
+    setInterval(function () {
+      if (!document.hidden && !state.refreshing && !/^(INPUT|SELECT|TEXTAREA)$/.test((document.activeElement || {}).tagName || "")) loadData(false);
+    }, 60000);
   }
 
   if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", boot);
