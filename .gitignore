@@ -1,0 +1,23 @@
+# Secrets and private data — never publish
+.env
+.env.*
+*.pem
+*.key
+*token*
+*secret*
+credentials*
+*.sqlite
+*.sqlite3
+*.db
+*.db-journal
+
+# Local / OS
+.DS_Store
+Thumbs.db
+__pycache__/
+*.pyc
+node_modules/
+.vscode/
+.idea/
+
+.check/
