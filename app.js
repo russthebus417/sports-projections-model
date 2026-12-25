@@ -6,7 +6,6 @@
   var SAVED_KEY = "spm_saved_games_v1";
   var state = {
     data: null,
-    audit: null,
     view: "slate",
     sport: "all",
     query: "",
@@ -31,7 +30,6 @@
     calc: { odds: "-110", prob: "55", oddsA: "-110", oddsB: "-110", side: "a" },
     loadedAt: null,
     error: null,
-    auditError: null,
     bets: [],
     guard: {},
     betKind: "paper",
@@ -1217,192 +1215,68 @@
   }
 
   function renderCalc() {
-    var r = calcResults();
-    var html = '<div class="banner"><strong>Paper-tracking mode.</strong> This calculator assumes a two-outcome market with no pushes. It does not place bets or change stored paper stakes.</div>';
-    html += "<h2>Bankroll &amp; Kelly</h2>";
-    html += '<div class="two-col">';
-    html += '<section class="card"><h3>Bankroll</h3>' +
-      '<div class="field"><label for="bankroll">Bankroll ($)</label><input id="bankroll" type="number" min="0" step="10" inputmode="decimal" value="' + esc(state.bankroll) + '" data-act="bankroll"></div>' +
-      '<p class="muted small">Saved on this device. Suggested stakes update from this amount.</p>' +
-      exposureBlock() + "</section>";
-
-    html += '<section class="card"><h3>Custom bet EV &amp; quarter-Kelly</h3>' +
-      '<div class="toolbar">' +
-      '<div class="field"><label for="odds">American odds</label><input id="odds" type="text" inputmode="decimal" value="' + esc(state.calc.odds) + '" data-act="calc-odds"></div>' +
-      '<div class="field"><label for="prob">Model probability (%)</label><input id="prob" type="number" min="0" max="100" step="0.1" inputmode="decimal" value="' + esc(state.calc.prob) + '" data-act="calc-prob"></div>' +
-      "</div>" +
-      '<div class="calc-out">' +
-        '<div class="stat"><div class="k">Decimal odds</div><div class="v">' + (r.bet.dec ? fixed(r.bet.dec, 3) : "—") + "</div></div>" +
-        '<div class="stat"><div class="k">EV</div><div class="v">' + signedPct(r.bet.ev) + "</div></div>" +
-        '<div class="stat"><div class="k">Full Kelly</div><div class="v">' + (r.bet.kelly == null ? "—" : pct(r.bet.kelly, 2)) + "</div></div>" +
-        '<div class="stat"><div class="k">Quarter-Kelly</div><div class="v">' + (r.bet.qkelly == null ? "—" : pct(r.bet.qkelly, 2)) + "</div></div>" +
-        '<div class="stat"><div class="k">Quarter-Kelly amount</div><div class="v">' + (r.bet.qkelly == null ? "—" : money(r.bet.qkelly * state.bankroll)) + "</div></div>" +
-        '<div class="stat"><div class="k">Fair odds from prob</div><div class="v">' + american(r.bet.fairOdds) + "</div></div>" +
-      "</div>" +
-      '<p class="muted small">Quarter-Kelly is shown before the model\'s exposure caps. Negative Kelly is floored at 0%.</p>' +
-      "<h3>Two-way devig</h3>" +
-      '<div class="toolbar">' +
-      '<div class="field"><label for="oddsA">Side A American odds</label><input id="oddsA" type="text" inputmode="decimal" value="' + esc(state.calc.oddsA) + '" data-act="calc-oddsA"></div>' +
-      '<div class="field"><label for="oddsB">Side B American odds</label><input id="oddsB" type="text" inputmode="decimal" value="' + esc(state.calc.oddsB) + '" data-act="calc-oddsB"></div>' +
-      "</div>" +
-      '<div class="calc-out">' +
-        '<div class="stat"><div class="k">Implied A</div><div class="v">' + pct(r.devig.ia) + "</div></div>" +
-        '<div class="stat"><div class="k">Implied B</div><div class="v">' + pct(r.devig.ib) + "</div></div>" +
-        '<div class="stat"><div class="k">Vig</div><div class="v">' + pct(r.devig.vig) + "</div></div>" +
-        '<div class="stat"><div class="k">Fair A / Fair B</div><div class="v" style="font-size:.95rem">' + pct(r.devig.fairA) + " / " + pct(r.devig.fairB) + "</div></div>" +
-      "</div>" +
-      '<p class="muted small">Fair probabilities use proportional devig: implied probability divided by the sum of both implied probabilities.</p>' +
-      "</section></div>";
-    return html;
+    var r = calcResults(), ev = r.bet.ev, stake = r.bet.qkelly == null ? null : Math.min(r.bet.qkelly, CAPS.bet) * state.bankroll;
+    function text(id, label, v, act) { return '<div class="field"><label for="' + id + '">' + label + '</label><input id="' + id + '" type="text" inputmode="text" autocomplete="off" value="' + esc(v) + '" data-act="' + act + '"></div>'; }
+    var say = ev == null ? "Enter odds like -110 or +150, and a chance from 0 to 100." :
+      ev > 0 ? "Worth it if your " + esc(state.calc.prob) + "% is right. You'd expect to make " + money(ev * 100) + " per $100 bet over time." : ev < 0 ? "Not worth it. You'd expect to lose " + money(-ev * 100) + " per $100 bet over time." : "Break even. There's no edge either way.";
+    var html = '<h2>Calculator</h2><section class="card"><h3>Is this bet worth it?</h3><div class="toolbar">' + text("odds", "Odds", state.calc.odds, "calc-odds") +
+      '<div class="field"><label for="prob">Your win chance (%)</label><input id="prob" type="text" inputmode="decimal" autocomplete="off" value="' + esc(state.calc.prob) + '" data-act="calc-prob"></div></div>' +
+      '<p class="calc-say ' + (ev > 0 ? "up" : ev < 0 ? "down" : "") + '">' + say + "</p>" +
+      '<div class="kpi">' + kpi("Edge", signedPct(ev)) + kpi("Break-even chance", r.bet.dec ? pct(1 / r.bet.dec) : "—") + kpi("Fair odds", american(r.bet.fairOdds)) + kpi("Suggested stake", stake == null ? "—" : money(stake)) + "</div>" +
+      '<p class="muted small">The stake is a cautious quarter-Kelly amount and never goes over 1% of your bankroll.</p></section>';
+    html += '<section class="card"><h3>What are the true odds?</h3><p class="section-note">Enter both sides of a bet to remove the sportsbook\'s fee.</p><div class="toolbar">' + text("oddsA", "Side A odds", state.calc.oddsA, "calc-oddsA") + text("oddsB", "Side B odds", state.calc.oddsB, "calc-oddsB") + "</div>" +
+      '<div class="kpi three">' + kpi("Side A chance", pct(r.devig.fairA)) + kpi("Side B chance", pct(r.devig.fairB)) + kpi("Book's fee", pct(r.devig.vig)) + "</div></section>";
+    return html + '<section class="card"><h3>Your bankroll</h3><div class="field"><label for="bankroll">Total set aside for betting ($)</label><input id="bankroll" type="number" min="0" step="10" inputmode="decimal" value="' + esc(state.bankroll) + '" data-act="bankroll"></div>' +
+      '<p class="muted small">Saved on this device. Suggested stakes everywhere use this amount.</p></section>';
   }
 
   function kpi(label, value) {
     return '<div class="stat"><div class="k">' + esc(label) + '</div><div class="v">' + value + "</div></div>";
   }
 
-  function windowBlock(name, w) {
-    w = w || {};
-    var rec = w.record || {};
-    return '<section class="card"><h3>' + esc(name) + "</h3>" +
-      '<div class="kpi">' +
-        kpi("Graded games", String(w.n_games == null ? 0 : w.n_games)) +
-        kpi("Bets", String(w.n_bets == null ? 0 : w.n_bets)) +
-        kpi("Record", (rec.w || 0) + "-" + (rec.l || 0) + "-" + (rec.p || 0)) +
-        kpi("Flat ROI", w.roi_flat == null ? "—" : signedPct(w.roi_flat)) +
-        kpi("Kelly ROI", w.roi_kelly == null ? "—" : signedPct(w.roi_kelly)) +
-        kpi("Mean CLV (prob)", w.mean_clv_prob == null ? "—" : signedPct(w.mean_clv_prob)) +
-        kpi("Mean CLV (points)", w.mean_clv_points == null ? "—" : fixed(w.mean_clv_points, 2)) +
-        kpi("Brier", w.brier == null ? "—" : fixed(w.brier, 4)) +
-      "</div>" +
-      (w.insufficient ? '<p class="muted small">Insufficient graded sample.</p>' : "") +
-      reliability(w.reliability) +
-      "</section>";
-  }
-
   function reliability(bins) {
-    if (!bins || !bins.length) return '<p class="muted small">No reliability bins yet.</p>';
-    return '<table class="data"><thead><tr><th>Bin</th><th>N</th><th>Predicted</th><th>Observed</th></tr></thead><tbody>' +
-      bins.map(function (b) {
-        return "<tr><td>" + esc(b.bin || b.label || "") + "</td><td>" + esc(b.n == null ? "" : b.n) + "</td><td>" + pct(b.pred != null ? b.pred : b.mean_pred) + "</td><td>" + pct(b.obs != null ? b.obs : b.mean_obs) + "</td></tr>";
-      }).join("") + "</tbody></table>";
+    if (!bins || !bins.length) return "";
+    return '<h3>Did its percentages hold up?</h3><table class="data"><thead><tr><th>Predictions</th><th>It said</th><th>It happened</th></tr></thead><tbody>' + bins.map(function (b) {
+      return "<tr><td>" + esc(b.n == null ? "" : b.n) + "</td><td>" + pct(b.pred != null ? b.pred : b.mean_pred, 0) + "</td><td>" + pct(b.obs != null ? b.obs : b.mean_obs, 0) + "</td></tr>";
+    }).join("") + "</tbody></table>";
   }
 
   function renderPerf() {
-    var p = state.data.performance || {};
-    var meta = state.data.meta || {};
-    var graded = p.graded_games || 0;
-    var html = '<div class="banner"><strong>Live prospective paper-tracking.</strong> Only games graded after the prediction was made count here.</div>';
-    html += recordSwitch() + "<h2>Live record</h2>" + watchRecord() + "<h3>The model</h3>";
-    html += '<p class="section-note">Drift status: <b>' + esc((meta.drift_status && meta.drift_status.level) || "unknown") + "</b> · evaluation runs: " + esc(p.evaluation_runs == null ? "—" : p.evaluation_runs) + "</p>";
-    if (!graded) {
-      html += '<div class="empty"><b>Waiting on finished games.</b><br>' + esc(p.message || "No completed games have been graded yet.") +
-        "<br>Graded games: <b>0</b>. Rolling returns, CLV, and reliability stay blank until a stored pregame prediction has a final score.</div>";
+    var p = state.data.performance || {}, w = p.windows || {}, graded = p.graded_games || 0;
+    var html = "<h2>Record</h2>" + recordSwitch() + watchRecord() + '<section class="card"><h3>The model\'s edges</h3>';
+    if (!graded) html += "<p>No finished games graded yet. Results appear here after final scores come in.</p>";
+    else {
+      html += '<div class="table-scroll"><table class="data"><thead><tr><th></th><th>Games</th><th>Record</th><th>Return</th></tr></thead><tbody>' + [["Last 7 days", w["7d"]], ["Last 30 days", w["30d"]], ["Season", w.season]].map(function (x) {
+        var b = x[1] || {}, r = b.record || {};
+        return "<tr><td>" + x[0] + "</td><td>" + (b.n_games || 0) + "</td><td>" + (r.w || 0) + "-" + (r.l || 0) + (r.p ? "-" + r.p : "") + "</td><td>" + (b.roi_flat == null ? "—" : signedPct(b.roi_flat)) + "</td></tr>";
+      }).join("") + "</tbody></table></div>" + reliability((w.season || {}).reliability) + '<p class="muted small">Return assumes the same stake on every flagged bet.</p>';
     }
-    var windows = p.windows || {};
-    html += '<div class="grid" style="margin-top:12px">' +
-      windowBlock("Rolling 7 days", windows["7d"]) +
-      windowBlock("Rolling 30 days", windows["30d"]) +
-      windowBlock("Season", windows.season) +
-      "</div>";
-    html += "<h3>By sport (season)</h3><div class=\"grid cards\">";
-    var bySport = p.by_sport || {};
-    ["nfl", "nba", "nhl", "mlb"].forEach(function (s) {
-      var w = (bySport[s] && bySport[s].season) || {};
-      html += '<section class="card"><b>' + sportLabel(s) + "</b><div class=\"muted small\">Graded games " + (w.n_games || 0) + " · bets " + (w.n_bets || 0) + "</div></section>";
-    });
-    html += "</div>";
-    var ledger = state.data.paper_positions_history || [];
-    html += "<h3>Paper-position ledger</h3>";
-    if (!ledger.length) {
-      html += '<div class="empty">No persisted paper-position history is stored yet.</div>';
-    } else {
-      html += '<div class="card table-scroll"><table class="data"><thead><tr><th>Sport</th><th>Market</th><th>Side</th><th>Book</th><th>Price</th><th>Tier</th><th>Stake</th></tr></thead><tbody>' +
-        ledger.map(function (r) {
-          return "<tr><td>" + esc(sportLabel(r.sport)) + "</td><td>" + esc(r.market) + "</td><td>" + esc(r.side) + "</td><td>" + esc(r.book) + "</td><td>" + american(r.price) + "</td><td>" + esc(r.tier) + "</td><td>" + pct(r.stake_fraction, 2) + "</td></tr>";
-        }).join("") + "</tbody></table></div>";
-    }
-    html += '<p class="foot">Current slate paper stakes are on the Signals tab and are not graded results.</p>';
-    return html;
-  }
-
-  function splitName(label) {
-    if (label === "untouched_test") return "Untouched test";
-    if (label === "historical_holdout_not_prospective") return "Historical holdout, not prospective";
-    return label || "—";
-  }
-
-  function oddsCount(sport) {
-    if (!state.audit || !state.audit.sports || !state.audit.sports[sport]) return null;
-    var s = state.audit.sports[sport];
-    var key = sport === "nfl" ? "historical_holdout_not_prospective" : "untouched_test";
-    var te = s[key] || {};
-    return te.n_with_odds;
+    return html + "</section>";
   }
 
   function renderAudit() {
-    var hb = state.data.historical_backtest || {};
-    var sports = hb.sports || {};
-    var html = '<div class="banner"><strong>Historical backtest &amp; challenger audit.</strong> ' + esc(hb.note || "Strictly separate from live prospective paper-tracking.") + " The system remains in paper-tracking mode.</div>";
-    html += recordSwitch() + "<h2>Backtest</h2>";
-    html += '<p class="section-note">V2.5 ' + esc(hb.version || "") + ". Parameters were frozen before the untouched test was scored. Lower Brier is better.</p>";
-    html += '<div class="card"><h3>What we changed on Dec 25, 2026</h3><p class="small">On past games the model didn\'t reliably beat the market in any sport, so its opinion now counts for much less. Returns below used the old settings. Rerun with the new ones on the same test games: NBA made no bets, NHL lost 3.4% and MLB lost 4.8%.</p><p class="small">We also tested prices 1–5% better than other books suggest. Across 1,015 past NBA, NHL and MLB bets they returned +2.1%, against −3.4% for ordinary prices. The likely range runs from −3.5% to +8.4%, and the latest 225 lost 2.5%, so it isn\'t proven. There wasn\'t enough NFL price history to test.</p></div>';
-    if (state.auditError) html += '<p class="muted small">Odds-covered counts from the backtest report could not be loaded. Game counts below are from the dashboard audit summary.</p>';
-    html += '<div class="audit-cards mobile-only">';
-    ["nba", "nhl", "mlb", "nfl"].forEach(function (s) {
-      var r = sports[s];
-      if (!r) return;
-      var odds = oddsCount(s);
-      html += '<section class="card"><div class="card-head"><b>' + sportLabel(s) + '</b><span class="badge none">' + esc(splitName(r.split_label)) + '</span></div>' +
-        '<div class="kv">' +
-        '<div><span>Games</span>' + esc(r.n_games) + '</div>' +
-        '<div><span>With odds</span>' + (odds == null ? "—" : esc(odds)) + '</div>' +
-        '<div><span>ML Brier (close)</span>' + fixed(r.ml_brier, 4) + " (" + fixed(r.ml_close, 4) + ')</div>' +
-        '<div><span>Spread Brier (close)</span>' + fixed(r.spread_brier, 4) + " (" + fixed(r.spread_close, 4) + ')</div>' +
-        '<div><span>Total Brier (close)</span>' + fixed(r.total_brier, 4) + " (" + fixed(r.total_close, 4) + ')</div>' +
-        '<div><span>Sizing return</span>' + signedPct(r.uk_return) + '</div>' +
-        '</div></section>';
-    });
-    html += '</div>';
-    html += '<div class="desktop-only card table-scroll"><table class="data"><thead><tr><th>Sport</th><th>Split</th><th>Games</th><th>With odds</th><th>ML Brier (close)</th><th>Spread Brier (close)</th><th>Total Brier (close)</th><th>Sizing return</th></tr></thead><tbody>';
-
-    ["nba", "nhl", "mlb", "nfl"].forEach(function (s) {
-      var r = sports[s];
-      if (!r) return;
-      var odds = oddsCount(s);
-      html += "<tr><td><b>" + sportLabel(s) + "</b></td><td>" + esc(splitName(r.split_label)) + "</td><td>" + esc(r.n_games) + "</td><td>" + (odds == null ? "—" : esc(odds)) + "</td>" +
-        "<td>" + fixed(r.ml_brier, 4) + " (" + fixed(r.ml_close, 4) + ")</td>" +
-        "<td>" + fixed(r.spread_brier, 4) + " (" + fixed(r.spread_close, 4) + ")</td>" +
-        "<td>" + fixed(r.total_brier, 4) + " (" + fixed(r.total_close, 4) + ")</td>" +
-        "<td>" + signedPct(r.uk_return) + "</td></tr>";
-    });
-    html += "</tbody></table></div>";
-    html += '<p class="section-note" style="margin-top:8px">NFL primary untouched test is forward-only: 2026 Weeks 16–18 and playoffs, after the parameter freeze. The 2025 Weeks 16–18 + playoffs holdout is not prospective.</p>';
-
-    var nhl = sports.nhl || {};
-    html += '<section class="card"><h3>NHL Randomized-PIT coverage</h3>' +
-      '<p class="small">Untouched test, ' + esc(nhl.n_games) + ' games. Targets are 50% and 80%.</p>' +
-      '<div class="kpi">' +
-        kpi("Margin 50%", pct(nhl.pit_50_margin)) +
-        kpi("Margin 80%", pct(nhl.pit_80_margin)) +
-        kpi("Total 50%", pct(nhl.pit_50_total)) +
-        kpi("Total 80%", pct(nhl.pit_80_total)) +
-      "</div></section>";
-
-    var nba = sports.nba || {};
-    if (nba.nba_inj_delta != null) {
-      html += '<p class="section-note">NBA injury-join development delta stored in the audit: ' + fixed(nba.nba_inj_delta, 5) + " Brier.</p>";
-    }
-
-    var ch = hb.challengers || [];
-    html += "<h3>Pure-NumPy ML challengers</h3>";
-    html += '<p class="section-note">' + ch.length + " challengers. Promotion requires beating the champion on the untouched split and passing the error-correlation gate. Review the stored status for each challenger.</p>";
-    html += '<div class="card table-scroll"><table class="data"><thead><tr><th>Sport</th><th>Challenger</th><th>Status</th><th>Weight</th><th>Brier C</th><th>Brier A/B</th><th>Δ log-loss</th><th>p</th><th>Corr</th></tr></thead><tbody>';
-    ch.forEach(function (c) {
-      html += "<tr><td>" + esc(sportLabel(c.sport)) + "</td><td>" + esc(c.challenger) + "</td><td>" + esc(c.status) + "</td><td>" + fixed(c.w_C, 1) + "</td>" +
-        "<td>" + fixed(c.brier_C, 4) + "</td><td>" + fixed(c.brier_AB, 4) + "</td><td>" + fixed(c.delta_ll, 5) + "</td><td>" + fixed(c.p_ll, 4) + "</td><td>" + fixed(c.corr_CA, 4) + "</td></tr>";
-    });
-    html += "</tbody></table></div>";
-    html += '<p class="foot">Compare model and closing-line metrics on the same stored split. Paper-tracking continues.</p>';
+    var hb = state.data.historical_backtest || {}, sports = hb.sports || {}, nhl = sports.nhl || {}, ch = hb.challengers || [];
+    var order = ["nfl", "nba", "nhl", "mlb"].filter(function (k) { return sports[k]; });
+    var html = "<h2>Record</h2>" + recordSwitch() + '<section class="card"><h3>What past games showed</h3>' +
+      "<p><b>The model:</b> it didn't reliably beat the market in any sport, so its opinion now counts for much less.</p>" +
+      "<p><b>Prices to watch:</b> 1,015 past NBA, NHL and MLB bets returned +2.1%, against −3.4% for ordinary prices. That's promising, not proven. The likely range runs from −3.5% to +8.4%, and the latest 225 lost 2.5%. There wasn't enough NFL price history to test.</p></section>";
+    if (!order.length) return html + '<div class="empty">The older test results didn\'t load. Try Refresh.</div>';
+    html += '<section class="card"><h3>Model against market</h3><p class="section-note">How far off each was at picking winners. Lower is better.</p><table class="data"><thead><tr><th></th><th>Games</th><th>Model</th><th>Market</th></tr></thead><tbody>' + order.map(function (k) {
+      var r = sports[k], m = r.ml_brier < r.ml_close;
+      return "<tr><td><b>" + sportLabel(k) + "</b></td><td>" + esc(r.n_games) + '</td><td class="' + (m ? "best" : "") + '">' + fixed(r.ml_brier, 3) + '</td><td class="' + (m ? "" : "best") + '">' + fixed(r.ml_close, 3) + "</td></tr>";
+    }).join("") + '</tbody></table><p class="muted small">The better number is highlighted.</p></section>';
+    html += '<section class="card"><h3>Returns on those games</h3><table class="data"><thead><tr><th></th><th>Old settings</th><th>New settings</th></tr></thead><tbody>' + order.map(function (k) {
+      return "<tr><td><b>" + sportLabel(k) + "</b></td><td>" + signedPct(sports[k].uk_return) + "</td><td>" + ({ nba: "No bets", nhl: "−3.4%", mlb: "−4.8%", nfl: "No bets" }[k]) + "</td></tr>";
+    }).join("") + "</tbody></table></section>";
+    html += '<details class="more"' + (state.open["m:tech"] ? " open" : "") + '><summary data-act="more" data-id="tech">Technical details</summary><h3>Brier scores, model (closing line)</h3><div class="table-scroll"><table class="data"><thead><tr><th></th><th>Winner</th><th>Spread</th><th>Total</th></tr></thead><tbody>' + order.map(function (k) {
+      var r = sports[k]; function c(a, b) { return "<td>" + fixed(a, 4) + " (" + fixed(b, 4) + ")</td>"; }
+      return "<tr><td>" + sportLabel(k) + "</td>" + c(r.ml_brier, r.ml_close) + c(r.spread_brier, r.spread_close) + c(r.total_brier, r.total_close) + "</tr>";
+    }).join("") + "</tbody></table></div>" +
+      '<p class="muted small">NFL uses 2025 weeks 16–18 and playoffs. NFL 2026 weeks 16 onward are being kept as a forward-only test.</p>' +
+      (nhl.pit_50_margin != null ? '<p class="small">NHL range check: ' + pct(nhl.pit_50_margin) + " of margins landed in the 50% range and " + pct(nhl.pit_80_margin) + " in the 80% range.</p>" : "") +
+      (ch.length ? '<h3>Other models tested</h3><p class="muted small">None met every test needed to replace the current one.</p><div class="table-scroll"><table class="data"><thead><tr><th>Sport</th><th>Model</th><th>Brier</th><th>Current</th></tr></thead><tbody>' + ch.map(function (c) {
+        return "<tr><td>" + esc(sportLabel(c.sport)) + "</td><td>" + esc(String(c.challenger).replace(/^C\d\w?_/, "").replace(/_/g, " ")) + "</td><td>" + fixed(c.brier_C, 4) + "</td><td>" + fixed(c.brier_AB, 4) + "</td></tr>";
+      }).join("") + "</tbody></table></div>" : "") + "</details>";
     return html;
   }
 
@@ -1556,8 +1430,7 @@
     var btn = $("#refreshBtn");
     if (btn) { btn.textContent = "Checking…"; btn.disabled = true; }
     var oldGeneration = state.data && state.data.meta.generated_at_et;
-    var oldError = state.refreshError, oldAuditError = state.auditError;
-    var oldAudit = state.audit;
+    var oldError = state.refreshError;
     var changed = false;
     async function fetchDashboard() {
       try {
@@ -1586,20 +1459,11 @@
         if (!state.data) state.error = "Could not load projections: " + state.refreshError;
       }
     }
-    await Promise.all([
-      fetchDashboard(),
-      getJSON("./data/backtest_v25_report.json").then(function (data) {
-        state.audit = data;
-        state.auditError = null;
-      }).catch(function (e) {
-        state.audit = null;
-        state.auditError = String(e && e.message ? e.message : e);
-      })
-    ]);
+    await fetchDashboard();
     state.refreshing = false;
     if (btn) { btn.textContent = "Refresh"; btn.disabled = false; }
     if (manual || changed || !oldGeneration || !state.data || oldGeneration !== state.data.meta.generated_at_et ||
-        oldError !== state.refreshError || oldAuditError !== state.auditError || (!oldAudit && state.audit)) {
+        oldError !== state.refreshError) {
       if (!manual && editingField() && state.data) liveRender(); else render();
     } else renderStatus();
   }

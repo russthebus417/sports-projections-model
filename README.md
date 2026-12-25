@@ -40,7 +40,7 @@ Team and player badges are plain color tiles with letters. No official logos or 
 ## Data
 
 - `data/dashboard.json` — slate, signals, live performance, and the historical audit summary.
-- `data/backtest_v25_report.json` — V2.5 backtest report, used for odds-covered test counts.
+- `data/backtest_v25_report.json` — V2.5 backtest report.
 
 The page checks both published JSON files on load, when Refresh is tapped, and approximately every minute while visible and not editing a field. Refresh does **not** trigger the projection engine. The header shows the original dashboard publication timestamp in Eastern Time. A snapshot older than 30 minutes, an invalid timestamp, or a failed subsequent refresh produces a visible warning; the last successfully loaded slate is retained in memory on refresh failure. Quote age refers to the age recorded at snapshot generation, not the current age.
 
@@ -70,7 +70,7 @@ The website can receive validated snapshots through real-time Server-Sent Events
 
 ## Zero-budget automatic model refresh
 
-The V2.5 engine is in `model/`. The workflow `.github/workflows/free-projections.yml` uses public standard GitHub runners and the model's free feed routes only. It runs on a half-hour schedule (and can be dispatched manually); schedules may be late. It gathers pregame data, performs the actual model pipeline, attempts periodic grading, and publishes **only the validated public dashboard JSON** to the separate `model-data` branch. The web app reads that branch and falls back to the existing published JSON. A failed or empty update cannot erase the last successful dashboard. No paid odds key is used.
+The V2.5 engine is in `model/`. The workflow `.github/workflows/free-projections.yml` uses public standard GitHub runners and the model's free feed routes only. It runs every 15 minutes from about 10 AM to 1 AM Eastern and hourly overnight (and can be dispatched manually); schedules may be late. It gathers pregame data, performs the actual model pipeline, attempts periodic grading, and publishes **only the validated public dashboard JSON** to the separate `model-data` branch. The web app reads that branch and falls back to the existing published JSON. A failed or empty update cannot erase the last successful dashboard. No paid odds key is used.
 
 A Render gateway is optional: configure the free gateway with a private writer token, put `LIVE_BASE_URL` and `PUBLISH_TOKEN` in GitHub Actions secrets, then configure its URL in `data/live-config.json`. Until then the app reads the automatically generated branch. Render free hosting may sleep, so it is a delivery option, not a guaranteed always-on engine. It does not make the underlying free upstream feeds instant.
 

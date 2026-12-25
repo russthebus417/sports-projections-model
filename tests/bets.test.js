@@ -182,6 +182,10 @@ const finished = (h, a) => game({start_utc: new Date(Date.now() - 4 * HOUR).toIS
   assert.match(rec.html(), /2-1-0/); assert.match(rec.html(), /\+30\.0%/); assert.match(rec.html(), /Too few to judge/); assert.match(rec.html(), /&lt;b&gt;X/);
   assert.match((await launch(snap([game()], []), {}, "#perf")).html(), /starts with the next update/);
 
+  // Calculator answers in plain words, and its stake respects the 1% limit.
+  const cal = await launch(snap([game()], []), {}, "#calc");
+  assert.match(cal.html(), /Worth it if your 55% is right\. You'd expect to make \$5\.00 per \$100/); assert.match(cal.html(), /Suggested stake<\/div><div class="v">\$10\.00/);
+
   // Text from stored data is escaped.
   const evil = await launch(snap([game()], []), {spm_bets_v1: JSON.stringify([bet({book: "<img src=x onerror=1>"})])}, "#bets");
   assert.doesNotMatch(evil.html(), /<img/);
