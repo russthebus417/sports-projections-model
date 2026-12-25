@@ -163,6 +163,33 @@ def _best_quotes(lines: list[MarketLine], market: str, side_a: str, side_b: str,
     return [{k: v for k, v in q.items() if k != "key"} for q in best.values()]
 
 
+def _book_quotes(lines: list[MarketLine], market: str, home: str, ref: datetime, max_age: float) -> list[dict]:
+    """Every book's two-sided quote for one market, for line shopping. a=away/over, b=home/under."""
+    out = []
+    for ln in lines:
+        if market == "moneyline":
+            la = lb = None
+            pa, pb = ln.ml_away, ln.ml_home
+        elif market == "spread":
+            if ln.spread_home is None:
+                continue
+            la, lb = -ln.spread_home, ln.spread_home
+            pa, pb = ln.spread_away_price, ln.spread_home_price
+        else:
+            if ln.total is None:
+                continue
+            la = lb = ln.total
+            pa, pb = ln.over_price, ln.under_price
+        if pa is None and pb is None:
+            continue
+        age, _ = quote_age_minutes(ln.last_update, ln.captured_utc or None, ref)
+        out.append({"book": display_book(ln.book),
+                    "a": {"line": la, "price": int(pa) if pa is not None else None},
+                    "b": {"line": lb, "price": int(pb) if pb is not None else None},
+                    "stale": age > max_age})
+    return sorted(out, key=lambda q: q["book"])
+
+
 def D_dec(price):
     try:
         return (1 + price / 100.0) if price > 0 else (1 + 100.0 / abs(price))
@@ -210,6 +237,7 @@ def _alert_row(a: dict, downgrade: bool, lines_by_book: dict, ref: datetime, max
         "runners_up": [q(x) for x in (a.get("runners_up") or [])][:3],
         "all_quotes": [q(x) for x in (a.get("all_quotes") or [])],
         "reason": a.get("reason") or "", "quarantine_reason": a.get("quarantine_reason"),
+        "stake_hold_reason": a.get("stake_hold_reason"),
         "historical_comparable": None,
         "uncertainty_kelly_stake": a.get("uncertainty_kelly_stake"),
     }
@@ -314,6 +342,7 @@ def build_card(con, g: dict, snap: dict | None, downgrade: bool, results: dict) 
         card["data_quality_badge"] = "degraded"
     else:
         card["data_quality_badge"] = "good"
+    card["data_quality_reasons"] = [str(r) for r in (dq.get("degraded_reasons") or [])][:8]
 
     cons = {}
     kept_by_market: dict = {}
@@ -406,6 +435,7 @@ def build_card(con, g: dict, snap: dict | None, downgrade: bool, results: dict) 
                           "books": [display_book(b) for b in (c.books if c is not None else [])]},
             "best": _best_quotes(kept_by_market.get(m, lines) if kept_by_market else lines, m,
                                  labels["a"], labels["b"], home, away, ref, max_age),
+            "books": _book_quotes(kept_by_market.get(m, lines) if kept_by_market else lines, m, home, ref, max_age),
         })
     rows = [_alert_row(a, downgrade, lines_by_book, ref, max_age) for a in alerts]
     card["alerts"] = [r for r in rows if r["tier"] != "suspect"]
@@ -526,6 +556,39 @@ def _empty_block():
             "max_drawdown_units": None, "mean_clv_prob": None, "mean_clv_points": None, "clv_coverage": None,
             "brier": None, "brier_market": None, "brier_skill": None, "log_loss": None, "log_loss_market": None,
             "ece": None, "cal_slope": None, "cal_intercept": None, "reliability": [], "insufficient": True}
+
+
+RECENT_DAYS = 10
+
+
+def _recent_finals(con, sports: list[str], d0: date, reg: dict, results: dict) -> list[dict]:
+    """Finished games from the last few days with the last pregame market we stored.
+
+    Lets the site settle logged bets and compare them with the last pregame line.
+    That line is our last snapshot before the start, not an official closing price.
+    """
+    out = []
+    first = d0 - timedelta(days=RECENT_DAYS)
+    for g in con.execute("SELECT * FROM games ORDER BY start_utc").fetchall():
+        gd = E.et_date(g["start_utc"])
+        res = results.get((g["sport"], g["event_id"]))
+        if g["sport"] not in sports or gd is None or not first <= gd < d0:
+            continue
+        if not res or res.get("result_state") != "final":
+            continue
+        champ = reg.get(g["sport"], {}).get("champion")
+        snap = _latest_snapshot(con, g["sport"], g["event_id"], g["start_utc"], champ)
+        card = build_card(con, dict(g), snap, False, results)
+        out.append({
+            "sport": card["sport"], "event_id": card["event_id"],
+            "away": {"abbr": card["away"]["abbr"]}, "home": {"abbr": card["home"]["abbr"]},
+            "start_utc": card["start_utc"], "result": card["result"],
+            "snapshot_captured_at": card.get("snapshot_captured_at"),
+            "markets": [{"market": m["market"], "side_labels": m["side_labels"],
+                         "consensus": {k: m["consensus"].get(k) for k in ("line", "fair_prob_a", "fair_prob_b")}}
+                        for m in card["markets"]],
+        })
+    return out
 
 
 def build_dashboard(date_str: str | None = None, sports: list[str] | None = None, days: int = 1, con=None) -> dict:
@@ -649,8 +712,14 @@ def build_dashboard(date_str: str | None = None, sports: list[str] | None = None
                 "dq": c["data_quality_badge"],
                 "age_min": a.get("quote_age_min"),
                 "stake_fraction": a.get("stake_fraction") or 0.0,
+                "stake_hold_reason": a.get("stake_hold_reason"),
             })
     consolidated.sort(key=lambda r: (TIER_RANK.get(r["tier"], 0), r["ev"] or 0.0), reverse=True)
+
+    try:
+        recent = _recent_finals(con, sports, d0, reg, results)
+    except Exception:  # optional extra: never block today's slate
+        recent = []
 
     paper_history = []
     if "paper_positions" in tabs:
@@ -680,6 +749,7 @@ def build_dashboard(date_str: str | None = None, sports: list[str] | None = None
         "paper_positions_history": paper_history,
         "historical_backtest": _load_historical_backtest_summary(),
         "upcoming": upcoming,
+        "recent": recent,
         "archive": archive,
     }
     if own:

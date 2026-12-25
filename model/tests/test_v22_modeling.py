@@ -131,14 +131,15 @@ def test_disagreement_tier_demotion_and_sizing_haircut() -> None:
             MarketLine(book="betmgm", ml_home=-110, ml_away=-110),
         ],
     )
+    # Kept inside the model-vs-market gate so this isolates the disagreement haircut.
     p_agree = Projection(
         sport="nba", event_id="test_disagree", model_name="test",
-        proj_margin_home=9.5, proj_total=225.0, home_win_prob=0.78,
+        proj_margin_home=7.0, proj_total=225.0, home_win_prob=0.69,
         adjustments={"ensemble": {"ml": comb_agree}},
     )
     p_dis = Projection(
         sport="nba", event_id="test_disagree", model_name="test",
-        proj_margin_home=9.5, proj_total=225.0, home_win_prob=0.78,
+        proj_margin_home=7.0, proj_total=225.0, home_win_prob=0.69,
         adjustments={"ensemble": {"ml": comb_disagree}},
     )
     a_ok = [x for x in find_discrepancies(g, p_agree) if x.market == "moneyline"]

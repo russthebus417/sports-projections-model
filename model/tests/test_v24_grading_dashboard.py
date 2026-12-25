@@ -486,7 +486,29 @@ def test_dashboard_without_graded_games_says_so():
     print("PASS test_dashboard_without_graded_games_says_so")
 
 
+def test_recent_finals_carry_result_and_last_pregame_market():
+    with tempfile.TemporaryDirectory() as td:
+        con = _fresh_db(td)
+        start = "2026-12-24T22:00:00+00:00"
+        _game(con, "nba", "r1", start, "LAL", "PHI")
+        _snap(con, "rs1", "nba", "r1", "nba_netrtg_v1", "2026-12-24T21:00:00+00:00",
+              start, "LAL", "PHI", [_line("DraftKings", 1.5, 220.0)], [])
+        con.execute("INSERT INTO game_results (sport, event_id, source, result_state, home_score, away_score, fetched_at)"
+                    " VALUES ('nba','r1','test','final',110,104,'2026-12-25T06:00:00+00:00')")
+        con.commit()
+        d = dashboard.build_dashboard("2026-12-25", ["nba"], 1, con=con)
+        assert d["slate"] == [] and len(d["recent"]) == 1, d["recent"]
+        r = d["recent"][0]
+        assert (r["result"]["home_score"], r["result"]["away_score"]) == (110, 104)
+        lines = {m["market"]: m["consensus"]["line"] for m in r["markets"]}
+        assert lines["spread"] == 1.5 and lines["total"] == 220.0, lines
+        assert dashboard.build_dashboard("2027-01-20", ["nba"], 1, con=con)["recent"] == []
+        con.close()
+    print("PASS test_recent_finals_carry_result_and_last_pregame_market")
+
+
 TESTS = [
+    test_recent_finals_carry_result_and_last_pregame_market,
     test_migration_v3_additive_and_idempotent,
     test_settlement_push_rules,
     test_status_classification_and_mlb_postponed_trap,

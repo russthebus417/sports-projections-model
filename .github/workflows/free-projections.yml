@@ -53,7 +53,9 @@ jobs:
         working-directory: model
         env:
           SPORTS_MODEL_OFFLINE: "1"
-        run: python -m tests.test_automation_cycle
+        run: |
+          python -m tests.test_automation_cycle
+          python -m tests.test_risk_gates
       - name: Get previous public dashboard for safe fallback
         shell: bash
         run: |

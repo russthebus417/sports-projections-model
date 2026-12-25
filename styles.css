@@ -329,3 +329,68 @@ table.data th button { background: none; border: 0; color: inherit; font: inheri
 button:focus-visible, input:focus-visible, select:focus-visible { outline: 2px solid var(--accent2); outline-offset: 2px; }
 @media (max-width: 390px) { .mode-pill { display: none; } .topbar { padding-inline: 10px; } .game-card { padding: 10px; } .teamhead, .teamrow { grid-template-columns: minmax(0, 1fr) 43px 43px 56px; gap: 5px; } .teamrow strong { font-size: .98rem; } .winprob { font-size: .78rem; } .tab { padding-inline: 2px; font-size: .65rem; } }
 @media (min-width: 860px) { .scope { max-width: 520px; } .cheat-filters { max-width: 600px; } .slate-summary { max-width: 520px; } .game-card { padding: 15px; } }
+
+/* Companion: verdict first, then picks, bet log and limits. */
+.hero { margin: 2px 0 16px; padding: 18px 16px; border-radius: var(--radius); background: var(--card2); border: 1px solid var(--line); }
+.hero h2 { font-size: clamp(1.5rem, 6.4vw, 2.1rem); letter-spacing: -.03em; margin: 0; }
+.hero p { margin: 6px 0 0; color: #d5e0ee; }
+.hero .hero-record { margin-top: 10px; padding-top: 10px; border-top: 1px solid var(--line); font-size: .8rem; color: var(--muted); }
+.hero .details-link { padding-left: 0; text-align: left; white-space: normal; }
+.text-link { background: none; border: 0; padding: 12px 4px; margin: -12px 0; color: var(--accent); font-weight: 700; }
+.picks { margin-bottom: 18px; }
+.pick-card { min-width: 0; background: var(--card); border: 1px solid var(--line); border-radius: var(--radius); padding: 14px; }
+.pick-card.pick { border-color: #2c7f76; }
+.pick-top { display: flex; align-items: center; flex-wrap: wrap; gap: 4px 9px; }
+.pick-top .meta-line { margin: 0; }
+.pick-card h3 { font-size: 1.15rem; margin: 9px 0 0; }
+.pick-card p { margin: 6px 0 0; font-size: .88rem; color: #d5e0ee; }
+.pick-card p.muted { color: var(--muted); font-size: .78rem; }
+.pick-price { font-weight: 500; font-size: .88rem; color: var(--muted); }
+.pick-nums { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; margin-top: 10px; }
+.pick-nums .k { text-transform: none; font-weight: 600; }
+.pick-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-top: 10px; }
+.verdict { display: inline-block; font-size: .74rem; font-weight: 800; border-radius: 999px; padding: 3px 9px; white-space: nowrap; }
+.verdict.pick { background: #0f3b36; color: #5eead4; border: 0; }
+.verdict.lean { background: #1c2942; color: #cbd5e1; }
+.verdict.held { background: #3a2e0c; color: #fde68a; }
+.game-signals { background: var(--bg2); border-color: var(--line); }
+.quick-sig + .quick-sig { border-top-color: var(--line); }
+.quick-sig div > span:not(.badge):not(.verdict) { color: var(--muted); font-size: .72rem; }
+.quick-sig div > span.verdict { display: inline-block; font-size: .66rem; }
+.quick-sig div > span.verdict.pick { color: #5eead4; } .quick-sig div > span.verdict.held { color: #fde68a; }
+.changes { border: 1px solid #28506f; background: #10263a; border-radius: 12px; padding: 10px 12px; margin-bottom: 12px; font-size: .86rem; }
+.changes ul { margin: 4px 0 0; padding-left: 18px; }
+.scope.two { grid-template-columns: repeat(2, minmax(0, 1fr)); margin: 0 0 14px; max-width: 520px; }
+.bet-form { margin-bottom: 16px; }
+.bet-form h3, .exposure h3 { margin-top: 0; }
+.field.wide { flex-basis: 100%; }
+.bet b { overflow-wrap: anywhere; }
+.bet p { margin: 7px 0 0; }
+.bet-result { text-align: right; flex: none; font-variant-numeric: tabular-nums; }
+.bet-result span { display: block; font-size: .86rem; color: var(--muted); }
+.bet-result.W b, .up { color: var(--good); } .bet-result.L b, .down { color: var(--bad); }
+.bet-actions { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; }
+.bet-actions button { min-height: 44px; border: 1px solid var(--line); background: var(--bg2); border-radius: 10px; padding: 6px 12px; font-size: .82rem; font-weight: 650; }
+.kpi + .section-note { margin-top: 10px; }
+.exposure { margin-top: 16px; }
+.help-line { font-size: .82rem; color: var(--muted); }
+.help-line a { color: var(--accent); font-weight: 700; }
+.shop { margin-top: 6px; } .shop td, .shop th { padding: 6px 4px; font-variant-numeric: tabular-nums; }
+.shop td.best { color: var(--accent); font-weight: 800; }
+input::placeholder { color: #8ea0ba; }
+@media (max-width: 390px) { .field { min-width: 120px; flex-basis: 120px; } .cheat-filters .field { min-width: 92px; } }
+
+/* Color badges with letters stand in for logos and photos. */
+.team-badge, .player-badge { display: inline-grid; place-items: center; flex: none; width: 40px; height: 40px; border: 2px solid; border-radius: 11px; font-size: .78rem; font-weight: 800; line-height: 1; }
+.team-badge.long { font-size: .64rem; }
+.team-badge.sm { width: 32px; height: 26px; border-radius: 7px; font-size: .64rem; }
+.team-badge.sm.long { font-size: .54rem; }
+.pair { display: inline-flex; gap: 4px; margin-right: 8px; vertical-align: middle; }
+.pick-top .pair { margin-right: 0; }
+.teamname { flex-direction: row; align-items: center; gap: 10px; }
+.teamname b { font-size: .95rem; min-width: 0; }
+.players { list-style: none; margin: 10px 0 0; padding: 0; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+.players li { display: flex; align-items: center; gap: 8px; min-width: 0; font-size: .8rem; line-height: 1.25; }
+.players li > span:last-child { min-width: 0; overflow-wrap: anywhere; }
+.players small { display: block; color: var(--muted); font-size: .72rem; }
+.player-badge { width: 34px; height: 34px; border-radius: 50%; font-size: .72rem; }

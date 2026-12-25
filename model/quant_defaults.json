@@ -392,7 +392,11 @@
       "moneyline": 0.15
     },
     "sanity_cap_action": "quarantine_suspect_no_alert",
-    "max_price_worse_than_consensus_prob": 0.015
+    "max_price_worse_than_consensus_prob": 0.015,
+    "risk_gates": {
+      "zero_stake_if_degraded": true,
+      "max_model_market_prob_gap": 0.2
+    }
   },
   "kelly": {
     "fraction": 0.25,

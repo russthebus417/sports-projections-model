@@ -8,11 +8,22 @@ Live site: https://russthebus417.github.io/sports-projections-model/
 
 ## Views
 
-- **Game day** — a compact cheat sheet for the published slate: projected team scores, win probabilities, best stored moneyline quotes, model vs market spread/total, and stored research signals. Filter by sport, team, signal presence, or saved matchups. Saved games are kept on this device and separated by sport and event ID. Expand a card for exact-line probabilities, quotes, scenario toggles, simulation quantile charts, line movement, and projection drivers.
-- **Signals** — consolidated discrepancies across sports and markets, filterable by sport, market, tier, and paper positions vs all research signals. Stakes are the stored exposure-capped paper fractions (1.0% per bet, 1.5% per game, 5.0% per slate).
-- **Calculator** — bankroll saved in the browser (default $1,000), slate exposure meter, custom American-odds EV and quarter-Kelly, and a two-way proportional devig.
-- **Performance** — live prospective paper-tracking. When no completed games have been graded, this view says so and shows zero graded games.
-- **Audit** — historical backtest and challenger audit, kept separate from live paper-tracking. Includes untouched-test game counts, odds-covered counts, Brier scores versus the close, NHL randomized-PIT coverage, and the shadow-only challengers.
+- **Today** — how many games are worth a look, then the picks, then every game. Each pick shows a cautious edge, the worst price still worth taking and a suggested stake.
+- **Signals** — every model-vs-market disagreement, marked Worth a look, Pass or Held back, with the reason in plain words.
+- **My bets** — log paper or real-money bets. They settle from final scores and are compared with the last pregame line the model stored (not an official closing price). Includes CSV export, a daily loss limit and timed breaks. Data stays in the browser.
+- **Calculator** — bankroll, slate exposure, custom EV and quarter-Kelly, and two-way devig.
+- **Record** — live graded results and the separate historical backtest.
+
+### Safety gates
+
+Set in `alerts.risk_gates` in `model/quant_defaults.json` and applied in `model/markets/discrepancy.py`. The app applies the same rules to older snapshots.
+
+- Games with degraded data can be tracked but never carry a stake.
+- If the raw model and the market differ by more than 20 points of win probability, the signal is quarantined.
+
+These gates change which signals are staked, not the projections. The 20-point limit is a judgment call and has not been backtested.
+
+Team and player badges are plain color tiles with letters. No official logos or player photos are included.
 
 ## Data
 
@@ -39,7 +50,7 @@ Then open http://127.0.0.1:8765/.
 
 ## Offline smoke tests
 
-Run `node tests/companion.test.js` to test rendering, probability mapping, exact line formatting, saved games, refresh failure, and tab navigation without external dependencies.
+Run `node tests/bets.test.js` for picks, bet settlement and limits, and `node tests/companion.test.js` to test rendering, probability mapping, exact line formatting, saved games, refresh failure, and tab navigation without external dependencies.
 
 ## Live connection (prepared; model hosting pending)
 

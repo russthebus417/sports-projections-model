@@ -105,9 +105,34 @@ class Discrepancy:
     var_param: float | None = None
     fair_american: int | None = None
     quote_age_sec: float | None = None
+    stake_hold_reason: str | None = None  # why a non-suspect signal carries no stake
 
     def to_dict(self) -> dict:
         return asdict(self)
+
+
+def apply_risk_gates(tier: str, stake: float, raw_prob: float, market_prob: float,
+                     data_degraded: bool) -> tuple[str, float, str | None, str | None]:
+    """Final safety gates, applied after tiering and sizing.
+
+    1. A raw model probability too far from the market is quarantined as suspect:
+       the likelier explanation is a missed injury or bad input, not a real edge.
+    2. Degraded inputs may still be tracked as research, but never carry a stake.
+
+    Returns (tier, stake, quarantine_reason, stake_hold_reason). Probabilities and
+    model parameters are not changed.
+    """
+    gates = load_quant_defaults()["alerts"].get("risk_gates") or {}
+    max_gap = gates.get("max_model_market_prob_gap")
+    gap = abs(raw_prob - market_prob)
+    if max_gap is not None and tier not in ("suspect", "none") and gap > float(max_gap):
+        return "suspect", 0.0, (
+            f"Model and market disagree by {gap * 100:.0f} points of win probability "
+            f"(limit {float(max_gap) * 100:.0f}); check for missed news before trusting it"
+        ), None
+    if data_degraded and gates.get("zero_stake_if_degraded", False):
+        return tier, 0.0, None, "degraded_data"
+    return tier, stake, None, None
 
 
 def _crosses_nfl_key(model_home_spread: float, market_home_spread: float, keys: list[int]) -> bool:
@@ -376,6 +401,9 @@ def find_discrepancies(
             hc_s = float(best.get("sizing_haircut", 1.0))
             df_s = bool(best.get("model_disagreement", False))
             stake = 0.0 if tier in ("suspect", "watch", "none") else best["stake"]
+            tier, stake, gate_q, hold_reason = apply_risk_gates(
+                tier, stake, best["raw"], best["mkt_p"], data_degraded)
+            q_reason = q_reason or gate_q
             shop = [_shop_label(best, market, first)] + [_shop_label(r, market, first) for r in runners[:3]]
             reason = best["reason"] + " | best: " + shop[0]
             if len(shop) > 1:
@@ -432,6 +460,7 @@ def find_discrepancies(
                 var_param=round(best["v_param"], 6) if best.get("v_param") is not None else None,
                 fair_american=best.get("fair_american"),
                 quote_age_sec=best.get("quote_age_sec"),
+                stake_hold_reason=hold_reason,
             ))
 
     # ---------------- SPREAD ----------------
