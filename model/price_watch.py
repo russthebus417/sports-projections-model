@@ -215,15 +215,22 @@ def main(argv=None):
     ap = argparse.ArgumentParser()
     ap.add_argument("--dashboard", type=Path, required=True)
     ap.add_argument("--data-dir", type=Path, required=True)
+    ap.add_argument("--outbox", type=Path, help="where to leave new flags for alerts.py")
     args = ap.parse_args(argv)
     now = datetime.now(timezone.utc)
     dash = json.loads(args.dashboard.read_text())
     path = args.data_dir / "price_watch.json"
     ledger = json.loads(path.read_text()) if path.exists() else {"bets": []}   # a damaged ledger stops here, never overwritten
+    before = len(ledger["bets"])
     dash["price_watch"] = summary(update(ledger, dash, now))
+    alerts_on = os.environ.get("ALERTS_ON") == "true"
+    welcome = alerts_on and not ledger.get("alerts_on")
+    ledger["alerts_on"] = alerts_on
     save_prices(dash, args.data_dir / "prices", now)
     write(path, ledger)
     write(args.dashboard, dash, indent=2)
+    if args.outbox:   # written last, so an alert is only sent for a flag that was saved
+        write(args.outbox, {"flags": ledger["bets"][before:], "welcome": welcome})
     s = dash["price_watch"]
     print(f"Price watch: {s['open']} open, {s['all']['graded']} graded")
 

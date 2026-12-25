@@ -60,6 +60,7 @@ jobs:
           python -m tests.test_nba_impact_feed
           python -m tests.test_price_watch
           python -m tests.test_feed_outage
+          python -m tests.test_alerts
       - name: Get previous public dashboard for safe fallback
         shell: bash
         run: |
@@ -83,6 +84,8 @@ jobs:
           key: spm-db-v25-${{ github.run_id }}-${{ github.run_attempt }}
       - name: Publish validated dashboard to the data-only branch
         shell: bash
+        env:
+          ALERTS_ON: ${{ secrets.NTFY_TOPIC != '' }}
         run: |
           set -euo pipefail
           git config user.name "sports-projections[bot]"
@@ -96,13 +99,19 @@ jobs:
             git -C "$dest" switch --orphan model-data
           fi
           # Optional extra: a failure here must not block fresh projections or touch the saved record.
-          python model/price_watch.py --dashboard "$RUNNER_TEMP/dashboard.json" --data-dir "$dest" || echo "::warning::Price watch did not update"
+          python model/price_watch.py --dashboard "$RUNNER_TEMP/dashboard.json" --data-dir "$dest" --outbox "$RUNNER_TEMP/alerts.json" || echo "::warning::Price watch did not update"
           cp "$RUNNER_TEMP/dashboard.json" "$dest/dashboard.json"
           git -C "$dest" add -A -- dashboard.json $(cd "$dest" && ls -d price_watch.json prices 2>/dev/null || true)
           if ! git -C "$dest" diff --cached --quiet; then
             git -C "$dest" commit -m "Update automated projection snapshot"
             git -C "$dest" push origin HEAD:refs/heads/model-data
           fi
+      - name: Send phone alerts for new price flags
+        continue-on-error: true
+        working-directory: model
+        env:
+          NTFY_TOPIC: ${{ secrets.NTFY_TOPIC }}
+        run: python alerts.py --outbox "$RUNNER_TEMP/alerts.json"
       - name: Push snapshot to optional free Render gateway
         if: success()
         continue-on-error: true

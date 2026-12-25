@@ -28,6 +28,10 @@ Live site: https://russthebus417.github.io/sports-projections-model/
 
 After each run, `model/price_watch.py` logs every new flag at the first price seen, grades it from the final score and compares it with the last pregame price. The full record is `price_watch.json` on the `model-data` branch. Each game day's last pregame prices from every book, all sports, are in `prices/`.
 
+### Phone alerts
+
+New price flags can go to your phone through [ntfy](https://ntfy.sh). Add a repository secret named `NTFY_TOPIC` with a long random topic (16 to 64 letters, numbers, dashes or underscores), and subscribe to the same topic in the ntfy app. Anyone who knows the topic can read or send its messages, so keep it private. Delete the secret to turn alerts off.
+
 ### Safety gates
 
 Set in `alerts.risk_gates` in `model/quant_defaults.json` and applied in `model/markets/discrepancy.py`. The app applies the same rules to older snapshots.
