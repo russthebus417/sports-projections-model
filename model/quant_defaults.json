@@ -231,26 +231,27 @@
     },
     "market_anchor": {
       "space": "logit",
+      "model_weight_note": "Fitted 2026-12-25 on games before each test window (model/research/edge_study.py). Negative fits are set to 0. No market showed a reliable gain from the model.",
       "model_weight_w": {
         "NFL": {
-          "moneyline": 0.25,
-          "spread": 0.25,
-          "total": 0.25
+          "moneyline": 0,
+          "spread": 0,
+          "total": 0
         },
         "NBA": {
-          "moneyline": 0.25,
-          "spread": 0.25,
-          "total": 0.3
+          "moneyline": 0.14,
+          "spread": 0,
+          "total": 0
         },
         "NHL": {
-          "moneyline": 0.3,
-          "spread": 0.3,
-          "total": 0.3
+          "moneyline": 0.04,
+          "spread": 0.24,
+          "total": 0
         },
         "MLB": {
-          "moneyline": 0.3,
-          "spread": 0.3,
-          "total": 0.3
+          "moneyline": 0.2,
+          "spread": 0.25,
+          "total": 0
         }
       },
       "low_consensus_quality_multiplier": 0.6,
