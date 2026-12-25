@@ -64,7 +64,7 @@ h3 { font-size: 0.98rem; margin: 12px 0 6px; }
 
 .tabs {
   position: fixed; left: 0; right: 0; bottom: 0; z-index: 30;
-  display: grid; grid-template-columns: repeat(5, 1fr);
+  display: grid; grid-template-columns: repeat(4, 1fr);
   background: rgba(12, 20, 36, 0.97);
   border-top: 1px solid var(--line);
   padding: 4px 4px calc(4px + env(safe-area-inset-bottom));
@@ -327,7 +327,7 @@ table.data th button { background: none; border: 0; color: inherit; font: inheri
 .market-note { margin: 8px 0 2px; }
 .upcoming-title { margin-top: 18px; }
 button:focus-visible, input:focus-visible, select:focus-visible { outline: 2px solid var(--accent2); outline-offset: 2px; }
-@media (max-width: 390px) { .mode-pill { display: none; } .topbar { padding-inline: 10px; } .game-card { padding: 10px; } .teamhead, .teamrow { grid-template-columns: minmax(0, 1fr) 43px 43px 56px; gap: 5px; } .teamrow strong { font-size: .98rem; } .winprob { font-size: .78rem; } .tab { padding-inline: 2px; font-size: .65rem; } }
+@media (max-width: 390px) { .mode-pill { display: none; } .topbar { padding-inline: 10px; } .game-card { padding: 10px; } .teamhead, .teamrow { grid-template-columns: minmax(0, 1fr) 48px 54px; gap: 5px; } .teamrow strong { font-size: .98rem; } .winprob { font-size: .78rem; } .tab { padding-inline: 2px; font-size: .65rem; } }
 @media (min-width: 860px) { .scope { max-width: 520px; } .cheat-filters { max-width: 600px; } .slate-summary { max-width: 520px; } .game-card { padding: 15px; } }
 
 /* Companion: verdict first, then picks, bet log and limits. */
@@ -398,3 +398,41 @@ input::placeholder { color: #8ea0ba; }
 .own-img { flex: none; width: 40px; height: 40px; object-fit: contain; }
 .own-img.sm { width: 32px; height: 26px; }
 .own-img.face { width: 34px; height: 34px; border-radius: 50%; object-fit: cover; object-position: top; }
+
+/* Simpler Today screen */
+.hero { padding: 0; background: none; border: 0; margin: 6px 0 14px; }
+.hero h2 { font-size: clamp(1.8rem, 8vw, 2.4rem); }
+.hero p { color: var(--muted); }
+.hero-record { font-size: .84rem; color: var(--muted); margin: 0 0 14px; }
+.slate-intro { margin-top: 20px; } .slate-intro h2 { font-size: 1.3rem; letter-spacing: -.02em; }
+.game-top { align-items: center; padding-bottom: 2px; }
+.game-top .meta-line { font-size: .82rem; margin: 0; }
+.save-game { border: 0; background: none; font-size: 1.25rem; min-width: 44px; margin: -8px -8px -8px 0; }
+.teamhead, .teamrow { grid-template-columns: minmax(0, 1fr) 52px 58px; }
+.teamhead span:first-child { text-align: left; }
+.teamrow { border-top: 0; padding: 5px 0; color: #c4d1e2; }
+.teamrow .teamname b { font-size: 1.05rem; font-weight: 600; }
+.teamrow strong { font-size: 1.2rem; font-weight: 600; }
+.teamrow.fav, .teamrow.fav strong { color: var(--text); } .teamrow.fav b, .teamrow.fav strong { font-weight: 800; }
+.compare { width: 100%; border-collapse: collapse; margin-top: 8px; font-size: .86rem; table-layout: fixed; }
+.compare th { text-align: left; color: var(--muted); font-weight: 500; font-size: .8rem; padding: 4px 0; }
+.compare th:first-child { width: 22%; }
+.compare tbody tr { border-top: 1px solid var(--line); }
+.compare td { padding: 7px 6px 7px 0; font-weight: 650; font-variant-numeric: tabular-nums; }
+.card-verdict { margin: 8px 0 0; font-size: .85rem; color: var(--muted); }
+.card-verdict.yes { color: #5eead4; font-weight: 750; font-size: .95rem; }
+.game-foot .details-link { padding: 3px 0; }
+.chance td:nth-child(n+2), .chance th:nth-child(n+2) { text-align: right; width: 72px; font-variant-numeric: tabular-nums; }
+.market-card .shop { margin-top: 10px; }
+.more { border: 1px solid var(--line); border-radius: 12px; background: var(--bg2); padding: 0 14px; margin: 12px 0; }
+.more summary { min-height: 48px; display: flex; align-items: center; cursor: pointer; font-weight: 700; font-size: .92rem; list-style: none; }
+.more summary::-webkit-details-marker { display: none; }
+.more summary::after { content: "+"; margin-left: auto; font-size: 1.2rem; color: var(--accent); }
+.more[open] summary::after { content: "−"; }
+.more[open] { padding-bottom: 12px; }
+.more ul:not(.drivers):not(.players) { list-style: none; margin: 0; padding: 0; }
+.more ul:not(.drivers):not(.players) > li { display: flex; align-items: center; gap: 4px; padding: 9px 0; border-top: 1px solid var(--line); font-size: .9rem; }
+.more li small { display: block; color: var(--muted); font-size: .79rem; line-height: 1.35; }
+.more dl { margin: 0; } .more dt { font-weight: 700; font-size: .9rem; margin-top: 8px; } .more dd { margin: 2px 0 0; color: var(--muted); font-size: .86rem; }
+.back { padding-left: 0; }
+.more summary:focus-visible { outline: 2px solid var(--accent2); outline-offset: 2px; }

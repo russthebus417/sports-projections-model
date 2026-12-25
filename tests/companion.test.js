@@ -48,25 +48,24 @@ async function launch(data, storage = {}) {
 }
 (async () => {
   const a = await launch(base);
-  assert.match(a.app.innerHTML,/Game day/);
-  assert.match(a.app.innerHTML,/Over 55\.2% · Under 44\.8% at market line/);
+  assert.match(a.app.innerHTML,/All games/);
+  assert.match(a.app.innerHTML,/Home by 5<\/td><td>Home by 4/);
   assert.match(a.app.innerHTML,/47\.75/);
-  assert.match(a.app.innerHTML,/−3\.75/);
-  assert.match(a.app.innerHTML,/Best ML/);
-  assert.doesNotMatch(a.app.innerHTML,/Score distribution/);
+  assert.doesNotMatch(a.app.innerHTML,/Range of results/);
   a.action({"data-act":"toggle","data-id":"nfl:123"});
-  assert.match(a.app.innerHTML,/Score distribution/);
-  assert.match(a.app.innerHTML,/Over 48\.5 \(-110\) · Example · 54\.0%/);
-  assert.doesNotMatch(a.app.innerHTML,/Over 80\.0%/);
+  assert.match(a.app.innerHTML,/Range of results/);
+  assert.match(a.app.innerHTML,/Over 47\.75<\/td><td>55%/);
+  assert.match(a.app.innerHTML,/CHI −3\.75<\/td><td>56%/);
+  assert.match(a.app.innerHTML,/GB \+3\.75<\/td><td>44%/);
   a.action({"data-act":"scope","data-scope":"signals"});
   assert.match(a.app.innerHTML,/data-game="nfl:123"/);
   assert.doesNotMatch(a.app.innerHTML,/data-game="nba:123"/);
   a.action({"data-act":"save","data-id":"nfl:123"});
   a.action({"data-act":"scope","data-scope":"saved"});
-  assert.match(a.app.innerHTML,/★ Saved/);
+  assert.match(a.app.innerHTML,/aria-label="Unsave GB at CHI"/);
   assert.equal(a.storage.spm_saved_games_v1,'["nfl:123"]');
   const b = await launch(base,a.storage);
-  assert.match(b.app.innerHTML,/★ Saved/);
+  assert.match(b.app.innerHTML,/aria-label="Unsave GB at CHI"/);
   b.action({"data-act":"scope","data-scope":"saved"});
   assert.doesNotMatch(b.app.innerHTML,/data-game="nba:123"/);
   a.fail();await a.reload();
@@ -84,12 +83,13 @@ async function launch(data, storage = {}) {
   correct.slate[0].markets[2].model.prob_a=.5519;
   correct.slate[0].markets[2].model.prob_b=.4481;
   const c = await launch(correct);
-  assert.match(c.app.innerHTML,/Over 55\.2% · Under 44\.8% at market line/);
+  c.action({"data-act":"toggle","data-id":"nfl:123"});
+  assert.match(c.app.innerHTML,/Over 47\.75<\/td><td>55%/);
   const unknown = clone(base);unknown.meta.dashboard_revision="future";
   const d = await launch(unknown);
-  assert.doesNotMatch(d.app.innerHTML,/Over 44\.8%/);
   d.action({"data-act":"toggle","data-id":"nfl:123"});
   assert.match(d.app.innerHTML,/Side order unverified/);
+  assert.doesNotMatch(d.app.innerHTML,/Over 47/);
   a.setData({});await a.reload();
   assert.match(a.app.innerHTML,/Refresh failed/);
   assert.match(a.app.innerHTML,/Invalid dashboard snapshot/);
@@ -97,9 +97,9 @@ async function launch(data, storage = {}) {
   const fixture = path.join(__dirname,"../data/dashboard.json");
   if (fs.existsSync(fixture)) {
     const real = await launch(JSON.parse(fs.readFileSync(fixture,"utf8")));
-    assert.match(real.app.innerHTML,/Game day/);
+    assert.match(real.app.innerHTML,/All games/);
     for (const g of JSON.parse(fs.readFileSync(fixture,"utf8")).slate) real.action({"data-act":"toggle","data-id":g.sport+":"+g.event_id});
-    assert.match(real.app.innerHTML,/Score distribution/);
+    assert.match(real.app.innerHTML,/Range of results/);
   }
   console.log("Companion smoke tests passed: totals, precise lines, market-informed quote, sport-safe filters/saves, cached refresh failure, tabs, unknown schema and current data.");
 })().catch(e=>{console.error(e);process.exitCode=1;});

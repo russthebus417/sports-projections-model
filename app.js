@@ -239,18 +239,6 @@
     return list;
   }
 
-  function quoteAge(g) {
-    var ages = [];
-    var stale = false;
-    (g.markets || []).forEach(function (m) {
-      (m.best || []).forEach(function (b) {
-        if (num(b.quote_age_min)) ages.push(b.quote_age_min);
-        if (b.stale) stale = true;
-      });
-    });
-    var max = ages.length ? Math.max.apply(null, ages) : null;
-    return { max: max, stale: stale };
-  }
 
   function sideName(g, market, side) {
     if (market === "total") return titleCase(side);
@@ -263,37 +251,25 @@
     return " " + spreadFmt(line);
   }
 
-  function marketLine(g, m, value) {
-    if (m.market === "moneyline") return "Moneyline";
-    if (!num(value)) return "—";
-    return m.market === "spread" ? (g.home && g.home.abbr || "Home") + " " + spreadFmt(value) : lineFmt(value);
-  }
-  function probPair(m, a, b) {
-    var L = m.side_labels || { a: "A", b: "B" };
-    if (!totalOrderKnown(m)) return "Side order unverified";
-    if (!num(a) || !num(b)) return "—";
-    return esc(m.market === "total" ? titleCase(L.a) : L.a) + " " + pct(a) + " · " + esc(m.market === "total" ? titleCase(L.b) : L.b) + " " + pct(b);
-  }
+  // One table per market: what the model thinks, what the market thinks, and where the best price is.
   function marketCards(g) {
     return (g.markets || []).map(function (m) {
-      var model = m.model || {}, cons = m.consensus || {};
-      var threshold = m.market === "moneyline" ? "" : " at " + marketLine(g, m, cons.line);
-      var hasThreshold = m.market === "moneyline" || num(cons.line);
-      var informed = signalsFor(g).filter(function (sig) { return sig.market === m.market && num(sig.p_informed); }).map(function (sig) {
-        return '<div>' + esc(sig.market === "total" ? titleCase(sig.side) : sig.side) + ' ' + esc(signalLine(sig)) + ' · ' + esc(sig.book) + ' · ' + pct(sig.p_informed) + '</div>';
-      }).join("");
+      var model = m.model || {}, cons = m.consensus || {}, L = m.side_labels || {}, ok = totalOrderKnown(m) && (m.market === "moneyline" || num(cons.line));
+      var label = { moneyline: "Who wins", spread: "Spread", total: "Total points" }[m.market] || marketLabel(m.market);
+      if (m.market === "total" && (g.sport === "nhl" || g.sport === "mlb")) label = g.sport === "nhl" ? "Total goals" : "Total runs";
+      function row(k, mp, cp) {
+        var name = m.market === "total" ? titleCase(L[k]) : L[k];
+        if (m.market === "spread") name += " " + spreadFmt(k === "b" ? cons.line : -cons.line);
+        if (m.market === "total") name += " " + lineFmt(cons.line);
+        return "<tr><td>" + esc(name) + "</td><td>" + pct(mp, 0) + "</td><td>" + pct(cp, 0) + "</td></tr>";
+      }
       var quotes = (m.best || []).map(function (b) {
         return '<span class="bookpill"><b>' + esc(b.book_display || b.book) + '</b> ' + esc(m.market === "total" ? titleCase(b.side) : b.side) +
-          esc(lineForSide(m.market, b.line, b.side, g)) + ' (' + american(b.price) + ')' +
-          (b.stale ? ' <span class="warn-text">stale</span>' : "") +
-          (num(b.quote_age_min) ? ' <span class="muted">' + fixed(b.quote_age_min, 1) + 'm at snapshot</span>' : "") + '</span>';
+          esc(lineForSide(m.market, b.line, b.side, g)) + ' (' + american(b.price) + ')' + (b.stale ? ' <span class="warn-text">old</span>' : "") + '</span>';
       }).join("");
-      return '<section class="market-card"><h4>' + esc(marketLabel(m.market)) + '</h4>' +
-        (m.market !== "moneyline" ? '<div class="line"><span>Projected line</span><b>' + esc(marketLine(g, m, model.line)) + '</b></div>' : "") +
-        '<div class="line"><span>Model' + esc(threshold) + '</span><span>' + (hasThreshold ? probPair(m, model.prob_a, model.prob_b) : "No market threshold") + '</span></div>' +
-        '<div class="line"><span>Consensus' + esc(threshold) + '</span><span>' + (hasThreshold ? probPair(m, cons.fair_prob_a, cons.fair_prob_b) : "—") +
-        (num(cons.n_books) ? '<div class="muted">' + cons.n_books + ' books</div>' : "") + '</span></div>' +
-        '<div class="line"><span>Market-informed<br><small>Signal-specific</small></span><span>' + (informed || "No stored signal") + '</span></div>' +
+      return '<section class="market-card"><h4>' + label + '</h4>' +
+        (ok ? '<table class="data chance"><thead><tr><th>Chance of</th><th>Model</th><th>Market</th></tr></thead><tbody>' + row("a", model.prob_a, cons.fair_prob_a) + row("b", model.prob_b, cons.fair_prob_b) + "</tbody></table>"
+          : '<p class="muted small">' + (totalOrderKnown(m) ? "No market line yet." : "Side order unverified, so chances are hidden.") + "</p>") +
         (shopTable(m) || (quotes ? '<div class="bookpills">' + quotes + '</div>' : "")) + '</section>';
     }).join("");
   }
@@ -451,81 +427,55 @@
   }
 
   function detailBlock(g) {
-    var u = g.uncertainty || {};
-    var chips = (g.context_chips || []).map(function (c) {
+    var u = g.uncertainty || {}, home = g.home && g.home.abbr || "Home";
+    var chips = (g.context_chips || []).filter(function (c) { return c.kind !== "line_move" && c.kind !== "injury"; }).map(function (c) {
       return '<span class="chip ' + esc(c.tone || "") + '">' + esc(c.text) + "</span>";
     }).join("");
     var drivers = (g.drivers || []).map(function (d) { return "<li>" + esc(d) + "</li>"; }).join("");
-    var ci = u.home_win_prob_ci80;
-    var alerts = (g.alerts || []).map(function (a) {
-      return '<div class="chip ' + esc(a.tier_displayed || a.tier || "") + '">' + esc(marketLabel(a.market)) + " " + esc(a.side) +
-        (a.line != null ? " " + (a.market === "total" ? lineFmt(a.line) : spreadFmt(a.line)) : "") +
-        " · " + esc(a.book_display || a.book) + " " + american(a.price) +
-        " · stake " + pct(a.stake_fraction || 0, 2) + "</div>" +
-        (a.reason ? '<p class="muted small">' + esc(a.reason) + "</p>" : "");
-    }).join("");
-    return '<div class="detail">' +
-      scenarioBlock(g) +
-      "<h3>Score distribution</h3>" +
-      '<p class="muted small">Simulation quantile bands (q05 / q25 / q50 / q75 / q95). The shaded band is the middle 50%.</p>' +
-      quantileChart(u.margin_home, (g.home && g.home.abbr ? g.home.abbr : "Home") + " margin", true) +
-      quantileChart(u.total, "Total", false) +
-      (ci && ci.length === 2 ? '<p class="small muted">' + esc(g.home.abbr) + " win probability 80% interval: " + pct(ci[0]) + " – " + pct(ci[1]) + "</p>" : "") +
-      "<h3>Market line movement</h3>" +
-      movementChart(g) +
-      "<h3>Projection drivers &amp; context</h3>" +
-      (chips ? '<div class="chips">' + chips + "</div>" : '<p class="muted small">No context chips stored.</p>') +
-      (drivers ? '<ul class="drivers">' + drivers + "</ul>" : "") +
-      (alerts ? "<h3>Signals on this game</h3>" + alerts : "") +
-      '<p class="muted small">Model ' + esc(g.model_version || "") + " · snapshot " + esc(g.snapshot_id || "") + "</p>" +
-      "</div>";
+    return '<div class="detail">' + keyPlayers(g) + (chips ? '<div class="chips">' + chips + "</div>" : "") +
+      '<details class="more"' + (state.open["m:" + gameKey(g)] ? " open" : "") + '><summary data-act="more" data-id="' + esc(gameKey(g)) + '">Deeper numbers</summary>' +
+      ((g.scenarios || []).length ? scenarioBlock(g) : "") +
+      '<h3>Range of results</h3><p class="muted small">Half of simulated games land in the shaded band. The yellow line is the middle result.</p>' +
+      quantileChart(u.margin_home, home + " winning margin", true) + quantileChart(u.total, "Total", false) +
+      ((g.line_history || []).length >= 2 ? "<h3>Line movement</h3>" + movementChart(g) : "") +
+      (drivers ? "<h3>What moved the projection</h3>" + '<ul class="drivers">' + drivers + "</ul>" : "") +
+      '<p class="muted small">Prices are from the last update, not live. Model ' + esc(g.model_version || "") + ".</p></details></div>";
   }
 
+  // "Spurs by 6.5" reads faster than a signed home spread.
+  function nick(sport, t) {
+    var w = String(t.name || t.abbr || "").trim().split(/\s+/), last = w[w.length - 1];
+    return /^(Sox|Jays|Blazers|Leafs|Wings|Jackets|Knights|Mammoth)$/.test(last) && w.length > 2 && last !== "Mammoth" ? w.slice(-2).join(" ") : last;
+  }
+  function byText(g, homeSpread) {
+    if (!num(homeSpread)) return "—";
+    if (Math.abs(homeSpread) < 0.25) return "Even";
+    return nick(g.sport, homeSpread < 0 ? g.home : g.away) + " by " + lineFmt(Math.round(Math.abs(homeSpread) * 2) / 2 || 0.5);
+  }
 
   function gameCard(g) {
-    var id = gameKey(g), open = !!state.open[id], saved = !!state.saved[id];
-    var qa = quoteAge(g), proj = g.proj || {}, list = allSignals().filter(function (s) { return gameKey(s) === id; });
-    var sp = (g.markets || []).find(function (m) { return m.market === "spread"; });
-    var tot = (g.markets || []).find(function (m) { return m.market === "total"; });
-    var ml = (g.markets || []).find(function (m) { return m.market === "moneyline"; });
-    var modelML = ml && ml.model || {};
-    var away = g.away || {}, home = g.home || {};
-    var start = Date.parse(g.start_utc);
-    var ended = g.result && num(g.result.away_score) && num(g.result.home_score);
-    var time = isFinite(start) ? formatET(g.start_utc) : (g.start_time_et || "Time unavailable");
-    var status = ended ? "Final: " + away.abbr + " " + g.result.away_score + " – " + home.abbr + " " + g.result.home_score : isFinite(start) && start <= Date.now() ? "Scheduled start passed" : time;
-    function team(t, score, p) {
-      var quote = (ml && ml.best || []).find(function (b) { return b.side === t.abbr; });
-      return '<div class="teamrow"><div class="teamname">' + teamBadge(g.sport, t.abbr) + '<b>' + esc(t.name || t.abbr) + '</b></div><strong>' + fixed(score, 1) + '</strong><span class="winprob">' + pct(p) + '</span><span class="winprob">' + (quote ? american(quote.price) + '<small>' + esc(quote.book_display || quote.book) + (quote.stale ? ' · stale' : '') + '</small>' : '—') + '</span></div>';
+    var id = gameKey(g), open = !!state.open[id], saved = !!state.saved[id], proj = g.proj || {}, away = g.away || {}, home = g.home || {};
+    var list = allSignals().filter(function (s) { return gameKey(s) === id; });
+    function market(k) { return (g.markets || []).filter(function (m) { return m.market === k; })[0] || {}; }
+    var ml = market("moneyline").model || {}, sp = market("spread"), tot = market("total");
+    var ended = g.result && num(g.result.away_score) && num(g.result.home_score), quality = g.data_quality_badge || "unknown";
+    var status = ended ? "Final" : started(g) ? "In progress or finished" : isFinite(Date.parse(g.start_utc)) ? formatET(g.start_utc) : g.start_time_et || "Time to be announced";
+    var pa = ml.prob_a, pb = num(ml.prob_b) ? ml.prob_b : proj.home_win_prob;
+    function team(t, score, p, other, final) {
+      return '<div class="teamrow' + (num(p) && p > other ? " fav" : "") + '"><div class="teamname">' + teamBadge(g.sport, t.abbr) + "<b>" + esc(nick(g.sport, t)) + "</b></div><span>" + (ended ? final : fixed(score, g.sport === "nba" || g.sport === "nfl" ? 0 : 1)) + "</span><strong>" + pct(p, 0) + "</strong></div>";
     }
-    function mini(m, kind, fallback) {
-      var mod = m && m.model || {}, con = m && m.consensus || {};
-      var line = num(mod.line) ? mod.line : fallback;
-      var format = kind === "spread" ? spreadFmt : lineFmt;
-      return '<div class="mini-market"><div class="mini-label">' + (kind === "spread" ? esc(home.abbr) + ' spread' : 'Total') + '</div>' +
-        '<div><span>Model</span><b>' + format(line) + '</b></div><div><span>Market</span><b>' + format(con.line) + '</b></div>' +
-        (m && num(con.line) && totalOrderKnown(m) ? '<p>' + probPair(m, mod.prob_a, mod.prob_b) + ' at market line</p>' : '') + '</div>';
-    }
-    var quality = g.data_quality_badge || "unknown";
-    var html = '<article class="card game-card" data-game="' + esc(id) + '">' +
-      '<div class="game-top"><div><span class="league">' + esc(sportLabel(g.sport)) + '</span> <span class="badge ' + esc(quality) + '">' + esc(badgeText(quality)) + '</span>' +
-      (qa.stale ? ' <span class="badge bad">Stale quote</span>' : '') +
-      (g.carried_snapshot ? ' <span class="badge warn">Previous snapshot</span>' : '') +
-      '<div class="meta-line">' + esc(status) + (status !== time ? ' · ' + esc(time) : '') + (g.snapshot_captured_at ? ' · model ' + esc(formatET(g.snapshot_captured_at)) : '') + '</div></div>' +
-      '<button class="save-game' + (saved ? ' saved' : '') + '" data-act="save" data-id="' + esc(id) + '" aria-pressed="' + saved + '" aria-label="' + (saved ? 'Unsave ' : 'Save ') + esc(away.abbr + " at " + home.abbr) + '" type="button">' + (saved ? '★ Saved' : '☆ Save') + '</button></div>' +
-      '<div class="teamhead"><span>Matchup</span><span>Proj.</span><span>Win %</span><span>Best ML</span></div>' +
-      team(away, proj.away_score, modelML.prob_a) + team(home, proj.home_score, num(modelML.prob_b) ? modelML.prob_b : proj.home_win_prob) +
-      '<div class="mini-grid">' + mini(sp, "spread", num(proj.margin_home) ? -proj.margin_home : null) + mini(tot, "total", proj.total) + '</div>';
-    html += keyPlayers(g);
-    if (quality !== "good" && dqText(g)) html += '<p class="muted small">Incomplete because ' + esc(dqText(g)) + ".</p>";
-    if (list.length) {
-      html += '<div class="game-signals">' + list.map(function (sig) {
-        var v = verdict(sig);
-        return '<div class="quick-sig"><div><b>' + esc(pickName(sig)) + " " + american(sig.price) + '</b><span>' + esc(sig.book) + '</span></div><div><span class="verdict ' + v.level + '">' + LEVEL_TEXT[v.level] + "</span><span>Cautious edge " + signedPct(sig.ev_cons) + "</span></div></div>";
-      }).join("") + "</div>";
-    }
-    html += '<div class="game-foot">' + (started(g) || ended ? '<span></span>' : '<button class="details-link" type="button" data-act="log-game" data-id="' + esc(id) + '">Log a bet</button>') + '<button class="details-link" type="button" data-act="toggle" data-id="' + esc(id) + '" aria-expanded="' + open + '">' + (open ? 'Hide details −' : 'Game details +') + '</button></div>';
-    if (open) html += '<p class="small muted market-note">Spread and total probabilities are evaluated at the stored market line, excluding pushes. Best prices are snapshot quotes, not live odds.</p><div class="market-cards">' + marketCards(g) + '</div>' + detailBlock(g);
+    var picks = list.filter(function (s) { return verdict(s).level === "pick"; });
+    var line = picks.length ? '<p class="card-verdict yes">Edge: ' + picks.map(function (s) { return esc(pickName(s)) + " " + american(s.price); }).join(", ") + "</p>" :
+      ended || started(g) ? "" : '<p class="card-verdict">' + (quality !== "good" ? "No call. " + esc(titleCase(dqText(g) || "The data is incomplete")) + "." : list.length ? "Leans " + esc(pickName(list[0])) + ", but not by enough." : "No edge at these prices.") + "</p>";
+    var html = '<article class="card game-card" data-game="' + esc(id) + '"><div class="game-top"><div class="meta-line"><span class="league">' + esc(sportLabel(g.sport)) + "</span> " + esc(status) + (g.carried_snapshot ? " · Older numbers" : "") + "</div>" +
+      '<button class="save-game' + (saved ? ' saved' : '') + '" data-act="save" data-id="' + esc(id) + '" aria-pressed="' + saved + '" aria-label="' + (saved ? 'Unsave ' : 'Save ') + esc(away.abbr + " at " + home.abbr) + '" type="button">' + (saved ? '★' : '☆') + '</button></div>' +
+      '<div class="teamhead"><span></span><span>' + (ended ? "Final" : "Score") + "</span><span>To win</span></div>" +
+      team(away, proj.away_score, pa, pb, ended && g.result.away_score) + team(home, proj.home_score, pb, pa, ended && g.result.home_score) +
+      '<table class="compare"><thead><tr><th></th><th>Model</th><th>Market</th></tr></thead><tbody><tr><th>Winner</th><td>' + esc(byText(g, num(proj.margin_home) ? -proj.margin_home : (sp.model || {}).line)) + "</td><td>" + esc(byText(g, (sp.consensus || {}).line)) + "</td></tr>" +
+      "<tr><th>Total</th><td>" + (num(proj.total) ? lineFmt(Math.round(proj.total * 2) / 2) : "—") + "</td><td>" + lineFmt((tot.consensus || {}).line) + "</td></tr></tbody></table>" + line +
+      '<div class="game-foot"><button class="details-link" type="button" data-act="toggle" data-id="' + esc(id) + '" aria-expanded="' + open + '">' + (open ? "Hide details" : "Prices and details") + "</button>" +
+      (started(g) || ended ? "" : '<button class="details-link" type="button" data-act="log-game" data-id="' + esc(id) + '">Log a bet</button>') + "</div>";
+    if (open) html += '<div class="market-cards">' + marketCards(g) + "</div>" + detailBlock(g);
     return html + "</article>";
   }
 
@@ -585,9 +535,6 @@
     var r = (g && g.data_quality_reasons || []).map(function (x) { return DQ_TEXT[x] || String(x).replace(/_/g, " "); });
     return r.length ? r.join("; ") : "";
   }
-  function badgeText(q) {
-    return { good: "Full data", degraded: "Incomplete data", stale: "Old data", missing_odds: "No odds yet" }[q] || "Data unknown";
-  }
 
   // One rule decides whether anything is worth acting on, everywhere in the app.
   function verdict(s) {
@@ -605,7 +552,7 @@
     var level = held.length ? "held" : lean.length ? "lean" : "pick";
     return { level: level, reasons: held.length ? held : lean, stake: level === "pick" ? s.stake_fraction : 0 };
   }
-  var LEVEL_TEXT = { pick: "Worth a look", lean: "Pass", held: "Held back" };
+  var LEVEL_TEXT = { pick: "Edge", lean: "Not enough", held: "Ruled out" };
   var LEVEL_RANK = { pick: 2, lean: 1, held: 0 };
 
   // Worst price at the same line where cautious EV is still at least zero.
@@ -630,9 +577,8 @@
       var r = backtestReturn(s);
       if (r != null) (r < 0 ? lost : won).push(sportLabel(s) + " " + signedPct(r));
     });
-    var txt = "Live record: " + (p.graded_games ? p.graded_games + " games graded." : "no graded games yet.");
-    if (lost.length) txt += " Backtest losses: " + lost.join(", ") + ".";
-    if (won.length) txt += " Backtest gains: " + won.join(", ") + ".";
+    var txt = p.graded_games ? p.graded_games + " games graded live so far." : "Still unproven: no live results yet";
+    if (!p.graded_games) txt += lost.length && !won.length ? ", and it lost money on past games." : ".";
     return txt;
   }
 
@@ -669,16 +615,14 @@
 
   function heroBlock() {
     var pre = games().filter(function (g) { return !started(g); });
-    var picks = todayPicks().sort(function (a, b) { return b.ev_cons - a.ev_cons; });
-    var ids = {}; picks.forEach(function (s) { ids[gameKey(s)] = 1; });
-    var n = Object.keys(ids).length, pass = Math.max(0, pre.length - n);
-    var held = allSignals().filter(function (s) { return verdict(s).level === "held"; });
-    var title = !pre.length ? "No games left today" : n ? n + (n === 1 ? " game" : " games") + " worth a look" : "No edges right now";
-    var sub = !pre.length ? "" : n ? pass + (pass === 1 ? " pass." : " passes.") : pre.length + (pre.length === 1 ? " game" : " games") + " checked. Passing is a good result.";
-    var html = '<section class="hero"><h2>' + title + "</h2>" + (sub ? "<p>" + sub + "</p>" : "") +
-      (held.length ? '<button class="details-link" type="button" data-act="signals-view">' + held.length + (held.length === 1 ? " signal" : " signals") + " held back. See why ›</button>" : "") +
-      '<p class="hero-record">' + esc(trackRecord()) + ' <button type="button" class="text-link" data-act="view" data-v="audit">Track record</button></p></section>';
-    return html + sameGameNote(picks) + (picks.length ? '<div class="grid cards picks">' + picks.map(pickCard).join("") + "</div>" : "");
+    var picks = todayPicks().sort(function (a, b) { return b.ev_cons - a.ev_cons; }), ids = {};
+    picks.forEach(function (s) { ids[gameKey(s)] = 1; });
+    var n = Object.keys(ids).length, blind = pre.filter(function (g) { return g.data_quality_badge !== "good"; }).length;
+    var title = !pre.length ? "No games left today" : n ? n + (n === 1 ? " game" : " games") + " with an edge" : "No edges right now";
+    var sub = !pre.length ? "" : pre.length + (pre.length === 1 ? " game" : " games") + " checked" + (blind ? ". " + blind + " can't be judged yet because data is missing." : ".");
+    return '<section class="hero"><h2>' + title + "</h2>" + (sub ? "<p>" + sub + "</p>" : "") + "</section>" + sameGameNote(picks) +
+      (picks.length ? '<div class="grid cards picks">' + picks.map(pickCard).join("") + "</div>" : "") +
+      '<p class="hero-record">' + esc(trackRecord()) + ' <button type="button" class="text-link" data-act="view" data-v="audit">See record</button></p>';
   }
 
   // ----- What changed since the last visit -----
@@ -951,7 +895,9 @@
       if (!breakReason()) { if (act === "log-signal") openFormFromSignal(id); else openForm(id); }
       setView("bets"); return true;
     }
-    if (act === "pick-nums") state.open["n:" + id] = !state.open["n:" + id];
+    if (act === "more") { state.open["m:" + id] = !state.open["m:" + id]; return true; }
+    if (act === "game-filter") { state.sport = t.getAttribute("data-sport"); state.scope = t.getAttribute("data-scope"); }
+    else if (act === "pick-nums") state.open["n:" + id] = !state.open["n:" + id];
     else if (act === "changes-clear") state.changes = [];
     else if (act === "form-cancel") { state.form = null; state.formError = null; }
     else if (act === "form-kind") state.form.kind = k;
@@ -1055,31 +1001,39 @@
   }
 
   function renderSlate() {
-    var list = filteredGames(), meta = state.data.meta || {};
-    var date = meta.date || "Published slate";
-    if (meta.date_to && meta.date_to !== date) date += " – " + meta.date_to;
-    var savedCount = games().filter(function (g) { return state.saved[gameKey(g)]; }).length;
-    var signalGames = games().filter(function (g) { return allSignals().some(function (s) { return gameKey(s) === gameKey(g); }); }).length;
-    var html = heroBlock() + '<section class="slate-intro"><div><h2>Game day</h2><div class="section-note">' + esc(date) + ' · Paper tracking</div></div></section>';
-    html += '<div class="toolbar scope-toolbar"><div class="seg scope" role="group" aria-label="Game list">' + [["all","All games"],["signals","With signals (" + signalGames + ")"],["saved","Saved (" + savedCount + ")"]].map(function (x) {
-      return '<button type="button" data-act="scope" data-scope="' + x[0] + '" class="' + (state.scope === x[0] ? "active" : "") + '" aria-pressed="' + (state.scope === x[0]) + '">' + x[1] + '</button>';
-    }).join("") + '</div></div>';
-    html += '<div class="toolbar">' + sportPills(state.sport, "sport") + '</div>';
-    html += '<div class="toolbar cheat-filters"><div class="field search"><label for="q">Search teams</label><input id="q" type="search" placeholder="Team or matchup" value="' + esc(state.query) + '" data-act="query"></div>' +
-      '<div class="field"><label for="sort">Sort</label><select id="sort" data-act="slate-sort">' +
-      opt("start", "Start time", state.slateSort) + opt("ev", "Biggest cautious edge", state.slateSort) +
-      opt("stake", "Paper exposure", state.slateSort) + opt("spread", "Closest to market", state.slateSort) + '</select></div></div>';
-    html += '<div class="list-caption">' + list.length + ' of ' + games().length + ' games</div>';
-    if (!list.length) html += '<div class="empty">' + (state.scope === "saved" ? "No saved games match. Save matchups from All games to build your cheat sheet." : "No games match these filters.") + '</div>';
-    else html += '<div class="grid cards">' + list.map(gameCard).join("") + '</div>';
-    var up = state.data.upcoming || [];
-    if (up.length && state.scope === "all" && !state.query.trim()) {
-      up = up.filter(function (u) { return state.sport === "all" || u.sport === state.sport; });
-      if (up.length) html += '<h2 class="upcoming-title">Upcoming</h2><p class="section-note">Scheduled without a full projection.</p><div class="chips">' + up.slice(0, 12).map(function (u) {
-        return '<span class="chip">' + esc(sportLabel(u.sport)) + ' ' + esc(u.matchup) + ' · ' + esc(u.start_time_et || "") + '</span>';
-      }).join("") + '</div>';
-    }
-    return html;
+    var list = filteredGames(), all = games(), sports = {};
+    all.forEach(function (g) { sports[g.sport] = 1; });
+    var savedCount = all.filter(function (g) { return state.saved[gameKey(g)]; }).length;
+    var html = heroBlock() + heldBlock() + '<section class="slate-intro"><h2>All games</h2></section>';
+    var tabs = [["all", "all", "All"]].concat(["nfl", "nba", "nhl", "mlb"].filter(function (s) { return sports[s]; }).map(function (s) { return [s, "all", sportLabel(s)]; }));
+    if (savedCount || state.scope === "saved") tabs.push(["all", "saved", "★ Saved"]);
+    if (tabs.length > 2 || state.scope === "saved") html += '<div class="toolbar"><div class="pills" role="group" aria-label="Filter games">' + tabs.map(function (t) {
+      var on = state.sport === t[0] && state.scope === t[1];
+      return '<button type="button" class="pill' + (on ? " active" : "") + '" data-act="game-filter" data-sport="' + t[0] + '" data-scope="' + t[1] + '" aria-pressed="' + on + '">' + t[2] + "</button>";
+    }).join("") + "</div></div>";
+    if (all.length > 10) html += '<div class="toolbar"><div class="field search"><label for="q">Find a team</label><input id="q" type="search" value="' + esc(state.query) + '" data-act="query"></div></div>';
+    html += list.length ? '<div class="grid cards">' + list.map(gameCard).join("") + "</div>" : '<div class="empty">No games here. Try All.</div>';
+    var up = (state.data.upcoming || []).filter(function (u) { return state.sport === "all" || u.sport === state.sport; });
+    if (up.length && state.scope === "all" && !state.query.trim()) html += '<details class="more upcoming"' + (state.open["m:up"] ? " open" : "") + '><summary data-act="more" data-id="up">Coming up next (' + up.length + ")</summary><ul>" + up.map(function (u) {
+      return "<li>" + matchBadges(u) + "<span>" + esc(u.matchup) + "<small>" + esc(u.start_time_et || "") + "</small></span></li>";
+    }).join("") + "</ul></details>";
+    return html + glossary();
+  }
+
+  // Everything the model flagged but the app won't recommend, with the reason.
+  function heldBlock() {
+    var rest = allSignals().filter(function (s) { var g = gameFor(gameKey(s)); return verdict(s).level !== "pick" && !(g && started(g)); });
+    if (!rest.length) return "";
+    return '<details class="more held-list"' + (state.open["m:held"] ? " open" : "") + '><summary data-act="more" data-id="held">' + rest.length + (rest.length === 1 ? " idea" : " ideas") + " the app ruled out</summary><ul>" + rest.map(function (s) {
+      return "<li>" + matchBadges(s) + "<span><b>" + esc(pickName(s)) + " " + american(s.price) + "</b><small>" + esc(verdict(s).reasons[0]) + "</small></span></li>";
+    }).join("") + '</ul><button class="details-link" type="button" data-act="signals-view">See their numbers</button></details>';
+  }
+
+  function glossary() {
+    return '<details class="more"' + (state.open["m:help"] ? " open" : "") + '><summary data-act="more" data-id="help">How to read this</summary><dl>' +
+      [["Edge", "The price pays more than the bet's real chance suggests it should."], ["Cautious edge", "The edge left after allowing for the model being wrong. This is the number to trust."],
+        ["Good down to", "The worst odds worth taking. If your book is lower, skip it."], ["Market", "The average chance across sportsbooks with their fee removed. It's hard to beat."],
+        ["No call", "The app is missing information, so it won't recommend anything on that game."]].map(function (x) { return "<dt>" + x[0] + "</dt><dd>" + x[1] + "</dd>"; }).join("") + "</dl></details>";
   }
 
   function opt(v, label, cur) {
@@ -1133,7 +1087,7 @@
   function exposureBlock() {
     var ex = exposure();
     var html = "<h3>Slate exposure meter</h3>";
-    html += '<p class="section-note">Counts only signals marked Worth a look. Limits are 1% per bet, 1.5% per game and 5% per day. Dollar amounts use your bankroll.</p>';
+    html += '<p class="section-note">Counts only edges the app recommends. Limits are 1% per bet, 1.5% per game and 5% per day. Dollar amounts use your bankroll.</p>';
     html += meter("Largest single bet", ex.maxBet, CAPS.bet);
     var topGame = ex.games[0];
     html += meter(topGame ? "Largest game · " + topGame.matchup : "Largest game", topGame ? topGame.stake : 0, CAPS.game);
@@ -1146,10 +1100,10 @@
 
   function renderSignals() {
     var list = filteredSignals();
-    var html = "<h2>Signals</h2>" + '<p class="section-note">Places where the model disagrees with the market. Most aren\'t bets. ' + esc(trackRecord()) + "</p>";
+    var html = '<button class="details-link back" type="button" data-act="view" data-v="slate">‹ Today</button><h2>Everything the model flagged</h2><p class="section-note">Most of these are not edges. Each one says why.</p>';
     html += '<div class="toolbar">' + sportPills(state.sigSport, "sig-sport") + "</div>";
     html += '<div class="toolbar cheat-filters">' +
-      '<div class="field"><label for="sigScope">Show</label><select id="sigScope" data-act="sig-scope">' + opt("all", "Everything", state.sigScope) + opt("pick", "Worth a look", state.sigScope) + opt("lean", "Passes", state.sigScope) + opt("held", "Held back", state.sigScope) + "</select></div>" +
+      '<div class="field"><label for="sigScope">Show</label><select id="sigScope" data-act="sig-scope">' + opt("all", "Everything", state.sigScope) + opt("pick", "Edges", state.sigScope) + opt("lean", "Not enough", state.sigScope) + opt("held", "Ruled out", state.sigScope) + "</select></div>" +
       '<div class="field"><label for="sigMarket">Bet type</label><select id="sigMarket" data-act="sig-market">' + opt("all", "All types", state.sigMarket) + opt("moneyline", "Moneyline", state.sigMarket) + opt("spread", "Spread", state.sigMarket) + opt("total", "Total", state.sigMarket) + "</select></div>" +
       '<div class="field"><label for="sigSort">Sort</label><select id="sigSort" data-act="sig-sort">' + opt("best", "Best first", state.sigSort) + opt("cons", "Cautious edge", state.sigSort) + opt("ev", "Raw EV", state.sigSort) + "</select></div></div>";
     html += sameGameNote(list.filter(function (s) { return verdict(s).level === "pick"; }));
@@ -1407,7 +1361,7 @@
     else html = renderAudit();
     app.innerHTML = '<div id="snapshotNotice">' + snapshotWarning() + "</div>" + html;
     document.querySelectorAll(".tab").forEach(function (t) {
-      var active = t.getAttribute("data-view") === (state.view === "audit" ? "perf" : state.view);
+      var active = t.getAttribute("data-view") === (state.view === "audit" ? "perf" : state.view === "signals" ? "slate" : state.view);
       t.classList.toggle("active", active);
       if (active) t.setAttribute("aria-current", "page"); else t.removeAttribute("aria-current");
     });
