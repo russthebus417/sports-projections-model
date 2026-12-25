@@ -35,7 +35,7 @@ def run(lg, jobs):
     with ThreadPoolExecutor(6) as ex: res = list(ex.map(lambda x: get(lg, *x), jobs))
     d = pd.DataFrame([r for x, _ in res for r in x], columns=COL).drop_duplicates()
     print("FETCH", lg, len(jobs), "failed", sum(c != 200 for _, c in res), "rows", len(d), d.groupby(["season", "book"]).size().unstack().to_dict("index"), flush=True)
-    d.to_parquet(f"research/data/props_{lg}.parquet", compression="zstd")
+    d.to_csv(f"research/data/props_{lg}.csv.gz", index=False)
 days = lambda a, b: [(a + dt.timedelta(i)).strftime("%Y%m%d") for i in range((b - a).days + 1)]
 D = days(dt.date(2024, 10, 22), dt.date(2025, 6, 22)) + days(dt.date(2025, 10, 21), dt.date(2026, 6, 21)) + days(dt.date(2026, 10, 20), dt.date(2026, 12, 24))
 run("nba", [(s, {"date": d}) for d in D for s in T["nba"]])
