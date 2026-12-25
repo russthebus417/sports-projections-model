@@ -52,7 +52,7 @@ const finished = (h, a) => game({start_utc: new Date(Date.now() - 4 * HOUR).toIS
 (async () => {
   // A clean signal is a pick, with a price floor at which cautious EV reaches zero.
   let a = await launch(snap([game()], [signal()]));
-  assert.match(a.html(), /1 game worth a look/);
+  assert.match(a.html(), /1 game with an edge/);
   assert.match(a.html(), /If the price is worse than -146, pass/);
   assert.match(a.html(), /\$6\.00/);
 
@@ -74,18 +74,20 @@ const finished = (h, a) => game({start_utc: new Date(Date.now() - 4 * HOUR).toIS
 
   // Quarantined signals are explained, not hidden.
   const q = await launch(snap([game({suspects: [{market: "moneyline", side: "CHI", price: -140, book_display: "BetMGM", raw_model_prob: .9, model_prob: .7, market_prob: .58, conservative_ev: .1}]})], []));
-  assert.match(q.html(), /1 signal held back/);
+  assert.match(q.html(), /1 idea the app ruled out/);
 
   // Two picks on one game are flagged as correlated.
   assert.match((await launch(snap([game()], [signal(), signal({market: "spread", line: -3.5})]))).html(), /Treat them as one bet/);
 
   // Badges: team colors, readable text, player initials, and a safe fallback for unknown teams.
   const pl = await launch(snap([game({drivers: ["OUT: GB Sam O'Neil-Jones (-2.3pts)"], scenarios: [{player: "Al Bo", team: "CHI", status: "Questionable"}], away: {abbr: "ZZZ", name: "New Team"}})], []));
+  pl.click({"data-act": "toggle", "data-id": "nfl:1"});
   assert.match(pl.html(), /background:#0B162A;border-color:#C83803;color:#fff">CHI</);
   assert.match(pl.html(), /background:#334766[^>]*>ZZZ</); assert.match(pl.html(), />AB<\/span>/); assert.match(pl.html(), /Sam O&#39;Neil-Jones<\/b><small>GB · Out/);
 
   // Uploaded images replace only the matching badge; other files are ignored.
   const im = await launch(snap([game({drivers: ["OUT: GB Sam O'Neil-Jones (-2.3pts)"]})], []), {}, "", ["images/NFL-GB.png", "images/nfl-sam-oneil-jones.jpg", "images/README.md", "images/nfl-chi.html"]);
+  im.click({"data-act": "toggle", "data-id": "nfl:1"});
   assert.match(im.html(), /src="\.\/images\/NFL-GB\.png"/); assert.match(im.html(), /face" src="\.\/images\/nfl-sam-oneil-jones\.jpg"/);
   assert.match(im.html(), /color:#fff">CHI</); assert.doesNotMatch(im.html(), /chi\.html/);
 
@@ -143,9 +145,9 @@ const finished = (h, a) => game({start_utc: new Date(Date.now() - 4 * HOUR).toIS
 
   // The daily limit counts real money only, then hides picks and blocks new bets.
   const lost = k => JSON.stringify([bet({kind: k, status: "L", stake: 60, settledAt: new Date().toISOString()})]), limit = JSON.stringify({dailyLimit: 50});
-  assert.match((await launch(snap([game()], [signal()]), {spm_bets_v1: lost("paper"), spm_guard_v1: limit})).html(), /worth a look/);
+  assert.match((await launch(snap([game()], [signal()]), {spm_bets_v1: lost("paper"), spm_guard_v1: limit})).html(), /with an edge/);
   const l = await launch(snap([game()], [signal()]), {spm_bets_v1: lost("real"), spm_guard_v1: limit});
-  assert.match(l.html(), /reached your \$50\.00 loss limit/); assert.doesNotMatch(l.html(), /worth a look/);
+  assert.match(l.html(), /reached your \$50\.00 loss limit/); assert.doesNotMatch(l.html(), /with an edge/);
   l.click({"data-act": "form-open"}); assert.doesNotMatch(l.html(), /Save bet/); assert.match(l.html(), /data-act="limit" disabled/);
 
   // A break needs two taps, survives reload and hides picks.

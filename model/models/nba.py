@@ -20,6 +20,8 @@ from datetime import datetime, timedelta, timezone
 from zoneinfo import ZoneInfo
 from typing import Any
 
+import pandas as pd
+
 import config
 from data import advanced, espn
 from data.quality import DataProvenance
@@ -127,7 +129,8 @@ class NBAEngine(ProjectionEngine):
                             "imp": float(ir.get("current_impact") or 0.0),
                         }
                 self._sdv_impact_loaded = bool(sdv_by_pid)
-        except Exception:
+        except Exception as e:  # keep running on backup ratings, but never silently
+            print(f"WARNING: NBA player impact feed failed, using backup ratings: {e!r}")
             self._sdv_impact_loaded = False
 
         try:

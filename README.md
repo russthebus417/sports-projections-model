@@ -9,7 +9,7 @@ Live site: https://russthebus417.github.io/sports-projections-model/
 ## Views
 
 - **Today** — how many games are worth a look, then the picks, then every game. Each pick shows a cautious edge, the worst price still worth taking and a suggested stake.
-- **Signals** — every model-vs-market disagreement, marked Worth a look, Pass or Held back, with the reason in plain words.
+- **Ruled out** (inside Today) — every other disagreement the model flagged, each with the reason it is not recommended.
 - **My bets** — log paper or real-money bets. They settle from final scores and are compared with the last pregame line the model stored (not an official closing price). Includes CSV export, a daily loss limit and timed breaks. Data stays in the browser.
 - **Calculator** — bankroll, slate exposure, custom EV and quarter-Kelly, and two-way devig.
 - **Record** — live graded results and the separate historical backtest.

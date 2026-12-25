@@ -56,6 +56,7 @@ jobs:
         run: |
           python -m tests.test_automation_cycle
           python -m tests.test_risk_gates
+          python -m tests.test_nba_impact_feed
       - name: Get previous public dashboard for safe fallback
         shell: bash
         run: |
