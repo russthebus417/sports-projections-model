@@ -7,6 +7,7 @@ import tempfile
 from datetime import datetime, timezone
 from pathlib import Path
 
+import tests.prior_weights  # noqa: F401
 from data import odds_api
 from data.books import canonical_book
 from data.multibook_free import parse_games

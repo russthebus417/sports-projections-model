@@ -476,6 +476,11 @@ def test_dashboard_without_graded_games_says_so():
         assert P["windows"]["season"]["brier"] is None and P["windows"]["season"]["roi_flat"] is None
         c = d["slate"][0]
         assert c["uncertainty"]["source"] == "sigma_prior" and c["scenarios"] == []
+        for i, sp in enumerate((1.5, 2.5)):
+            con.execute("INSERT INTO market_snapshots (sport, event_id, book, captured_at, spread_home, total) VALUES ('nba','n1','x',?,?,220)",
+                        (f"2026-12-25T1{i}:00:00+00:00", sp))
+        hist = dashboard.build_dashboard("2026-12-25", ["nba"], 1, con=con)["slate"][0]["line_history"]
+        assert [h["spread"] for h in hist] == [1.5, 2.5], hist
         h = dashboard.render_html(d)
         assert "Grading has not run" in h
         # empty date renders cleanly

@@ -11,6 +11,7 @@ import tempfile
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
+import tests.prior_weights  # noqa: F401
 import config
 from backtest_nfl import build_weekly_injuries, parse_nflverse_kickoff_utc
 from data.quality import DataProvenance, DataQuality, quote_age_minutes
