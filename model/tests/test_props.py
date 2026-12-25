@@ -47,6 +47,19 @@ class PropTests(unittest.TestCase):
         for k in ({"is_live": True}, {"is_alt_market": True}, {"line_status": "suspended"}, {"side": "over"}):
             self.assertEqual(quiet(DASH, NOW, lambda sp, s, p: feed(s, **k), Projector)["games"], {})
 
+    def test_one_leftover_price_is_hidden(self):
+        q = lambda n: {"stats": {"pts": {"books": [0] * n}}}
+        rows = {"A": q(5), "B": q(4), "Out": q(1)}
+        props.drop_leftovers(rows); self.assertEqual(list(rows), ["A", "B"])
+        rows = {"A": q(1), "B": q(1)}
+        props.drop_leftovers(rows); self.assertEqual(len(rows), 2)       # early in the day, one book may be all there is
+
+    def test_player_listed_out_keeps_prices_without_a_projection(self):
+        class Out(Projector):
+            def game(self, *a): return {"Star Player": {"sit": 1.0}}
+        row = quiet(DASH, NOW, lambda sp, s, p: feed(s), Out)["games"]["nba:9"]["Star Player"]
+        self.assertEqual(row["sit"], 1.0); self.assertNotIn("proj", row["stats"]["pts"])
+
     def test_failures_stay_contained(self):
         def get(sp, s, p):
             if s == "reb": raise RuntimeError("down")

@@ -90,6 +90,15 @@ def market(quotes: list) -> dict:
             "books": [{"book": b, "line": ln, "over": o, "under": u} for b, ln, o, u in quotes]}
 
 
+def drop_leftovers(rows: dict) -> None:
+    """When the other books have pulled a player, usually because he is out, one old price can stay up. Hide it."""
+    books = {n: max(len(m["books"]) for m in r["stats"].values()) for n, r in rows.items()}
+    if books and sorted(books.values())[len(books) // 2] >= 3:
+        for n, count in books.items():
+            if count < 2:
+                del rows[n]
+
+
 class NbaProjector:
     def __init__(self, today: str) -> None:
         from data import advanced, espn
@@ -122,12 +131,12 @@ class NbaProjector:
     def game(self, away: str, home: str, start: datetime, names: dict[str, str]) -> dict[str, dict]:
         """names: player name -> team. Returns {name: {minutes, stat: {proj, avg10}}}."""
         day = start.astimezone(ET).date()
-        out: dict = {}
+        out: dict = {n: {"sit": 1.0} for n in names if self.miss.get(self.ids.get(norm_name(n)), 0.0) >= 0.95}
         for team, opp in ((away, home), (home, away)):
             who = {self.ids[norm_name(n)]: n for n, t in names.items() if norm_name(n) in self.ids and t == team}
             b2b = self.state.last.get(team) == (day - timedelta(days=1)).isoformat()
             for pid, f in self.state.project(team, opp, list(who), self.miss, team == home, b2b).items():
-                if self.miss.get(pid, 0.0) >= 0.95:
+                if who[pid] in out:
                     continue
                 recent = [g for g in self.last10[pid] if g[0] == self.state.season][-10:]
                 r = {"minutes": round(f["minutes"], 1), "sit": round(self.miss.get(pid, 0.0), 2)}
@@ -163,15 +172,17 @@ def build(dash: dict, now: datetime, get=fetch, projector=NbaProjector) -> dict:
                     for name, p in players.items():
                         row = out["games"].setdefault(key, {}).setdefault(name, {"team": p["team"], "stats": {}})
                         row["stats"][stat] = market(p["quotes"])
+        for key in info:
+            drop_leftovers(out["games"].get(key, {}))
         if sport == "nba" and any(k in out["games"] for k in info):
             try:
                 model = projector(now.astimezone(ET).date().isoformat())
                 for key, (away, home, start) in info.items():
                     rows = out["games"].get(key, {})
                     for name, f in model.game(away, home, start, {n: r["team"] for n, r in rows.items()}).items():
-                        rows[name].update(minutes=f["minutes"], sit=f["sit"])
+                        rows[name].update({k: f[k] for k in ("minutes", "sit") if k in f})
                         for stat, m in rows[name]["stats"].items():
-                            m.update(f[stat])
+                            m.update(f.get(stat, {}))
             except Exception as e:
                 print(f"WARNING: NBA prop projections unavailable: {e!r}")
                 out["missing"].append("nba projections")
