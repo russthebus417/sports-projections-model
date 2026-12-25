@@ -1,0 +1,2222 @@
+{
+  "version": "v2.5-wave2",
+  "generated_utc": "2026-12-25T14:41:34.910189Z",
+  "elapsed_sec": 109.69,
+  "discipline": {
+    "strictly_chronological_zero_overlap": true,
+    "parameters_frozen_before_untouched_test": true,
+    "nfl_primary_test": "forward_only_2026_w16_18_plus_playoffs",
+    "nfl_2025_w16_18_label": "historical_holdout_not_prospective",
+    "watch_tier_stake": 0.0,
+    "proportional_slate_capping_order_invariant": true
+  },
+  "sports": {
+    "nfl": {
+      "sport": "nfl",
+      "freeze_timestamp_utc": "2026-12-25T14:39:48.012761Z",
+      "frozen_params": {
+        "w_ml_calib": [
+          0.1836,
+          0.8164
+        ]
+      },
+      "prospective_status": "forward_only_2026_weeks_16_18_and_playoffs (only 1 Week 16 game completed as of 2026-12-25)",
+      "consumed_dev_val": {
+        "n_games": 320,
+        "n_with_odds": 320,
+        "ml": {
+          "n": 318,
+          "brier": 0.21494,
+          "log_loss": 0.61695,
+          "ece": 0.0594,
+          "cal_slope": null,
+          "n_vs_close": 318,
+          "brier_vs_close_model": 0.21494,
+          "brier_close_proxy": 0.21099,
+          "delta_brier_vs_close": 0.00394,
+          "ll_vs_close_model": 0.61695,
+          "ll_close_proxy": 0.6088,
+          "delta_ll_vs_close": 0.00816,
+          "bss_vs_close": -0.0187,
+          "p_brier_beat_close": 0.8148
+        },
+        "spread": {
+          "n": 317,
+          "brier": 0.25817,
+          "log_loss": 0.71029,
+          "ece": 0.0532,
+          "cal_slope": null,
+          "n_vs_close": 317,
+          "brier_vs_close_model": 0.25817,
+          "brier_close_proxy": 0.24977,
+          "delta_brier_vs_close": 0.0084,
+          "ll_vs_close_model": 0.71029,
+          "ll_close_proxy": 0.69269,
+          "delta_ll_vs_close": 0.01759,
+          "bss_vs_close": -0.03362,
+          "p_brier_beat_close": 0.9892
+        },
+        "total": {
+          "n": 320,
+          "brier": 0.2605,
+          "log_loss": 0.71556,
+          "ece": 0.0801,
+          "cal_slope": null,
+          "n_vs_close": 320,
+          "brier_vs_close_model": 0.2605,
+          "brier_close_proxy": 0.25033,
+          "delta_brier_vs_close": 0.01017,
+          "ll_vs_close_model": 0.71556,
+          "ll_close_proxy": 0.69381,
+          "delta_ll_vs_close": 0.02175,
+          "bss_vs_close": -0.04062,
+          "p_brier_beat_close": 0.9882
+        },
+        "scoring": {
+          "margin_mae": 9.909,
+          "margin_rmse": 12.524,
+          "margin_bias": 0.466,
+          "total_mae": 10.566,
+          "total_rmse": 13.357,
+          "total_bias": -0.144
+        },
+        "portfolio": {
+          "n_total_signals": 156,
+          "n_watch_signals": 73,
+          "n_actionable_strong": 83,
+          "flat_roi_actionable_strong_pct": -18.2,
+          "flat_roi_watch_pct": 5.59,
+          "uncertainty_kelly_proportional": {
+            "n_bets": 25,
+            "final_equity": 0.9752,
+            "total_return": -0.0248,
+            "total_staked": 0.2054,
+            "yield": -0.1205,
+            "max_drawdown": 0.0598,
+            "max_dd_units": false,
+            "max_dd_duration_bets": 19,
+            "max_dd_duration_days": 406,
+            "recovered": false,
+            "sharpe_per_bet": -0.1182,
+            "sortino_per_bet": -0.1617,
+            "n_staked_bets": 25,
+            "n_watch_zeroed": 73,
+            "n_ev_cons_zeroed": 58,
+            "order_invariant_check": {
+              "roi_fwd": 0.0,
+              "roi_rev": 0.0,
+              "max_abs_diff": 0.0,
+              "passed": true
+            }
+          }
+        }
+      },
+      "historical_holdout_not_prospective": {
+        "n_games": 61,
+        "n_with_odds": 61,
+        "ml": {
+          "n": 61,
+          "brier": 0.23665,
+          "log_loss": 0.66502,
+          "ece": 0.1215,
+          "cal_slope": null,
+          "n_vs_close": 61,
+          "brier_vs_close_model": 0.23665,
+          "brier_close_proxy": 0.21535,
+          "delta_brier_vs_close": 0.0213,
+          "ll_vs_close_model": 0.66502,
+          "ll_close_proxy": 0.60991,
+          "delta_ll_vs_close": 0.0551,
+          "bss_vs_close": -0.0989,
+          "p_brier_beat_close": 0.9956
+        },
+        "spread": {
+          "n": 61,
+          "brier": 0.26823,
+          "log_loss": 0.73431,
+          "ece": 0.1161,
+          "cal_slope": null,
+          "n_vs_close": 61,
+          "brier_vs_close_model": 0.26823,
+          "brier_close_proxy": 0.246,
+          "delta_brier_vs_close": 0.02224,
+          "ll_vs_close_model": 0.73431,
+          "ll_close_proxy": 0.68514,
+          "delta_ll_vs_close": 0.04917,
+          "bss_vs_close": -0.0904,
+          "p_brier_beat_close": 0.9556
+        },
+        "total": {
+          "n": 61,
+          "brier": 0.25195,
+          "log_loss": 0.69671,
+          "ece": 0.0924,
+          "cal_slope": null,
+          "n_vs_close": 61,
+          "brier_vs_close_model": 0.25195,
+          "brier_close_proxy": 0.24956,
+          "delta_brier_vs_close": 0.00239,
+          "ll_vs_close_model": 0.69671,
+          "ll_close_proxy": 0.69226,
+          "delta_ll_vs_close": 0.00444,
+          "bss_vs_close": -0.00958,
+          "p_brier_beat_close": 0.5807
+        },
+        "scoring": {
+          "margin_mae": 10.231,
+          "margin_rmse": 12.949,
+          "margin_bias": 0.473,
+          "total_mae": 10.754,
+          "total_rmse": 13.978,
+          "total_bias": 2.074
+        },
+        "portfolio": {
+          "n_total_signals": 38,
+          "n_watch_signals": 9,
+          "n_actionable_strong": 29,
+          "flat_roi_actionable_strong_pct": -6.06,
+          "flat_roi_watch_pct": -15.4,
+          "uncertainty_kelly_proportional": {
+            "n_bets": 16,
+            "final_equity": 0.9892,
+            "total_return": -0.0108,
+            "total_staked": 0.1225,
+            "yield": -0.0885,
+            "max_drawdown": 0.0363,
+            "max_dd_units": false,
+            "max_dd_duration_bets": 9,
+            "max_dd_duration_days": 7,
+            "recovered": true,
+            "sharpe_per_bet": -0.0759,
+            "sortino_per_bet": -0.1119,
+            "n_staked_bets": 16,
+            "n_watch_zeroed": 9,
+            "n_ev_cons_zeroed": 13,
+            "order_invariant_check": {
+              "roi_fwd": 0.0,
+              "roi_rev": 0.0,
+              "max_abs_diff": 0.0,
+              "passed": true
+            }
+          }
+        }
+      },
+      "challengers": {
+        "n_train_tune": 1230,
+        "n_calib": 253,
+        "n_test": 61,
+        "test_split": "historical_holdout_not_prospective",
+        "C1_l2_logistic": {
+          "n": 61,
+          "promoted": false,
+          "status": "shadow_only",
+          "w_C": 0.0,
+          "candidate_weights_ABC": [
+            0.1053,
+            0.7423,
+            0.1524
+          ],
+          "baseline_weights_AB": [
+            0.1836,
+            0.8164
+          ],
+          "challenger_standalone": {
+            "brier": 0.22945,
+            "log_loss": 0.65015
+          },
+          "baseline_AB": {
+            "brier": 0.23665,
+            "log_loss": 0.66502,
+            "ece": 0.1215
+          },
+          "candidate_ABC": {
+            "brier": 0.23603,
+            "log_loss": 0.66373,
+            "ece": 0.1184
+          },
+          "delta_brier": -0.00062,
+          "delta_log_loss": -0.00129,
+          "p_one_sided_ll": 0.2025,
+          "p_one_sided_brier": 0.1848,
+          "corr_error_CA": 0.9956,
+          "corr_error_CB": 0.9943,
+          "mean_clv": null,
+          "gates": {
+            "error_corr": false,
+            "strict_improvement": true,
+            "bootstrap_sig": false,
+            "ece_guard": true,
+            "clv_positive": true
+          },
+          "failed_gates": [
+            "error_corr_too_high(CA=0.996,CB=0.994)",
+            "not_significant(p_LL=0.2025)"
+          ],
+          "best_lam": 100.0,
+          "n_cv_folds": 3
+        },
+        "C2_l2_ridge": {
+          "n": 61,
+          "promoted": false,
+          "status": "shadow_only",
+          "w_C": 0.0,
+          "candidate_weights_ABC": [
+            0.0167,
+            0.6641,
+            0.3191
+          ],
+          "baseline_weights_AB": [
+            0.1836,
+            0.8164
+          ],
+          "challenger_standalone": {
+            "brier": 0.23046,
+            "log_loss": 0.65121
+          },
+          "baseline_AB": {
+            "brier": 0.23665,
+            "log_loss": 0.66502,
+            "ece": 0.1215
+          },
+          "candidate_ABC": {
+            "brier": 0.23598,
+            "log_loss": 0.66352,
+            "ece": 0.1186
+          },
+          "delta_brier": -0.00067,
+          "delta_log_loss": -0.0015,
+          "p_one_sided_ll": 0.212,
+          "p_one_sided_brier": 0.2039,
+          "corr_error_CA": 0.9972,
+          "corr_error_CB": 0.9959,
+          "mean_clv": null,
+          "gates": {
+            "error_corr": false,
+            "strict_improvement": true,
+            "bootstrap_sig": false,
+            "ece_guard": true,
+            "clv_positive": true
+          },
+          "failed_gates": [
+            "error_corr_too_high(CA=0.997,CB=0.996)",
+            "not_significant(p_LL=0.2120)"
+          ],
+          "best_lam": 150.0,
+          "sigma_resid": 13.2053
+        },
+        "C3a_residual_ridge": {
+          "n": 61,
+          "promoted": false,
+          "status": "shadow_only",
+          "w_C": 0.0,
+          "candidate_weights_ABC": [
+            0.0276,
+            0.7378,
+            0.2346
+          ],
+          "baseline_weights_AB": [
+            0.1836,
+            0.8164
+          ],
+          "challenger_standalone": {
+            "brier": 0.22738,
+            "log_loss": 0.64411
+          },
+          "baseline_AB": {
+            "brier": 0.23665,
+            "log_loss": 0.66502,
+            "ece": 0.1215
+          },
+          "candidate_ABC": {
+            "brier": 0.23559,
+            "log_loss": 0.66264,
+            "ece": 0.1199
+          },
+          "delta_brier": -0.00106,
+          "delta_log_loss": -0.00238,
+          "p_one_sided_ll": 0.0177,
+          "p_one_sided_brier": 0.0233,
+          "corr_error_CA": 0.9993,
+          "corr_error_CB": 0.9916,
+          "mean_clv": null,
+          "gates": {
+            "error_corr": false,
+            "strict_improvement": true,
+            "bootstrap_sig": true,
+            "ece_guard": true,
+            "clv_positive": true
+          },
+          "failed_gates": [
+            "error_corr_too_high(CA=0.999,CB=0.992)"
+          ],
+          "best_lam": 500.0
+        },
+        "C3b_gbm_lite": {
+          "n": 61,
+          "promoted": false,
+          "status": "shadow_only",
+          "w_C": 0.0,
+          "candidate_weights_ABC": [
+            0.1003,
+            0.7871,
+            0.1126
+          ],
+          "baseline_weights_AB": [
+            0.1836,
+            0.8164
+          ],
+          "challenger_standalone": {
+            "brier": 0.22783,
+            "log_loss": 0.64523
+          },
+          "baseline_AB": {
+            "brier": 0.23665,
+            "log_loss": 0.66502,
+            "ece": 0.1215
+          },
+          "candidate_ABC": {
+            "brier": 0.23622,
+            "log_loss": 0.66405,
+            "ece": 0.1214
+          },
+          "delta_brier": -0.00043,
+          "delta_log_loss": -0.00097,
+          "p_one_sided_ll": 0.0042,
+          "p_one_sided_brier": 0.0099,
+          "corr_error_CA": 1.0,
+          "corr_error_CB": 0.9888,
+          "mean_clv": null,
+          "gates": {
+            "error_corr": false,
+            "strict_improvement": true,
+            "bootstrap_sig": true,
+            "ece_guard": true,
+            "clv_positive": true
+          },
+          "failed_gates": [
+            "error_corr_too_high(CA=1.000,CB=0.989)"
+          ],
+          "best_rounds": 0
+        }
+      }
+    },
+    "nba": {
+      "sport": "nba",
+      "freeze_timestamp_utc": "2026-12-25T14:40:53.460289Z",
+      "frozen_params": {
+        "best_k_poss": 500.0,
+        "k_tune_brier": {
+          "500": 0.21088,
+          "800": 0.21096,
+          "1100": 0.21115,
+          "1500": 0.2115
+        },
+        "w_ml_calib": [
+          0.6024,
+          0.3976
+        ],
+        "home_b2b": -1.8,
+        "away_b2b": -1.5
+      },
+      "injury_join_ablation_dev": {
+        "n_dev_games": 513,
+        "n_matched_injury_games": 939,
+        "ml_brier_before_injury_join": 0.21133,
+        "ml_brier_after_injury_join": 0.20779,
+        "delta_brier": -0.00354,
+        "as_of_verified": false
+      },
+      "consumed_dev_val": {
+        "n_games": 513,
+        "n_with_odds": 505,
+        "ml": {
+          "n": 513,
+          "brier": 0.20779,
+          "log_loss": 0.60461,
+          "ece": 0.0415,
+          "cal_slope": null,
+          "n_vs_close": 505,
+          "brier_vs_close_model": 0.20905,
+          "brier_close_proxy": 0.2009,
+          "delta_brier_vs_close": 0.00815,
+          "ll_vs_close_model": 0.60736,
+          "ll_close_proxy": 0.5888,
+          "delta_ll_vs_close": 0.01856,
+          "bss_vs_close": -0.04059,
+          "p_brier_beat_close": 0.9818
+        },
+        "spread": {
+          "n": 505,
+          "brier": 0.25892,
+          "log_loss": 0.71159,
+          "ece": 0.0892,
+          "cal_slope": null,
+          "n_vs_close": 505,
+          "brier_vs_close_model": 0.25892,
+          "brier_close_proxy": 0.25161,
+          "delta_brier_vs_close": 0.0073,
+          "ll_vs_close_model": 0.71159,
+          "ll_close_proxy": 0.69638,
+          "delta_ll_vs_close": 0.01522,
+          "bss_vs_close": -0.02902,
+          "p_brier_beat_close": 0.9652
+        },
+        "total": {
+          "n": 502,
+          "brier": 0.25702,
+          "log_loss": 0.7078,
+          "ece": 0.0735,
+          "cal_slope": null,
+          "n_vs_close": 502,
+          "brier_vs_close_model": 0.25702,
+          "brier_close_proxy": 0.25092,
+          "delta_brier_vs_close": 0.0061,
+          "ll_vs_close_model": 0.7078,
+          "ll_close_proxy": 0.69498,
+          "delta_ll_vs_close": 0.01281,
+          "bss_vs_close": -0.0243,
+          "p_brier_beat_close": 0.9506
+        },
+        "scoring": {
+          "margin_mae": 11.275,
+          "margin_rmse": 14.58,
+          "margin_bias": 1.06,
+          "total_mae": 14.678,
+          "total_rmse": 18.382,
+          "total_bias": 1.459
+        },
+        "portfolio": {
+          "n_total_signals": 260,
+          "n_watch_signals": 125,
+          "n_actionable_strong": 135,
+          "flat_roi_actionable_strong_pct": -4.07,
+          "flat_roi_watch_pct": -5.37,
+          "uncertainty_kelly_proportional": {
+            "n_bets": 23,
+            "final_equity": 0.996,
+            "total_return": -0.004,
+            "total_staked": 0.1904,
+            "yield": -0.0209,
+            "max_drawdown": 0.0226,
+            "max_dd_units": false,
+            "max_dd_duration_bets": 16,
+            "max_dd_duration_days": 52,
+            "recovered": true,
+            "sharpe_per_bet": 0.0005,
+            "sortino_per_bet": 0.0007,
+            "n_staked_bets": 23,
+            "n_watch_zeroed": 125,
+            "n_ev_cons_zeroed": 112,
+            "order_invariant_check": {
+              "roi_fwd": 0.0,
+              "roi_rev": 0.0,
+              "max_abs_diff": 0.0,
+              "passed": true
+            }
+          }
+        }
+      },
+      "untouched_test": {
+        "n_games": 693,
+        "n_with_odds": 692,
+        "ml": {
+          "n": 693,
+          "brier": 0.20014,
+          "log_loss": 0.58557,
+          "ece": 0.0504,
+          "cal_slope": null,
+          "n_vs_close": 692,
+          "brier_vs_close_model": 0.20028,
+          "brier_close_proxy": 0.1921,
+          "delta_brier_vs_close": 0.00818,
+          "ll_vs_close_model": 0.58585,
+          "ll_close_proxy": 0.56087,
+          "delta_ll_vs_close": 0.02498,
+          "bss_vs_close": -0.04257,
+          "p_brier_beat_close": 0.9962
+        },
+        "spread": {
+          "n": 690,
+          "brier": 0.26308,
+          "log_loss": 0.72123,
+          "ece": 0.0893,
+          "cal_slope": null,
+          "n_vs_close": 690,
+          "brier_vs_close_model": 0.26308,
+          "brier_close_proxy": 0.2528,
+          "delta_brier_vs_close": 0.01028,
+          "ll_vs_close_model": 0.72123,
+          "ll_close_proxy": 0.69886,
+          "delta_ll_vs_close": 0.02237,
+          "bss_vs_close": -0.04065,
+          "p_brier_beat_close": 0.997
+        },
+        "total": {
+          "n": 687,
+          "brier": 0.26324,
+          "log_loss": 0.7213,
+          "ece": 0.0924,
+          "cal_slope": null,
+          "n_vs_close": 687,
+          "brier_vs_close_model": 0.26324,
+          "brier_close_proxy": 0.25046,
+          "delta_brier_vs_close": 0.01278,
+          "ll_vs_close_model": 0.7213,
+          "ll_close_proxy": 0.69408,
+          "delta_ll_vs_close": 0.02722,
+          "bss_vs_close": -0.05102,
+          "p_brier_beat_close": 0.9994
+        },
+        "scoring": {
+          "margin_mae": 11.52,
+          "margin_rmse": 14.756,
+          "margin_bias": -0.081,
+          "total_mae": 14.657,
+          "total_rmse": 18.587,
+          "total_bias": 0.852
+        },
+        "portfolio": {
+          "n_total_signals": 497,
+          "n_watch_signals": 182,
+          "n_actionable_strong": 315,
+          "flat_roi_actionable_strong_pct": -6.65,
+          "flat_roi_watch_pct": -6.17,
+          "uncertainty_kelly_proportional": {
+            "n_bets": 89,
+            "final_equity": 0.9018,
+            "total_return": -0.0982,
+            "total_staked": 0.7392,
+            "yield": -0.1328,
+            "max_drawdown": 0.0995,
+            "max_dd_units": false,
+            "max_dd_duration_bets": 83,
+            "max_dd_duration_days": 269,
+            "recovered": false,
+            "sharpe_per_bet": -0.1352,
+            "sortino_per_bet": -0.1795,
+            "n_staked_bets": 89,
+            "n_watch_zeroed": 182,
+            "n_ev_cons_zeroed": 226,
+            "order_invariant_check": {
+              "roi_fwd": 0.0,
+              "roi_rev": 0.0,
+              "max_abs_diff": 0.0,
+              "passed": true
+            }
+          }
+        }
+      },
+      "untouched_test_regular_season": {
+        "n_games": 608,
+        "n_with_odds": 608,
+        "ml": {
+          "n": 608,
+          "brier": 0.19722,
+          "log_loss": 0.57881,
+          "ece": 0.047,
+          "cal_slope": null,
+          "n_vs_close": 608,
+          "brier_vs_close_model": 0.19722,
+          "brier_close_proxy": 0.18578,
+          "delta_brier_vs_close": 0.01143,
+          "ll_vs_close_model": 0.57881,
+          "ll_close_proxy": 0.54623,
+          "delta_ll_vs_close": 0.03258,
+          "bss_vs_close": -0.06154,
+          "p_brier_beat_close": 0.9992
+        },
+        "spread": {
+          "n": 606,
+          "brier": 0.26509,
+          "log_loss": 0.72545,
+          "ece": 0.0957,
+          "cal_slope": null,
+          "n_vs_close": 606,
+          "brier_vs_close_model": 0.26509,
+          "brier_close_proxy": 0.25309,
+          "delta_brier_vs_close": 0.012,
+          "ll_vs_close_model": 0.72545,
+          "ll_close_proxy": 0.69945,
+          "delta_ll_vs_close": 0.02601,
+          "bss_vs_close": -0.04742,
+          "p_brier_beat_close": 0.9988
+        },
+        "total": {
+          "n": 604,
+          "brier": 0.26225,
+          "log_loss": 0.71916,
+          "ece": 0.0814,
+          "cal_slope": null,
+          "n_vs_close": 604,
+          "brier_vs_close_model": 0.26225,
+          "brier_close_proxy": 0.25052,
+          "delta_brier_vs_close": 0.01173,
+          "ll_vs_close_model": 0.71916,
+          "ll_close_proxy": 0.69419,
+          "delta_ll_vs_close": 0.02497,
+          "bss_vs_close": -0.04683,
+          "p_brier_beat_close": 1.0
+        },
+        "scoring": {
+          "margin_mae": 11.387,
+          "margin_rmse": 14.646,
+          "margin_bias": -0.142,
+          "total_mae": 14.569,
+          "total_rmse": 18.458,
+          "total_bias": -0.408
+        },
+        "portfolio": {
+          "n_total_signals": 392,
+          "n_watch_signals": 166,
+          "n_actionable_strong": 226,
+          "flat_roi_actionable_strong_pct": -11.39,
+          "flat_roi_watch_pct": -5.65,
+          "uncertainty_kelly_proportional": {
+            "n_bets": 58,
+            "final_equity": 0.9084,
+            "total_return": -0.0916,
+            "total_staked": 0.4712,
+            "yield": -0.1945,
+            "max_drawdown": 0.093,
+            "max_dd_units": false,
+            "max_dd_duration_bets": 52,
+            "max_dd_duration_days": 269,
+            "recovered": false,
+            "sharpe_per_bet": -0.2435,
+            "sortino_per_bet": -0.2974,
+            "n_staked_bets": 58,
+            "n_watch_zeroed": 166,
+            "n_ev_cons_zeroed": 168,
+            "order_invariant_check": {
+              "roi_fwd": 0.0,
+              "roi_rev": 0.0,
+              "max_abs_diff": 0.0,
+              "passed": true
+            }
+          }
+        }
+      },
+      "untouched_test_playoffs": {
+        "n_games": 85,
+        "n_with_odds": 84,
+        "ml": {
+          "n": 85,
+          "brier": 0.22108,
+          "log_loss": 0.63391,
+          "ece": 0.1196,
+          "cal_slope": null,
+          "n_vs_close": 84,
+          "brier_vs_close_model": 0.22247,
+          "brier_close_proxy": 0.23787,
+          "delta_brier_vs_close": -0.01539,
+          "ll_vs_close_model": 0.63682,
+          "ll_close_proxy": 0.66688,
+          "delta_ll_vs_close": -0.03006,
+          "bss_vs_close": 0.06472,
+          "p_brier_beat_close": 0.0676
+        },
+        "spread": {
+          "n": 84,
+          "brier": 0.24855,
+          "log_loss": 0.69073,
+          "ece": 0.0685,
+          "cal_slope": null,
+          "n_vs_close": 84,
+          "brier_vs_close_model": 0.24855,
+          "brier_close_proxy": 0.25072,
+          "delta_brier_vs_close": -0.00217,
+          "ll_vs_close_model": 0.69073,
+          "ll_close_proxy": 0.69459,
+          "delta_ll_vs_close": -0.00386,
+          "bss_vs_close": 0.00866,
+          "p_brier_beat_close": 0.4147
+        },
+        "total": {
+          "n": 83,
+          "brier": 0.27046,
+          "log_loss": 0.73686,
+          "ece": 0.189,
+          "cal_slope": null,
+          "n_vs_close": 83,
+          "brier_vs_close_model": 0.27046,
+          "brier_close_proxy": 0.25005,
+          "delta_brier_vs_close": 0.02041,
+          "ll_vs_close_model": 0.73686,
+          "ll_close_proxy": 0.69324,
+          "delta_ll_vs_close": 0.04362,
+          "bss_vs_close": -0.08163,
+          "p_brier_beat_close": 0.8436
+        },
+        "scoring": {
+          "margin_mae": 12.477,
+          "margin_rmse": 15.525,
+          "margin_bias": 0.355,
+          "total_mae": 15.284,
+          "total_rmse": 19.482,
+          "total_bias": 9.872
+        },
+        "portfolio": {
+          "n_total_signals": 105,
+          "n_watch_signals": 16,
+          "n_actionable_strong": 89,
+          "flat_roi_actionable_strong_pct": 5.39,
+          "flat_roi_watch_pct": -11.59,
+          "uncertainty_kelly_proportional": {
+            "n_bets": 31,
+            "final_equity": 0.9928,
+            "total_return": -0.0072,
+            "total_staked": 0.2811,
+            "yield": -0.0256,
+            "max_drawdown": 0.0613,
+            "max_dd_units": false,
+            "max_dd_duration_bets": 30,
+            "max_dd_duration_days": 42,
+            "recovered": false,
+            "sharpe_per_bet": 0.0409,
+            "sortino_per_bet": 0.0627,
+            "n_staked_bets": 31,
+            "n_watch_zeroed": 16,
+            "n_ev_cons_zeroed": 58,
+            "order_invariant_check": {
+              "roi_fwd": 0.0,
+              "roi_rev": 0.0,
+              "max_abs_diff": 0.0,
+              "passed": true
+            }
+          }
+        }
+      },
+      "challengers": {
+        "n_train_tune": 4999,
+        "n_calib": 430,
+        "n_test": 693,
+        "test_split": "untouched_test",
+        "C1_l2_logistic": {
+          "n": 693,
+          "promoted": false,
+          "status": "shadow_only",
+          "w_C": 0.0,
+          "candidate_weights_ABC": [
+            0.4967,
+            0.2877,
+            0.2156
+          ],
+          "baseline_weights_AB": [
+            0.6024,
+            0.3976
+          ],
+          "challenger_standalone": {
+            "brier": 0.20229,
+            "log_loss": 0.59118
+          },
+          "baseline_AB": {
+            "brier": 0.20014,
+            "log_loss": 0.58557,
+            "ece": 0.0504
+          },
+          "candidate_ABC": {
+            "brier": 0.20031,
+            "log_loss": 0.58619,
+            "ece": 0.0509
+          },
+          "delta_brier": 0.00017,
+          "delta_log_loss": 0.00063,
+          "p_one_sided_ll": 0.7953,
+          "p_one_sided_brier": 0.6873,
+          "corr_error_CA": 0.9918,
+          "corr_error_CB": 0.9877,
+          "mean_clv": null,
+          "gates": {
+            "error_corr": false,
+            "strict_improvement": false,
+            "bootstrap_sig": false,
+            "ece_guard": true,
+            "clv_positive": true
+          },
+          "failed_gates": [
+            "error_corr_too_high(CA=0.992,CB=0.988)",
+            "no_strict_improvement(dLL=+0.00063,dBS=+0.00017)",
+            "not_significant(p_LL=0.7953)"
+          ],
+          "best_lam": 10.0,
+          "n_cv_folds": 3
+        },
+        "C2_l2_ridge": {
+          "n": 693,
+          "promoted": false,
+          "status": "shadow_only",
+          "w_C": 0.0,
+          "candidate_weights_ABC": [
+            0.4647,
+            0.2484,
+            0.2869
+          ],
+          "baseline_weights_AB": [
+            0.6024,
+            0.3976
+          ],
+          "challenger_standalone": {
+            "brier": 0.20247,
+            "log_loss": 0.5917
+          },
+          "baseline_AB": {
+            "brier": 0.20014,
+            "log_loss": 0.58557,
+            "ece": 0.0504
+          },
+          "candidate_ABC": {
+            "brier": 0.20049,
+            "log_loss": 0.58678,
+            "ece": 0.0512
+          },
+          "delta_brier": 0.00035,
+          "delta_log_loss": 0.00121,
+          "p_one_sided_ll": 0.91,
+          "p_one_sided_brier": 0.8152,
+          "corr_error_CA": 0.9926,
+          "corr_error_CB": 0.9887,
+          "mean_clv": null,
+          "gates": {
+            "error_corr": false,
+            "strict_improvement": false,
+            "bootstrap_sig": false,
+            "ece_guard": true,
+            "clv_positive": true
+          },
+          "failed_gates": [
+            "error_corr_too_high(CA=0.993,CB=0.989)",
+            "no_strict_improvement(dLL=+0.00121,dBS=+0.00035)",
+            "not_significant(p_LL=0.9100)"
+          ],
+          "best_lam": 50.0,
+          "sigma_resid": 13.8952
+        },
+        "C3a_residual_ridge": {
+          "n": 693,
+          "promoted": false,
+          "status": "shadow_only",
+          "w_C": 0.0,
+          "candidate_weights_ABC": [
+            0.3757,
+            0.2931,
+            0.3313
+          ],
+          "baseline_weights_AB": [
+            0.6024,
+            0.3976
+          ],
+          "challenger_standalone": {
+            "brier": 0.2008,
+            "log_loss": 0.58749
+          },
+          "baseline_AB": {
+            "brier": 0.20014,
+            "log_loss": 0.58557,
+            "ece": 0.0504
+          },
+          "candidate_ABC": {
+            "brier": 0.20001,
+            "log_loss": 0.58536,
+            "ece": 0.0463
+          },
+          "delta_brier": -0.00014,
+          "delta_log_loss": -0.00021,
+          "p_one_sided_ll": 0.4029,
+          "p_one_sided_brier": 0.3637,
+          "corr_error_CA": 0.9961,
+          "corr_error_CB": 0.9841,
+          "mean_clv": null,
+          "gates": {
+            "error_corr": false,
+            "strict_improvement": true,
+            "bootstrap_sig": false,
+            "ece_guard": true,
+            "clv_positive": true
+          },
+          "failed_gates": [
+            "error_corr_too_high(CA=0.996,CB=0.984)",
+            "not_significant(p_LL=0.4029)"
+          ],
+          "best_lam": 1.0
+        },
+        "C3b_gbm_lite": {
+          "n": 693,
+          "promoted": false,
+          "status": "shadow_only",
+          "w_C": 0.0,
+          "candidate_weights_ABC": [
+            0.3395,
+            0.337,
+            0.3235
+          ],
+          "baseline_weights_AB": [
+            0.6024,
+            0.3976
+          ],
+          "challenger_standalone": {
+            "brier": 0.20168,
+            "log_loss": 0.59031
+          },
+          "baseline_AB": {
+            "brier": 0.20014,
+            "log_loss": 0.58557,
+            "ece": 0.0504
+          },
+          "candidate_ABC": {
+            "brier": 0.20014,
+            "log_loss": 0.58573,
+            "ece": 0.0471
+          },
+          "delta_brier": -0.0,
+          "delta_log_loss": 0.00016,
+          "p_one_sided_ll": 0.6332,
+          "p_one_sided_brier": 0.4945,
+          "corr_error_CA": 0.9999,
+          "corr_error_CB": 0.9761,
+          "mean_clv": null,
+          "gates": {
+            "error_corr": false,
+            "strict_improvement": false,
+            "bootstrap_sig": false,
+            "ece_guard": true,
+            "clv_positive": true
+          },
+          "failed_gates": [
+            "error_corr_too_high(CA=1.000,CB=0.976)",
+            "no_strict_improvement(dLL=+0.00016,dBS=-0.00000)",
+            "not_significant(p_LL=0.6332)"
+          ],
+          "best_rounds": 3
+        }
+      }
+    },
+    "nhl": {
+      "sport": "nhl",
+      "freeze_timestamp_utc": "2026-12-25T14:41:09.189711Z",
+      "frozen_params": {
+        "w_ml_calib": [
+          0.5608,
+          0.4392
+        ],
+        "nb_dispersion_alpha": 100000,
+        "rho_ha": -0.1,
+        "empty_net_1_to_2": 0.22,
+        "empty_net_1_to_3": 0.02,
+        "convert_full_total_to_reg": true
+      },
+      "randomized_pit_dev": {
+        "margin": {
+          "n": 431,
+          "pit_mean": 0.4956,
+          "pit_sd": 0.2854,
+          "levels": {
+            "50%": {
+              "target": 0.5,
+              "randomized_pit_coverage": 0.529,
+              "inclusive_coverage": 0.6148,
+              "discrete_nominal_mass": 0.6533
+            },
+            "80%": {
+              "target": 0.8,
+              "randomized_pit_coverage": 0.7958,
+              "inclusive_coverage": 0.8677,
+              "discrete_nominal_mass": 0.8563
+            }
+          }
+        },
+        "total": {
+          "n": 431,
+          "pit_mean": 0.5237,
+          "pit_sd": 0.283,
+          "levels": {
+            "50%": {
+              "target": 0.5,
+              "randomized_pit_coverage": 0.5383,
+              "inclusive_coverage": 0.6381,
+              "discrete_nominal_mass": 0.6061
+            },
+            "80%": {
+              "target": 0.8,
+              "randomized_pit_coverage": 0.7889,
+              "inclusive_coverage": 0.8747,
+              "discrete_nominal_mass": 0.8818
+            }
+          }
+        }
+      },
+      "randomized_pit_untouched_test": {
+        "margin": {
+          "n": 863,
+          "pit_mean": 0.4793,
+          "pit_sd": 0.2911,
+          "levels": {
+            "50%": {
+              "target": 0.5,
+              "randomized_pit_coverage": 0.4867,
+              "inclusive_coverage": 0.5863,
+              "discrete_nominal_mass": 0.6477
+            },
+            "80%": {
+              "target": 0.8,
+              "randomized_pit_coverage": 0.7822,
+              "inclusive_coverage": 0.8586,
+              "discrete_nominal_mass": 0.8569
+            }
+          }
+        },
+        "total": {
+          "n": 863,
+          "pit_mean": 0.5145,
+          "pit_sd": 0.2887,
+          "levels": {
+            "50%": {
+              "target": 0.5,
+              "randomized_pit_coverage": 0.5064,
+              "inclusive_coverage": 0.6153,
+              "discrete_nominal_mass": 0.6072
+            },
+            "80%": {
+              "target": 0.8,
+              "randomized_pit_coverage": 0.8076,
+              "inclusive_coverage": 0.8934,
+              "discrete_nominal_mass": 0.8829
+            }
+          }
+        }
+      },
+      "consumed_dev_val": {
+        "n_games": 431,
+        "n_with_odds": 418,
+        "ml": {
+          "n": 431,
+          "brier": 0.24505,
+          "log_loss": 0.6832,
+          "ece": 0.0141,
+          "cal_slope": null,
+          "n_vs_close": 418,
+          "brier_vs_close_model": 0.24485,
+          "brier_close_proxy": 0.24581,
+          "delta_brier_vs_close": -0.00096,
+          "ll_vs_close_model": 0.68278,
+          "ll_close_proxy": 0.68518,
+          "delta_ll_vs_close": -0.00239,
+          "bss_vs_close": 0.00391,
+          "p_brier_beat_close": 0.3685
+        },
+        "spread": {
+          "n": 412,
+          "brier": 0.2234,
+          "log_loss": 0.63879,
+          "ece": 0.0268,
+          "cal_slope": null,
+          "n_vs_close": 412,
+          "brier_vs_close_model": 0.2234,
+          "brier_close_proxy": 0.22252,
+          "delta_brier_vs_close": 0.00088,
+          "ll_vs_close_model": 0.63879,
+          "ll_close_proxy": 0.63658,
+          "delta_ll_vs_close": 0.00221,
+          "bss_vs_close": -0.00398,
+          "p_brier_beat_close": 0.6849
+        },
+        "total": {
+          "n": 414,
+          "brier": 0.25551,
+          "log_loss": 0.70428,
+          "ece": 0.07,
+          "cal_slope": null,
+          "n_vs_close": 414,
+          "brier_vs_close_model": 0.25551,
+          "brier_close_proxy": 0.24636,
+          "delta_brier_vs_close": 0.00915,
+          "ll_vs_close_model": 0.70428,
+          "ll_close_proxy": 0.68556,
+          "delta_ll_vs_close": 0.01872,
+          "bss_vs_close": -0.03715,
+          "p_brier_beat_close": 0.9998
+        },
+        "scoring": {
+          "margin_mae": 2.144,
+          "margin_rmse": 2.53,
+          "margin_bias": 0.021,
+          "total_mae": 1.819,
+          "total_rmse": 2.285,
+          "total_bias": -0.168
+        },
+        "portfolio": {
+          "n_total_signals": 78,
+          "n_watch_signals": 47,
+          "n_actionable_strong": 31,
+          "flat_roi_actionable_strong_pct": -8.16,
+          "flat_roi_watch_pct": 40.77,
+          "uncertainty_kelly_proportional": {
+            "n_bets": 7,
+            "final_equity": 0.9564,
+            "total_return": -0.0436,
+            "total_staked": 0.0587,
+            "yield": -0.742,
+            "max_drawdown": 0.0507,
+            "max_dd_units": false,
+            "max_dd_duration_bets": 6,
+            "max_dd_duration_days": 58,
+            "recovered": false,
+            "sharpe_per_bet": -0.958,
+            "sortino_per_bet": -0.7745,
+            "n_staked_bets": 7,
+            "n_watch_zeroed": 47,
+            "n_ev_cons_zeroed": 24,
+            "order_invariant_check": {
+              "roi_fwd": 0.0,
+              "roi_rev": 0.0,
+              "max_abs_diff": 0.0,
+              "passed": true
+            }
+          }
+        }
+      },
+      "untouched_test": {
+        "n_games": 863,
+        "n_with_odds": 858,
+        "ml": {
+          "n": 863,
+          "brier": 0.24357,
+          "log_loss": 0.68015,
+          "ece": 0.0438,
+          "cal_slope": null,
+          "n_vs_close": 858,
+          "brier_vs_close_model": 0.24368,
+          "brier_close_proxy": 0.23337,
+          "delta_brier_vs_close": 0.01031,
+          "ll_vs_close_model": 0.68036,
+          "ll_close_proxy": 0.65868,
+          "delta_ll_vs_close": 0.02169,
+          "bss_vs_close": -0.04417,
+          "p_brier_beat_close": 1.0
+        },
+        "spread": {
+          "n": 845,
+          "brier": 0.23374,
+          "log_loss": 0.66054,
+          "ece": 0.0532,
+          "cal_slope": null,
+          "n_vs_close": 845,
+          "brier_vs_close_model": 0.23374,
+          "brier_close_proxy": 0.22654,
+          "delta_brier_vs_close": 0.0072,
+          "ll_vs_close_model": 0.66054,
+          "ll_close_proxy": 0.64529,
+          "delta_ll_vs_close": 0.01525,
+          "bss_vs_close": -0.03179,
+          "p_brier_beat_close": 1.0
+        },
+        "total": {
+          "n": 853,
+          "brier": 0.25859,
+          "log_loss": 0.71064,
+          "ece": 0.0719,
+          "cal_slope": null,
+          "n_vs_close": 853,
+          "brier_vs_close_model": 0.25859,
+          "brier_close_proxy": 0.24816,
+          "delta_brier_vs_close": 0.01044,
+          "ll_vs_close_model": 0.71064,
+          "ll_close_proxy": 0.68925,
+          "delta_ll_vs_close": 0.02139,
+          "bss_vs_close": -0.04206,
+          "p_brier_beat_close": 1.0
+        },
+        "scoring": {
+          "margin_mae": 2.188,
+          "margin_rmse": 2.568,
+          "margin_bias": 0.151,
+          "total_mae": 1.865,
+          "total_rmse": 2.346,
+          "total_bias": -0.101
+        },
+        "portfolio": {
+          "n_total_signals": 254,
+          "n_watch_signals": 125,
+          "n_actionable_strong": 129,
+          "flat_roi_actionable_strong_pct": -24.96,
+          "flat_roi_watch_pct": -15.09,
+          "uncertainty_kelly_proportional": {
+            "n_bets": 32,
+            "final_equity": 0.9184,
+            "total_return": -0.0816,
+            "total_staked": 0.2381,
+            "yield": -0.3426,
+            "max_drawdown": 0.0952,
+            "max_dd_units": false,
+            "max_dd_duration_bets": 25,
+            "max_dd_duration_days": 250,
+            "recovered": false,
+            "sharpe_per_bet": -0.2832,
+            "sortino_per_bet": -0.3728,
+            "n_staked_bets": 32,
+            "n_watch_zeroed": 125,
+            "n_ev_cons_zeroed": 97,
+            "order_invariant_check": {
+              "roi_fwd": 0.0,
+              "roi_rev": 0.0,
+              "max_abs_diff": 0.0,
+              "passed": true
+            }
+          }
+        }
+      },
+      "untouched_test_regular_season": {
+        "n_games": 781,
+        "n_with_odds": 777,
+        "ml": {
+          "n": 781,
+          "brier": 0.2433,
+          "log_loss": 0.67961,
+          "ece": 0.0398,
+          "cal_slope": null,
+          "n_vs_close": 777,
+          "brier_vs_close_model": 0.2434,
+          "brier_close_proxy": 0.23296,
+          "delta_brier_vs_close": 0.01045,
+          "ll_vs_close_model": 0.67982,
+          "ll_close_proxy": 0.65785,
+          "delta_ll_vs_close": 0.02197,
+          "bss_vs_close": -0.04485,
+          "p_brier_beat_close": 1.0
+        },
+        "spread": {
+          "n": 766,
+          "brier": 0.23603,
+          "log_loss": 0.66527,
+          "ece": 0.0474,
+          "cal_slope": null,
+          "n_vs_close": 766,
+          "brier_vs_close_model": 0.23603,
+          "brier_close_proxy": 0.22775,
+          "delta_brier_vs_close": 0.00828,
+          "ll_vs_close_model": 0.66527,
+          "ll_close_proxy": 0.64778,
+          "delta_ll_vs_close": 0.01749,
+          "bss_vs_close": -0.03635,
+          "p_brier_beat_close": 1.0
+        },
+        "total": {
+          "n": 773,
+          "brier": 0.25919,
+          "log_loss": 0.71185,
+          "ece": 0.0775,
+          "cal_slope": null,
+          "n_vs_close": 773,
+          "brier_vs_close_model": 0.25919,
+          "brier_close_proxy": 0.24882,
+          "delta_brier_vs_close": 0.01037,
+          "ll_vs_close_model": 0.71185,
+          "ll_close_proxy": 0.69056,
+          "delta_ll_vs_close": 0.02128,
+          "bss_vs_close": -0.04168,
+          "p_brier_beat_close": 1.0
+        },
+        "scoring": {
+          "margin_mae": 2.202,
+          "margin_rmse": 2.583,
+          "margin_bias": 0.111,
+          "total_mae": 1.887,
+          "total_rmse": 2.356,
+          "total_bias": -0.145
+        },
+        "portfolio": {
+          "n_total_signals": 246,
+          "n_watch_signals": 118,
+          "n_actionable_strong": 128,
+          "flat_roi_actionable_strong_pct": -24.37,
+          "flat_roi_watch_pct": -13.07,
+          "uncertainty_kelly_proportional": {
+            "n_bets": 32,
+            "final_equity": 0.9184,
+            "total_return": -0.0816,
+            "total_staked": 0.2381,
+            "yield": -0.3426,
+            "max_drawdown": 0.0952,
+            "max_dd_units": false,
+            "max_dd_duration_bets": 25,
+            "max_dd_duration_days": 250,
+            "recovered": false,
+            "sharpe_per_bet": -0.2832,
+            "sortino_per_bet": -0.3728,
+            "n_staked_bets": 32,
+            "n_watch_zeroed": 118,
+            "n_ev_cons_zeroed": 96,
+            "order_invariant_check": {
+              "roi_fwd": 0.0,
+              "roi_rev": 0.0,
+              "max_abs_diff": 0.0,
+              "passed": true
+            }
+          }
+        }
+      },
+      "untouched_test_playoffs": {
+        "n_games": 82,
+        "n_with_odds": 81,
+        "ml": {
+          "n": 82,
+          "brier": 0.24612,
+          "log_loss": 0.6852,
+          "ece": 0.0817,
+          "cal_slope": null,
+          "n_vs_close": 81,
+          "brier_vs_close_model": 0.24631,
+          "brier_close_proxy": 0.23736,
+          "delta_brier_vs_close": 0.00896,
+          "ll_vs_close_model": 0.68559,
+          "ll_close_proxy": 0.66657,
+          "delta_ll_vs_close": 0.01902,
+          "bss_vs_close": -0.03774,
+          "p_brier_beat_close": 0.9504
+        },
+        "spread": {
+          "n": 79,
+          "brier": 0.21156,
+          "log_loss": 0.61468,
+          "ece": 0.1303,
+          "cal_slope": null,
+          "n_vs_close": 79,
+          "brier_vs_close_model": 0.21156,
+          "brier_close_proxy": 0.21479,
+          "delta_brier_vs_close": -0.00324,
+          "ll_vs_close_model": 0.61468,
+          "ll_close_proxy": 0.62114,
+          "delta_ll_vs_close": -0.00646,
+          "bss_vs_close": 0.01508,
+          "p_brier_beat_close": 0.2357
+        },
+        "total": {
+          "n": 80,
+          "brier": 0.25284,
+          "log_loss": 0.69899,
+          "ece": 0.0527,
+          "cal_slope": null,
+          "n_vs_close": 80,
+          "brier_vs_close_model": 0.25284,
+          "brier_close_proxy": 0.24177,
+          "delta_brier_vs_close": 0.01107,
+          "ll_vs_close_model": 0.69899,
+          "ll_close_proxy": 0.67661,
+          "delta_ll_vs_close": 0.02238,
+          "bss_vs_close": -0.04577,
+          "p_brier_beat_close": 0.9866
+        },
+        "scoring": {
+          "margin_mae": 2.058,
+          "margin_rmse": 2.424,
+          "margin_bias": 0.534,
+          "total_mae": 1.661,
+          "total_rmse": 2.253,
+          "total_bias": 0.314
+        },
+        "portfolio": {
+          "n_total_signals": 8,
+          "n_watch_signals": 7,
+          "n_actionable_strong": 1,
+          "flat_roi_actionable_strong_pct": -100.0,
+          "flat_roi_watch_pct": -48.98,
+          "uncertainty_kelly_proportional": {
+            "n_bets": 0,
+            "final_equity": 1.0,
+            "total_return": 0.0,
+            "yield": 0.0,
+            "max_drawdown": 0.0,
+            "max_dd_units": false,
+            "max_dd_duration_bets": 0,
+            "max_dd_duration_days": 0,
+            "recovered": true,
+            "sharpe_per_bet": 0.0,
+            "sortino_per_bet": 0.0,
+            "n_staked_bets": 0,
+            "n_watch_zeroed": 7,
+            "n_ev_cons_zeroed": 1,
+            "order_invariant_check": {
+              "roi_fwd": 0.0,
+              "roi_rev": 0.0,
+              "max_abs_diff": 0.0,
+              "passed": true
+            }
+          }
+        }
+      },
+      "challengers": {
+        "n_train_tune": 5316,
+        "n_calib": 563,
+        "n_test": 863,
+        "test_split": "untouched_test",
+        "C1_l2_logistic": {
+          "n": 863,
+          "promoted": false,
+          "status": "shadow_only",
+          "w_C": 0.0,
+          "candidate_weights_ABC": [
+            0.4126,
+            0.2638,
+            0.3236
+          ],
+          "baseline_weights_AB": [
+            0.5608,
+            0.4392
+          ],
+          "challenger_standalone": {
+            "brier": 0.23897,
+            "log_loss": 0.6705
+          },
+          "baseline_AB": {
+            "brier": 0.24283,
+            "log_loss": 0.67866,
+            "ece": 0.0293
+          },
+          "candidate_ABC": {
+            "brier": 0.24105,
+            "log_loss": 0.67495,
+            "ece": 0.037
+          },
+          "delta_brier": -0.00178,
+          "delta_log_loss": -0.00371,
+          "p_one_sided_ll": 0.0004,
+          "p_one_sided_brier": 0.0006,
+          "corr_error_CA": 0.9932,
+          "corr_error_CB": 0.9948,
+          "mean_clv": null,
+          "gates": {
+            "error_corr": false,
+            "strict_improvement": true,
+            "bootstrap_sig": true,
+            "ece_guard": false,
+            "clv_positive": true
+          },
+          "failed_gates": [
+            "error_corr_too_high(CA=0.993,CB=0.995)",
+            "ece_degraded(+0.0077)"
+          ],
+          "best_lam": 100.0,
+          "n_cv_folds": 3
+        },
+        "C2_l2_ridge": {
+          "n": 863,
+          "promoted": false,
+          "status": "shadow_only",
+          "w_C": 0.0,
+          "candidate_weights_ABC": [
+            0.3899,
+            0.2476,
+            0.3625
+          ],
+          "baseline_weights_AB": [
+            0.5608,
+            0.4392
+          ],
+          "challenger_standalone": {
+            "brier": 0.23975,
+            "log_loss": 0.67216
+          },
+          "baseline_AB": {
+            "brier": 0.24283,
+            "log_loss": 0.67866,
+            "ece": 0.0293
+          },
+          "candidate_ABC": {
+            "brier": 0.24142,
+            "log_loss": 0.67573,
+            "ece": 0.0382
+          },
+          "delta_brier": -0.00141,
+          "delta_log_loss": -0.00292,
+          "p_one_sided_ll": 0.0015,
+          "p_one_sided_brier": 0.0008,
+          "corr_error_CA": 0.9957,
+          "corr_error_CB": 0.997,
+          "mean_clv": null,
+          "gates": {
+            "error_corr": false,
+            "strict_improvement": true,
+            "bootstrap_sig": true,
+            "ece_guard": false,
+            "clv_positive": true
+          },
+          "failed_gates": [
+            "error_corr_too_high(CA=0.996,CB=0.997)",
+            "ece_degraded(+0.0089)"
+          ],
+          "best_lam": 500.0,
+          "sigma_resid": 2.5494
+        },
+        "C3a_residual_ridge": {
+          "n": 863,
+          "promoted": false,
+          "status": "shadow_only",
+          "w_C": 0.0,
+          "candidate_weights_ABC": [
+            0.3801,
+            0.2425,
+            0.3774
+          ],
+          "baseline_weights_AB": [
+            0.5608,
+            0.4392
+          ],
+          "challenger_standalone": {
+            "brier": 0.24016,
+            "log_loss": 0.67301
+          },
+          "baseline_AB": {
+            "brier": 0.24283,
+            "log_loss": 0.67866,
+            "ece": 0.0293
+          },
+          "candidate_ABC": {
+            "brier": 0.2415,
+            "log_loss": 0.67588,
+            "ece": 0.0351
+          },
+          "delta_brier": -0.00133,
+          "delta_log_loss": -0.00277,
+          "p_one_sided_ll": 0.0038,
+          "p_one_sided_brier": 0.0049,
+          "corr_error_CA": 0.9956,
+          "corr_error_CB": 0.9967,
+          "mean_clv": null,
+          "gates": {
+            "error_corr": false,
+            "strict_improvement": true,
+            "bootstrap_sig": true,
+            "ece_guard": false,
+            "clv_positive": true
+          },
+          "failed_gates": [
+            "error_corr_too_high(CA=0.996,CB=0.997)",
+            "ece_degraded(+0.0058)"
+          ],
+          "best_lam": 500.0
+        },
+        "C3b_gbm_lite": {
+          "n": 863,
+          "promoted": false,
+          "status": "shadow_only",
+          "w_C": 0.0,
+          "candidate_weights_ABC": [
+            0.4079,
+            0.3063,
+            0.2857
+          ],
+          "baseline_weights_AB": [
+            0.5608,
+            0.4392
+          ],
+          "challenger_standalone": {
+            "brier": 0.24244,
+            "log_loss": 0.67782
+          },
+          "baseline_AB": {
+            "brier": 0.24283,
+            "log_loss": 0.67866,
+            "ece": 0.0293
+          },
+          "candidate_ABC": {
+            "brier": 0.24267,
+            "log_loss": 0.67832,
+            "ece": 0.0306
+          },
+          "delta_brier": -0.00016,
+          "delta_log_loss": -0.00034,
+          "p_one_sided_ll": 0.199,
+          "p_one_sided_brier": 0.2095,
+          "corr_error_CA": 0.999,
+          "corr_error_CB": 0.9988,
+          "mean_clv": null,
+          "gates": {
+            "error_corr": false,
+            "strict_improvement": true,
+            "bootstrap_sig": false,
+            "ece_guard": true,
+            "clv_positive": true
+          },
+          "failed_gates": [
+            "error_corr_too_high(CA=0.999,CB=0.999)",
+            "not_significant(p_LL=0.1990)"
+          ],
+          "best_rounds": 11
+        }
+      }
+    },
+    "mlb": {
+      "sport": "mlb",
+      "freeze_timestamp_utc": "2026-12-25T14:41:29.361015Z",
+      "frozen_params": {
+        "w_ml_calib": [
+          0.4561,
+          0.5439
+        ]
+      },
+      "doubleheader_matching": {
+        "total_dh_games_2021_2026": 494,
+        "matched_an_odds_2024_2026": 166
+      },
+      "consumed_dev_val": {
+        "n_games": 967,
+        "n_with_odds": 965,
+        "ml": {
+          "n": 967,
+          "brier": 0.24797,
+          "log_loss": 0.68908,
+          "ece": 0.0115,
+          "cal_slope": null,
+          "n_vs_close": 965,
+          "brier_vs_close_model": 0.24786,
+          "brier_close_proxy": 0.24558,
+          "delta_brier_vs_close": 0.00228,
+          "ll_vs_close_model": 0.68886,
+          "ll_close_proxy": 0.6842,
+          "delta_ll_vs_close": 0.00466,
+          "bss_vs_close": -0.00929,
+          "p_brier_beat_close": 0.899
+        },
+        "spread": {
+          "n": 943,
+          "brier": 0.24461,
+          "log_loss": 0.68259,
+          "ece": 0.0349,
+          "cal_slope": null,
+          "n_vs_close": 943,
+          "brier_vs_close_model": 0.24461,
+          "brier_close_proxy": 0.24345,
+          "delta_brier_vs_close": 0.00116,
+          "ll_vs_close_model": 0.68259,
+          "ll_close_proxy": 0.67993,
+          "delta_ll_vs_close": 0.00266,
+          "bss_vs_close": -0.00477,
+          "p_brier_beat_close": 0.7025
+        },
+        "total": {
+          "n": 940,
+          "brier": 0.25932,
+          "log_loss": 0.71278,
+          "ece": 0.0798,
+          "cal_slope": null,
+          "n_vs_close": 940,
+          "brier_vs_close_model": 0.25932,
+          "brier_close_proxy": 0.25102,
+          "delta_brier_vs_close": 0.0083,
+          "ll_vs_close_model": 0.71278,
+          "ll_close_proxy": 0.69513,
+          "delta_ll_vs_close": 0.01765,
+          "bss_vs_close": -0.03306,
+          "p_brier_beat_close": 0.9978
+        },
+        "scoring": {
+          "margin_mae": 3.573,
+          "margin_rmse": 4.668,
+          "margin_bias": 0.173,
+          "total_mae": 3.606,
+          "total_rmse": 4.551,
+          "total_bias": -0.027
+        },
+        "portfolio": {
+          "n_total_signals": 441,
+          "n_watch_signals": 183,
+          "n_actionable_strong": 258,
+          "flat_roi_actionable_strong_pct": -5.36,
+          "flat_roi_watch_pct": 11.49,
+          "uncertainty_kelly_proportional": {
+            "n_bets": 161,
+            "final_equity": 0.896,
+            "total_return": -0.104,
+            "total_staked": 1.2033,
+            "yield": -0.0865,
+            "max_drawdown": 0.1383,
+            "max_dd_units": false,
+            "max_dd_duration_bets": 160,
+            "max_dd_duration_days": 74,
+            "recovered": false,
+            "sharpe_per_bet": -0.0539,
+            "sortino_per_bet": -0.0778,
+            "n_staked_bets": 161,
+            "n_watch_zeroed": 183,
+            "n_ev_cons_zeroed": 97,
+            "order_invariant_check": {
+              "roi_fwd": 0.0,
+              "roi_rev": 0.0,
+              "max_abs_diff": 0.0,
+              "passed": true
+            }
+          }
+        }
+      },
+      "untouched_test": {
+        "n_games": 615,
+        "n_with_odds": 614,
+        "ml": {
+          "n": 615,
+          "brier": 0.24404,
+          "log_loss": 0.68117,
+          "ece": 0.0542,
+          "cal_slope": null,
+          "n_vs_close": 614,
+          "brier_vs_close_model": 0.244,
+          "brier_close_proxy": 0.23366,
+          "delta_brier_vs_close": 0.01034,
+          "ll_vs_close_model": 0.68109,
+          "ll_close_proxy": 0.65947,
+          "delta_ll_vs_close": 0.02162,
+          "bss_vs_close": -0.04426,
+          "p_brier_beat_close": 1.0
+        },
+        "spread": {
+          "n": 611,
+          "brier": 0.24922,
+          "log_loss": 0.69193,
+          "ece": 0.0548,
+          "cal_slope": null,
+          "n_vs_close": 611,
+          "brier_vs_close_model": 0.24922,
+          "brier_close_proxy": 0.24535,
+          "delta_brier_vs_close": 0.00387,
+          "ll_vs_close_model": 0.69193,
+          "ll_close_proxy": 0.68382,
+          "delta_ll_vs_close": 0.00811,
+          "bss_vs_close": -0.01578,
+          "p_brier_beat_close": 0.9888
+        },
+        "total": {
+          "n": 597,
+          "brier": 0.25851,
+          "log_loss": 0.71129,
+          "ece": 0.0709,
+          "cal_slope": null,
+          "n_vs_close": 597,
+          "brier_vs_close_model": 0.25851,
+          "brier_close_proxy": 0.25099,
+          "delta_brier_vs_close": 0.00752,
+          "ll_vs_close_model": 0.71129,
+          "ll_close_proxy": 0.69506,
+          "delta_ll_vs_close": 0.01624,
+          "bss_vs_close": -0.02996,
+          "p_brier_beat_close": 0.9648
+        },
+        "scoring": {
+          "margin_mae": 3.327,
+          "margin_rmse": 4.386,
+          "margin_bias": 0.144,
+          "total_mae": 3.418,
+          "total_rmse": 4.375,
+          "total_bias": 0.041
+        },
+        "portfolio": {
+          "n_total_signals": 396,
+          "n_watch_signals": 149,
+          "n_actionable_strong": 247,
+          "flat_roi_actionable_strong_pct": -22.66,
+          "flat_roi_watch_pct": -7.92,
+          "uncertainty_kelly_proportional": {
+            "n_bets": 155,
+            "final_equity": 0.7217,
+            "total_return": -0.2783,
+            "total_staked": 0.9442,
+            "yield": -0.2948,
+            "max_drawdown": 0.2783,
+            "max_dd_units": false,
+            "max_dd_duration_bets": 155,
+            "max_dd_duration_days": 73,
+            "recovered": false,
+            "sharpe_per_bet": -0.2959,
+            "sortino_per_bet": -0.3675,
+            "n_staked_bets": 155,
+            "n_watch_zeroed": 149,
+            "n_ev_cons_zeroed": 92,
+            "order_invariant_check": {
+              "roi_fwd": 0.0,
+              "roi_rev": 0.0,
+              "max_abs_diff": 0.0,
+              "passed": true
+            }
+          }
+        }
+      },
+      "untouched_test_regular_season": {
+        "n_games": 575,
+        "n_with_odds": 574,
+        "ml": {
+          "n": 575,
+          "brier": 0.24403,
+          "log_loss": 0.68116,
+          "ece": 0.0561,
+          "cal_slope": null,
+          "n_vs_close": 574,
+          "brier_vs_close_model": 0.24399,
+          "brier_close_proxy": 0.23288,
+          "delta_brier_vs_close": 0.01111,
+          "ll_vs_close_model": 0.68108,
+          "ll_close_proxy": 0.65784,
+          "delta_ll_vs_close": 0.02324,
+          "bss_vs_close": -0.04772,
+          "p_brier_beat_close": 1.0
+        },
+        "spread": {
+          "n": 571,
+          "brier": 0.24901,
+          "log_loss": 0.69151,
+          "ece": 0.053,
+          "cal_slope": null,
+          "n_vs_close": 571,
+          "brier_vs_close_model": 0.24901,
+          "brier_close_proxy": 0.24449,
+          "delta_brier_vs_close": 0.00452,
+          "ll_vs_close_model": 0.69151,
+          "ll_close_proxy": 0.68201,
+          "delta_ll_vs_close": 0.0095,
+          "bss_vs_close": -0.0185,
+          "p_brier_beat_close": 0.9954
+        },
+        "total": {
+          "n": 559,
+          "brier": 0.25774,
+          "log_loss": 0.7096,
+          "ece": 0.0695,
+          "cal_slope": null,
+          "n_vs_close": 559,
+          "brier_vs_close_model": 0.25774,
+          "brier_close_proxy": 0.2513,
+          "delta_brier_vs_close": 0.00644,
+          "ll_vs_close_model": 0.7096,
+          "ll_close_proxy": 0.6957,
+          "delta_ll_vs_close": 0.0139,
+          "bss_vs_close": -0.02563,
+          "p_brier_beat_close": 0.951
+        },
+        "scoring": {
+          "margin_mae": 3.361,
+          "margin_rmse": 4.437,
+          "margin_bias": 0.138,
+          "total_mae": 3.471,
+          "total_rmse": 4.443,
+          "total_bias": -0.046
+        },
+        "portfolio": {
+          "n_total_signals": 367,
+          "n_watch_signals": 143,
+          "n_actionable_strong": 224,
+          "flat_roi_actionable_strong_pct": -25.17,
+          "flat_roi_watch_pct": -6.6,
+          "uncertainty_kelly_proportional": {
+            "n_bets": 137,
+            "final_equity": 0.7493,
+            "total_return": -0.2507,
+            "total_staked": 0.834,
+            "yield": -0.3005,
+            "max_drawdown": 0.2539,
+            "max_dd_units": false,
+            "max_dd_duration_bets": 137,
+            "max_dd_duration_days": 42,
+            "recovered": false,
+            "sharpe_per_bet": -0.3167,
+            "sortino_per_bet": -0.3885,
+            "n_staked_bets": 137,
+            "n_watch_zeroed": 143,
+            "n_ev_cons_zeroed": 87,
+            "order_invariant_check": {
+              "roi_fwd": 0.0,
+              "roi_rev": 0.0,
+              "max_abs_diff": 0.0,
+              "passed": true
+            }
+          }
+        }
+      },
+      "untouched_test_playoffs": {
+        "n_games": 40,
+        "n_with_odds": 40,
+        "ml": {
+          "n": 40,
+          "brier": 0.2441,
+          "log_loss": 0.68132,
+          "ece": 0.0264,
+          "cal_slope": null,
+          "n_vs_close": 40,
+          "brier_vs_close_model": 0.2441,
+          "brier_close_proxy": 0.24484,
+          "delta_brier_vs_close": -0.00073,
+          "ll_vs_close_model": 0.68132,
+          "ll_close_proxy": 0.68294,
+          "delta_ll_vs_close": -0.00162,
+          "bss_vs_close": 0.00299,
+          "p_brier_beat_close": 0.4513
+        },
+        "spread": {
+          "n": 40,
+          "brier": 0.25229,
+          "log_loss": 0.69797,
+          "ece": 0.1424,
+          "cal_slope": null,
+          "n_vs_close": 40,
+          "brier_vs_close_model": 0.25229,
+          "brier_close_proxy": 0.25773,
+          "delta_brier_vs_close": -0.00544,
+          "ll_vs_close_model": 0.69797,
+          "ll_close_proxy": 0.70963,
+          "delta_ll_vs_close": -0.01167,
+          "bss_vs_close": 0.0211,
+          "p_brier_beat_close": 0.141
+        },
+        "total": {
+          "n": 38,
+          "brier": 0.26973,
+          "log_loss": 0.73627,
+          "ece": 0.1144,
+          "cal_slope": null,
+          "n_vs_close": 38,
+          "brier_vs_close_model": 0.26973,
+          "brier_close_proxy": 0.24631,
+          "delta_brier_vs_close": 0.02341,
+          "ll_vs_close_model": 0.73627,
+          "ll_close_proxy": 0.68561,
+          "delta_ll_vs_close": 0.05066,
+          "bss_vs_close": -0.09506,
+          "p_brier_beat_close": 0.8028
+        },
+        "scoring": {
+          "margin_mae": 2.844,
+          "margin_rmse": 3.586,
+          "margin_bias": 0.226,
+          "total_mae": 2.659,
+          "total_rmse": 3.234,
+          "total_bias": 1.285
+        },
+        "portfolio": {
+          "n_total_signals": 29,
+          "n_watch_signals": 6,
+          "n_actionable_strong": 23,
+          "flat_roi_actionable_strong_pct": 1.77,
+          "flat_roi_watch_pct": -39.52,
+          "uncertainty_kelly_proportional": {
+            "n_bets": 18,
+            "final_equity": 0.9631,
+            "total_return": -0.0369,
+            "total_staked": 0.147,
+            "yield": -0.2513,
+            "max_drawdown": 0.053,
+            "max_dd_units": false,
+            "max_dd_duration_bets": 15,
+            "max_dd_duration_days": 28,
+            "recovered": false,
+            "sharpe_per_bet": -0.1389,
+            "sortino_per_bet": -0.1938,
+            "n_staked_bets": 18,
+            "n_watch_zeroed": 6,
+            "n_ev_cons_zeroed": 5,
+            "order_invariant_check": {
+              "roi_fwd": 0.0,
+              "roi_rev": 0.0,
+              "max_abs_diff": 0.0,
+              "passed": true
+            }
+          }
+        }
+      },
+      "challengers": {
+        "n_train_tune": 11962,
+        "n_calib": 810,
+        "n_test": 615,
+        "test_split": "untouched_test",
+        "C1_l2_logistic": {
+          "n": 615,
+          "promoted": false,
+          "status": "shadow_only",
+          "w_C": 0.0,
+          "candidate_weights_ABC": [
+            0.3008,
+            0.3567,
+            0.3425
+          ],
+          "baseline_weights_AB": [
+            0.4561,
+            0.5439
+          ],
+          "challenger_standalone": {
+            "brier": 0.23971,
+            "log_loss": 0.6722
+          },
+          "baseline_AB": {
+            "brier": 0.24167,
+            "log_loss": 0.67634,
+            "ece": 0.0529
+          },
+          "candidate_ABC": {
+            "brier": 0.24087,
+            "log_loss": 0.67466,
+            "ece": 0.0488
+          },
+          "delta_brier": -0.00081,
+          "delta_log_loss": -0.00168,
+          "p_one_sided_ll": 0.0047,
+          "p_one_sided_brier": 0.0048,
+          "corr_error_CA": 0.9982,
+          "corr_error_CB": 0.9991,
+          "mean_clv": null,
+          "gates": {
+            "error_corr": false,
+            "strict_improvement": true,
+            "bootstrap_sig": true,
+            "ece_guard": true,
+            "clv_positive": true
+          },
+          "failed_gates": [
+            "error_corr_too_high(CA=0.998,CB=0.999)"
+          ],
+          "best_lam": 0.1,
+          "n_cv_folds": 3
+        },
+        "C2_l2_ridge": {
+          "n": 615,
+          "promoted": false,
+          "status": "shadow_only",
+          "w_C": 0.0,
+          "candidate_weights_ABC": [
+            0.3243,
+            0.3683,
+            0.3073
+          ],
+          "baseline_weights_AB": [
+            0.4561,
+            0.5439
+          ],
+          "challenger_standalone": {
+            "brier": 0.24131,
+            "log_loss": 0.67547
+          },
+          "baseline_AB": {
+            "brier": 0.24167,
+            "log_loss": 0.67634,
+            "ece": 0.0529
+          },
+          "candidate_ABC": {
+            "brier": 0.24134,
+            "log_loss": 0.67564,
+            "ece": 0.0468
+          },
+          "delta_brier": -0.00033,
+          "delta_log_loss": -0.00069,
+          "p_one_sided_ll": 0.1508,
+          "p_one_sided_brier": 0.1594,
+          "corr_error_CA": 0.9987,
+          "corr_error_CB": 0.9994,
+          "mean_clv": null,
+          "gates": {
+            "error_corr": false,
+            "strict_improvement": true,
+            "bootstrap_sig": false,
+            "ece_guard": true,
+            "clv_positive": true
+          },
+          "failed_gates": [
+            "error_corr_too_high(CA=0.999,CB=0.999)",
+            "not_significant(p_LL=0.1508)"
+          ],
+          "best_lam": 500.0,
+          "sigma_resid": 4.3914
+        },
+        "C3a_residual_ridge": {
+          "n": 615,
+          "promoted": false,
+          "status": "shadow_only",
+          "w_C": 0.0,
+          "candidate_weights_ABC": [
+            0.3235,
+            0.36,
+            0.3165
+          ],
+          "baseline_weights_AB": [
+            0.4561,
+            0.5439
+          ],
+          "challenger_standalone": {
+            "brier": 0.24115,
+            "log_loss": 0.67515
+          },
+          "baseline_AB": {
+            "brier": 0.24167,
+            "log_loss": 0.67634,
+            "ece": 0.0529
+          },
+          "candidate_ABC": {
+            "brier": 0.24126,
+            "log_loss": 0.67547,
+            "ece": 0.0431
+          },
+          "delta_brier": -0.00041,
+          "delta_log_loss": -0.00086,
+          "p_one_sided_ll": 0.1137,
+          "p_one_sided_brier": 0.1224,
+          "corr_error_CA": 0.9985,
+          "corr_error_CB": 0.9992,
+          "mean_clv": null,
+          "gates": {
+            "error_corr": false,
+            "strict_improvement": true,
+            "bootstrap_sig": false,
+            "ece_guard": true,
+            "clv_positive": true
+          },
+          "failed_gates": [
+            "error_corr_too_high(CA=0.998,CB=0.999)",
+            "not_significant(p_LL=0.1137)"
+          ],
+          "best_lam": 1.0
+        },
+        "C3b_gbm_lite": {
+          "n": 615,
+          "promoted": false,
+          "status": "shadow_only",
+          "w_C": 0.0,
+          "candidate_weights_ABC": [
+            0.3378,
+            0.404,
+            0.2582
+          ],
+          "baseline_weights_AB": [
+            0.4561,
+            0.5439
+          ],
+          "challenger_standalone": {
+            "brier": 0.24249,
+            "log_loss": 0.67792
+          },
+          "baseline_AB": {
+            "brier": 0.24167,
+            "log_loss": 0.67634,
+            "ece": 0.0529
+          },
+          "candidate_ABC": {
+            "brier": 0.2417,
+            "log_loss": 0.67637,
+            "ece": 0.0474
+          },
+          "delta_brier": 2e-05,
+          "delta_log_loss": 4e-05,
+          "p_one_sided_ll": 0.5168,
+          "p_one_sided_brier": 0.5309,
+          "corr_error_CA": 0.9989,
+          "corr_error_CB": 0.9992,
+          "mean_clv": null,
+          "gates": {
+            "error_corr": false,
+            "strict_improvement": false,
+            "bootstrap_sig": false,
+            "ece_guard": true,
+            "clv_positive": true
+          },
+          "failed_gates": [
+            "error_corr_too_high(CA=0.999,CB=0.999)",
+            "no_strict_improvement(dLL=+0.00004,dBS=+0.00002)",
+            "not_significant(p_LL=0.5168)"
+          ],
+          "best_rounds": 49
+        }
+      }
+    }
+  }
+}
