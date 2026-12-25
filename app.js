@@ -451,14 +451,33 @@
     return nick(g.sport, homeSpread < 0 ? g.home : g.away) + " by " + lineFmt(Math.round(Math.abs(homeSpread) * 2) / 2 || 0.5);
   }
 
+  // Our most accurate number: the market, moved toward the model only as far as past games support.
+  function bestEstimate(g) {
+    var w = g.model_weight || {}, proj = g.proj || {}, by = {};
+    (g.markets || []).forEach(function (m) { by[m.market] = m; });
+    function mix(k, model, market) { return !num(market) ? model : !num(model) ? market : (w[k] || 0) * model + (1 - (w[k] || 0)) * market; }
+    var ml = by.moneyline || {}, mp = (ml.model || {}).prob_b, cp = (ml.consensus || {}).fair_prob_b, p;
+    if (!num(mp)) mp = proj.home_win_prob;
+    if (num(mp) && num(cp) && mp > 0 && mp < 1 && cp > 0 && cp < 1) {
+      var z = (w.moneyline || 0) * Math.log(mp / (1 - mp)) + (1 - (w.moneyline || 0)) * Math.log(cp / (1 - cp));
+      p = 1 / (1 + Math.exp(-z));
+    } else p = num(cp) ? cp : mp;
+    var line = ((by.spread || {}).consensus || {}).line, fixedLine = g.sport === "nhl" || g.sport === "mlb";   // their spread is nearly always 1.5
+    var margin = mix("spread", proj.margin_home, num(line) && !fixedLine ? -line : null), total = mix("total", proj.total, ((by.total || {}).consensus || {}).line);
+    return { home: p, market: num(cp), scoreHome: num(total) && num(margin) ? (total + margin) / 2 : null, scoreAway: num(total) && num(margin) ? (total - margin) / 2 : null, model: mp, consensus: cp };
+  }
+  function favText(g, home) {
+    return !num(home) ? "—" : nick(g.sport, home >= 0.5 ? g.home : g.away) + " " + pct(Math.max(home, 1 - home), 0);
+  }
+
   function gameCard(g) {
     var id = gameKey(g), open = !!state.open[id], saved = !!state.saved[id], proj = g.proj || {}, away = g.away || {}, home = g.home || {};
     var list = allSignals().filter(function (s) { return gameKey(s) === id; });
     function market(k) { return (g.markets || []).filter(function (m) { return m.market === k; })[0] || {}; }
-    var ml = market("moneyline").model || {}, sp = market("spread"), tot = market("total");
+    var best = bestEstimate(g), sp = market("spread"), tot = market("total");
     var ended = g.result && num(g.result.away_score) && num(g.result.home_score), quality = g.data_quality_badge || "unknown";
     var status = ended ? "Final" : started(g) ? "In progress or finished" : isFinite(Date.parse(g.start_utc)) ? formatET(g.start_utc) : g.start_time_et || "Time to be announced";
-    var pa = ml.prob_a, pb = num(ml.prob_b) ? ml.prob_b : proj.home_win_prob;
+    var pb = best.home, pa = num(pb) ? 1 - pb : null;
     function team(t, score, p, other, final) {
       return '<div class="teamrow' + (num(p) && p > other ? " fav" : "") + '"><div class="teamname">' + teamBadge(g.sport, t.abbr) + "<b>" + esc(nick(g.sport, t)) + "</b></div><span>" + (ended ? final : fixed(score, g.sport === "nba" || g.sport === "nfl" ? 0 : 1)) + "</span><strong>" + pct(p, 0) + "</strong></div>";
     }
@@ -467,9 +486,9 @@
       ended || started(g) ? "" : '<p class="card-verdict">' + (quality !== "good" ? "No call. " + esc(titleCase(dqText(g) || "The data is incomplete")) + "." : list.length ? "Leans " + esc(pickName(list[0])) + ", but not by enough." : "No edge at these prices.") + "</p>";
     var html = '<article class="card game-card" data-game="' + esc(id) + '"><div class="game-top"><div class="meta-line"><span class="league">' + esc(sportLabel(g.sport)) + "</span> " + esc(status) + (g.carried_snapshot ? " · Older numbers" : "") + "</div>" +
       '<button class="save-game' + (saved ? ' saved' : '') + '" data-act="save" data-id="' + esc(id) + '" aria-pressed="' + saved + '" aria-label="' + (saved ? 'Unsave ' : 'Save ') + esc(away.abbr + " at " + home.abbr) + '" type="button">' + (saved ? '★' : '☆') + '</button></div>' +
-      '<div class="teamhead"><span></span><span>' + (ended ? "Final" : "Score") + "</span><span>To win</span></div>" +
-      team(away, proj.away_score, pa, pb, ended && g.result.away_score) + team(home, proj.home_score, pb, pa, ended && g.result.home_score) +
-      '<table class="compare"><thead><tr><th></th><th>Model</th><th>Market</th></tr></thead><tbody><tr><th>Winner</th><td>' + esc(byText(g, num(proj.margin_home) ? -proj.margin_home : (sp.model || {}).line)) + "</td><td>" + esc(byText(g, (sp.consensus || {}).line)) + "</td></tr>" +
+      '<div class="teamhead"><span>' + (best.market ? "Best estimate" : "Model only, no market yet") + '</span><span>' + (ended ? "Final" : "Projected") + "</span><span>To win</span></div>" +
+      team(away, best.scoreAway, pa, pb, ended && g.result.away_score) + team(home, best.scoreHome, pb, pa, ended && g.result.home_score) +
+      '<table class="compare"><thead><tr><th></th><th>Model</th><th>Market</th></tr></thead><tbody><tr><th>To win</th><td>' + esc(favText(g, best.model)) + "</td><td>" + esc(favText(g, best.consensus)) + '</td></tr><tr><th>Margin</th><td>' + esc(byText(g, num(proj.margin_home) ? -proj.margin_home : (sp.model || {}).line)) + "</td><td>" + esc(byText(g, (sp.consensus || {}).line)) + "</td></tr>" +
       "<tr><th>Total</th><td>" + (num(proj.total) ? lineFmt(Math.round(proj.total * 2) / 2) : "—") + "</td><td>" + lineFmt((tot.consensus || {}).line) + "</td></tr></tbody></table>" + line +
       '<div class="game-foot"><button class="details-link" type="button" data-act="toggle" data-id="' + esc(id) + '" aria-expanded="' + open + '">' + (open ? "Hide details" : "Prices and details") + "</button>" +
       (started(g) || ended ? "" : '<button class="details-link" type="button" data-act="log-game" data-id="' + esc(id) + '">Log a bet</button>') + "</div>";
@@ -579,7 +598,7 @@
       var r = backtestReturn(s);
       if (r != null) (r < 0 ? lost : won).push(sportLabel(s) + " " + signedPct(r));
     });
-    var txt = p.graded_games ? p.graded_games + " games graded live so far." : "Still unproven: no live results yet";
+    var txt = p.graded_games ? p.graded_games + (p.graded_games === 1 ? " game" : " games") + " graded live so far" + (p.graded_games < 300 ? ", too few to judge." : ".") : "Still unproven: no live results yet";
     if (!p.graded_games) txt += lost.length && !won.length ? ", and it lost money on past games." : ".";
     return txt;
   }
@@ -1069,7 +1088,9 @@
   }
 
   function renderSlate() {
-    var list = filteredGames(), all = games(), sports = {};
+    function stage(g) { return g.result ? 2 : started(g) ? 1 : 0; }   // upcoming first, then playing, then final
+    var list = filteredGames().map(function (g, i) { return [g, i]; }).sort(function (a, b) { return stage(a[0]) - stage(b[0]) || a[1] - b[1]; }).map(function (x) { return x[0]; });
+    var all = games(), sports = {};
     all.forEach(function (g) { sports[g.sport] = 1; });
     var savedCount = all.filter(function (g) { return state.saved[gameKey(g)]; }).length;
     var html = heroBlock() + watchBlock() + heldBlock() + '<section class="slate-intro"><h2>All games</h2></section>';
@@ -1100,7 +1121,7 @@
   function glossary() {
     return '<details class="more"' + (state.open["m:help"] ? " open" : "") + '><summary data-act="more" data-id="help">How to read this</summary><dl>' +
       [["Edge", "The price pays more than the bet's real chance suggests it should."], ["Cautious edge", "The edge left after allowing for the model being wrong. This is the number to trust."],
-        ["Price to watch", "One book pays more than the others suggest is fair. Promising on past games, not proven."], ["Good down to", "The worst odds worth taking. If your book is lower, skip it."], ["Market", "The average chance across sportsbooks with their fee removed. It's hard to beat."],
+        ["Price to watch", "One book pays more than the others suggest is fair. Promising on past games, not proven."], ["Good down to", "The worst odds worth taking. If your book is lower, skip it."], ["Best estimate", "Our most accurate projection. It follows the market closely, because on past games the market was closer than our model. It won't find edges by itself."], ["Model", "Our own projection from team and player stats."], ["Market", "The average chance across sportsbooks with their fee removed. It's hard to beat."],
         ["No call", "The app is missing information, so it won't recommend anything on that game."]].map(function (x) { return "<dt>" + x[0] + "</dt><dd>" + x[1] + "</dd>"; }).join("") + "</dl></details>";
   }
 

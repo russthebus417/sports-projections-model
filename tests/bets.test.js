@@ -186,6 +186,17 @@ const finished = (h, a) => game({start_utc: new Date(Date.now() - 4 * HOUR).toIS
   const cal = await launch(snap([game()], []), {}, "#calc");
   assert.match(cal.html(), /Worth it if your 55% is right\. You'd expect to make \$5\.00 per \$100/); assert.match(cal.html(), /Suggested stake<\/div><div class="v">\$10\.00/);
 
+  // Best estimate: the market when the model has no weight, partway when it does, the model alone with no market.
+  const card = async o => (await launch(snap([game(o)], []))).html();
+  let be = await card({});
+  assert.match(be, /Best estimate/); assert.match(be, /<span>25<\/span><strong>58%/); assert.match(be, /Bears 60%<\/td><td>Bears 58%/);
+  assert.match(await card({model_weight: {moneyline: 1, spread: 1, total: 1}}), /<span>24<\/span><strong>60%/);
+  be = await card({markets: []}); assert.match(be, /Model only/); assert.match(be, /<span>24<\/span><strong>60%/);
+
+  // Upcoming games come before ones that have started or finished.
+  const order = (await launch(snap([finished(24, 20), game({event_id: "9"})], []))).html();
+  assert.ok(order.indexOf('data-game="nfl:9"') < order.indexOf('data-game="nfl:1"')); assert.match(order, />Projected</);
+
   // Text from stored data is escaped.
   const evil = await launch(snap([game()], []), {spm_bets_v1: JSON.stringify([bet({book: "<img src=x onerror=1>"})])}, "#bets");
   assert.doesNotMatch(evil.html(), /<img/);

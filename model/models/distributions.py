@@ -221,6 +221,14 @@ def nba_total_pmf(mu: float, sigma_mult: float = 1.0) -> dict[int, float]:
     return dict(zip(ks, f))
 
 
+def total_shift(sport: str, mean_total: float) -> float:
+    """Runs or goals to add per team so the projected total matches past scoring. Leaves the margin alone."""
+    line = (load_quant_defaults().get("calibration") or {}).get("total_line", {}).get(sport.upper())
+    if not line:
+        return 0.0
+    return (line[0] + line[1] * mean_total - mean_total) / 2.0
+
+
 def nhl_game_distribution(mu_home: float, mu_away: float, playoff: bool = False) -> dict[str, Any]:
     """NHL NB regulation convolution + empty-net goal shift + OT/SO tie-break."""
     cfg = load_quant_defaults()["distributions"]["NHL"]

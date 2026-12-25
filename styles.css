@@ -327,7 +327,7 @@ table.data th button { background: none; border: 0; color: inherit; font: inheri
 .market-note { margin: 8px 0 2px; }
 .upcoming-title { margin-top: 18px; }
 button:focus-visible, input:focus-visible, select:focus-visible { outline: 2px solid var(--accent2); outline-offset: 2px; }
-@media (max-width: 390px) { .mode-pill { display: none; } .topbar { padding-inline: 10px; } .game-card { padding: 10px; } .teamhead, .teamrow { grid-template-columns: minmax(0, 1fr) 48px 54px; gap: 5px; } .teamrow strong { font-size: .98rem; } .winprob { font-size: .78rem; } .tab { padding-inline: 2px; font-size: .65rem; } }
+@media (max-width: 390px) { .mode-pill { display: none; } .topbar { padding-inline: 10px; } .game-card { padding: 10px; } .teamhead, .teamrow { grid-template-columns: minmax(0, 1fr) 60px 54px; gap: 5px; } .teamrow strong { font-size: .98rem; } .winprob { font-size: .78rem; } .tab { padding-inline: 2px; font-size: .65rem; } }
 @media (min-width: 860px) { .scope { max-width: 520px; } .cheat-filters { max-width: 600px; } .slate-summary { max-width: 520px; } .game-card { padding: 15px; } }
 
 /* Companion: verdict first, then picks, bet log and limits. */
@@ -408,7 +408,7 @@ input::placeholder { color: #8ea0ba; }
 .game-top { align-items: center; padding-bottom: 2px; }
 .game-top .meta-line { font-size: .82rem; margin: 0; }
 .save-game { border: 0; background: none; font-size: 1.25rem; min-width: 44px; margin: -8px -8px -8px 0; }
-.teamhead, .teamrow { grid-template-columns: minmax(0, 1fr) 52px 58px; }
+.teamhead, .teamrow { grid-template-columns: minmax(0, 1fr) 62px 58px; }
 .teamhead span:first-child { text-align: left; }
 .teamrow { border-top: 0; padding: 5px 0; color: #c4d1e2; }
 .teamrow .teamname b { font-size: 1.05rem; font-weight: 600; }

@@ -61,6 +61,7 @@ jobs:
           python -m tests.test_price_watch
           python -m tests.test_feed_outage
           python -m tests.test_alerts
+          python -m tests.test_calibration
       - name: Get previous public dashboard for safe fallback
         shell: bash
         run: |
