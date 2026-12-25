@@ -20,5 +20,5 @@ jobs:
           path: model/output/hist_cache
           key: study-hist-${{ github.run_id }}
           restore-keys: study-hist-
-      - run: python -m research.calibration_study
+      - run: python -m research.nba_lineup_study
         working-directory: model
