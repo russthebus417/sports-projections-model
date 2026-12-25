@@ -135,11 +135,10 @@ def price_edges(sport):
                     pr = 0.0 if diff == 0 else (dec - 1 if diff * s > 0 else -1.0)
                     bets.append((k[0], mk, ev, pr, b, dec, k, s))
     out = {"games": matched, "books_per_game": nb, "by_threshold": {}}
-    # One bet per game, market and side: the best price for the bettor.
+    # Same rule as the app: one side per game and market, the biggest gap. Over 5% means a suspicious price.
     best = {}
     for b in bets:
-        if b[2] <= 0.05:   # bigger gaps are nearly always stale or mistaken prices
-            key = (b[6], b[1], b[7]); best[key] = max(best.get(key, b), b, key=lambda x: x[2])
+        key = (b[6], b[1]); best[key] = max(best.get(key, b), b, key=lambda x: x[2])
     POOL.extend((sport, *b[:6]) for b in best.values())
     out["n"] = len(best)
     return out
@@ -165,8 +164,8 @@ def main():
             x = [b for b in POOL if f(b) and g(b)]
             if x: print("POOL", name, w, json.dumps(summary(x)), flush=True)
     for sp in TEST:
-        x = [b for b in POOL if .01 < b[3] <= .05 and b[0] == sp]
-        if x: print("POOL 1-5%", sp, json.dumps(summary(x)), flush=True)
+        x = [b for b in POOL if .01 <= b[3] <= .05 and b[6] <= 3 and b[0] == sp]
+        if x: print("POOL app rule", sp, json.dumps(summary(x)), flush=True)
 
 
 if __name__ == "__main__":

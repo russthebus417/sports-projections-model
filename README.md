@@ -14,6 +14,14 @@ Live site: https://russthebus417.github.io/sports-projections-model/
 - **Calculator** — bankroll, slate exposure, custom EV and quarter-Kelly, and two-way devig.
 - **Record** — live graded results and the separate historical backtest.
 
+### What past games showed (Dec 25, 2026)
+
+`model/research/edge_study.py` runs in GitHub Actions from the `model-research` branch.
+
+- **Model weight.** Fitted on games before each test window, the model's opinion never added a reliable gain over the market. `model_weight_w` now uses those fitted weights, and most are 0. The earlier weights did worse than the market alone in 11 of 12 sport and bet-type tests.
+- **Price watch.** Betting the one side per market where a book pays 1–5% more than at least two others suggest (odds up to +200) returned +2.1% over 1,015 bets, 90% interval −3.5% to +8.4%. The latest 225 returned −2.5%. It is labeled as unproven and is for paper tracking. NFL price history was too thin to test.
+- Prices in the study are the last stored pregame prices, which may differ from what was available.
+
 ### Safety gates
 
 Set in `alerts.risk_gates` in `model/quant_defaults.json` and applied in `model/markets/discrepancy.py`. The app applies the same rules to older snapshots.
