@@ -1,33 +1,23 @@
-"""Which free sources publish player prop odds, from how many books?"""
-import json, datetime as dt
+"""Shape, coverage and history of multi-book NBA player props."""
+import json, collections
 import requests
 S = requests.Session(); S.headers["User-Agent"] = "Mozilla/5.0"
-def get(u, **p):
-    try:
-        r = S.get(u, params=p, timeout=25)
-        try: return r.status_code, r.json()
-        except ValueError: return r.status_code, r.text[:150]
-    except Exception as e: return 0, repr(e)[:150]
-def shape(x, d=0):
-    if isinstance(x, dict): return {k: shape(v, d + 1) if d < 3 else type(v).__name__ for k, v in list(x.items())[:14]}
-    if isinstance(x, list): return [len(x), shape(x[0], d + 1) if x else None]
-    return str(x)[:50]
-day = dt.datetime.now(dt.timezone.utc) - dt.timedelta(hours=5)
-for lg, esp in (("nba", "basketball/leagues/nba"), ("nfl", "football/leagues/nfl")):
-    c, j = get(f"https://api.actionnetwork.com/web/v2/scoreboard/{lg}", date=day.strftime("%Y%m%d"), periods="event")
-    gs = (j.get("games") or []) if isinstance(j, dict) else []
-    print("AN", lg, c, [(g["id"], g.get("status"), g.get("num_bets")) for g in gs][:8])
-    for g in [g for g in gs if g.get("status") == "scheduled"][:1] or gs[:1]:
-        for u in (f"https://api.actionnetwork.com/web/v2/games/{g['id']}/props", f"https://api.actionnetwork.com/web/v1/games/{g['id']}/props", f"https://api.actionnetwork.com/web/v2/scoreboard/{lg}/markets?customPickTypes=core_bet_type_27_points"):
-            c, p = get(u); print("ANPROP", lg, u.split("/web/")[1][:70], c, json.dumps(shape(p))[:1500])
-    c, j = get(f"https://site.api.espn.com/apis/site/v2/sports/{esp.replace('/leagues','')}/scoreboard", dates=day.strftime("%Y%m%d"))
-    ev = [e for e in (j.get("events") or []) if e["status"]["type"]["state"] == "pre"] if isinstance(j, dict) else []
-    for e in ev[:1]:
-        b = f"https://sports.core.api.espn.com/v2/sports/{esp}/events/{e['id']}/competitions/{e['id']}/odds"
-        c, o = get(b); items = o.get("items", []) if isinstance(o, dict) else []; print("ESPN", lg, c, [(i.get("provider") or {}).get("name") for i in items], [(i.get("provider") or {}).get("id") for i in items])
-        for i in items[:3]:
-            pid = (i.get("provider") or {}).get("id"); c, p = get(f"{b}/{pid}/propBets", limit=1000)
-            print("ESPNPROP", lg, pid, c, json.dumps(shape(p))[:900])
-            if isinstance(p, dict) and p.get("items"):
-                from collections import Counter
-                print("ESPNTYPES", p.get("count"), Counter((x.get("type") or {}).get("name") for x in p["items"]).most_common(25)); print("ESPNITEM", json.dumps(p["items"][0])[:900])
+def mk(lg, types, date=None):
+    p = {"customPickTypes": ",".join(types)}
+    if date: p["date"] = date
+    r = S.get(f"https://api.actionnetwork.com/web/v2/scoreboard/{lg}/markets", params=p, timeout=40)
+    try: return r.status_code, r.json()
+    except ValueError: return r.status_code, {}
+P = "core_bet_type_27_points"
+c, j = mk("nba", [P]); print("RULE", json.dumps(j["market_rules"])[:1500])
+for b, m in j["markets"].items():
+    o = m["event"][P]; print("BOOK", b, len(o), json.dumps(o[:2])[:900])
+b = S.get("https://api.actionnetwork.com/web/v1/books", timeout=30).json().get("books", []); want = set(j["markets"]); print("NAMES", {x["id"]: x.get("display_name") for x in b if str(x["id"]) in want})
+guess = {"nba": [f"core_bet_type_{n}_{s}" for n, s in ((23, "rebounds"), (26, "assists"), (21, "3fgm"), (24, "steals"), (25, "blocks"), (85, "points_rebounds_assists"), (86, "points_rebounds"), (87, "points_assists"), (88, "rebounds_assists"))],
+         "nfl": [f"core_bet_type_{n}_{s}" for n, s in ((9, "passing_yards"), (12, "rushing_yards"), (15, "receptions"), (16, "receiving_yards"), (10, "pass_completions"), (11, "passing_tds"), (18, "rushing_attempts"), (62, "anytime_touchdown_scorer"))]}
+for lg in guess:
+    for t in guess[lg]:
+        c, j = mk(lg, [t]); print("TYPE", lg, t, c, {b: len(m.get("event", {}).get(t, [])) for b, m in (j.get("markets") or {}).items()})
+for d in ("20261223", "20261120", "20260315", "20251220", "20250315", "20241120", "20240315", "20231120", "20230315"):
+    c, j = mk("nba", [P], d); m = j.get("markets") or {}
+    print("HIST", d, c, len(j.get("games") or []), {b: len(x["event"].get(P, [])) for b, x in m.items()}, [json.dumps(x["event"][P][0])[:600] for x in list(m.values())[:1] if x["event"].get(P)])
