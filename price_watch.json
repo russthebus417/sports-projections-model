@@ -1,0 +1,27 @@
+{
+ "bets": [
+  {
+   "game": "nba:401909098",
+   "sport": "nba",
+   "matchup": "MIA @ BOS",
+   "start_utc": "2026-12-25T19:30:00+00:00",
+   "flagged_at": "2026-12-25T16:53:44+00:00",
+   "market": "moneyline",
+   "side": "BOS",
+   "k": "b",
+   "price": -180,
+   "ev": 0.0411,
+   "line": null,
+   "book": "BetMGM",
+   "p": 0.6693,
+   "others": 3,
+   "status": "open",
+   "close": {
+    "line": null,
+    "p": 0.6553
+   }
+  }
+ ],
+ "updated_at": "2026-12-25T16:53:44+00:00",
+ "started_at": "2026-12-25T16:53:44+00:00"
+}
