@@ -4,7 +4,7 @@ on:
   push:
     branches: [model-research]
 permissions:
-  contents: read
+  contents: write
 jobs:
   study:
     runs-on: ubuntu-latest
@@ -20,5 +20,8 @@ jobs:
           path: model/output/hist_cache
           key: study-hist-${{ github.run_id }}
           restore-keys: study-hist-
-      - run: python -m research.props_probe
+      - run: python -m research.props_fetch
         working-directory: model
+      - run: |
+          git config user.name github-actions; git config user.email github-actions@users.noreply.github.com
+          git add -f model/research/data; git commit -m "Save past prop prices"; git push origin HEAD:model-research
