@@ -436,3 +436,9 @@ input::placeholder { color: #8ea0ba; }
 .more dl { margin: 0; } .more dt { font-weight: 700; font-size: .9rem; margin-top: 8px; } .more dd { margin: 2px 0 0; color: var(--muted); font-size: .86rem; }
 .back { padding-left: 0; }
 .more summary:focus-visible { outline: 2px solid var(--accent2); outline-offset: 2px; }
+
+.watch { margin: 18px 0; } .watch h2 { font-size: 1.3rem; margin: 0 0 4px; }
+.watch ul { list-style: none; margin: 0; padding: 0 14px; border: 1px solid #2c7f76; border-radius: var(--radius); background: var(--card); }
+.watch li { display: flex; align-items: center; gap: 4px; padding: 10px 0; }
+.watch li + li { border-top: 1px solid var(--line); }
+.watch li > span:nth-last-child(2) { flex: 1; min-width: 0; } .watch small { display: block; color: var(--muted); font-size: .79rem; }
