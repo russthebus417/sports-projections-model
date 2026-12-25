@@ -15,6 +15,11 @@
     saved: Object.create(null),
     refreshing: false,
     refreshError: null,
+    liveBase: null,
+    liveConnection: null,
+    liveStatus: "disabled",
+    source: "published",
+    pendingLiveRender: false,
     open: {},
     scenario: {},
     sigSport: "all",
@@ -163,10 +168,14 @@
   }
   function snapshotWarning() {
     var age = snapshotAge();
-    if (state.refreshError) return '<div class="snapshot-warning" role="status"><b>Refresh failed.</b> Showing the last loaded snapshot. ' + esc(state.refreshError) + '</div>';
-    if (age === null) return '<div class="snapshot-warning" role="status">Snapshot timestamp unavailable or invalid. Verify freshness before using these figures.</div>';
-    if (age >= 30) return '<div class="snapshot-warning" role="status"><b>Older snapshot.</b> Published ' + (age >= 60 ? Math.floor(age / 60) + 'h ' + Math.floor(age % 60) + 'm' : Math.floor(age) + 'm') + ' ago. Lines and injuries may have changed.</div>';
-    return "";
+    var connectionNote = state.liveBase && (state.liveStatus !== "connected" || state.source !== "live")
+      ? '<div class="snapshot-warning" role="status"><b>' +
+        (state.liveStatus === "connected" ? "Waiting for the model." : "Live feed reconnecting.") +
+        '</b> Showing the last available snapshot until newer projections arrive.</div>' : "";
+    if (state.refreshError) return connectionNote + '<div class="snapshot-warning" role="status"><b>Refresh failed.</b> Showing the last loaded snapshot. ' + esc(state.refreshError) + '</div>';
+    if (age === null) return connectionNote + '<div class="snapshot-warning" role="status">Snapshot timestamp unavailable or invalid. Verify freshness before using these figures.</div>';
+    if (age >= 30) return connectionNote + '<div class="snapshot-warning" role="status"><b>Older snapshot.</b> Published ' + (age >= 60 ? Math.floor(age / 60) + 'h ' + Math.floor(age % 60) + 'm' : Math.floor(age) + 'm') + ' ago. Lines and injuries may have changed.</div>';
+    return connectionNote;
   }
 
   function topEV(g) {
@@ -943,7 +952,7 @@
     if (!el) return;
     if (!state.data) { el.textContent = state.error ? "Data unavailable" : "Loading data…"; return; }
     var gen = state.data.meta && state.data.meta.generated_at_et;
-    el.textContent = "Published " + formatET(gen);
+    el.textContent = (state.source === "live" ? (state.liveStatus === "connected" ? "Live feed · " : "Last live · ") : "Published ") + formatET(gen);
   }
 
   function setView(v) {
@@ -955,30 +964,125 @@
     window.scrollTo(0, 0);
   }
 
+  function editingField() {
+    return /^(INPUT|SELECT|TEXTAREA)$/.test((document.activeElement || {}).tagName || "");
+  }
+
+  function renderStatus() {
+    updateStamp();
+    var notice = $("#snapshotNotice");
+    if (notice) notice.innerHTML = snapshotWarning();
+  }
+
+  // Do not replace a newer live snapshot with an older GitHub snapshot
+  // during a reconnect or refresh. Never change published generation times.
+  function acceptSnapshot(data, source) {
+    var next = normalizeDashboard(data);
+    var newTime = Date.parse(next.meta.generated_at_et);
+    var oldTime = state.data ? Date.parse(state.data.meta.generated_at_et) : NaN;
+    if (source === "live" && !isFinite(newTime)) throw new Error("Invalid live generation timestamp");
+    if (isFinite(oldTime) && (!isFinite(newTime) || newTime < oldTime)) return false;
+    if (newTime === oldTime && state.source === "live" && source === "published") return false;
+    if (newTime === oldTime && source === state.source && !state.refreshError) return false;
+    state.data = next;
+    state.source = source;
+    state.error = null;
+    state.refreshError = null;
+    state.loadedAt = new Date();
+    return true;
+  }
+
+  function liveRender() {
+    if (editingField() && state.data) {
+      state.pendingLiveRender = true;
+      renderStatus();
+    } else {
+      state.pendingLiveRender = false;
+      render();
+    }
+  }
+
+  async function getJSON(path) {
+    var controller = typeof AbortController !== "undefined" ? new AbortController() : null;
+    var timer = controller ? setTimeout(function () { controller.abort(); }, 15000) : null;
+    try {
+      var res = await fetch(path + (path.indexOf("?") === -1 ? "?" : "&") + "v=" + Date.now(),
+        { cache: "no-store", signal: controller ? controller.signal : undefined });
+      if (!res.ok) throw new Error("HTTP " + res.status);
+      return await res.json();
+    } finally { if (timer !== null) clearTimeout(timer); }
+  }
+
+  async function connectLive() {
+    if (typeof EventSource === "undefined") return;
+    try {
+      var config = await getJSON("./data/live-config.json");
+      if (!config || !config.base_url) return;
+      var url = new URL(config.base_url);
+      if (url.protocol !== "https:" && !(url.protocol === "http:" && /^(localhost|127\.0\.0\.1)$/.test(url.hostname))) return;
+      if (url.username || url.password || url.search || url.hash) return;
+      state.liveBase = url.href.replace(/\/$/, "");
+      state.liveStatus = "connecting";
+      renderStatus();
+      var stream = new EventSource(state.liveBase + "/api/events");
+      state.liveConnection = stream;
+      stream.onopen = function () { state.liveStatus = "connected"; renderStatus(); };
+      stream.addEventListener("heartbeat", function () { state.liveStatus = "connected"; renderStatus(); });
+      stream.addEventListener("snapshot", function (event) {
+        try {
+          var changed = acceptSnapshot(JSON.parse(event.data), "live");
+          state.liveStatus = "connected";
+          if (changed) liveRender();
+          else renderStatus();
+        } catch (e) {
+          state.liveStatus = "invalid";
+          renderStatus();
+        }
+      });
+      stream.onerror = function () {
+        state.liveStatus = "reconnecting";
+        renderStatus();
+        // EventSource automatically reconnects. The regular fallback check
+        // remains active until an actual live snapshot is received again.
+      };
+    } catch (e) {
+      // A missing config is normal for the static deployment.
+      if (state.liveBase) { state.liveStatus = "reconnecting"; renderStatus(); }
+    }
+  }
+
   async function loadData(manual) {
     if (state.refreshing) return;
+    if (!manual && state.source === "live" && state.liveStatus === "connected") {
+      renderStatus();
+      return;
+    }
     state.refreshing = true;
     var btn = $("#refreshBtn");
     if (btn) { btn.textContent = "Checking…"; btn.disabled = true; }
-    async function get(path) {
-      var res = await fetch(path + "?v=" + Date.now(), { cache: "no-store" });
-      if (!res.ok) throw new Error("HTTP " + res.status);
-      return res.json();
-    }
     var oldGeneration = state.data && state.data.meta.generated_at_et;
     var oldError = state.refreshError, oldAuditError = state.auditError;
     var oldAudit = state.audit;
-    await Promise.all([
-      get("./data/dashboard.json").then(function (data) {
-        state.data = normalizeDashboard(data);
-        state.error = null;
-        state.refreshError = null;
-        state.loadedAt = new Date();
-      }).catch(function (e) {
+    var changed = false;
+    async function fetchDashboard() {
+      try {
+        if (manual && state.liveBase) {
+          try {
+            changed = acceptSnapshot(await getJSON(state.liveBase + "/api/snapshot"), "live");
+            return;
+          } catch (e) {
+            state.liveStatus = "reconnecting";
+          }
+        }
+        changed = acceptSnapshot(await getJSON("./data/dashboard.json"), "published");
+      } catch (e) {
         state.refreshError = String(e && e.message ? e.message : e);
         if (!state.data) state.error = "Could not load projections: " + state.refreshError;
-      }),
-      get("./data/backtest_v25_report.json").then(function (data) {
+      }
+    }
+    await Promise.all([
+      fetchDashboard(),
+      getJSON("./data/backtest_v25_report.json").then(function (data) {
         state.audit = data;
         state.auditError = null;
       }).catch(function (e) {
@@ -988,13 +1092,10 @@
     ]);
     state.refreshing = false;
     if (btn) { btn.textContent = "Refresh"; btn.disabled = false; }
-    if (manual || !oldGeneration || !state.data || oldGeneration !== state.data.meta.generated_at_et ||
-        oldError !== state.refreshError || oldAuditError !== state.auditError || (!oldAudit && state.audit)) render();
-    else {
-      updateStamp();
-      var notice = $("#snapshotNotice");
-      if (notice) notice.innerHTML = snapshotWarning();
-    }
+    if (manual || changed || !oldGeneration || !state.data || oldGeneration !== state.data.meta.generated_at_et ||
+        oldError !== state.refreshError || oldAuditError !== state.auditError || (!oldAudit && state.audit)) {
+      if (!manual && editingField() && state.data) liveRender(); else render();
+    } else renderStatus();
   }
 
   function onClick(ev) {
@@ -1087,8 +1188,18 @@
     document.addEventListener("input", onInput);
     document.addEventListener("change", onChange);
     loadData(false);
+    connectLive();
+    document.addEventListener("focusout", function () {
+      if (!state.pendingLiveRender) return;
+      setTimeout(function () {
+        if (state.pendingLiveRender && !editingField()) liveRender();
+      }, 0);
+    });
     setInterval(function () {
-      if (!document.hidden && !state.refreshing && !/^(INPUT|SELECT|TEXTAREA)$/.test((document.activeElement || {}).tagName || "")) loadData(false);
+      if (!document.hidden && !state.refreshing && !editingField()) {
+        if (state.pendingLiveRender) liveRender();
+        else loadData(false);
+      }
     }, 60000);
   }
 

@@ -40,3 +40,7 @@ Then open http://127.0.0.1:8765/.
 ## Offline smoke tests
 
 Run `node tests/companion.test.js` to test rendering, probability mapping, exact line formatting, saved games, refresh failure, and tab navigation without external dependencies.
+
+## Live connection (prepared; model hosting pending)
+
+The website can receive validated snapshots through real-time Server-Sent Events from the optional Python gateway in `live_backend/`. The live endpoint is disabled by default in `data/live-config.json`; the existing published JSON remains the source until a real model service is connected. See [the live service setup](live_backend/README.md). No credentials belong in this public repository.
