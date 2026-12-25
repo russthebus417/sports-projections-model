@@ -25,7 +25,7 @@ from data.quality import DataProvenance
 from data.http import FetchError
 from markets import kelly
 from markets.discrepancy import TIER_ORDER, find_discrepancies
-from models.base import GameContext
+from models.base import GameContext, Projection
 from models.registry import get_engine
 from models.pipeline import GamePipelineResult, finalize_slate, run_game_pipeline
 from models.simulator import attach_simulation
@@ -247,7 +247,13 @@ def collect(
             except FetchError as e:
                 errors.append(f"weather {g.label}: {e}")
                 ctx.data_quality.mark_missing("stadium_weather", 0.90)
-        proj = engine.project(g, ctx)
+        try:
+            proj = engine.project(g, ctx)
+        except FetchError as e:   # one feed outage must not stop the other games and sports
+            print(f"WARNING: no projection for {g.label}: {e}")
+            errors.append(f"projection {g.label}: {e}")
+            ctx.data_quality.mark_missing(f"{sport}_ratings_unavailable", 0.5)
+            proj = Projection(sport=sport, event_id=g.event_id, model_name=engine.name, data_quality=ctx.data_quality.to_dict())
         elo_pred, gh, ga = _live_elo_pred(sport, g, day)
         gr = run_game_pipeline(
             g, ctx, proj,

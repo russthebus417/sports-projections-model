@@ -442,3 +442,11 @@ input::placeholder { color: #8ea0ba; }
 .watch li { display: flex; align-items: center; gap: 4px; padding: 10px 0; }
 .watch li + li { border-top: 1px solid var(--line); }
 .watch li > span:nth-last-child(2) { flex: 1; min-width: 0; } .watch small { display: block; color: var(--muted); font-size: .79rem; }
+
+.plain { list-style: none; margin: 8px 0 0; padding: 0; font-size: .88rem; } .plain li { padding: 4px 0; }
+.more li > span:not(.pair) { flex: 1; min-width: 0; } .res { font-size: .84rem; }
+
+main > .card { margin-bottom: 12px; } main > .card h3:first-child { margin-top: 0; font-size: 1.08rem; }
+.kpi.three { grid-template-columns: repeat(3, minmax(0, 1fr)); } .kpi .k { text-transform: none; }
+.calc-say { font-weight: 700; margin: 4px 0 12px; } td.best { color: var(--accent); font-weight: 800; }
+@media (min-width: 860px) { main > .card { max-width: 720px; } }

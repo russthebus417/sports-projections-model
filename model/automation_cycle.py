@@ -120,12 +120,21 @@ def cycle(output: Path, previous: Path | None, grade: bool = True):
         downgrade = run._active_drift_sports(con)
         results = []
         feed_status = []
+        failed = []
         for sport in SPORTS:
-            r = run.collect(sport, today, False, con, provider="free", defer_store=True,
-                            pregame_only=True, drift_downgrade=sport in downgrade)
+            try:
+                r = run.collect(sport, today, False, con, provider="free", defer_store=True,
+                                pregame_only=True, drift_downgrade=sport in downgrade)
+            except Exception as e:   # keep the other sports; earlier cards for this one are carried, marked old
+                print(f"WARNING: {sport} skipped this run: {e!r}")
+                feed_status.append({"sport": sport, "provider": None, "errors": 1})
+                failed.append(sport)
+                continue
             results.extend(r["game_results"])
             odds = r["odds"] or {}
             feed_status.append({"sport": sport, "provider": odds.get("provider"), "errors": len(r["errors"])})
+        if len(failed) == len(SPORTS):
+            raise RuntimeError("Every sport failed; keeping the last published projections")
         # Long collection must not capture predictions after actual start.
         still_pregame = [gr for gr in results if gr.game.start_utc > datetime.now(timezone.utc)]
         final = finalize_slate(still_pregame, min_tier="watch")

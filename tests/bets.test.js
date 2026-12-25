@@ -175,6 +175,17 @@ const finished = (h, a) => game({start_utc: new Date(Date.now() - 4 * HOUR).toIS
     assert.doesNotMatch((await launch(watch(bad))).html(), /Prices to watch/, JSON.stringify(bad));
   assert.doesNotMatch((await launch(watch([...fairBooks, q3([125, 105])], {start_utc: new Date(Date.now() - HOUR).toISOString()}))).html(), /Prices to watch/);
 
+  // Automatic record: shown on the Record tab, and honest about small samples.
+  const st = {graded: 3, w: 2, l: 1, p: 0, units: .9, roi: .3, beat_close: 2, close_n: 3};
+  const led = {started_at: new Date().toISOString(), open: 2, all: st, by_sport: {nfl: st}, latest: [{sport: "nfl", matchup: "GB @ CHI", market: "spread", side: "CHI", line: -3.5, price: 105, book: "<b>X", status: "W", score: "GB 20, CHI 27"}]};
+  const rec = await launch(snap([game()], [], {price_watch: led}), {}, "#perf");
+  assert.match(rec.html(), /2-1-0/); assert.match(rec.html(), /\+30\.0%/); assert.match(rec.html(), /Too few to judge/); assert.match(rec.html(), /&lt;b&gt;X/);
+  assert.match((await launch(snap([game()], []), {}, "#perf")).html(), /starts with the next update/);
+
+  // Calculator answers in plain words, and its stake respects the 1% limit.
+  const cal = await launch(snap([game()], []), {}, "#calc");
+  assert.match(cal.html(), /Worth it if your 55% is right\. You'd expect to make \$5\.00 per \$100/); assert.match(cal.html(), /Suggested stake<\/div><div class="v">\$10\.00/);
+
   // Text from stored data is escaped.
   const evil = await launch(snap([game()], []), {spm_bets_v1: JSON.stringify([bet({book: "<img src=x onerror=1>"})])}, "#bets");
   assert.doesNotMatch(evil.html(), /<img/);

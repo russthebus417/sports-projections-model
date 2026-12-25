@@ -24,8 +24,13 @@ def _cache_path(url: str) -> Path:
 
 
 def get(url: str, *, params: dict | None = None, headers: dict | None = None,
-        timeout: float | None = None, cache_seconds: float = 0, as_json: bool = True) -> Any:
-    """GET with retries. Returns parsed JSON (default) or raw bytes."""
+        timeout: float | None = None, cache_seconds: float = 0, as_json: bool = True,
+        stale_seconds: float = 0) -> Any:
+    """GET with retries. Returns parsed JSON (default) or raw bytes.
+
+    stale_seconds: if every try fails, accept a saved copy up to this old. Only for slow-moving season
+    totals, never for odds, injuries or scores.
+    """
     full = requests.Request("GET", url, params=params).prepare().url or url
     cp = _cache_path(full)
     if cache_seconds and cp.exists() and time.time() - cp.stat().st_mtime < cache_seconds:
@@ -38,13 +43,19 @@ def get(url: str, *, params: dict | None = None, headers: dict | None = None,
             if r.status_code in (429, 500, 502, 503, 504):
                 raise FetchError(f"HTTP {r.status_code} for {full}")
             r.raise_for_status()
+            body = r.json() if as_json else r.content   # parse first, so a broken reply is never saved
             if cache_seconds:
                 config.CACHE_DIR.mkdir(parents=True, exist_ok=True)
                 cp.write_bytes(r.content)
-            return r.json() if as_json else r.content
+            return body
         except (requests.RequestException, FetchError, ValueError) as e:
             last = e
             time.sleep(1.5 * (attempt + 1))
+    if stale_seconds and cp.exists() and time.time() - cp.stat().st_mtime < stale_seconds:
+        hours = (time.time() - cp.stat().st_mtime) / 3600
+        print(f"WARNING: {url} is down; using a saved copy from {hours:.1f} hours ago")
+        raw = cp.read_bytes()
+        return json.loads(raw) if as_json else raw
     raise FetchError(f"Failed to fetch {full}: {last!r}")
 
 

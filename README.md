@@ -14,6 +14,18 @@ Live site: https://russthebus417.github.io/sports-projections-model/
 - **Calculator** — bankroll, slate exposure, custom EV and quarter-Kelly, and two-way devig.
 - **Record** — live graded results and the separate historical backtest.
 
+### What past games showed (Dec 25, 2026)
+
+`model/research/edge_study.py` runs in GitHub Actions from the `model-research` branch.
+
+- **Model weight.** Fitted on games before each test window, the model's opinion never added a reliable gain over the market. `model_weight_w` now uses those fitted weights, and most are 0. The earlier weights did worse than the market alone in 11 of 12 sport and bet-type tests.
+- **Price watch.** Betting the one side per market where a book pays 1–5% more than at least two others suggest (odds up to +200) returned +2.1% over 1,015 bets, 90% interval −3.5% to +8.4%. The latest 225 returned −2.5%. It is labeled as unproven and is for paper tracking. NFL price history was too thin to test.
+- Prices in the study are the last stored pregame prices, which may differ from what was available.
+
+### Automatic price-watch record
+
+After each run, `model/price_watch.py` logs every new flag at the first price seen, grades it from the final score and compares it with the last pregame price. The full record is `price_watch.json` on the `model-data` branch. Each game day's last pregame prices from every book, all sports, are in `prices/`.
+
 ### Safety gates
 
 Set in `alerts.risk_gates` in `model/quant_defaults.json` and applied in `model/markets/discrepancy.py`. The app applies the same rules to older snapshots.
@@ -28,7 +40,7 @@ Team and player badges are plain color tiles with letters. No official logos or 
 ## Data
 
 - `data/dashboard.json` — slate, signals, live performance, and the historical audit summary.
-- `data/backtest_v25_report.json` — V2.5 backtest report, used for odds-covered test counts.
+- `data/backtest_v25_report.json` — V2.5 backtest report.
 
 The page checks both published JSON files on load, when Refresh is tapped, and approximately every minute while visible and not editing a field. Refresh does **not** trigger the projection engine. The header shows the original dashboard publication timestamp in Eastern Time. A snapshot older than 30 minutes, an invalid timestamp, or a failed subsequent refresh produces a visible warning; the last successfully loaded slate is retained in memory on refresh failure. Quote age refers to the age recorded at snapshot generation, not the current age.
 
@@ -58,7 +70,7 @@ The website can receive validated snapshots through real-time Server-Sent Events
 
 ## Zero-budget automatic model refresh
 
-The V2.5 engine is in `model/`. The workflow `.github/workflows/free-projections.yml` uses public standard GitHub runners and the model's free feed routes only. It runs on a half-hour schedule (and can be dispatched manually); schedules may be late. It gathers pregame data, performs the actual model pipeline, attempts periodic grading, and publishes **only the validated public dashboard JSON** to the separate `model-data` branch. The web app reads that branch and falls back to the existing published JSON. A failed or empty update cannot erase the last successful dashboard. No paid odds key is used.
+The V2.5 engine is in `model/`. The workflow `.github/workflows/free-projections.yml` uses public standard GitHub runners and the model's free feed routes only. It runs every 15 minutes from about 10 AM to 1 AM Eastern and hourly overnight. Because GitHub can delay or skip timed runs, each run also starts the next one after a short wait (and can be dispatched manually); schedules may be late. It gathers pregame data, performs the actual model pipeline, attempts periodic grading, and publishes **only the validated public dashboard JSON** to the separate `model-data` branch. The web app reads that branch and falls back to the existing published JSON. A failed or empty update cannot erase the last successful dashboard. No paid odds key is used.
 
 A Render gateway is optional: configure the free gateway with a private writer token, put `LIVE_BASE_URL` and `PUBLISH_TOKEN` in GitHub Actions secrets, then configure its URL in `data/live-config.json`. Until then the app reads the automatically generated branch. Render free hosting may sleep, so it is a delivery option, not a guaranteed always-on engine. It does not make the underlying free upstream feeds instant.
 
