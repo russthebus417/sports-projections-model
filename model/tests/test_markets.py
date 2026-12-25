@@ -5,6 +5,7 @@ import tempfile
 from datetime import datetime, timezone
 from pathlib import Path
 
+import tests.prior_weights  # noqa: F401
 from data.types import Game, MarketLine, TeamSide
 from markets import kelly
 from markets.discrepancy import Discrepancy, find_discrepancies

@@ -26,6 +26,7 @@ ROOT = Path(__file__).resolve().parent.parent
 if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 
+import tests.prior_weights  # noqa: F401
 import config
 from data.mlb import compute_fip, parse_ip
 from data.types import Game, MarketLine, TeamSide

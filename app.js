@@ -583,7 +583,7 @@
   }
 
   function pickCard(s) {
-    var v = verdict(s), gt = v.level === "pick" ? goodTo(s) : null, bt = backtestReturn(s.sport);
+    var v = verdict(s), gt = v.level === "pick" ? goodTo(s) : null;
     var sid = gameKey(s) + "|" + s.market + "|" + s.side;
     var html = '<article class="pick-card ' + v.level + '"><div class="pick-top"><span class="verdict ' + v.level + '">' + LEVEL_TEXT[v.level] + "</span>" + matchBadges(s) + '<span class="meta-line">' +
       esc(sportLabel(s.sport)) + " · " + esc(s.matchup) + (s.start_time_et ? " · " + esc(s.start_time_et) : "") + "</span></div>";
@@ -591,7 +591,7 @@
     if (v.level === "pick") {
       html += "<p>After weighing the market, the model gives this " + pct(s.p_informed, 0) + ". The market says " + pct(s.p_market, 0) + ".</p>";
       html += '<div class="pick-nums">' + kpi("Cautious edge", signedPct(s.ev_cons)) + kpi("Good down to", american(gt)) + kpi("Suggested stake", money(v.stake * state.bankroll)) + "</div>";
-      html += '<p class="muted small">If the price is worse than ' + american(gt) + ", pass." + (bt != null ? " This model's " + esc(sportLabel(s.sport)) + " backtest returned " + signedPct(bt) + "." : "") + "</p>";
+      html += '<p class="muted small">If the price is worse than ' + american(gt) + ", pass." + "</p>";
     } else html += "<p>" + v.reasons.map(esc).join(" ") + "</p>";
     html += '<div class="pick-actions"><button class="btn' + (v.level === "pick" ? " primary" : "") + '" type="button" data-act="log-signal" data-id="' + esc(sid) + '">' + (v.level === "pick" ? "Log this bet" : "Track on paper") + '</button>' +
       '<button class="details-link" type="button" data-act="pick-nums" data-id="' + esc(sid) + '" aria-expanded="' + !!state.open["n:" + sid] + '">' + (state.open["n:" + sid] ? "Hide numbers" : "Show numbers") + "</button></div>";
@@ -601,6 +601,46 @@
         "</div><div><span>Model's paper stake</span>" + pct(s.stake_fraction || 0, 2) + "</div><div><span>Price age at update</span>" + (num(s.age_min) ? fixed(s.age_min, 1) + " min" : "—") + "</div></div>";
     }
     return html + "</article>";
+  }
+
+  // ----- Price watch: one book paying more than the other books say is fair. Doesn't use the model. -----
+  // Past games (model/research/edge_study.py): 1-5% gaps did better than ordinary prices, but aren't proven to profit.
+  var WATCH = { min: 0.01, max: 0.05, books: 2, decimal: 3, age: 45 };
+  function priceWatch() {
+    var out = [], age = snapshotAge();
+    if (age == null || age > WATCH.age) return out;
+    games().forEach(function (g) {
+      if (started(g) || g.carried_snapshot) return;
+      (g.markets || []).forEach(function (m) {
+        var L = m.side_labels || {}, rows = (m.books || []).map(function (q) {
+          var a = q.a && americanToDecimal(q.a.price), b = q.b && americanToDecimal(q.b.price);
+          var sum = a && b ? 1 / a + 1 / b : 0;
+          return q.stale || sum < 1 || sum > 1.12 ? null : { q: q, line: m.market === "moneyline" ? 0 : q.b.line, p: 1 / a / sum };
+        }).filter(Boolean);
+        var best = null;   // one side per market: an outlier also distorts the other side
+        ["a", "b"].forEach(function (k) {
+          rows.forEach(function (r) {
+            var oth = rows.filter(function (x) { return x !== r && x.line === r.line; });
+            if (oth.length < WATCH.books) return;
+            var z = oth.reduce(function (t, x) { return t + Math.log(x.p / (1 - x.p)); }, 0) / oth.length, pa = 1 / (1 + Math.exp(-z));
+            var p = k === "a" ? pa : 1 - pa, x = r.q[k], d = americanToDecimal(x.price), ev = p * d - 1;
+            if (!best || ev > best.ev) best = { d: d,
+              sport: g.sport, event_id: g.event_id, matchup: g.away.abbr + " @ " + g.home.abbr, start_time_et: g.start_time_et, market: m.market, side: L[k],
+              line: m.market === "moneyline" ? null : x.line, price: x.price, book: r.q.book, p: p, ev: ev, n: oth.length };
+          });
+        });
+        if (best && best.ev >= WATCH.min && best.ev <= WATCH.max && best.d <= WATCH.decimal) out.push(best);
+      });
+    });
+    return out.sort(function (a, b) { return b.ev - a.ev; });
+  }
+  function watchId(x) { return gameKey(x) + "|" + x.market + "|" + x.side; }
+  function watchBlock() {
+    var list = priceWatch();
+    if (!list.length) return "";
+    return '<section class="watch"><h2>Prices to watch</h2><p class="section-note">One book is paying more than the others say is fair. We\'re still testing whether these pay off, so track them on paper. Check the price first, because these gaps close fast.</p><ul>' + list.slice(0, 6).map(function (x) {
+      return "<li>" + matchBadges(x) + "<span><b>" + esc(pickName(x)) + " " + american(x.price) + "</b><small>" + esc(x.book) + " · " + signedPct(x.ev) + " vs " + x.n + ' other books</small></span><button class="btn" type="button" data-act="log-price" data-id="' + esc(watchId(x)) + '">Track</button></li>';
+    }).join("") + "</ul></section>";
   }
 
   function sameGameNote(list) {
@@ -891,6 +931,14 @@
     if (act !== "bet-del") state.confirmDel = null;
     if (act !== "cool") state.confirmCool = null;
     if (act === "view") { setView(t.getAttribute("data-v")); return true; }
+    if (act === "log-price") {
+      var w = priceWatch().filter(function (x) { return watchId(x) === id; })[0];
+      if (w && !breakReason()) {
+        openForm(gameKey(w));
+        state.form.market = w.market; state.form.side = w.side; state.form.price = american(w.price); state.form.line = num(w.line) ? String(w.line) : ""; state.form.book = w.book;
+      }
+      setView("bets"); return true;
+    }
     if (act === "log-signal" || act === "log-game" || act === "form-open") {
       if (!breakReason()) { if (act === "log-signal") openFormFromSignal(id); else openForm(id); }
       setView("bets"); return true;
@@ -1004,7 +1052,7 @@
     var list = filteredGames(), all = games(), sports = {};
     all.forEach(function (g) { sports[g.sport] = 1; });
     var savedCount = all.filter(function (g) { return state.saved[gameKey(g)]; }).length;
-    var html = heroBlock() + heldBlock() + '<section class="slate-intro"><h2>All games</h2></section>';
+    var html = heroBlock() + watchBlock() + heldBlock() + '<section class="slate-intro"><h2>All games</h2></section>';
     var tabs = [["all", "all", "All"]].concat(["nfl", "nba", "nhl", "mlb"].filter(function (s) { return sports[s]; }).map(function (s) { return [s, "all", sportLabel(s)]; }));
     if (savedCount || state.scope === "saved") tabs.push(["all", "saved", "★ Saved"]);
     if (tabs.length > 2 || state.scope === "saved") html += '<div class="toolbar"><div class="pills" role="group" aria-label="Filter games">' + tabs.map(function (t) {
@@ -1032,7 +1080,7 @@
   function glossary() {
     return '<details class="more"' + (state.open["m:help"] ? " open" : "") + '><summary data-act="more" data-id="help">How to read this</summary><dl>' +
       [["Edge", "The price pays more than the bet's real chance suggests it should."], ["Cautious edge", "The edge left after allowing for the model being wrong. This is the number to trust."],
-        ["Good down to", "The worst odds worth taking. If your book is lower, skip it."], ["Market", "The average chance across sportsbooks with their fee removed. It's hard to beat."],
+        ["Price to watch", "One book pays more than the others suggest is fair. Promising on past games, not proven."], ["Good down to", "The worst odds worth taking. If your book is lower, skip it."], ["Market", "The average chance across sportsbooks with their fee removed. It's hard to beat."],
         ["No call", "The app is missing information, so it won't recommend anything on that game."]].map(function (x) { return "<dt>" + x[0] + "</dt><dd>" + x[1] + "</dd>"; }).join("") + "</dl></details>";
   }
 
@@ -1279,6 +1327,7 @@
     var html = '<div class="banner"><strong>Historical backtest &amp; challenger audit.</strong> ' + esc(hb.note || "Strictly separate from live prospective paper-tracking.") + " The system remains in paper-tracking mode.</div>";
     html += recordSwitch() + "<h2>Backtest</h2>";
     html += '<p class="section-note">V2.5 ' + esc(hb.version || "") + ". Parameters were frozen before the untouched test was scored. Lower Brier is better.</p>";
+    html += '<div class="card"><h3>What we changed on Dec 25, 2026</h3><p class="small">On past games the model didn\'t reliably beat the market in any sport, so its opinion now counts for much less. Returns below used the old settings. Rerun with the new ones on the same test games: NBA made no bets, NHL lost 3.4% and MLB lost 4.8%.</p><p class="small">We also tested prices 1–5% better than other books suggest. Across 1,834 past bets they returned +2.3%, against −3.9% for ordinary prices. The likely range runs from −3.6% to +8.0%, and the latest 444 lost 3.5%, so it isn\'t proven.</p></div>';
     if (state.auditError) html += '<p class="muted small">Odds-covered counts from the backtest report could not be loaded. Game counts below are from the dashboard audit summary.</p>';
     html += '<div class="audit-cards mobile-only">';
     ["nba", "nhl", "mlb", "nfl"].forEach(function (s) {

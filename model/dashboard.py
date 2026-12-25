@@ -456,8 +456,8 @@ def build_card(con, g: dict, snap: dict | None, downgrade: bool, results: dict) 
     try:
         mrows = con.execute(
             """SELECT captured_at, spread_home, total FROM market_snapshots
-               WHERE sport=? AND event_id=? ORDER BY captured_at ASC LIMIT 40""",
-            (sport, eid),
+               WHERE sport=? AND event_id=? ORDER BY captured_at DESC LIMIT 200""",
+            (sport, g["event_id"]),
         ).fetchall()
         by_ts: dict[str, dict[str, list[float]]] = {}
         for mr in mrows:

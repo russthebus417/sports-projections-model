@@ -164,6 +164,17 @@ const finished = (h, a) => game({start_utc: new Date(Date.now() - 4 * HOUR).toIS
   const moved = game(); moved.markets[1].consensus.line = -5; await v.push(snap([moved], [signal()]));
   assert.match(v.html(), /New pick\. GB @ CHI: CHI to win/); assert.match(v.html(), /CHI −3\.5 to −5/);
 
+  // Price watch: one book out of line with two others at the same number, using no model data.
+  const q3 = (p, line = -3.5, stale = false) => ({a: {line: -line, price: -p[0]}, b: {line, price: p[1]}, stale});
+  const watch = (books, o = {}) => { const g = game(Object.assign({data_quality_badge: "degraded"}, o)); g.markets[1].books = books.map((b, i) => Object.assign({book: "Book" + i}, b)); return snap([g], []); };
+  const fairBooks = [q3([110, -110]), q3([110, -110])];
+  let w = await launch(watch([...fairBooks, q3([125, 105])]));
+  assert.match(w.html(), /CHI −3\.5 \+105<\/b><small>Book2 · \+2\.5% vs 2 other books/); assert.match(w.html(), /No edges right now/);
+  w.click({"data-act": "log-price", "data-id": "nfl:1|spread|CHI"}); assert.match(w.html(), /value="\+105"/); assert.match(w.html(), /value="Book2"/);
+  for (const bad of [[...fairBooks, q3([110, -110])], [fairBooks[0], q3([125, 105])], [...fairBooks, q3([125, 105], -2.5)], [...fairBooks, q3([125, 105], -3.5, true)], [...fairBooks, q3([140, 125])]])
+    assert.doesNotMatch((await launch(watch(bad))).html(), /Prices to watch/, JSON.stringify(bad));
+  assert.doesNotMatch((await launch(watch([...fairBooks, q3([125, 105])], {start_utc: new Date(Date.now() - HOUR).toISOString()}))).html(), /Prices to watch/);
+
   // Text from stored data is escaped.
   const evil = await launch(snap([game()], []), {spm_bets_v1: JSON.stringify([bet({book: "<img src=x onerror=1>"})])}, "#bets");
   assert.doesNotMatch(evil.html(), /<img/);
