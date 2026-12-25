@@ -1,0 +1,503 @@
+"""NFL Projection Engine.
+
+Blueprint (research-brief.md + quant_spec.md):
+  - Schedule-adjusted Pass (67%) & Rush (33%) EPA/play + Success Rate from nflverse PBP
+  - Garbage-time capped (WP 5%-95%) and fumble-lost plays downweighted 50%
+  - Exponential recency decay (half-life 6 games) + Bayesian shrinkage (k=250 EPA, k=200 SR)
+  - HFA (+1.6, +0.5 DEN altitude, 0 neutral) + rest/bye/short-week from nflverse schedule
+  - QB & key-starter injury adjustments (net of recent absences, unit stacking, capped at 10 pts)
+  - Open-Meteo outdoor weather adjustment (wind/temp/rain/snow; 0 for domes)
+  - Discrete key-number hybrid distribution (models/distributions.py)
+"""
+from __future__ import annotations
+
+from datetime import datetime, timezone
+from typing import Any
+
+import pandas as pd
+
+import config
+from data import advanced
+from data.types import Game
+from models.adjustments import injury_miss_prob, nfl_weather_delta
+from models.base import GameContext, Projection, ProjectionEngine
+from models.distributions import (
+    conditional_win_prob,
+    load_quant_defaults,
+    nfl_margin_pmf,
+    settle_moneyline,
+    shrinkage,
+)
+
+# Position value above replacement (points) for starters
+POS_VALUE = {
+    "QB": 4.5,
+    "WR": 0.65, "OT": 0.65, "T": 0.65, "DE": 0.60, "EDGE": 0.65, "OLB": 0.50, "CB": 0.65,
+    "TE": 0.40, "RB": 0.40, "G": 0.40, "OG": 0.40, "C": 0.45, "DT": 0.45, "NT": 0.35,
+    "LB": 0.40, "ILB": 0.40, "MLB": 0.40, "S": 0.45, "FS": 0.45, "SS": 0.45, "DB": 0.45,
+    "K": 0.25, "P": 0.10,
+}
+OL_POS = {"OT", "T", "G", "OG", "C", "OL"}
+DB_POS = {"CB", "S", "FS", "SS", "DB"}
+OFF_POS = {"QB", "WR", "TE", "RB", "OT", "T", "G", "OG", "C", "OL"}
+DEF_POS = {"DE", "EDGE", "OLB", "CB", "DT", "NT", "LB", "ILB", "MLB", "S", "FS", "SS", "DB"}
+
+
+class NFLEngine(ProjectionEngine):
+    name = "nfl_epa_v2"
+
+    def __init__(self, season: int | None = None, max_week: int | None = None,
+                 pbp_df: pd.DataFrame | None = None, games_df: pd.DataFrame | None = None,
+                 adjustments=None):
+        super().__init__("nfl", adjustments)
+        self.season = int(season) if season is not None else int(config.resolve_season("nfl"))
+        self.max_week = max_week
+        self._pbp = pbp_df
+        self._games = games_df
+        self._player_wk: pd.DataFrame | None = None
+        self._snaps: pd.DataFrame | None = None
+        self._player_val_cache: dict[int | None, dict[str, Any]] = {}
+        self._ratings_cache: dict[int | None, dict[str, Any]] = {}
+
+    def _get_pbp(self) -> pd.DataFrame:
+        if self._pbp is None:
+            self._pbp = advanced.nflverse_pbp(self.season)
+        return self._pbp
+
+    def _get_games(self) -> pd.DataFrame:
+        if self._games is None:
+            g = advanced.nflverse_games()
+            self._games = g[g["season"] == self.season].copy()
+        return self._games
+
+    def build_ratings(self, max_week: int | None = None) -> dict[str, Any]:
+        """Compute schedule-adjusted, recency-weighted NFL team ratings using only weeks <= max_week."""
+        mw = self.max_week if max_week is None else max_week
+        if mw in self._ratings_cache:
+            return self._ratings_cache[mw]
+
+        qd = load_quant_defaults()
+        hl = qd["weighting"]["recency_half_life_games"]["NFL"]
+        k_epa = qd["weighting"]["shrinkage_k"]["NFL_epa_per_play"]["k"]
+        k_sr = qd["weighting"]["shrinkage_k"]["NFL_success_rate"]["k"]
+
+        pbp = self._get_pbp()
+        if mw is not None:
+            pbp = pbp[pbp["week"] <= mw]
+
+        # Filter to real pass/rush plays, non-null EPA, garbage-time capped
+        mask = pbp["epa"].notna() & pbp["posteam"].notna() & pbp["defteam"].notna()
+        is_pass = pbp["pass"].fillna(0) == 1 if "pass" in pbp.columns else (pbp["pass_attempt"].fillna(0) == 1)
+        is_rush = pbp["rush"].fillna(0) == 1 if "rush" in pbp.columns else (pbp["rush_attempt"].fillna(0) == 1)
+        mask &= (is_pass | is_rush)
+        if "wp" in pbp.columns:
+            wp_ok = pbp["wp"].isna() | ((pbp["wp"] >= 0.05) & (pbp["wp"] <= 0.95))
+            mask &= wp_ok
+
+        p = pbp.loc[mask, [c for c in ["game_id", "week", "posteam", "defteam", "epa", "success",
+                                        "pass", "rush", "fumble_lost", "passer_player_name"] if c in pbp.columns]].copy()
+
+        # Downweight fumble luck by 50%
+        if "fumble_lost" in p.columns:
+            fl = p["fumble_lost"].fillna(0) == 1
+            p.loc[fl, "epa"] = p.loc[fl, "epa"] * 0.5
+
+        if "success" not in p.columns:
+            p["success"] = (p["epa"] > 0).astype(float)
+        p["is_pass"] = (p["pass"].fillna(0) == 1).astype(int) if "pass" in p.columns else 0
+        p["is_rush"] = (p["rush"].fillna(0) == 1).astype(int) if "rush" in p.columns else 0
+
+        # Track recent starting QBs (last 3 weeks per team) so we know who is baked into ratings
+        recent_qbs: dict[str, set[str]] = {}
+        if "passer_player_name" in p.columns and len(p):
+            max_w_seen = int(p["week"].max())
+            rec_p = p[(p["week"] >= max_w_seen - 2) & p["passer_player_name"].notna()]
+            for team, grp in rec_p.groupby("posteam"):
+                counts = grp["passer_player_name"].value_counts()
+                # QBs with >= 10 dropbacks in last 3 weeks
+                recent_qbs[str(team)] = {str(nm).lower() for nm, cnt in counts.items() if cnt >= 10}
+
+        # Per-game team-offense rows
+        rows = []
+        for (gid, wk, off_t, def_t), g in p.groupby(["game_id", "week", "posteam", "defteam"]):
+            gp = g[g["is_pass"] == 1]
+            gr = g[g["is_rush"] == 1]
+            rows.append({
+                "game_id": gid, "week": int(wk), "off": str(off_t), "def": str(def_t),
+                "pass_epa": float(gp["epa"].mean()) if len(gp) else 0.0,
+                "pass_n": int(len(gp)),
+                "rush_epa": float(gr["epa"].mean()) if len(gr) else 0.0,
+                "rush_n": int(len(gr)),
+                "sr": float(g["success"].mean()) if len(g) else 0.45,
+                "n": int(len(g)),
+            })
+        gdf = pd.DataFrame(rows)
+        if gdf.empty:
+            res = {"teams": {}, "lg_pts": 22.3, "lg_plays": 62.0, "lg_sr": 0.45, "recent_qbs": {}}
+            self._ratings_cache[mw] = res
+            return res
+
+        # Assign recency weights per team (half-life = 6 games)
+        gdf = gdf.sort_values(["week", "game_id"]).reset_index(drop=True)
+        teams = sorted(set(gdf["off"]).union(set(gdf["def"])))
+        off_age = {}
+        def_age = {}
+        for t in teams:
+            og = gdf[gdf["off"] == t].index.tolist()
+            for rank, idx in enumerate(reversed(og)):
+                off_age[idx] = 0.5 ** (rank / hl)
+            dg = gdf[gdf["def"] == t].index.tolist()
+            for rank, idx in enumerate(reversed(dg)):
+                def_age[idx] = 0.5 ** (rank / hl)
+        gdf["w_off"] = [off_age[i] for i in gdf.index]
+        gdf["w_def"] = [def_age[i] for i in gdf.index]
+
+        lg_pass = float((gdf["pass_epa"] * gdf["pass_n"]).sum() / max(gdf["pass_n"].sum(), 1))
+        lg_rush = float((gdf["rush_epa"] * gdf["rush_n"]).sum() / max(gdf["rush_n"].sum(), 1))
+        lg_sr = float((gdf["sr"] * gdf["n"]).sum() / max(gdf["n"].sum(), 1))
+        lg_plays = float(gdf["n"].mean())
+
+        # League average points/team from completed games <= max_week
+        games = self._get_games()
+        done = games[games["home_score"].notna()]
+        if mw is not None:
+            done = done[done["week"] <= mw]
+        lg_pts = float(0.5 * (done["home_score"].mean() + done["away_score"].mean())) if len(done) else 22.3
+
+        # Iterative schedule adjustment (6 iterations)
+        off_pass = {t: lg_pass for t in teams}
+        def_pass = {t: lg_pass for t in teams}
+        off_rush = {t: lg_rush for t in teams}
+        def_rush = {t: lg_rush for t in teams}
+        off_sr = {t: lg_sr for t in teams}
+        def_sr = {t: lg_sr for t in teams}
+
+        for _ in range(6):
+            new_op, new_dp, new_or, new_dr, new_osr, new_dsr = {}, {}, {}, {}, {}, {}
+            for t in teams:
+                og = gdf[gdf["off"] == t]
+                if len(og):
+                    wp = og["w_off"] * og["pass_n"]
+                    wr = og["w_off"] * og["rush_n"]
+                    wn = og["w_off"] * og["n"]
+                    adj_p = og["pass_epa"] - og["def"].map(def_pass) + lg_pass
+                    adj_r = og["rush_epa"] - og["def"].map(def_rush) + lg_rush
+                    adj_s = og["sr"] - og["def"].map(def_sr) + lg_sr
+                    n_eff_p = float(wp.sum())
+                    n_eff_r = float(wr.sum())
+                    n_eff = float(wn.sum())
+                    new_op[t] = shrinkage(float((adj_p * wp).sum() / max(n_eff_p, 1e-6)), n_eff_p, lg_pass, k_epa * 0.65)
+                    new_or[t] = shrinkage(float((adj_r * wr).sum() / max(n_eff_r, 1e-6)), n_eff_r, lg_rush, k_epa * 0.45)
+                    new_osr[t] = shrinkage(float((adj_s * wn).sum() / max(n_eff, 1e-6)), n_eff, lg_sr, k_sr)
+                else:
+                    new_op[t], new_or[t], new_osr[t] = lg_pass, lg_rush, lg_sr
+
+                dg = gdf[gdf["def"] == t]
+                if len(dg):
+                    wp = dg["w_def"] * dg["pass_n"]
+                    wr = dg["w_def"] * dg["rush_n"]
+                    wn = dg["w_def"] * dg["n"]
+                    adj_p = dg["pass_epa"] - dg["off"].map(off_pass) + lg_pass
+                    adj_r = dg["rush_epa"] - dg["off"].map(off_rush) + lg_rush
+                    adj_s = dg["sr"] - dg["off"].map(off_sr) + lg_sr
+                    n_eff_p = float(wp.sum())
+                    n_eff_r = float(wr.sum())
+                    n_eff = float(wn.sum())
+                    new_dp[t] = shrinkage(float((adj_p * wp).sum() / max(n_eff_p, 1e-6)), n_eff_p, lg_pass, k_epa * 0.65)
+                    new_dr[t] = shrinkage(float((adj_r * wr).sum() / max(n_eff_r, 1e-6)), n_eff_r, lg_rush, k_epa * 0.45)
+                    new_dsr[t] = shrinkage(float((adj_s * wn).sum() / max(n_eff, 1e-6)), n_eff, lg_sr, k_sr)
+                else:
+                    new_dp[t], new_dr[t], new_dsr[t] = lg_pass, lg_rush, lg_sr
+
+            off_pass, def_pass, off_rush, def_rush, off_sr, def_sr = new_op, new_dp, new_or, new_dr, new_osr, new_dsr
+
+        # Composite ratings per team
+        team_ratings = {}
+        for t in teams:
+            og = gdf[gdf["off"] == t]
+            dg = gdf[gdf["def"] == t]
+            o_epa = 0.67 * off_pass[t] + 0.33 * off_rush[t]
+            d_epa = 0.67 * def_pass[t] + 0.33 * def_rush[t]
+            # Blend 75% EPA + 25% Success Rate scaled to EPA units
+            o_comp = 0.75 * (o_epa - (0.67 * lg_pass + 0.33 * lg_rush)) + 0.25 * (off_sr[t] - lg_sr) * 0.55
+            d_comp = 0.75 * (d_epa - (0.67 * lg_pass + 0.33 * lg_rush)) + 0.25 * (def_sr[t] - lg_sr) * 0.55
+            plays_off = float(og["n"].mean()) if len(og) else lg_plays
+            plays_def = float(dg["n"].mean()) if len(dg) else lg_plays
+            team_ratings[t] = {
+                "off_comp": o_comp,
+                "def_comp": d_comp,
+                "net_comp": o_comp - d_comp,
+                "off_epa": o_epa,
+                "def_epa": d_epa,
+                "off_sr": off_sr[t],
+                "def_sr": def_sr[t],
+                "plays_off": plays_off,
+                "plays_def": plays_def,
+                "games": int(len(og)),
+            }
+
+        res = {
+            "teams": team_ratings,
+            "lg_pts": lg_pts,
+            "lg_plays": lg_plays,
+            "lg_sr": lg_sr,
+            "recent_qbs": recent_qbs,
+        }
+        self._ratings_cache[mw] = res
+        return res
+
+    def _rest_delta(self, home_nf: str, away_nf: str, week: int | None) -> tuple[float, dict]:
+        """Look up rest days from nflverse schedule and return (home_margin_delta, detail)."""
+        g = self._get_games()
+        sub = g[(g["home_team"] == home_nf) & (g["away_team"] == away_nf)]
+        if week is not None:
+            sub_w = sub[sub["week"] == week]
+            if len(sub_w):
+                sub = sub_w
+        if not len(sub):
+            return 0.0, {}
+        row = sub.iloc[0]
+        hr = int(row["home_rest"]) if pd.notna(row.get("home_rest")) else 7
+        ar = int(row["away_rest"]) if pd.notna(row.get("away_rest")) else 7
+        delta = 0.0
+        if hr >= 12:
+            delta += 1.1
+        elif hr <= 4:
+            delta -= 0.4
+        if ar >= 12:
+            delta -= 1.1
+        elif ar <= 4:
+            delta += 0.75  # road team on short week penalized more
+        return round(delta, 2), {"home_rest": hr, "away_rest": ar, "delta_margin": round(delta, 2)}
+
+
+    def _build_player_values(self, max_week: int | None = None) -> dict[str, Any]:
+        """Walk-forward safe QB EPA value & non-QB snap-share multipliers from nflverse (week <= max_week)."""
+        mw = self.max_week if max_week is None else max_week
+        if mw in self._player_val_cache:
+            return self._player_val_cache[mw]
+        qb_val: dict[tuple[str, str], float] = {}   # (team_nf, last_name_lower) -> pts above replacement
+        snap_mult: dict[tuple[str, str], float] = {}  # (team_nf, last_name_lower) -> multiplier [0.25, 1.35]
+        try:
+            if self._player_wk is None:
+                self._player_wk = advanced.nflverse_player_week(self.season)
+            pw = self._player_wk
+            if pw is not None and len(pw):
+                if mw is not None and "week" in pw.columns:
+                    pw = pw[pw["week"] <= mw]
+                qbs = pw[pw["position"] == "QB"] if "position" in pw.columns else pw.iloc[0:0]
+                if len(qbs) and "passing_epa" in qbs.columns:
+                    for (tm, nm), grp in qbs.groupby(["team", "player_display_name"]):
+                        att = float(grp["attempts"].fillna(0).sum()) if "attempts" in grp.columns else 0.0
+                        car = float(grp["carries"].fillna(0).sum()) if "carries" in grp.columns else 0.0
+                        db = att + car
+                        if db < 10:
+                            continue
+                        p_epa = float(grp["passing_epa"].fillna(0).sum())
+                        r_epa = float(grp["rushing_epa"].fillna(0).sum()) if "rushing_epa" in grp.columns else 0.0
+                        raw_epa_db = (p_epa + r_epa) / max(db, 1.0)
+                        shrunk_epa = shrinkage(raw_epa_db, db, -0.02, 120.0)
+                        # Replacement backup QB ~ -0.13 EPA/dropback over ~34 dropbacks * 0.85 damping
+                        pts_vor = max(2.0, min(7.5, (shrunk_epa - (-0.13)) * 34.0 * 0.85))
+                        last = str(nm).split()[-1].lower() if nm else ""
+                        if last:
+                            qb_val[(config.norm_nfl(str(tm)), last)] = round(pts_vor, 2)
+        except Exception:
+            pass
+        try:
+            if self._snaps is None:
+                self._snaps = advanced.nflverse_snap_counts(self.season)
+            sn = self._snaps
+            if sn is not None and len(sn):
+                if mw is not None and "week" in sn.columns:
+                    sn = sn[sn["week"] <= mw]
+                for (tm, nm, pos), grp in sn.groupby(["team", "player", "position"]):
+                    col = "offense_pct" if str(pos).upper() in OFF_POS else "defense_pct"
+                    if col not in grp.columns:
+                        continue
+                    avg_pct = float(grp[col].fillna(0).mean())
+                    # Shrink toward 0.65 starter share with k=3 games
+                    sh_pct = shrinkage(avg_pct, float(len(grp)), 0.65, 3.0)
+                    mult = max(0.25, min(1.35, sh_pct / 0.72))
+                    last = str(nm).split()[-1].lower() if nm else ""
+                    if last:
+                        snap_mult[(config.norm_nfl(str(tm)), last)] = round(mult, 3)
+        except Exception:
+            pass
+        res = {"qb_val": qb_val, "snap_mult": snap_mult}
+        self._player_val_cache[mw] = res
+        return res
+
+    def _injury_delta(self, team_abbr: str, team_nf: str, inj_list: list[dict],
+                      recent_qbs: set[str], now_utc: datetime) -> tuple[float, float, list[str]]:
+        """Return (margin_penalty_pts, total_penalty_pts, notable_flags) for one team."""
+        cap = load_quant_defaults()["injuries"]["team_adjustment_cap"]["NFL"]
+        pvals = self._build_player_values()
+        qb_vals = pvals["qb_val"]
+        snap_mults = pvals["snap_mult"]
+        pen = 0.0
+        tot_delta = 0.0  # negative for offensive injuries, positive for defensive injuries
+        ol_out = 0
+        db_out = 0
+        notes = []
+
+        for item in inj_list:
+            mp = injury_miss_prob(item.get("status"))
+            if mp <= 0:
+                continue
+            pos = (item.get("position") or "").upper()
+            name = item.get("player") or "?"
+            status = item.get("status") or ""
+
+            # Check if injury is long-term / already baked into recent ratings
+            baked_mult = 1.0
+            if status in ("Injured Reserve", "IR", "PUP", "Suspension"):
+                dt_str = item.get("date")
+                if dt_str:
+                    try:
+                        idt = datetime.fromisoformat(dt_str.replace("Z", "+00:00"))
+                        if (now_utc - idt).days >= 14:
+                            baked_mult = 0.20
+                    except ValueError:
+                        baked_mult = 0.35
+                else:
+                    baked_mult = 0.35
+
+            if pos == "QB":
+                # Check if this QB actually played recently (match last name in recent_qbs)
+                last = name.split()[-1].lower() if name else ""
+                was_recent = any(last and last in qb for qb in recent_qbs)
+                if not was_recent:
+                    continue  # backup QB or already out for weeks
+                qb_base = qb_vals.get((team_nf, last), POS_VALUE["QB"])
+                val = qb_base * mp
+                pen += val
+                tot_delta -= val * 0.50
+                notes.append(f"{team_abbr} QB {name} ({status}: -{val:.1f}pts)")
+            else:
+                base_v = POS_VALUE.get(pos, 0.15)
+                last = name.split()[-1].lower() if name else ""
+                sm = snap_mults.get((team_nf, last), 1.0)
+                val = base_v * sm * mp * baked_mult
+                pen += val
+                # Offensive injuries reduce own scoring; defensive injuries increase opponent scoring
+                if pos in OFF_POS:
+                    tot_delta -= val * 0.35
+                elif pos in DEF_POS:
+                    tot_delta += val * 0.35
+                if mp >= 0.75 and baked_mult > 0.5:
+                    if pos in OL_POS:
+                        ol_out += 1
+                    elif pos in DB_POS:
+                        db_out += 1
+                if mp >= 0.45 and base_v >= 0.60 and baked_mult > 0.5:
+                    notes.append(f"{team_abbr} {pos} {name} ({status})")
+
+        # Non-linear unit stacking
+        if ol_out >= 2:
+            pen += 0.45 * (ol_out - 1)
+        if db_out >= 2:
+            pen += 0.45 * (db_out - 1)
+
+        pen = min(pen, cap)
+        tot_delta = max(-cap * 0.5, min(cap * 0.5, tot_delta))
+        return round(pen, 2), round(tot_delta, 2), notes[:4]
+
+    def project_raw(self, game: Game, ctx: GameContext) -> Projection:
+        ratings = self.build_ratings()
+        h_nf = config.norm_nfl(game.home.abbr)
+        a_nf = config.norm_nfl(game.away.abbr)
+        teams = ratings["teams"]
+        hr = teams.get(h_nf)
+        ar = teams.get(a_nf)
+        if not hr or not ar:
+            return Projection(game.sport, game.event_id, self.name, notes=["missing nflverse ratings"])
+
+        lg_pts = ratings["lg_pts"]
+        lg_plays = ratings["lg_plays"]
+
+        # Expected plays per team (50% regressed toward league mean)
+        h_plays = 0.5 * (0.5 * (hr["plays_off"] + ar["plays_def"])) + 0.5 * lg_plays
+        a_plays = 0.5 * (0.5 * (ar["plays_off"] + hr["plays_def"])) + 0.5 * lg_plays
+
+        # Expected EPA/play scaled to points (0.85 damping)
+        h_epa = hr["off_comp"] + ar["def_comp"]
+        a_epa = ar["off_comp"] + hr["def_comp"]
+        h_pts = lg_pts + h_epa * h_plays * 0.85
+        a_pts = lg_pts + a_epa * a_plays * 0.85
+
+        # HFA + altitude
+        hfa = 0.0 if game.neutral_site else config.SPORTS["nfl"].home_adv_pts
+        if not game.neutral_site and h_nf == "DEN":
+            hfa += 0.5
+        h_pts += 0.5 * hfa
+        a_pts -= 0.5 * hfa
+
+        # Rest / short week
+        rest_d, rest_info = self._rest_delta(h_nf, a_nf, game.week)
+        h_pts += 0.5 * rest_d
+        a_pts -= 0.5 * rest_d
+
+        # Injuries (pre-distribution)
+        now_utc = game.start_utc or datetime.now(timezone.utc)
+        h_inj_pen, h_tot_pen, h_notes = self._injury_delta(
+            game.home.abbr, h_nf, ctx.injuries.get(game.home.abbr, []),
+            ratings["recent_qbs"].get(h_nf, set()), now_utc,
+        )
+        a_inj_pen, a_tot_pen, a_notes = self._injury_delta(
+            game.away.abbr, a_nf, ctx.injuries.get(game.away.abbr, []),
+            ratings["recent_qbs"].get(a_nf, set()), now_utc,
+        )
+        margin_inj_delta = a_inj_pen - h_inj_pen
+        total_inj_delta = h_tot_pen + a_tot_pen
+
+        proj_margin = (h_pts - a_pts) + margin_inj_delta
+        proj_total = (h_pts + a_pts) + total_inj_delta
+
+        # Outdoor weather (pre-distribution)
+        wx = nfl_weather_delta(ctx.weather)
+        proj_total += wx["delta_total"]
+        sigma_tot_mult = wx["sigma_total_mult"]
+
+        # Clamp to sensible NFL range
+        proj_total = max(28.0, min(68.0, proj_total))
+        proj_h = 0.5 * (proj_total + proj_margin)
+        proj_a = 0.5 * (proj_total - proj_margin)
+
+        # Discrete key-number distribution for ML win probability
+        m_pmf = nfl_margin_pmf(proj_margin)
+        w, p, l = settle_moneyline(m_pmf, "nfl")
+        ml_home = conditional_win_prob(w, l)
+
+        notes = h_notes + a_notes
+        if wx["applied"] and abs(wx["delta_total"]) >= 0.5:
+            notes.append(f"wx: {wx['note']}")
+
+        return Projection(
+            sport=game.sport,
+            event_id=game.event_id,
+            model_name=self.name,
+            proj_margin_home=round(proj_margin, 2),
+            proj_total=round(proj_total, 2),
+            home_win_prob=round(ml_home, 4),
+            proj_home_score=round(proj_h, 2),
+            proj_away_score=round(proj_a, 2),
+            sigma_total_mult=sigma_tot_mult,
+            confidence=min(1.0, min(hr["games"], ar["games"]) / 10.0),
+            adjustments={
+                "epa": {
+                    game.home.abbr: round(hr["net_comp"], 4),
+                    game.away.abbr: round(ar["net_comp"], 4),
+                },
+                "hfa": hfa,
+                "rest": rest_info,
+                "injuries": {
+                    game.home.abbr: {"penalty_pts": h_inj_pen, "flags": h_notes},
+                    game.away.abbr: {"penalty_pts": a_inj_pen, "flags": a_notes},
+                    "net_home_margin_delta": round(margin_inj_delta, 2),
+                },
+                "weather": wx,
+            },
+            notes=notes,
+            data_quality=ctx.data_quality.to_dict(),
+        )

@@ -1,0 +1,420 @@
+{
+  "_meta": {
+    "version": "quant_v2.5",
+    "status": "starting priors only; every numeric value must be calibrated on historical data; no backtest results are implied",
+    "spec": "/workspace/sports-model/quant_spec.md",
+    "scaffold_note": "Chief of Staff scaffold in /workspace/sports-model (config.py, markets/, models/) was not modified; see spec section 6 for mapping."
+  },
+  "odds": {
+    "probability_clip": [
+      0.000001,
+      0.999999
+    ]
+  },
+  "distributions": {
+    "NFL": {
+      "margin_model": "discretized_normal_key_hybrid",
+      "sigma_margin": 13.5,
+      "sigma_total": 13.5,
+      "total_sigma_gamma": 0,
+      "support_margin": [
+        -80,
+        80
+      ],
+      "support_total": [
+        0,
+        120
+      ],
+      "key_margin_weights": {
+        "1": 1.05,
+        "2": 0.85,
+        "3": 1.6,
+        "4": 1.1,
+        "5": 0.85,
+        "6": 1.2,
+        "7": 1.45,
+        "8": 1.05,
+        "9": 0.9,
+        "10": 1.25,
+        "12": 0.95,
+        "13": 1.05,
+        "14": 1.2,
+        "17": 1.1
+      },
+      "primary_key_numbers": [
+        3,
+        7
+      ],
+      "secondary_key_numbers": [
+        6,
+        10,
+        14,
+        4,
+        1,
+        17
+      ],
+      "key_total_weights": {
+        "33": 1,
+        "37": 1,
+        "41": 1,
+        "44": 1,
+        "47": 1,
+        "51": 1
+      },
+      "empirical_push_override": {
+        "enabled_after_calibration": true,
+        "k_push_games": 200,
+        "line_window": 0.5
+      },
+      "mean_restore": "exponential_tilt",
+      "moneyline_tie": "push",
+      "sigma_margin_scaffold_config_py": 13.2,
+      "sigma_total_scaffold_config_py": 10.2
+    },
+    "NBA": {
+      "margin_model": "discretized_normal",
+      "sigma_margin": 14.5,
+      "sigma_total": 19.5,
+      "support_margin": [
+        -80,
+        80
+      ],
+      "support_total": [
+        120,
+        330
+      ],
+      "zero_margin_mass": "redistribute_proportional_then_exponential_tilt_to_mean",
+      "ot_sigma_inflation_c": 0.05,
+      "ot_total_add": 0,
+      "sigma_total_scaffold_config_py": 18
+    },
+    "NHL": {
+      "regulation_model": "negative_binomial_convolution",
+      "nb_dispersion_alpha": 100000,
+      "team_goal_truncation": 15,
+      "ot_share_given_tie_regular": 0.6,
+      "shootout_share_given_tie_regular": 0.4,
+      "ot_share_given_tie_playoff": 1,
+      "tiebreak_home_base": 0.52,
+      "tiebreak_strength_beta": 0.35,
+      "tiebreak_strength_beta_playoff": 0.6,
+      "tiebreak_home_clamp": [
+        0.35,
+        0.65
+      ],
+      "empty_net_1_to_2_fraction": 0.22,
+      "empty_net_1_to_3_fraction": 0.02,
+      "ot_or_so_added_goals": 1,
+      "puck_lines": [
+        -1.5,
+        1.5
+      ],
+      "rho_ha": -0.1,
+      "convert_full_total_to_reg": true
+    },
+    "MLB": {
+      "runs_model": "negative_binomial_convolution",
+      "nb_dispersion_alpha": 4,
+      "team_run_truncation": 25,
+      "extra_innings_home_base": 0.52,
+      "extra_innings_strength_beta": 0.3,
+      "extra_innings_home_clamp": [
+        0.35,
+        0.65
+      ],
+      "extra_innings_margin_probs": {
+        "1": 0.7,
+        "2": 0.2,
+        "3plus": 0.1
+      },
+      "manfred_runner_on_second": true,
+      "run_lines": [
+        -1.5,
+        1.5
+      ],
+      "extra_runs_pmf": {
+        "1": 0.42,
+        "2": 0.27,
+        "3": 0.16,
+        "4": 0.08,
+        "5": 0.04,
+        "6": 0.02,
+        "7": 0.01
+      }
+    }
+  },
+  "devig": {
+    "primary": "power",
+    "symmetric_spread_total_acceptable": "multiplicative",
+    "cross_check": "shin",
+    "method_sensitive_threshold": 0.01,
+    "power_k_bounds": [
+      0.01,
+      100
+    ],
+    "shin_z_bounds": [
+      0,
+      0.4
+    ],
+    "root_tolerance": 1e-12,
+    "same_book_same_timestamp_only": true,
+    "max_side_timestamp_gap_seconds": 60
+  },
+  "consensus": {
+    "space": "logit",
+    "sharpness_weights": {
+      "sharp": 3,
+      "market_maker": 1.5,
+      "retail": 1
+    },
+    "staleness_half_life_minutes": {
+      "pregame": 30,
+      "within_2h_of_start": 10
+    },
+    "max_age_minutes": {
+      "pregame": 180,
+      "within_2h_of_start": 30
+    },
+    "min_books": 2,
+    "outlier_logit_distance": 0.35,
+    "off_modal_line_books": "exclude_unless_fewer_than_2_on_modal"
+  },
+  "weighting": {
+    "recency_half_life_games": {
+      "NFL": 6,
+      "NBA": 15,
+      "NHL": 15,
+      "MLB": 25
+    },
+    "recency_half_life_days": {
+      "NFL": 45,
+      "NBA": 25,
+      "NHL": 25,
+      "MLB": 30
+    },
+    "preseason_prior_k_games": {
+      "NFL": 6,
+      "NBA": 15,
+      "NHL": 15,
+      "MLB": 30
+    },
+    "recency_share_of_current_rho": 0.5,
+    "shrinkage_k": {
+      "NFL_epa_per_play": {
+        "unit": "plays",
+        "k": 250
+      },
+      "NFL_success_rate": {
+        "unit": "plays",
+        "k": 200
+      },
+      "NBA_rating": {
+        "unit": "possessions",
+        "k": 800
+      },
+      "NHL_5v5_xgf_share": {
+        "unit": "minutes",
+        "k": 600
+      },
+      "NHL_goalie_gsax": {
+        "unit": "shots_faced",
+        "k": 900
+      },
+      "MLB_team": {
+        "unit": "plate_appearances",
+        "k": 500
+      },
+      "MLB_starting_pitcher": {
+        "unit": "batters_faced",
+        "k": 300
+      }
+    },
+    "market_anchor": {
+      "space": "logit",
+      "model_weight_w": {
+        "NFL": {
+          "moneyline": 0.25,
+          "spread": 0.25,
+          "total": 0.25
+        },
+        "NBA": {
+          "moneyline": 0.25,
+          "spread": 0.25,
+          "total": 0.3
+        },
+        "NHL": {
+          "moneyline": 0.3,
+          "spread": 0.3,
+          "total": 0.3
+        },
+        "MLB": {
+          "moneyline": 0.3,
+          "spread": 0.3,
+          "total": 0.3
+        }
+      },
+      "low_consensus_quality_multiplier": 0.6,
+      "late_confirmed_news_multiplier": 1.25,
+      "late_news_window_minutes": 30,
+      "early_season_multiplier": 0.8,
+      "max_model_weight": 0.5,
+      "market_snapshot": "available_at_prediction_time_never_close"
+    },
+    "nba_rest_priors": {
+      "home_b2b": -1.8,
+      "away_b2b": -1.5,
+      "three_in_four": -0.7,
+      "rest_diff_cap": 2
+    }
+  },
+  "injuries": {
+    "missing_probability_by_status": {
+      "out": 1,
+      "doubtful": 0.75,
+      "questionable": 0.5,
+      "game_time_decision": 0.5,
+      "probable": 0.1,
+      "available": 0
+    },
+    "baseline": "recency_weighted_absence_share_in_rating_window",
+    "apply": "before_distribution_on_team_means",
+    "team_adjustment_cap": {
+      "NFL": 10,
+      "NBA": 15,
+      "NHL": 1.5,
+      "MLB": 2.5
+    },
+    "scaffold_status_map": {
+      "Injured Reserve": "out",
+      "IR": "out",
+      "PUP": "out",
+      "Suspension": "out",
+      "Day-To-Day": "questionable"
+    }
+  },
+  "weather": {
+    "applies_to": [
+      "NFL_outdoor",
+      "MLB_outdoor"
+    ],
+    "skip_if_roof_closed_or_dome": true,
+    "NFL": {
+      "wind_threshold_mph": 10,
+      "b_wind_per_mph": -0.15,
+      "temp_ref_f": 60,
+      "b_temp_per_f": 0.02,
+      "b_precip_index": -0.5,
+      "b_snow": -1.5,
+      "sigma_wind_growth": 0.005,
+      "margin_effect": 0
+    },
+    "MLB": {
+      "park_factor_neutral": 1,
+      "temp_ref_f": 70,
+      "b_temp_per_f": 0.03,
+      "wind_threshold_mph": 5,
+      "b_wind_out_per_mph": 0.08,
+      "b_wind_in_per_mph": -0.08,
+      "b_precip_index": -0.2,
+      "sigma_wind_growth": 0.005,
+      "margin_effect": 0
+    },
+    "canopy_wind_factor": 0.5,
+    "canopy_skip_precipitation": true
+  },
+  "alerts": {
+    "tiers": {
+      "watch": {
+        "min_ev": 0.015,
+        "min_edge": 0.015,
+        "min_gap": {
+          "NFL_spread": 0.5,
+          "NBA_spread": 1,
+          "NHL_puck_line": 0.15,
+          "MLB_run_line": 0.15,
+          "NFL_total": 1,
+          "NBA_total": 2,
+          "NHL_total": 0.2,
+          "MLB_total": 0.2
+        }
+      },
+      "actionable": {
+        "min_ev": 0.03,
+        "min_edge": 0.025,
+        "min_gap": {
+          "NFL_spread": 1,
+          "NBA_spread": 1.5,
+          "NHL_puck_line": 0.25,
+          "MLB_run_line": 0.25,
+          "NFL_total": 1.5,
+          "NBA_total": 3,
+          "NHL_total": 0.3,
+          "MLB_total": 0.35
+        }
+      },
+      "strong": {
+        "min_ev": 0.05,
+        "min_edge": 0.04,
+        "min_gap": {
+          "NFL_spread": 1.5,
+          "NBA_spread": 2.5,
+          "NHL_puck_line": 0.4,
+          "MLB_run_line": 0.4,
+          "NFL_total": 2.5,
+          "NBA_total": 4.5,
+          "NHL_total": 0.45,
+          "MLB_total": 0.5
+        }
+      }
+    },
+    "tier_requires": [
+      "ev",
+      "edge",
+      "gap"
+    ],
+    "moneyline_requires": [
+      "ev",
+      "edge"
+    ],
+    "nfl_key_cross": {
+      "keys": [
+        3,
+        7
+      ],
+      "promote_one_tier_if_gap_short_by_at_most": 0.5
+    },
+    "demote_one_tier_if": [
+      "low_consensus_quality",
+      "method_sensitive_devig"
+    ],
+    "sanity_cap_ev": {
+      "spread_total": 0.12,
+      "moneyline": 0.15
+    },
+    "sanity_cap_action": "quarantine_suspect_no_alert",
+    "max_price_worse_than_consensus_prob": 0.015
+  },
+  "kelly": {
+    "fraction": 0.25,
+    "formula": "(b*P_win - P_loss) / (b*(P_win + P_loss))",
+    "per_bet_cap": 0.01,
+    "per_slate_cap": 0.05,
+    "per_game_correlated_cap": 0.015,
+    "slate_cap_scaling": "proportional",
+    "use_probability": "blended",
+    "size_quarantined": false,
+    "scaffold_config_py_max_stake": 0.01
+  },
+  "backtest": {
+    "protocol": "walk_forward_out_of_sample",
+    "closing_line_use": "benchmark_only",
+    "brier_exclude_pushes": true,
+    "ece_bins": 10,
+    "references": [
+      "sharp_close_novig",
+      "base_rate"
+    ],
+    "bootstrap_unit": "games",
+    "results": null
+  }
+}

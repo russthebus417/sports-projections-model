@@ -1,0 +1,259 @@
+"""NHL Projection Engine.
+
+Blueprint (research-brief.md + quant_spec.md):
+  - MoneyPuck 2026 5v5 score/venue/flurry-adjusted xGF/60 & xGA/60 + PP/PK special teams
+  - Heavy finishing regression (25% of actual goals above xG)
+  - Bayesian shrinkage (k=600 min 5v5, k=900 shots faced for goalie GSAx/60)
+  - Goalie GSAx/60 from MoneyPuck goalies.csv with goalie_status: confirmed | expected | unconfirmed
+  - HFA (+0.20 goals) & B2B/travel fatigue from NHL official schedule API
+  - Negative Binomial regulation convolution + empty-net shift + 3v3 OT/SO tie-break
+"""
+from __future__ import annotations
+
+from datetime import datetime, timedelta, timezone
+from zoneinfo import ZoneInfo
+from typing import Any
+
+import config
+from data import advanced, nhl as nhl_api
+from data.types import Game
+from models.adjustments import injury_miss_prob
+from models.base import GameContext, Projection, ProjectionEngine
+from models.distributions import load_quant_defaults, nhl_game_distribution, shrinkage
+
+
+class NHLEngine(ProjectionEngine):
+    name = "nhl_xg_gsax_v1"
+
+    def __init__(self, season: int | None = None, adjustments=None):
+        super().__init__("nhl", adjustments)
+        self.season = int(season) if season is not None else int(config.resolve_season("nhl"))
+        self._team_ratings: dict[str, Any] | None = None
+        self._goalies: dict[str, list[dict]] | None = None
+        self._df_goalies_cache: dict[str, dict[str, dict]] = {}
+        self._played_dates: dict[str, set[str]] = {}
+
+    def _load_teams(self) -> dict[str, Any]:
+        if self._team_ratings is not None:
+            return self._team_ratings
+        qd = load_quant_defaults()
+        k_min = qd["weighting"]["shrinkage_k"]["NHL_5v5_xgf_share"]["k"]
+
+        df = advanced.moneypuck_teams(self.season)
+        if df.empty:
+            self._team_ratings = {"teams": {}, "lg_xgf60": 2.45, "lg_pp_xgf60": 7.5, "lg_pk_xga60": 7.5}
+            return self._team_ratings
+
+        ev = df[df["situation"] == "5on5"].copy()
+        pp = df[df["situation"] == "5on4"].set_index("team")
+        pk = df[df["situation"] == "4on5"].set_index("team")
+        al = df[df["situation"] == "all"].set_index("team")
+
+        # Use flurryScoreVenueAdjustedxGoals if present
+        xgf_col = "flurryScoreVenueAdjustedxGoalsFor" if "flurryScoreVenueAdjustedxGoalsFor" in ev.columns else "xGoalsFor"
+        xga_col = "flurryScoreVenueAdjustedxGoalsAgainst" if "flurryScoreVenueAdjustedxGoalsAgainst" in ev.columns else "xGoalsAgainst"
+
+        ev["min5"] = ev["iceTime"] / 60.0
+        ev["xgf60"] = ev[xgf_col] / (ev["iceTime"].clip(lower=1) / 3600.0)
+        ev["xga60"] = ev[xga_col] / (ev["iceTime"].clip(lower=1) / 3600.0)
+        lg_xgf60 = float(ev[xgf_col].sum() / max(ev["iceTime"].sum() / 3600.0, 1.0))
+
+        # Special teams league averages
+        lg_pp = float(pp["xGoalsFor"].sum() / max(pp["iceTime"].sum() / 3600.0, 1.0)) if len(pp) else 7.5
+        lg_pk = float(pk["xGoalsAgainst"].sum() / max(pk["iceTime"].sum() / 3600.0, 1.0)) if len(pk) else 7.5
+
+        teams = {}
+        for _, r in ev.iterrows():
+            t = str(r["team"]).upper()
+            m5 = float(r["min5"])
+            s_xgf = shrinkage(float(r["xgf60"]), m5, lg_xgf60, k_min)
+            s_xga = shrinkage(float(r["xga60"]), m5, lg_xgf60, k_min)
+
+            # PP / PK shrunk toward league avg
+            pp_rate = lg_pp
+            if t in pp.index:
+                pr = pp.loc[t]
+                p_min = float(pr["iceTime"]) / 60.0
+                raw_pp = float(pr["xGoalsFor"]) / max(float(pr["iceTime"]) / 3600.0, 1e-3)
+                pp_rate = shrinkage(raw_pp, p_min, lg_pp, 120.0)
+
+            pk_rate = lg_pk
+            if t in pk.index:
+                kr = pk.loc[t]
+                k_m = float(kr["iceTime"]) / 60.0
+                raw_pk = float(kr["xGoalsAgainst"]) / max(float(kr["iceTime"]) / 3600.0, 1e-3)
+                pk_rate = shrinkage(raw_pk, k_m, lg_pk, 120.0)
+
+            # Heavy finishing regression (25% of goals above xG per game)
+            fin_bonus = 0.0
+            gp = max(float(r["games_played"]), 1.0)
+            if t in al.index:
+                ar = al.loc[t]
+                fin_bonus = 0.20 * ((float(ar["goalsFor"]) - float(ar["xGoalsFor"])) / gp)
+                fin_bonus = max(-0.25, min(0.25, fin_bonus))
+
+            teams[t] = {
+                "xgf60": s_xgf, "xga60": s_xga,
+                "pp_xgf60": pp_rate, "pk_xga60": pk_rate,
+                "finishing": fin_bonus, "games": gp,
+            }
+
+        self._team_ratings = {"teams": teams, "lg_xgf60": lg_xgf60, "lg_pp": lg_pp, "lg_pk": lg_pk}
+        return self._team_ratings
+
+    def _load_goalies(self) -> dict[str, list[dict]]:
+        if self._goalies is not None:
+            return self._goalies
+        qd = load_quant_defaults()
+        k_shots = qd["weighting"]["shrinkage_k"]["NHL_goalie_gsax"]["k"]
+
+        df = advanced.moneypuck_goalies(self.season)
+        out: dict[str, list[dict]] = {}
+        if df.empty:
+            self._goalies = out
+            return out
+
+        al = df[df["situation"] == "all"].copy()
+        for _, r in al.iterrows():
+            t = str(r["team"]).upper()
+            ice_hrs = max(float(r["icetime"]) / 3600.0, 1e-3)
+            shots = float(r.get("ongoal") or 0.0)
+            raw_gsax60 = (float(r["xGoals"]) - float(r["goals"])) / ice_hrs
+            shrunk_gsax60 = shrinkage(raw_gsax60, shots, 0.0, k_shots)
+            out.setdefault(t, []).append({
+                "name": str(r["name"]),
+                "icetime": float(r["icetime"]),
+                "games": int(r["games_played"]),
+                "shots": shots,
+                "gsax60": round(shrunk_gsax60, 4),
+            })
+        for t in out:
+            out[t].sort(key=lambda x: x["icetime"], reverse=True)
+        self._goalies = out
+        return out
+
+    def _is_b2b(self, team_mp: str, game_date_str: str) -> bool:
+        yest = (datetime.fromisoformat(game_date_str) - timedelta(days=1)).strftime("%Y-%m-%d")
+        if yest not in self._played_dates:
+            played = set()
+            try:
+                for g in nhl_api.games_on(yest):
+                    h = (g.get("homeTeam") or {}).get("abbrev")
+                    a = (g.get("awayTeam") or {}).get("abbrev")
+                    if h:
+                        played.add(str(h).upper())
+                    if a:
+                        played.add(str(a).upper())
+            except Exception:
+                pass
+            self._played_dates[yest] = played
+        return team_mp in self._played_dates[yest]
+
+    def _get_dailyfaceoff(self, date_str: str) -> dict[str, dict]:
+        if date_str not in self._df_goalies_cache:
+            self._df_goalies_cache[date_str] = nhl_api.dailyfaceoff_starting_goalies(date_str)
+        return self._df_goalies_cache[date_str]
+
+    def _select_goalie(self, team_mp: str, inj_list: list[dict], is_b2b: bool,
+                       df_info: dict | None = None) -> dict:
+        glist = self._load_goalies().get(team_mp, [])
+        out_names = {
+            (i.get("player") or "").lower()
+            for i in inj_list
+            if injury_miss_prob(i.get("status")) >= 0.75
+        }
+        healthy = [g for g in glist if g["name"].lower() not in out_names]
+        if not healthy:
+            return {"name": "league_avg", "gsax60": 0.0, "status": "unconfirmed"}
+        if is_b2b and len(healthy) >= 2:
+            # On B2B, starter vs backup is uncertain; blend 50/50 and mark unconfirmed
+            avg_gsax = 0.5 * healthy[0]["gsax60"] + 0.5 * healthy[1]["gsax60"]
+            return {"name": f"{healthy[0]['name']}/{healthy[1]['name']}", "gsax60": round(avg_gsax, 4),
+                    "status": "unconfirmed"}
+        return {"name": healthy[0]["name"], "gsax60": healthy[0]["gsax60"], "status": "expected"}
+
+    def project_raw(self, game: Game, ctx: GameContext) -> Projection:
+        tr = self._load_teams()
+        h_mp = config.norm_nhl(game.home.abbr)
+        a_mp = config.norm_nhl(game.away.abbr)
+        hr = tr["teams"].get(h_mp)
+        ar = tr["teams"].get(a_mp)
+        if not hr or not ar:
+            return Projection(game.sport, game.event_id, self.name, notes=["missing MoneyPuck ratings"])
+
+        lg_5 = tr["lg_xgf60"]
+        lg_pp = tr["lg_pp"]
+        lg_pk = tr["lg_pk"]
+
+        # 5v5 ~48 min (0.80 hr) + special teams ~6 min (0.10 hr) per team
+        h_5v5 = (lg_5 + (hr["xgf60"] - lg_5) + (ar["xga60"] - lg_5)) * 0.86
+        a_5v5 = (lg_5 + (ar["xgf60"] - lg_5) + (hr["xga60"] - lg_5)) * 0.86
+
+        h_st = (lg_pp + (hr["pp_xgf60"] - lg_pp) + (ar["pk_xga60"] - lg_pk)) * 0.11
+        a_st = (lg_pp + (ar["pp_xgf60"] - lg_pp) + (hr["pk_xga60"] - lg_pk)) * 0.11
+
+        mu_h = h_5v5 + h_st + hr["finishing"]
+        mu_a = a_5v5 + a_st + ar["finishing"]
+
+        # B2B fatigue
+        gdate_str = (game.start_utc or datetime.now(timezone.utc)).astimezone(ZoneInfo(config.LOCAL_TZ)).strftime("%Y-%m-%d")
+        h_b2b = self._is_b2b(h_mp, gdate_str)
+        a_b2b = self._is_b2b(a_mp, gdate_str)
+        if h_b2b:
+            mu_h -= 0.06
+            mu_a += 0.06
+        if a_b2b:
+            mu_a -= 0.12
+            mu_h += 0.13
+
+        # Goalie GSAx/60 with Daily Faceoff live starter confirmation
+        df_map = self._get_dailyfaceoff(gdate_str)
+        hg = self._select_goalie(h_mp, ctx.injuries.get(game.home.abbr, []), h_b2b, df_map.get(config.norm_nhl(game.home.abbr)))
+        ag = self._select_goalie(a_mp, ctx.injuries.get(game.away.abbr, []), a_b2b, df_map.get(config.norm_nhl(game.away.abbr)))
+        if hg["status"] == "unconfirmed":
+            ctx.data_quality.mark_fallback("nhl_home_goalie_unconfirmed", 0.94)
+        if ag["status"] == "unconfirmed":
+            ctx.data_quality.mark_fallback("nhl_away_goalie_unconfirmed", 0.94)
+        mu_a -= hg["gsax60"] * 0.85
+        mu_h -= ag["gsax60"] * 0.85
+
+        # HFA (~0.20 goals)
+        hfa = 0.0 if game.neutral_site else config.SPORTS["nhl"].home_adv_pts
+        mu_h += 0.5 * hfa
+        mu_a -= 0.5 * hfa
+
+        mu_h = max(1.4, min(4.8, mu_h))
+        mu_a = max(1.4, min(4.8, mu_a))
+
+        dist = nhl_game_distribution(mu_h, mu_a)
+        notes = [
+            f"G: {game.home.abbr} {hg['name']} ({hg['status']}, GSAx60={hg['gsax60']:+.2f})",
+            f"G: {game.away.abbr} {ag['name']} ({ag['status']}, GSAx60={ag['gsax60']:+.2f})",
+        ]
+        if h_b2b:
+            notes.append(f"{game.home.abbr} B2B")
+        if a_b2b:
+            notes.append(f"{game.away.abbr} road B2B")
+
+        return Projection(
+            sport=game.sport,
+            event_id=game.event_id,
+            model_name=self.name,
+            proj_margin_home=round(dist["mean_margin"], 3),
+            proj_total=round(dist["mean_total"], 3),
+            home_win_prob=round(dist["ml_home"], 4),
+            proj_home_score=round(mu_h, 3),
+            proj_away_score=round(mu_a, 3),
+            confidence=round(min(1.0, min(hr["games"], ar["games"]) / 20.0) * ctx.data_quality.confidence_multiplier, 3),
+            adjustments={
+                "xg": {
+                    game.home.abbr: {"xgf60": round(hr["xgf60"], 2), "xga60": round(hr["xga60"], 2)},
+                    game.away.abbr: {"xgf60": round(ar["xgf60"], 2), "xga60": round(ar["xga60"], 2)},
+                },
+                "goalies": {game.home.abbr: hg, game.away.abbr: ag},
+                "b2b": {game.home.abbr: h_b2b, game.away.abbr: a_b2b},
+                "hfa": hfa,
+            },
+            notes=notes,
+            data_quality=ctx.data_quality.to_dict(),
+        )

@@ -1,0 +1,112 @@
+"""Public advanced team & player stats: nflverse (EPA), MoneyPuck (xG/GSAx), pbpstats (NBA)."""
+from __future__ import annotations
+
+import io
+
+import pandas as pd
+
+from data import http
+
+NFLVERSE_GAMES = "https://github.com/nflverse/nfldata/raw/master/data/games.csv"
+NFLVERSE_PBP = "https://github.com/nflverse/nflverse-data/releases/download/pbp/play_by_play_{season}.csv.gz"
+NFLVERSE_INJ = "https://github.com/nflverse/nflverse-data/releases/download/injuries/injuries_{season}.csv"
+MONEYPUCK_TEAMS = "https://moneypuck.com/moneypuck/playerData/seasonSummary/{season}/regular/teams.csv"
+MONEYPUCK_GOALIES = "https://moneypuck.com/moneypuck/playerData/seasonSummary/{season}/regular/goalies.csv"
+PBPSTATS_TEAMS = "https://api.pbpstats.com/get-totals/nba"
+
+
+def nflverse_games() -> pd.DataFrame:
+    """Schedules + closing lines (spread_line is home-favoured positive) + results, 1999-present."""
+    return pd.read_csv(io.BytesIO(http.get(NFLVERSE_GAMES, as_json=False, cache_seconds=3600)), low_memory=False)
+
+
+def nflverse_pbp(season: int) -> pd.DataFrame:
+    raw = http.get(NFLVERSE_PBP.format(season=season), as_json=False, cache_seconds=3600, timeout=120)
+    return pd.read_csv(io.BytesIO(raw), compression="gzip", low_memory=False)
+
+
+def nflverse_injuries(season: int) -> pd.DataFrame:
+    return pd.read_csv(io.BytesIO(http.get(NFLVERSE_INJ.format(season=season), as_json=False, cache_seconds=3600)))
+
+
+def nfl_team_epa(season: int) -> pd.DataFrame:
+    """Offensive and defensive EPA/play per team for a season (regular + post)."""
+    p = nflverse_pbp(season)
+    p = p[p["epa"].notna() & p["posteam"].notna()]
+    off = p.groupby("posteam")["epa"].mean().rename("off_epa_play")
+    dfn = p.groupby("defteam")["epa"].mean().rename("def_epa_play")
+    plays = p.groupby("posteam")["epa"].size().rename("off_plays")
+    df = pd.concat([off, dfn, plays], axis=1)
+    df["net_epa_play"] = df["off_epa_play"] - df["def_epa_play"]
+    return df.sort_values("net_epa_play", ascending=False)
+
+
+def moneypuck_teams(season: int = 2026) -> pd.DataFrame:
+    return pd.read_csv(io.StringIO(http.get(MONEYPUCK_TEAMS.format(season=season), as_json=False,
+                                           cache_seconds=3600).decode("utf-8")))
+
+
+def moneypuck_goalies(season: int = 2026) -> pd.DataFrame:
+    return pd.read_csv(io.StringIO(http.get(MONEYPUCK_GOALIES.format(season=season), as_json=False,
+                                           cache_seconds=3600).decode("utf-8")))
+
+
+def nba_team_totals(season: str = "2026-27") -> pd.DataFrame:
+    """pbpstats team totals; pace and ratings derived from possessions and points."""
+    j = http.get(PBPSTATS_TEAMS, params={"Season": season, "SeasonType": "Regular Season", "Type": "Team"})
+    return pd.DataFrame(j.get("multi_row_table_data", []))
+
+
+def nba_player_totals(season: str = "2026-27") -> pd.DataFrame:
+    """pbpstats player season totals (minutes, points, assists, rebounds, usage, TS, +/-) with EntityId."""
+    j = http.get(
+        PBPSTATS_TEAMS,
+        params={"Season": season, "SeasonType": "Regular Season", "Type": "Player"},
+        cache_seconds=3600,
+    )
+    return pd.DataFrame(j.get("multi_row_table_data", []))
+
+
+# ── V2.2 Player-Level Feeds (verified free, cached) ──────────────────────────
+NFLVERSE_PLAYER_WEEK = "https://github.com/nflverse/nflverse-data/releases/download/stats_player/stats_player_week_{season}.csv"
+NFLVERSE_SNAP_COUNTS = "https://github.com/nflverse/nflverse-data/releases/download/snap_counts/snap_counts_{season}.csv"
+SDV_NBA_CURRENT_IMPACT = "https://github.com/sportsdataverse/sportsdataverse-data/releases/download/nba_current_impact/nba_current_impact_{season_year}.csv"
+SDV_NBA_INJURY_REPORT = "https://github.com/sportsdataverse/sportsdataverse-data/releases/download/nba_stats_injury_report/injury_report_{season_year}.csv"
+SDV_NBA_PLAYER_LOGS = "https://github.com/sportsdataverse/sportsdataverse-data/releases/download/nba_stats_player_game_logs/player_game_logs_{season_year}.csv"
+SDV_NHL_GOALIE_BOX = "https://github.com/sportsdataverse/sportsdataverse-data/releases/download/nhl_goalie_boxscores/goalie_box_{season_year}.csv"
+
+
+def nflverse_player_week(season: int) -> pd.DataFrame:
+    """Weekly NFL player EPA & usage stats (walk-forward safe when filtered to week <= max_week)."""
+    raw = http.get(NFLVERSE_PLAYER_WEEK.format(season=season), as_json=False, cache_seconds=3600, timeout=90)
+    return pd.read_csv(io.BytesIO(raw), low_memory=False)
+
+
+def nflverse_snap_counts(season: int) -> pd.DataFrame:
+    """Weekly NFL player snap counts & snap shares (walk-forward safe when filtered to week <= max_week)."""
+    raw = http.get(NFLVERSE_SNAP_COUNTS.format(season=season), as_json=False, cache_seconds=3600, timeout=60)
+    return pd.read_csv(io.BytesIO(raw), low_memory=False)
+
+
+def nba_current_impact(season_year: int = 2027) -> pd.DataFrame:
+    """sportsdataverse point-in-time NBA player O/D impact per 100 poss (strictly walk-forward safe via as_of)."""
+    raw = http.get(SDV_NBA_CURRENT_IMPACT.format(season_year=season_year), as_json=False, cache_seconds=3600, timeout=60)
+    return pd.read_csv(io.BytesIO(raw), low_memory=False)
+
+
+def nba_injury_report_archive(season_year: int = 2026) -> pd.DataFrame:
+    """sportsdataverse archived timestamped NBA injury reports (report_datetime UTC)."""
+    raw = http.get(SDV_NBA_INJURY_REPORT.format(season_year=season_year), as_json=False, cache_seconds=86400, timeout=90)
+    return pd.read_csv(io.BytesIO(raw), low_memory=False)
+
+
+def nba_player_game_logs(season_year: int = 2026) -> pd.DataFrame:
+    """sportsdataverse NBA player game logs (minutes, player_id, player_name, team, game_date)."""
+    raw = http.get(SDV_NBA_PLAYER_LOGS.format(season_year=season_year), as_json=False, cache_seconds=86400, timeout=90)
+    return pd.read_csv(io.BytesIO(raw), low_memory=False)
+
+
+def nhl_goalie_boxscores(season_year: int = 2026) -> pd.DataFrame:
+    """sportsdataverse NHL goalie boxscores (starter flag, saves, shots_against, goals_against, toi, game_date)."""
+    raw = http.get(SDV_NHL_GOALIE_BOX.format(season_year=season_year), as_json=False, cache_seconds=86400, timeout=60)
+    return pd.read_csv(io.BytesIO(raw), low_memory=False)

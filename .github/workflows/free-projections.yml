@@ -1,0 +1,111 @@
+name: Free pregame projections
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - '.github/workflows/free-projections.yml'
+  schedule:
+    - cron: '7,37 * * * *'
+
+permissions:
+  contents: write
+concurrency:
+  group: free-projections
+  cancel-in-progress: false
+
+jobs:
+  refresh:
+    runs-on: ubuntu-latest
+    timeout-minutes: 26
+    env:
+      ODDS_API_KEY: ""
+      SPORTS_MODEL_DB: ${{ github.workspace }}/model/storage/sports_model.sqlite
+      OMP_NUM_THREADS: "2"
+      OPENBLAS_NUM_THREADS: "2"
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/setup-python@v6
+        with:
+          python-version: '3.13'
+          cache: pip
+          cache-dependency-path: model/requirements.txt
+      - name: Install model dependencies
+        run: python -m pip install --disable-pip-version-check -r model/requirements.txt
+      - name: Restore public-data-only history
+        uses: actions/cache/restore@v4
+        with:
+          path: model/storage/sports_model.sqlite
+          key: spm-db-v25-${{ github.run_id }}-${{ github.run_attempt }}
+          restore-keys: spm-db-v25-
+      - name: Compute daily cache key
+        id: cache-day
+        run: echo "date=$(date -u +%F)" >> "$GITHUB_OUTPUT"
+      - name: Restore public data caches
+        uses: actions/cache@v4
+        with:
+          path: |
+            model/storage/cache
+            model/output/hist_cache
+          key: spm-feeds-v25-${{ steps.cache-day.outputs.date }}
+          restore-keys: spm-feeds-v25-
+      - name: Test essential automation guardrails
+        working-directory: model
+        env:
+          SPORTS_MODEL_OFFLINE: "1"
+        run: python -m tests.test_automation_cycle
+      - name: Get previous public dashboard for safe fallback
+        shell: bash
+        run: |
+          set -euo pipefail
+          cp data/dashboard.json "$RUNNER_TEMP/previous-dashboard.json"
+          if git ls-remote --exit-code origin refs/heads/model-data >/dev/null; then
+            git fetch --no-tags origin refs/heads/model-data
+            git show FETCH_HEAD:dashboard.json > "$RUNNER_TEMP/previous-dashboard.json"
+          fi
+          mkdir -p model/output
+          if [ -f data/backtest_v25_report.json ]; then
+            cp data/backtest_v25_report.json model/output/backtest_v25_report.json
+          fi
+      - name: Generate fresh pregame projections with free feeds
+        working-directory: model
+        run: python automation_cycle.py --out "$RUNNER_TEMP/dashboard.json" --previous "$RUNNER_TEMP/previous-dashboard.json"
+      - name: Save newly generated public-data history
+        uses: actions/cache/save@v4
+        with:
+          path: model/storage/sports_model.sqlite
+          key: spm-db-v25-${{ github.run_id }}-${{ github.run_attempt }}
+      - name: Publish validated dashboard to the data-only branch
+        shell: bash
+        run: |
+          set -euo pipefail
+          git config user.name "sports-projections[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          dest="$RUNNER_TEMP/model-data"
+          if git ls-remote --exit-code origin refs/heads/model-data >/dev/null; then
+            git fetch --no-tags origin refs/heads/model-data
+            git worktree add --detach "$dest" FETCH_HEAD
+          else
+            git worktree add --detach "$dest" HEAD
+            git -C "$dest" switch --orphan model-data
+          fi
+          cp "$RUNNER_TEMP/dashboard.json" "$dest/dashboard.json"
+          git -C "$dest" add -- dashboard.json
+          if ! git -C "$dest" diff --cached --quiet; then
+            git -C "$dest" commit -m "Update automated projection snapshot"
+            git -C "$dest" push origin HEAD:refs/heads/model-data
+          fi
+      - name: Push snapshot to optional free Render gateway
+        if: success()
+        continue-on-error: true
+        env:
+          LIVE_BASE_URL: ${{ secrets.LIVE_BASE_URL }}
+          PUBLISH_TOKEN: ${{ secrets.PUBLISH_TOKEN }}
+        shell: bash
+        run: |
+          if [ -n "$LIVE_BASE_URL" ] && [ -n "$PUBLISH_TOKEN" ]; then
+            python -m pip install -r live_backend/requirements.txt
+            python -m live_backend.publish "$RUNNER_TEMP/dashboard.json"
+          else
+            echo "No live gateway configured; public data branch is active."
+          fi

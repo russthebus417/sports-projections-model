@@ -1,3 +1,4 @@
 {
-  "base_url": null
+  "base_url": null,
+  "automation_snapshot_url": "https://raw.githubusercontent.com/russthebus417/sports-projections-model/model-data/dashboard.json"
 }

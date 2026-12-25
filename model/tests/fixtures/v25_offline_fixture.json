@@ -1,0 +1,107 @@
+{
+  "description": "Frozen offline multi-book + scenario fixture for V2.5 integrity & parity tests",
+  "game": {
+    "sport": "nba",
+    "event_id": "v25_phi_lal",
+    "start_utc": "2026-12-25T22:00:00+00:00",
+    "home": {
+      "team_id": "13",
+      "abbr": "LAL",
+      "name": "Los Angeles Lakers",
+      "record": "20-10"
+    },
+    "away": {
+      "team_id": "20",
+      "abbr": "PHI",
+      "name": "Philadelphia 76ers",
+      "record": "16-14"
+    },
+    "status": "STATUS_SCHEDULED"
+  },
+  "lines": [
+    {
+      "book": "pinnacle",
+      "spread_home": -2.5,
+      "spread_home_price": -108,
+      "spread_away_price": -108,
+      "total": 224.5,
+      "over_price": -108,
+      "under_price": -108,
+      "ml_home": -140,
+      "ml_away": 122,
+      "source": "fixture",
+      "last_update": "2026-12-25T21:00:00+00:00",
+      "captured_utc": "2026-12-25T21:05:00+00:00",
+      "source_updated_utc": "2026-12-25T21:00:00+00:00",
+      "unknown_source_timestamp": false
+    },
+    {
+      "book": "draftkings",
+      "spread_home": -1.5,
+      "spread_home_price": -105,
+      "spread_away_price": -115,
+      "total": 224.5,
+      "over_price": -110,
+      "under_price": -110,
+      "ml_home": -120,
+      "ml_away": 100,
+      "source": "fixture",
+      "last_update": "2026-12-25T21:02:00+00:00",
+      "captured_utc": "2026-12-25T21:05:00+00:00",
+      "source_updated_utc": "2026-12-25T21:02:00+00:00",
+      "unknown_source_timestamp": false
+    },
+    {
+      "book": "fanduel",
+      "spread_home": -2.5,
+      "spread_home_price": -110,
+      "spread_away_price": -110,
+      "total": 225,
+      "over_price": -110,
+      "under_price": -110,
+      "ml_home": -138,
+      "ml_away": 118,
+      "source": "fixture",
+      "last_update": "2026-12-25T21:01:00+00:00",
+      "captured_utc": "2026-12-25T21:05:00+00:00",
+      "source_updated_utc": "2026-12-25T21:01:00+00:00",
+      "unknown_source_timestamp": false
+    }
+  ],
+  "elo_pred": {
+    "proj_margin": 5.5,
+    "proj_total": 224,
+    "home_win_prob": 0.68,
+    "elo_home": 1580,
+    "elo_away": 1490
+  },
+  "weights_sport": {
+    "ml": {
+      "weights": [
+        0.7,
+        0.3
+      ],
+      "mode": "logit",
+      "temperature": 1,
+      "s_ref": 0.06
+    },
+    "spread": {
+      "weights": [
+        0.6,
+        0.4
+      ],
+      "mode": "logit",
+      "temperature": 1,
+      "s_ref": 0.06
+    },
+    "total": {
+      "weights": [
+        0.65,
+        0.35
+      ],
+      "mode": "logit",
+      "temperature": 1,
+      "s_ref": 0.06
+    }
+  }
+}

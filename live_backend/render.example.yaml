@@ -1,11 +1,10 @@
-# Example only; do not apply until the owner selects/approves a paid plan.
-# The gateway is not the model worker. Final plan sizing may change once
-# the actual V2.5+ model source and dependencies have been measured.
+# Optional $0 gateway for the automated model. It can sleep when idle;
+# the public data-only branch is the durable snapshot fallback.
 services:
   - type: web
     name: sports-projections-live
     runtime: docker
-    plan: starter
+    plan: free
     dockerfilePath: ./live_backend/Dockerfile
     dockerContext: .
     healthCheckPath: /health
@@ -14,9 +13,3 @@ services:
         generateValue: true
       - key: ALLOWED_ORIGINS
         value: https://russthebus417.github.io
-      - key: LIVE_STATE_FILE
-        value: /var/data/latest.json
-    disk:
-      name: projection-snapshots
-      mountPath: /var/data
-      sizeGB: 1

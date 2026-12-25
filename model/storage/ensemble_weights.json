@@ -1,0 +1,154 @@
+{
+  "nfl": {
+    "ml": {
+      "mode": "logit",
+      "weights": [
+        0.313141,
+        0.686859
+      ],
+      "temperature": 1.0,
+      "train_loss": 0.616898,
+      "s_ref": 0.077852,
+      "n_train": 318,
+      "iters": 75
+    },
+    "spread": {
+      "mode": "logit",
+      "weights": [
+        0.477691,
+        0.522309
+      ],
+      "temperature": 2.5,
+      "train_loss": 0.694538,
+      "s_ref": 0.085177,
+      "n_train": 317,
+      "iters": 214
+    },
+    "total": {
+      "mode": "logit",
+      "weights": [
+        0.514191,
+        0.485809
+      ],
+      "temperature": 2.5,
+      "train_loss": 0.694503,
+      "s_ref": 0.074436,
+      "n_train": 320,
+      "iters": 225
+    }
+  },
+  "nba": {
+    "ml": {
+      "mode": "logit",
+      "weights": [
+        0.644334,
+        0.355666
+      ],
+      "temperature": 1.0,
+      "train_loss": 0.632923,
+      "s_ref": 0.049326,
+      "n_train": 308,
+      "iters": 183
+    },
+    "spread": {
+      "mode": "logit",
+      "weights": [
+        0.494635,
+        0.505365
+      ],
+      "temperature": 2.5,
+      "train_loss": 0.699231,
+      "s_ref": 0.04883,
+      "n_train": 483,
+      "iters": 110
+    },
+    "total": {
+      "mode": "logit",
+      "weights": [
+        0.465221,
+        0.534779
+      ],
+      "temperature": 2.5,
+      "train_loss": 0.69493,
+      "s_ref": 0.084871,
+      "n_train": 480,
+      "iters": 227
+    }
+  },
+  "nhl": {
+    "ml": {
+      "mode": "logit",
+      "weights": [
+        0.58236,
+        0.41764
+      ],
+      "temperature": 1.0,
+      "train_loss": 0.688564,
+      "s_ref": 0.031995,
+      "n_train": 451,
+      "iters": 488
+    },
+    "spread": {
+      "mode": "logit",
+      "weights": [
+        0.552551,
+        0.447449
+      ],
+      "temperature": 1.0,
+      "train_loss": 0.638336,
+      "s_ref": 0.033224,
+      "n_train": 374,
+      "iters": 105
+    },
+    "total": {
+      "mode": "logit",
+      "weights": [
+        0.503746,
+        0.496254
+      ],
+      "temperature": 2.5,
+      "train_loss": 0.694845,
+      "s_ref": 0.056863,
+      "n_train": 376,
+      "iters": 301
+    }
+  },
+  "mlb": {
+    "ml": {
+      "mode": "logit",
+      "weights": [
+        0.525835,
+        0.474165
+      ],
+      "temperature": 1.0,
+      "train_loss": 0.685351,
+      "s_ref": 0.016022,
+      "n_train": 629,
+      "iters": 510
+    },
+    "spread": {
+      "mode": "logit",
+      "weights": [
+        0.488662,
+        0.511338
+      ],
+      "temperature": 1.542,
+      "train_loss": 0.680444,
+      "s_ref": 0.015356,
+      "n_train": 906,
+      "iters": 255
+    },
+    "total": {
+      "mode": "logit",
+      "weights": [
+        0.508375,
+        0.491625
+      ],
+      "temperature": 2.5,
+      "train_loss": 0.693923,
+      "s_ref": 0.052437,
+      "n_train": 902,
+      "iters": 318
+    }
+  }
+}

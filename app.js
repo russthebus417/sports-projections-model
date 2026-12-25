@@ -16,6 +16,7 @@
     refreshing: false,
     refreshError: null,
     liveBase: null,
+    automationUrl: null,
     liveConnection: null,
     liveStatus: "disabled",
     source: "published",
@@ -501,7 +502,8 @@
     var html = '<article class="card game-card" data-game="' + esc(id) + '">' +
       '<div class="game-top"><div><span class="league">' + esc(sportLabel(g.sport)) + '</span> <span class="badge ' + esc(quality) + '">' + esc(quality) + '</span>' +
       (qa.stale ? ' <span class="badge bad">Stale quote</span>' : '') +
-      '<div class="meta-line">' + esc(status) + (status !== time ? ' · ' + esc(time) : '') + '</div></div>' +
+      (g.carried_snapshot ? ' <span class="badge warn">Previous snapshot</span>' : '') +
+      '<div class="meta-line">' + esc(status) + (status !== time ? ' · ' + esc(time) : '') + (g.snapshot_captured_at ? ' · model ' + esc(formatET(g.snapshot_captured_at)) : '') + '</div></div>' +
       '<button class="save-game' + (saved ? ' saved' : '') + '" data-act="save" data-id="' + esc(id) + '" aria-pressed="' + saved + '" aria-label="' + (saved ? 'Unsave ' : 'Save ') + esc(away.abbr + " at " + home.abbr) + '" type="button">' + (saved ? '★ Saved' : '☆ Save') + '</button></div>' +
       '<div class="teamhead"><span>Matchup</span><span>Proj.</span><span>Win %</span><span>Best ML</span></div>' +
       team(away, proj.away_score, modelML.prob_a) + team(home, proj.home_score, num(modelML.prob_b) ? modelML.prob_b : proj.home_win_prob) +
@@ -952,7 +954,7 @@
     if (!el) return;
     if (!state.data) { el.textContent = state.error ? "Data unavailable" : "Loading data…"; return; }
     var gen = state.data.meta && state.data.meta.generated_at_et;
-    el.textContent = (state.source === "live" ? (state.liveStatus === "connected" ? "Live feed · " : "Last live · ") : "Published ") + formatET(gen);
+    el.textContent = (state.source === "live" ? (state.liveStatus === "connected" ? "Live feed · " : "Last live · ") : state.source === "automation" ? "Auto-updated " : "Published ") + formatET(gen);
   }
 
   function setView(v) {
@@ -982,7 +984,7 @@
     var oldTime = state.data ? Date.parse(state.data.meta.generated_at_et) : NaN;
     if (source === "live" && !isFinite(newTime)) throw new Error("Invalid live generation timestamp");
     if (isFinite(oldTime) && (!isFinite(newTime) || newTime < oldTime)) return false;
-    if (newTime === oldTime && state.source === "live" && source === "published") return false;
+    if (newTime === oldTime && state.source === "live" && source !== "live") return false;
     if (newTime === oldTime && source === state.source && !state.refreshError) return false;
     state.data = next;
     state.source = source;
@@ -1013,10 +1015,15 @@
     } finally { if (timer !== null) clearTimeout(timer); }
   }
 
+  var configReady = null;
+  function readLiveConfig() {
+    if (!configReady) configReady = getJSON("./data/live-config.json").catch(function () { return null; });
+    return configReady;
+  }
   async function connectLive() {
     if (typeof EventSource === "undefined") return;
     try {
-      var config = await getJSON("./data/live-config.json");
+      var config = await readLiveConfig();
       if (!config || !config.base_url) return;
       var url = new URL(config.base_url);
       if (url.protocol !== "https:" && !(url.protocol === "http:" && /^(localhost|127\.0\.0\.1)$/.test(url.hostname))) return;
@@ -1072,6 +1079,17 @@
             return;
           } catch (e) {
             state.liveStatus = "reconnecting";
+          }
+        }
+        var cfg = await readLiveConfig();
+        if (cfg && typeof cfg.automation_snapshot_url === "string" &&
+            /^https:\/\/raw\.githubusercontent\.com\/russthebus417\/sports-projections-model\/model-data\/dashboard\.json$/.test(cfg.automation_snapshot_url)) {
+          state.automationUrl = cfg.automation_snapshot_url;
+          try {
+            changed = acceptSnapshot(await getJSON(state.automationUrl), "automation");
+            return;
+          } catch (e) {
+            if (state.source === "automation") state.refreshError = "Automated data unavailable; using last available snapshot";
           }
         }
         changed = acceptSnapshot(await getJSON("./data/dashboard.json"), "published");

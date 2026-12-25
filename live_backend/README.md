@@ -42,15 +42,15 @@ The Dockerfile builds a portable, single-instance gateway from the repository ro
 docker build -f live_backend/Dockerfile -t sports-projections-live .
 ```
 
-Deploy using an always-on host supporting Python containers, HTTPS streaming, and durable storage. The optional `render.example.yaml` is an illustrative paid-service blueprint, not an active deployment; review actual compute requirements, plan pricing, and disk charges before applying. For horizontally scaled instances, replace the in-process notification/state store with a shared database and pub/sub system.
+Deploy using an always-on host supporting Python containers, HTTPS streaming, and durable storage. The optional `render.example.yaml` is an illustrative free-service gateway blueprint, not an active deployment. Free instances can sleep and have no persistent disk. The GitHub data branch remains the recovery source. Do not upgrade, attach a paid disk, or add a paid API key without the owner's explicit approval. For horizontally scaled instances, replace the in-process notification/state store with a shared database and pub/sub system.
 
 Once the service is reachable, **only** set `data/live-config.json`'s `base_url` to the public HTTPS service URL after confirming real model snapshots arrive. Leave it null until then. Never add the token or odds API key to any website file. To roll back to static mode, set the URL to null. If connectivity drops, the existing GitHub snapshot remains available and cannot overwrite a newer received live snapshot.
 
 ## Connecting the projection engine (pending latest complete source)
 
-The existing GitHub project is the presentation layer. The provided historical review bundle lacks the complete latest Python project, dependencies, and live source integrations. Do not package that older review bundle as the current engine.
+The existing GitHub project is the presentation layer. The latest V2.5 source is now in the sibling `model/` directory. The ZIP did not include the historical SQLite database or V2.3 report. No missing historical figures are reconstructed.
 
-After the owner provides the latest complete project:
+The present scheduled workflow runs the supplied code with no paid API key. For a future more responsive event-driven runner:
 1. Reproduce its current output and verify its test suite.
 2. Put the engine in a private source repository or private build context if its internals should not be publicly visible. Keep provider keys/credentials in the host secret manager.
 3. Identify each provider's authorized data feeds, change notifications, request budget, and latency.
