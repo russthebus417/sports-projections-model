@@ -100,6 +100,14 @@ def results(sport):
     return {k: v[0] for k, v in seen.items() if len(v) == 1}   # doubleheaders are ambiguous: skip
 
 
+POOL = []
+
+
+def summary(x):
+    p = np.array([b[4] for b in x])
+    return {"n": len(x), "roi": round(float(p.mean()), 4), "ci90": boot(p, np.array([b[0] + b[1] for b in x])), "win": round(float((p > 0).mean()), 3), "avg_dec": round(float(np.mean([b[6] for b in x])), 2)}
+
+
 def price_edges(sport):
     res = results(sport)
     odds = H.fetch_action_network_dates(sport, sorted({k[0] for k in res}), max_workers=6)
@@ -125,17 +133,15 @@ def price_edges(sport):
                 for p, price, s in ((fair, p1, 1), (1 - fair, p2, -1)):
                     dec = american_to_decimal(price); ev = p * dec - 1
                     pr = 0.0 if diff == 0 else (dec - 1 if diff * s > 0 else -1.0)
-                    bets.append((k[0], mk, ev, pr, b, dec, k))
+                    bets.append((k[0], mk, ev, pr, b, dec, k, s))
     out = {"games": matched, "books_per_game": nb, "by_threshold": {}}
-    for lo, hi in ((-1, 0), (0, .01), (.01, .02), (.02, .03), (.03, .05), (.05, 1)):
-        for name, sel in (("before", lambda d: d < TEST_START[sport]), ("test", lambda d: d >= TEST_START[sport])):
-            # one bet per game, market and side: the best price
-            x = [b for b in bets if lo < b[2] <= hi and sel(b[0])]
-            if not x: continue
-            p = np.array([b[3] for b in x])
-            out["by_threshold"][f"{lo}..{hi} {name}"] = {"n": len(x), "roi": round(float(p.mean()), 4), "ci90": boot(p, np.array([b[0] for b in x])),
-                "mean_ev": round(float(np.mean([b[2] for b in x])), 4), "avg_dec": round(float(np.mean([b[5] for b in x])), 2),
-                "by_market": {m: [sum(b[1] == m for b in x), round(float(np.mean([b[3] for b in x if b[1] == m] or [0])), 4)] for m in ("ml", "spread", "total")}}
+    # One bet per game, market and side: the best price for the bettor.
+    best = {}
+    for b in bets:
+        if b[2] <= 0.05:   # bigger gaps are nearly always stale or mistaken prices
+            key = (b[6], b[1], b[7]); best[key] = max(best.get(key, b), b, key=lambda x: x[2])
+    POOL.extend((sport, *b[:6]) for b in best.values())
+    out["n"] = len(best)
     return out
 
 
@@ -148,8 +154,19 @@ def main():
         for label, job in (("BLEND", lambda: (fn(), blend(sport, cap[sport]))[1]), ("PRICE", lambda: price_edges(sport))):
             try:
                 print(f"{label} {sport} " + json.dumps(job()), flush=True)
+                if label == "BLEND":
+                    rec = R._eval_split_records([r for r in cap[sport] if r["split"] == TEST[sport]], n_boot=200)["portfolio"]
+                    k = rec["uncertainty_kelly_proportional"]
+                    print(f"PORT {sport} " + json.dumps({"signals": rec["n_total_signals"], "act_strong": rec["n_actionable_strong"], "roi_act": rec["flat_roi_actionable_strong_pct"], "bets": k["n_bets"], "ret": k["total_return"]}), flush=True)
             except Exception:
                 print(f"{label} {sport} ERROR " + traceback.format_exc()[-900:], flush=True)
+    for name, f in (("negative ev", lambda b: b[3] <= 0), ("0-1%", lambda b: 0 < b[3] <= .01), ("1-5%", lambda b: .01 < b[3] <= .05), ("1-5% dec<=3", lambda b: .01 < b[3] <= .05 and b[6] <= 3), ("1-5% dec>3", lambda b: .01 < b[3] <= .05 and b[6] > 3)):
+        for w, g in (("all", lambda b: True), ("before", lambda b: b[1] < TEST_START[b[0]]), ("test", lambda b: b[1] >= TEST_START[b[0]])):
+            x = [b for b in POOL if f(b) and g(b)]
+            if x: print("POOL", name, w, json.dumps(summary(x)), flush=True)
+    for sp in TEST:
+        x = [b for b in POOL if .01 < b[3] <= .05 and b[0] == sp]
+        if x: print("POOL 1-5%", sp, json.dumps(summary(x)), flush=True)
 
 
 if __name__ == "__main__":
