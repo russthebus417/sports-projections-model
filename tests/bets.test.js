@@ -26,7 +26,7 @@ const signal = (o = {}) => Object.assign({sport: "nfl", event_id: "1", matchup: 
 const snap = (slate, sigs, extra = {}) => Object.assign({meta: {schema_version: "v2.4", total_probability_order: "over_under", generated_at_et: new Date().toISOString(), date: "2026-12-25"},
   slate, consolidated_discrepancies: sigs, upcoming: []}, extra);
 
-async function launch(data, storage = {}, hash = "") {
+async function launch(data, storage = {}, hash = "", tree = []) {
   const app = {innerHTML: ""}, events = {};
   let current = clone(data);
   const document = {readyState: "loading", hidden: false, activeElement: null, querySelector: s => s === "#app" ? app : null,
@@ -34,7 +34,7 @@ async function launch(data, storage = {}, hash = "") {
   vm.runInNewContext(source, {document, window: {scrollTo() {}}, location: {hash}, history: {replaceState() {}},
     localStorage: {getItem: k => storage[k] || null, setItem: (k, v) => { storage[k] = v; }},
     fetch: async url => ({ok: true, json: async () => url.includes("dashboard") ? clone(current) : {sports: {}}}),
-    setInterval() {}, setTimeout, clearTimeout, console, Date, Intl});
+    sessionStorage: {getItem: () => JSON.stringify(tree), setItem() {}}, setInterval() {}, setTimeout, clearTimeout, console, Date, Intl});
   events.DOMContentLoaded(); await settle(); await settle();
   const node = (a, value) => ({id: a.id || "", value, getAttribute: k => a[k] || null, classList: {contains: () => false}, closest() { return this; }});
   return {
@@ -64,13 +64,13 @@ const finished = (h, a) => game({start_utc: new Date(Date.now() - 4 * HOUR).toIS
     [signal({stake_fraction: 0}), game(), /too small to stake/]
   ]) {
     const x = await launch(snap([g], [s]));
-    assert.match(x.html(), /Nothing worth betting right now/);
+    assert.match(x.html(), /No edges right now/);
     x.click({"data-act": "signals-view"});
     assert.match(x.html(), why);
     assert.match(x.html(), /0\.00% \/ 5\.0% cap/);
   }
   const stale = snap([game()], [signal()]); stale.meta.generated_at_et = new Date(Date.now() - 2 * HOUR).toISOString();
-  assert.match((await launch(stale)).html(), /Nothing worth betting/);
+  assert.match((await launch(stale)).html(), /No edges right now/);
 
   // Quarantined signals are explained, not hidden.
   const q = await launch(snap([game({suspects: [{market: "moneyline", side: "CHI", price: -140, book_display: "BetMGM", raw_model_prob: .9, model_prob: .7, market_prob: .58, conservative_ev: .1}]})], []));
@@ -83,6 +83,11 @@ const finished = (h, a) => game({start_utc: new Date(Date.now() - 4 * HOUR).toIS
   const pl = await launch(snap([game({drivers: ["OUT: GB Sam O'Neil-Jones (-2.3pts)"], scenarios: [{player: "Al Bo", team: "CHI", status: "Questionable"}], away: {abbr: "ZZZ", name: "New Team"}})], []));
   assert.match(pl.html(), /background:#0B162A;border-color:#C83803;color:#fff">CHI</);
   assert.match(pl.html(), /background:#334766[^>]*>ZZZ</); assert.match(pl.html(), />AB<\/span>/); assert.match(pl.html(), /Sam O&#39;Neil-Jones<\/b><small>GB · Out/);
+
+  // Uploaded images replace only the matching badge; other files are ignored.
+  const im = await launch(snap([game({drivers: ["OUT: GB Sam O'Neil-Jones (-2.3pts)"]})], []), {}, "", ["images/NFL-GB.png", "images/nfl-sam-oneil-jones.jpg", "images/README.md", "images/nfl-chi.html"]);
+  assert.match(im.html(), /src="\.\/images\/NFL-GB\.png"/); assert.match(im.html(), /face" src="\.\/images\/nfl-sam-oneil-jones\.jpg"/);
+  assert.match(im.html(), /color:#fff">CHI</); assert.doesNotMatch(im.html(), /chi\.html/);
 
   // Book comparison marks the best price on each side.
   a.click({"data-act": "toggle", "data-id": "nfl:1"});

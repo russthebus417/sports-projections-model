@@ -394,3 +394,7 @@ input::placeholder { color: #8ea0ba; }
 .players li > span:last-child { min-width: 0; overflow-wrap: anywhere; }
 .players small { display: block; color: var(--muted); font-size: .72rem; }
 .player-badge { width: 34px; height: 34px; border-radius: 50%; font-size: .72rem; }
+
+.own-img { flex: none; width: 40px; height: 40px; object-fit: contain; }
+.own-img.sm { width: 32px; height: 26px; }
+.own-img.face { width: 34px; height: 34px; border-radius: 50%; object-fit: cover; object-position: top; }

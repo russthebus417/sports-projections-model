@@ -40,7 +40,8 @@
     confirmDel: null,
     confirmCool: null,
     changes: [],
-    storageFailed: false
+    storageFailed: false,
+    images: Object.create(null)
   };
 
   var TIER_RANK = { strong: 4, actionable: 3, watch: 2, suspect: 1, none: 0 };
@@ -672,7 +673,7 @@
     var ids = {}; picks.forEach(function (s) { ids[gameKey(s)] = 1; });
     var n = Object.keys(ids).length, pass = Math.max(0, pre.length - n);
     var held = allSignals().filter(function (s) { return verdict(s).level === "held"; });
-    var title = !pre.length ? "No games left to bet today" : n ? n + (n === 1 ? " game" : " games") + " worth a look" : "Nothing worth betting right now";
+    var title = !pre.length ? "No games left today" : n ? n + (n === 1 ? " game" : " games") + " worth a look" : "No edges right now";
     var sub = !pre.length ? "" : n ? pass + (pass === 1 ? " pass." : " passes.") : pre.length + (pre.length === 1 ? " game" : " games") + " checked. Passing is a good result.";
     var html = '<section class="hero"><h2>' + title + "</h2>" + (sub ? "<p>" + sub + "</p>" : "") +
       (held.length ? '<button class="details-link" type="button" data-act="signals-view">' + held.length + (held.length === 1 ? " signal" : " signals") + " held back. See why ›</button>" : "") +
@@ -994,8 +995,35 @@
     var c = (TEAM_COLORS[sport] || {})[abbr] || ["334766", "8FA6C6"], l = luminance(c[0]);
     return "background:#" + c[0] + ";border-color:#" + c[1] + ";color:" + (1.05 / (l + 0.05) >= (l + 0.05) / 0.05 ? "#fff" : "#000");
   }
+  // Images the site owner uploads to /images replace the badges. One request lists the folder.
+  var IMAGE_LIST = "https://api.github.com/repos/russthebus417/sports-projections-model/git/trees/main?recursive=1";
+  function slug(x) {
+    return String(x || "").normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase().replace(/['’.]/g, "").replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "");
+  }
+  function ownImage(sport, name, cls) {
+    var f = state.images[slug(sport) + "-" + slug(name)];
+    return f ? '<img class="' + cls + '" src="./' + esc(encodeURI(f)) + '" alt="" loading="lazy">' : "";
+  }
+  function useImages(paths) {
+    paths.forEach(function (f) {
+      var m = /^images\/([^\/?#]+)\.(png|webp|jpe?g|svg)$/i.exec(String(f));
+      if (m) state.images[slug(m[1])] = f;
+    });
+  }
+  async function loadImages() {
+    try {
+      var hit = JSON.parse(sessionStorage.getItem("spm_images_v1") || "null");
+      if (!Array.isArray(hit)) {
+        hit = ((await getJSON(IMAGE_LIST)).tree || []).map(function (x) { return x.path; }).filter(function (x) { return /^images\//.test(x); });
+        try { sessionStorage.setItem("spm_images_v1", JSON.stringify(hit)); } catch (e) {}
+      }
+      useImages(hit);
+      if (Object.keys(state.images).length && state.data) liveRender();
+    } catch (e) { /* badges remain */ }
+  }
   function teamBadge(sport, abbr, small) {
-    var a = String(abbr || "?");
+    var a = String(abbr || "?"), own = ownImage(sport, a, "own-img" + (small ? " sm" : ""));
+    if (own) return own;
     return '<span class="team-badge' + (small ? " sm" : "") + (a.length > 3 ? " long" : "") + '" aria-hidden="true" style="' + badgeStyle(sport, a) + '">' + esc(a) + "</span>";
   }
   function matchBadges(x) {
@@ -1014,7 +1042,7 @@
     if (!list.length) return "";
     return '<ul class="players" aria-label="Key injuries">' + list.map(function (p) {
       var w = String(p[1]).split(/\s+/), ini = (w[0] || "").charAt(0) + (w.length > 1 ? w[1].charAt(0) : "");
-      return '<li><span class="player-badge" aria-hidden="true" style="' + badgeStyle(g.sport, p[0]) + '">' + esc(ini.toUpperCase()) + "</span><span><b>" + esc(p[1]) + "</b><small>" + esc(p[0]) + " · " + esc(p[2]) + "</small></span></li>";
+      return "<li>" + (ownImage(g.sport, p[1], "own-img face") || '<span class="player-badge" aria-hidden="true" style="' + badgeStyle(g.sport, p[0]) + '">' + esc(ini.toUpperCase()) + "</span>") + "<span><b>" + esc(p[1]) + "</b><small>" + esc(p[0]) + " · " + esc(p[2]) + "</small></span></li>";
     }).join("") + "</ul>";
   }
 
@@ -1658,6 +1686,7 @@
     document.addEventListener("input", onInput);
     document.addEventListener("change", onChange);
     loadData(false);
+    loadImages();
     connectLive();
     document.addEventListener("focusout", function () {
       if (!state.pendingLiveRender) return;

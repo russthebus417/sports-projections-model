@@ -23,7 +23,7 @@ Set in `alerts.risk_gates` in `model/quant_defaults.json` and applied in `model/
 
 These gates change which signals are staked, not the projections. The 20-point limit is a judgment call and has not been backtested.
 
-Team and player badges are plain color tiles with letters. No official logos or player photos are included.
+Team and player badges are plain color tiles with letters. No official logos or player photos are included. To use your own images, see [images/README.md](images/README.md).
 
 ## Data
 
