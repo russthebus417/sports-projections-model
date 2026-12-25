@@ -41,7 +41,7 @@ jobs:
           restore-keys: spm-db-v25-
       - name: Compute daily cache key
         id: cache-day
-        run: echo "date=$(date -u +%F)" >> "$GITHUB_OUTPUT"
+        run: echo "date=$(date -u +%F-%H)" >> "$GITHUB_OUTPUT"
       - name: Restore public data caches
         uses: actions/cache@v4
         with:
@@ -59,6 +59,7 @@ jobs:
           python -m tests.test_risk_gates
           python -m tests.test_nba_impact_feed
           python -m tests.test_price_watch
+          python -m tests.test_feed_outage
       - name: Get previous public dashboard for safe fallback
         shell: bash
         run: |

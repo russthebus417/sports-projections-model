@@ -12,6 +12,7 @@ NFLVERSE_PBP = "https://github.com/nflverse/nflverse-data/releases/download/pbp/
 NFLVERSE_INJ = "https://github.com/nflverse/nflverse-data/releases/download/injuries/injuries_{season}.csv"
 MONEYPUCK_TEAMS = "https://moneypuck.com/moneypuck/playerData/seasonSummary/{season}/regular/teams.csv"
 MONEYPUCK_GOALIES = "https://moneypuck.com/moneypuck/playerData/seasonSummary/{season}/regular/goalies.csv"
+MAX_STALE = 36 * 3600   # season totals barely move in a day
 PBPSTATS_TEAMS = "https://api.pbpstats.com/get-totals/nba"
 
 
@@ -53,7 +54,8 @@ def moneypuck_goalies(season: int = 2026) -> pd.DataFrame:
 
 def nba_team_totals(season: str = "2026-27") -> pd.DataFrame:
     """pbpstats team totals; pace and ratings derived from possessions and points."""
-    j = http.get(PBPSTATS_TEAMS, params={"Season": season, "SeasonType": "Regular Season", "Type": "Team"})
+    j = http.get(PBPSTATS_TEAMS, params={"Season": season, "SeasonType": "Regular Season", "Type": "Team"},
+                 cache_seconds=1800, stale_seconds=MAX_STALE)
     return pd.DataFrame(j.get("multi_row_table_data", []))
 
 
@@ -62,7 +64,7 @@ def nba_player_totals(season: str = "2026-27") -> pd.DataFrame:
     j = http.get(
         PBPSTATS_TEAMS,
         params={"Season": season, "SeasonType": "Regular Season", "Type": "Player"},
-        cache_seconds=3600,
+        cache_seconds=3600, stale_seconds=MAX_STALE,
     )
     return pd.DataFrame(j.get("multi_row_table_data", []))
 
@@ -90,7 +92,7 @@ def nflverse_snap_counts(season: int) -> pd.DataFrame:
 
 def nba_current_impact(season_year: int = 2027) -> pd.DataFrame:
     """sportsdataverse point-in-time NBA player O/D impact per 100 poss (strictly walk-forward safe via as_of)."""
-    raw = http.get(SDV_NBA_CURRENT_IMPACT.format(season_year=season_year), as_json=False, cache_seconds=3600, timeout=60)
+    raw = http.get(SDV_NBA_CURRENT_IMPACT.format(season_year=season_year), as_json=False, cache_seconds=3600, timeout=60, stale_seconds=MAX_STALE)
     return pd.read_csv(io.BytesIO(raw), low_memory=False)
 
 
