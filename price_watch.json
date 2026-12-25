@@ -15,14 +15,15 @@
    "book": "BetMGM",
    "p": 0.6693,
    "others": 3,
-   "status": "open",
+   "status": "W",
    "close": {
     "line": null,
     "p": 0.6577
-   }
+   },
+   "score": "MIA 85, BOS 131"
   }
  ],
- "updated_at": "2026-12-25T22:23:26+00:00",
+ "updated_at": "2026-12-25T22:36:34+00:00",
  "started_at": "2026-12-25T16:53:44+00:00",
  "alerts_on": false
 }

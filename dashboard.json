@@ -2,7 +2,7 @@
   "meta": {
     "schema_version": "v2.4",
     "dashboard_revision": "v2.5-wave2",
-    "generated_at_et": "2026-12-25T17:23:22-05:00",
+    "generated_at_et": "2026-12-25T17:36:29-05:00",
     "date": "2026-12-25",
     "date_to": "2026-12-25",
     "sports": [
@@ -46,7 +46,7 @@
     "automation": {
       "mode": "free_scheduled",
       "provider_key_enabled": false,
-      "grading": "not_due",
+      "grading": "completed",
       "feeds": [
         {
           "sport": "nfl",
@@ -76,8 +76,8 @@
   "performance": {
     "windows": {
       "7d": {
-        "n_games": 1,
-        "n_forecasts": 3,
+        "n_games": 3,
+        "n_forecasts": 9,
         "n_bets": 0,
         "record": {
           "w": 0,
@@ -94,15 +94,15 @@
         "mean_clv_points": null,
         "clv_beat_rate": null,
         "clv_coverage": null,
-        "brier": 0.22,
-        "brier_market": 0.2064,
-        "brier_skill": -0.0512,
-        "log_loss": 0.6288,
-        "log_loss_market": 0.6046,
+        "brier": 0.2138,
+        "brier_market": 0.2057,
+        "brier_skill": -0.0318,
+        "log_loss": 0.6159,
+        "log_loss_market": 0.6025,
         "ece": null,
         "ece_status": "insufficient",
-        "cal_slope": null,
-        "cal_intercept": null,
+        "cal_slope": 2.498,
+        "cal_intercept": -0.6156,
         "reliability": [
           {
             "bin_lo": 0.0,
@@ -152,29 +152,29 @@
           {
             "bin_lo": 0.5,
             "bin_hi": 0.6,
-            "n": 0,
-            "mean_p": null,
-            "obs_rate": null,
-            "ci_low": null,
-            "ci_high": null
+            "n": 4,
+            "mean_p": 0.5432,
+            "obs_rate": 0.25,
+            "ci_low": 0.0456,
+            "ci_high": 0.6994
           },
           {
             "bin_lo": 0.6,
             "bin_hi": 0.7,
-            "n": 0,
-            "mean_p": null,
-            "obs_rate": null,
-            "ci_low": null,
-            "ci_high": null
+            "n": 1,
+            "mean_p": 0.6838,
+            "obs_rate": 1.0,
+            "ci_low": 0.2065,
+            "ci_high": 1.0
           },
           {
             "bin_lo": 0.7,
             "bin_hi": 0.8,
-            "n": 0,
-            "mean_p": null,
-            "obs_rate": null,
-            "ci_low": null,
-            "ci_high": null
+            "n": 1,
+            "mean_p": 0.71,
+            "obs_rate": 1.0,
+            "ci_low": 0.2065,
+            "ci_high": 1.0
           },
           {
             "bin_lo": 0.8,
@@ -196,20 +196,20 @@
           }
         ],
         "scoring": {
-          "margin_mae": 5.14,
-          "margin_rmse": 5.14,
-          "margin_bias": -5.14,
-          "total_mae": 26.86,
-          "total_rmse": 26.86,
-          "total_bias": 26.86
+          "margin_mae": 15.633,
+          "margin_rmse": 22.199,
+          "margin_bias": -13.067,
+          "total_mae": 15.657,
+          "total_rmse": 17.576,
+          "total_bias": 15.657
         },
         "insufficient": true,
         "date_from": "2026-12-19",
         "date_to": "2026-12-25"
       },
       "30d": {
-        "n_games": 1,
-        "n_forecasts": 3,
+        "n_games": 3,
+        "n_forecasts": 9,
         "n_bets": 0,
         "record": {
           "w": 0,
@@ -226,15 +226,15 @@
         "mean_clv_points": null,
         "clv_beat_rate": null,
         "clv_coverage": null,
-        "brier": 0.22,
-        "brier_market": 0.2064,
-        "brier_skill": -0.0512,
-        "log_loss": 0.6288,
-        "log_loss_market": 0.6046,
+        "brier": 0.2138,
+        "brier_market": 0.2057,
+        "brier_skill": -0.0318,
+        "log_loss": 0.6159,
+        "log_loss_market": 0.6025,
         "ece": null,
         "ece_status": "insufficient",
-        "cal_slope": null,
-        "cal_intercept": null,
+        "cal_slope": 2.498,
+        "cal_intercept": -0.6156,
         "reliability": [
           {
             "bin_lo": 0.0,
@@ -284,29 +284,29 @@
           {
             "bin_lo": 0.5,
             "bin_hi": 0.6,
-            "n": 0,
-            "mean_p": null,
-            "obs_rate": null,
-            "ci_low": null,
-            "ci_high": null
+            "n": 4,
+            "mean_p": 0.5432,
+            "obs_rate": 0.25,
+            "ci_low": 0.0456,
+            "ci_high": 0.6994
           },
           {
             "bin_lo": 0.6,
             "bin_hi": 0.7,
-            "n": 0,
-            "mean_p": null,
-            "obs_rate": null,
-            "ci_low": null,
-            "ci_high": null
+            "n": 1,
+            "mean_p": 0.6838,
+            "obs_rate": 1.0,
+            "ci_low": 0.2065,
+            "ci_high": 1.0
           },
           {
             "bin_lo": 0.7,
             "bin_hi": 0.8,
-            "n": 0,
-            "mean_p": null,
-            "obs_rate": null,
-            "ci_low": null,
-            "ci_high": null
+            "n": 1,
+            "mean_p": 0.71,
+            "obs_rate": 1.0,
+            "ci_low": 0.2065,
+            "ci_high": 1.0
           },
           {
             "bin_lo": 0.8,
@@ -328,20 +328,20 @@
           }
         ],
         "scoring": {
-          "margin_mae": 5.14,
-          "margin_rmse": 5.14,
-          "margin_bias": -5.14,
-          "total_mae": 26.86,
-          "total_rmse": 26.86,
-          "total_bias": 26.86
+          "margin_mae": 15.633,
+          "margin_rmse": 22.199,
+          "margin_bias": -13.067,
+          "total_mae": 15.657,
+          "total_rmse": 17.576,
+          "total_bias": 15.657
         },
         "insufficient": true,
         "date_from": "2026-11-26",
         "date_to": "2026-12-25"
       },
       "season": {
-        "n_games": 1,
-        "n_forecasts": 3,
+        "n_games": 3,
+        "n_forecasts": 9,
         "n_bets": 0,
         "record": {
           "w": 0,
@@ -358,15 +358,15 @@
         "mean_clv_points": null,
         "clv_beat_rate": null,
         "clv_coverage": null,
-        "brier": 0.22,
-        "brier_market": 0.2064,
-        "brier_skill": -0.0512,
-        "log_loss": 0.6288,
-        "log_loss_market": 0.6046,
+        "brier": 0.2138,
+        "brier_market": 0.2057,
+        "brier_skill": -0.0318,
+        "log_loss": 0.6159,
+        "log_loss_market": 0.6025,
         "ece": null,
         "ece_status": "insufficient",
-        "cal_slope": null,
-        "cal_intercept": null,
+        "cal_slope": 2.498,
+        "cal_intercept": -0.6156,
         "reliability": [
           {
             "bin_lo": 0.0,
@@ -416,29 +416,29 @@
           {
             "bin_lo": 0.5,
             "bin_hi": 0.6,
-            "n": 0,
-            "mean_p": null,
-            "obs_rate": null,
-            "ci_low": null,
-            "ci_high": null
+            "n": 4,
+            "mean_p": 0.5432,
+            "obs_rate": 0.25,
+            "ci_low": 0.0456,
+            "ci_high": 0.6994
           },
           {
             "bin_lo": 0.6,
             "bin_hi": 0.7,
-            "n": 0,
-            "mean_p": null,
-            "obs_rate": null,
-            "ci_low": null,
-            "ci_high": null
+            "n": 1,
+            "mean_p": 0.6838,
+            "obs_rate": 1.0,
+            "ci_low": 0.2065,
+            "ci_high": 1.0
           },
           {
             "bin_lo": 0.7,
             "bin_hi": 0.8,
-            "n": 0,
-            "mean_p": null,
-            "obs_rate": null,
-            "ci_low": null,
-            "ci_high": null
+            "n": 1,
+            "mean_p": 0.71,
+            "obs_rate": 1.0,
+            "ci_low": 0.2065,
+            "ci_high": 1.0
           },
           {
             "bin_lo": 0.8,
@@ -460,12 +460,12 @@
           }
         ],
         "scoring": {
-          "margin_mae": 5.14,
-          "margin_rmse": 5.14,
-          "margin_bias": -5.14,
-          "total_mae": 26.86,
-          "total_rmse": 26.86,
-          "total_bias": 26.86
+          "margin_mae": 15.633,
+          "margin_rmse": 22.199,
+          "margin_bias": -13.067,
+          "total_mae": 15.657,
+          "total_rmse": 17.576,
+          "total_bias": 15.657
         },
         "insufficient": true,
         "date_from": "2026-03-15",
@@ -475,8 +475,8 @@
     "by_sport": {
       "nfl": {
         "7d": {
-          "n_games": 0,
-          "n_forecasts": 0,
+          "n_games": 1,
+          "n_forecasts": 3,
           "n_bets": 0,
           "record": {
             "w": 0,
@@ -493,22 +493,120 @@
           "mean_clv_points": null,
           "clv_beat_rate": null,
           "clv_coverage": null,
-          "brier": null,
-          "brier_market": null,
-          "brier_skill": null,
-          "log_loss": null,
-          "log_loss_market": null,
+          "brier": 0.2376,
+          "brier_market": 0.2077,
+          "brier_skill": -0.144,
+          "log_loss": 0.6645,
+          "log_loss_market": 0.6072,
           "ece": null,
           "ece_status": "insufficient",
           "cal_slope": null,
           "cal_intercept": null,
-          "reliability": [],
-          "scoring": {},
+          "reliability": [
+            {
+              "bin_lo": 0.0,
+              "bin_hi": 0.1,
+              "n": 0,
+              "mean_p": null,
+              "obs_rate": null,
+              "ci_low": null,
+              "ci_high": null
+            },
+            {
+              "bin_lo": 0.1,
+              "bin_hi": 0.2,
+              "n": 0,
+              "mean_p": null,
+              "obs_rate": null,
+              "ci_low": null,
+              "ci_high": null
+            },
+            {
+              "bin_lo": 0.2,
+              "bin_hi": 0.3,
+              "n": 0,
+              "mean_p": null,
+              "obs_rate": null,
+              "ci_low": null,
+              "ci_high": null
+            },
+            {
+              "bin_lo": 0.3,
+              "bin_hi": 0.4,
+              "n": 0,
+              "mean_p": null,
+              "obs_rate": null,
+              "ci_low": null,
+              "ci_high": null
+            },
+            {
+              "bin_lo": 0.4,
+              "bin_hi": 0.5,
+              "n": 0,
+              "mean_p": null,
+              "obs_rate": null,
+              "ci_low": null,
+              "ci_high": null
+            },
+            {
+              "bin_lo": 0.5,
+              "bin_hi": 0.6,
+              "n": 2,
+              "mean_p": 0.5532,
+              "obs_rate": 0.0,
+              "ci_low": 0.0,
+              "ci_high": 0.6576
+            },
+            {
+              "bin_lo": 0.6,
+              "bin_hi": 0.7,
+              "n": 1,
+              "mean_p": 0.6838,
+              "obs_rate": 1.0,
+              "ci_low": 0.2065,
+              "ci_high": 1.0
+            },
+            {
+              "bin_lo": 0.7,
+              "bin_hi": 0.8,
+              "n": 0,
+              "mean_p": null,
+              "obs_rate": null,
+              "ci_low": null,
+              "ci_high": null
+            },
+            {
+              "bin_lo": 0.8,
+              "bin_hi": 0.9,
+              "n": 0,
+              "mean_p": null,
+              "obs_rate": null,
+              "ci_low": null,
+              "ci_high": null
+            },
+            {
+              "bin_lo": 0.9,
+              "bin_hi": 1.0,
+              "n": 0,
+              "mean_p": null,
+              "obs_rate": null,
+              "ci_low": null,
+              "ci_high": null
+            }
+          ],
+          "scoring": {
+            "margin_mae": 3.85,
+            "margin_rmse": 3.85,
+            "margin_bias": 3.85,
+            "total_mae": 8.81,
+            "total_rmse": 8.81,
+            "total_bias": 8.81
+          },
           "insufficient": true,
           "by_market": {
             "moneyline": {
-              "n_games": 0,
-              "n_forecasts": 0,
+              "n_games": 1,
+              "n_forecasts": 1,
               "n_bets": 0,
               "record": {
                 "w": 0,
@@ -525,22 +623,120 @@
               "mean_clv_points": null,
               "clv_beat_rate": null,
               "clv_coverage": null,
-              "brier": null,
-              "brier_market": null,
-              "brier_skill": null,
-              "log_loss": null,
-              "log_loss_market": null,
+              "brier": 0.1,
+              "brier_market": 0.1414,
+              "brier_skill": 0.2928,
+              "log_loss": 0.3802,
+              "log_loss_market": 0.4717,
               "ece": null,
               "ece_status": "insufficient",
               "cal_slope": null,
               "cal_intercept": null,
-              "reliability": [],
-              "scoring": {},
+              "reliability": [
+                {
+                  "bin_lo": 0.0,
+                  "bin_hi": 0.1,
+                  "n": 0,
+                  "mean_p": null,
+                  "obs_rate": null,
+                  "ci_low": null,
+                  "ci_high": null
+                },
+                {
+                  "bin_lo": 0.1,
+                  "bin_hi": 0.2,
+                  "n": 0,
+                  "mean_p": null,
+                  "obs_rate": null,
+                  "ci_low": null,
+                  "ci_high": null
+                },
+                {
+                  "bin_lo": 0.2,
+                  "bin_hi": 0.3,
+                  "n": 0,
+                  "mean_p": null,
+                  "obs_rate": null,
+                  "ci_low": null,
+                  "ci_high": null
+                },
+                {
+                  "bin_lo": 0.3,
+                  "bin_hi": 0.4,
+                  "n": 0,
+                  "mean_p": null,
+                  "obs_rate": null,
+                  "ci_low": null,
+                  "ci_high": null
+                },
+                {
+                  "bin_lo": 0.4,
+                  "bin_hi": 0.5,
+                  "n": 0,
+                  "mean_p": null,
+                  "obs_rate": null,
+                  "ci_low": null,
+                  "ci_high": null
+                },
+                {
+                  "bin_lo": 0.5,
+                  "bin_hi": 0.6,
+                  "n": 0,
+                  "mean_p": null,
+                  "obs_rate": null,
+                  "ci_low": null,
+                  "ci_high": null
+                },
+                {
+                  "bin_lo": 0.6,
+                  "bin_hi": 0.7,
+                  "n": 1,
+                  "mean_p": 0.6838,
+                  "obs_rate": 1.0,
+                  "ci_low": 0.2065,
+                  "ci_high": 1.0
+                },
+                {
+                  "bin_lo": 0.7,
+                  "bin_hi": 0.8,
+                  "n": 0,
+                  "mean_p": null,
+                  "obs_rate": null,
+                  "ci_low": null,
+                  "ci_high": null
+                },
+                {
+                  "bin_lo": 0.8,
+                  "bin_hi": 0.9,
+                  "n": 0,
+                  "mean_p": null,
+                  "obs_rate": null,
+                  "ci_low": null,
+                  "ci_high": null
+                },
+                {
+                  "bin_lo": 0.9,
+                  "bin_hi": 1.0,
+                  "n": 0,
+                  "mean_p": null,
+                  "obs_rate": null,
+                  "ci_low": null,
+                  "ci_high": null
+                }
+              ],
+              "scoring": {
+                "margin_mae": 3.85,
+                "margin_rmse": 3.85,
+                "margin_bias": 3.85,
+                "total_mae": 8.81,
+                "total_rmse": 8.81,
+                "total_bias": 8.81
+              },
               "insufficient": true
             },
             "spread": {
-              "n_games": 0,
-              "n_forecasts": 0,
+              "n_games": 1,
+              "n_forecasts": 1,
               "n_bets": 0,
               "record": {
                 "w": 0,
@@ -557,22 +753,120 @@
               "mean_clv_points": null,
               "clv_beat_rate": null,
               "clv_coverage": null,
-              "brier": null,
-              "brier_market": null,
-              "brier_skill": null,
-              "log_loss": null,
-              "log_loss_market": null,
+              "brier": 0.3279,
+              "brier_market": 0.2291,
+              "brier_skill": -0.4311,
+              "log_loss": 0.85,
+              "log_loss_market": 0.6513,
               "ece": null,
               "ece_status": "insufficient",
               "cal_slope": null,
               "cal_intercept": null,
-              "reliability": [],
-              "scoring": {},
+              "reliability": [
+                {
+                  "bin_lo": 0.0,
+                  "bin_hi": 0.1,
+                  "n": 0,
+                  "mean_p": null,
+                  "obs_rate": null,
+                  "ci_low": null,
+                  "ci_high": null
+                },
+                {
+                  "bin_lo": 0.1,
+                  "bin_hi": 0.2,
+                  "n": 0,
+                  "mean_p": null,
+                  "obs_rate": null,
+                  "ci_low": null,
+                  "ci_high": null
+                },
+                {
+                  "bin_lo": 0.2,
+                  "bin_hi": 0.3,
+                  "n": 0,
+                  "mean_p": null,
+                  "obs_rate": null,
+                  "ci_low": null,
+                  "ci_high": null
+                },
+                {
+                  "bin_lo": 0.3,
+                  "bin_hi": 0.4,
+                  "n": 0,
+                  "mean_p": null,
+                  "obs_rate": null,
+                  "ci_low": null,
+                  "ci_high": null
+                },
+                {
+                  "bin_lo": 0.4,
+                  "bin_hi": 0.5,
+                  "n": 0,
+                  "mean_p": null,
+                  "obs_rate": null,
+                  "ci_low": null,
+                  "ci_high": null
+                },
+                {
+                  "bin_lo": 0.5,
+                  "bin_hi": 0.6,
+                  "n": 1,
+                  "mean_p": 0.5726,
+                  "obs_rate": 0.0,
+                  "ci_low": 0.0,
+                  "ci_high": 0.7935
+                },
+                {
+                  "bin_lo": 0.6,
+                  "bin_hi": 0.7,
+                  "n": 0,
+                  "mean_p": null,
+                  "obs_rate": null,
+                  "ci_low": null,
+                  "ci_high": null
+                },
+                {
+                  "bin_lo": 0.7,
+                  "bin_hi": 0.8,
+                  "n": 0,
+                  "mean_p": null,
+                  "obs_rate": null,
+                  "ci_low": null,
+                  "ci_high": null
+                },
+                {
+                  "bin_lo": 0.8,
+                  "bin_hi": 0.9,
+                  "n": 0,
+                  "mean_p": null,
+                  "obs_rate": null,
+                  "ci_low": null,
+                  "ci_high": null
+                },
+                {
+                  "bin_lo": 0.9,
+                  "bin_hi": 1.0,
+                  "n": 0,
+                  "mean_p": null,
+                  "obs_rate": null,
+                  "ci_low": null,
+                  "ci_high": null
+                }
+              ],
+              "scoring": {
+                "margin_mae": 3.85,
+                "margin_rmse": 3.85,
+                "margin_bias": 3.85,
+                "total_mae": 8.81,
+                "total_rmse": 8.81,
+                "total_bias": 8.81
+              },
               "insufficient": true
             },
             "total": {
-              "n_games": 0,
-              "n_forecasts": 0,
+              "n_games": 1,
+              "n_forecasts": 1,
               "n_bets": 0,
               "record": {
                 "w": 0,
@@ -589,24 +883,122 @@
               "mean_clv_points": null,
               "clv_beat_rate": null,
               "clv_coverage": null,
-              "brier": null,
-              "brier_market": null,
-              "brier_skill": null,
-              "log_loss": null,
-              "log_loss_market": null,
+              "brier": 0.285,
+              "brier_market": 0.2526,
+              "brier_skill": -0.1282,
+              "log_loss": 0.7633,
+              "log_loss_market": 0.6984,
               "ece": null,
               "ece_status": "insufficient",
               "cal_slope": null,
               "cal_intercept": null,
-              "reliability": [],
-              "scoring": {},
+              "reliability": [
+                {
+                  "bin_lo": 0.0,
+                  "bin_hi": 0.1,
+                  "n": 0,
+                  "mean_p": null,
+                  "obs_rate": null,
+                  "ci_low": null,
+                  "ci_high": null
+                },
+                {
+                  "bin_lo": 0.1,
+                  "bin_hi": 0.2,
+                  "n": 0,
+                  "mean_p": null,
+                  "obs_rate": null,
+                  "ci_low": null,
+                  "ci_high": null
+                },
+                {
+                  "bin_lo": 0.2,
+                  "bin_hi": 0.3,
+                  "n": 0,
+                  "mean_p": null,
+                  "obs_rate": null,
+                  "ci_low": null,
+                  "ci_high": null
+                },
+                {
+                  "bin_lo": 0.3,
+                  "bin_hi": 0.4,
+                  "n": 0,
+                  "mean_p": null,
+                  "obs_rate": null,
+                  "ci_low": null,
+                  "ci_high": null
+                },
+                {
+                  "bin_lo": 0.4,
+                  "bin_hi": 0.5,
+                  "n": 0,
+                  "mean_p": null,
+                  "obs_rate": null,
+                  "ci_low": null,
+                  "ci_high": null
+                },
+                {
+                  "bin_lo": 0.5,
+                  "bin_hi": 0.6,
+                  "n": 1,
+                  "mean_p": 0.5339,
+                  "obs_rate": 0.0,
+                  "ci_low": 0.0,
+                  "ci_high": 0.7935
+                },
+                {
+                  "bin_lo": 0.6,
+                  "bin_hi": 0.7,
+                  "n": 0,
+                  "mean_p": null,
+                  "obs_rate": null,
+                  "ci_low": null,
+                  "ci_high": null
+                },
+                {
+                  "bin_lo": 0.7,
+                  "bin_hi": 0.8,
+                  "n": 0,
+                  "mean_p": null,
+                  "obs_rate": null,
+                  "ci_low": null,
+                  "ci_high": null
+                },
+                {
+                  "bin_lo": 0.8,
+                  "bin_hi": 0.9,
+                  "n": 0,
+                  "mean_p": null,
+                  "obs_rate": null,
+                  "ci_low": null,
+                  "ci_high": null
+                },
+                {
+                  "bin_lo": 0.9,
+                  "bin_hi": 1.0,
+                  "n": 0,
+                  "mean_p": null,
+                  "obs_rate": null,
+                  "ci_low": null,
+                  "ci_high": null
+                }
+              ],
+              "scoring": {
+                "margin_mae": 3.85,
+                "margin_rmse": 3.85,
+                "margin_bias": 3.85,
+                "total_mae": 8.81,
+                "total_rmse": 8.81,
+                "total_bias": 8.81
+              },
               "insufficient": true
             }
           }
         },
         "30d": {
-          "n_games": 0,
-          "n_forecasts": 0,
+          "n_games": 1,
+          "n_forecasts": 3,
           "n_bets": 0,
           "record": {
             "w": 0,
@@ -623,22 +1015,120 @@
           "mean_clv_points": null,
           "clv_beat_rate": null,
           "clv_coverage": null,
-          "brier": null,
-          "brier_market": null,
-          "brier_skill": null,
-          "log_loss": null,
-          "log_loss_market": null,
+          "brier": 0.2376,
+          "brier_market": 0.2077,
+          "brier_skill": -0.144,
+          "log_loss": 0.6645,
+          "log_loss_market": 0.6072,
           "ece": null,
           "ece_status": "insufficient",
           "cal_slope": null,
           "cal_intercept": null,
-          "reliability": [],
-          "scoring": {},
+          "reliability": [
+            {
+              "bin_lo": 0.0,
+              "bin_hi": 0.1,
+              "n": 0,
+              "mean_p": null,
+              "obs_rate": null,
+              "ci_low": null,
+              "ci_high": null
+            },
+            {
+              "bin_lo": 0.1,
+              "bin_hi": 0.2,
+              "n": 0,
+              "mean_p": null,
+              "obs_rate": null,
+              "ci_low": null,
+              "ci_high": null
+            },
+            {
+              "bin_lo": 0.2,
+              "bin_hi": 0.3,
+              "n": 0,
+              "mean_p": null,
+              "obs_rate": null,
+              "ci_low": null,
+              "ci_high": null
+            },
+            {
+              "bin_lo": 0.3,
+              "bin_hi": 0.4,
+              "n": 0,
+              "mean_p": null,
+              "obs_rate": null,
+              "ci_low": null,
+              "ci_high": null
+            },
+            {
+              "bin_lo": 0.4,
+              "bin_hi": 0.5,
+              "n": 0,
+              "mean_p": null,
+              "obs_rate": null,
+              "ci_low": null,
+              "ci_high": null
+            },
+            {
+              "bin_lo": 0.5,
+              "bin_hi": 0.6,
+              "n": 2,
+              "mean_p": 0.5532,
+              "obs_rate": 0.0,
+              "ci_low": 0.0,
+              "ci_high": 0.6576
+            },
+            {
+              "bin_lo": 0.6,
+              "bin_hi": 0.7,
+              "n": 1,
+              "mean_p": 0.6838,
+              "obs_rate": 1.0,
+              "ci_low": 0.2065,
+              "ci_high": 1.0
+            },
+            {
+              "bin_lo": 0.7,
+              "bin_hi": 0.8,
+              "n": 0,
+              "mean_p": null,
+              "obs_rate": null,
+              "ci_low": null,
+              "ci_high": null
+            },
+            {
+              "bin_lo": 0.8,
+              "bin_hi": 0.9,
+              "n": 0,
+              "mean_p": null,
+              "obs_rate": null,
+              "ci_low": null,
+              "ci_high": null
+            },
+            {
+              "bin_lo": 0.9,
+              "bin_hi": 1.0,
+              "n": 0,
+              "mean_p": null,
+              "obs_rate": null,
+              "ci_low": null,
+              "ci_high": null
+            }
+          ],
+          "scoring": {
+            "margin_mae": 3.85,
+            "margin_rmse": 3.85,
+            "margin_bias": 3.85,
+            "total_mae": 8.81,
+            "total_rmse": 8.81,
+            "total_bias": 8.81
+          },
           "insufficient": true,
           "by_market": {
             "moneyline": {
-              "n_games": 0,
-              "n_forecasts": 0,
+              "n_games": 1,
+              "n_forecasts": 1,
               "n_bets": 0,
               "record": {
                 "w": 0,
@@ -655,22 +1145,120 @@
               "mean_clv_points": null,
               "clv_beat_rate": null,
               "clv_coverage": null,
-              "brier": null,
-              "brier_market": null,
-              "brier_skill": null,
-              "log_loss": null,
-              "log_loss_market": null,
+              "brier": 0.1,
+              "brier_market": 0.1414,
+              "brier_skill": 0.2928,
+              "log_loss": 0.3802,
+              "log_loss_market": 0.4717,
               "ece": null,
               "ece_status": "insufficient",
               "cal_slope": null,
               "cal_intercept": null,
-              "reliability": [],
-              "scoring": {},
+              "reliability": [
+                {
+                  "bin_lo": 0.0,
+                  "bin_hi": 0.1,
+                  "n": 0,
+                  "mean_p": null,
+                  "obs_rate": null,
+                  "ci_low": null,
+                  "ci_high": null
+                },
+                {
+                  "bin_lo": 0.1,
+                  "bin_hi": 0.2,
+                  "n": 0,
+                  "mean_p": null,
+                  "obs_rate": null,
+                  "ci_low": null,
+                  "ci_high": null
+                },
+                {
+                  "bin_lo": 0.2,
+                  "bin_hi": 0.3,
+                  "n": 0,
+                  "mean_p": null,
+                  "obs_rate": null,
+                  "ci_low": null,
+                  "ci_high": null
+                },
+                {
+                  "bin_lo": 0.3,
+                  "bin_hi": 0.4,
+                  "n": 0,
+                  "mean_p": null,
+                  "obs_rate": null,
+                  "ci_low": null,
+                  "ci_high": null
+                },
+                {
+                  "bin_lo": 0.4,
+                  "bin_hi": 0.5,
+                  "n": 0,
+                  "mean_p": null,
+                  "obs_rate": null,
+                  "ci_low": null,
+                  "ci_high": null
+                },
+                {
+                  "bin_lo": 0.5,
+                  "bin_hi": 0.6,
+                  "n": 0,
+                  "mean_p": null,
+                  "obs_rate": null,
+                  "ci_low": null,
+                  "ci_high": null
+                },
+                {
+                  "bin_lo": 0.6,
+                  "bin_hi": 0.7,
+                  "n": 1,
+                  "mean_p": 0.6838,
+                  "obs_rate": 1.0,
+                  "ci_low": 0.2065,
+                  "ci_high": 1.0
+                },
+                {
+                  "bin_lo": 0.7,
+                  "bin_hi": 0.8,
+                  "n": 0,
+                  "mean_p": null,
+                  "obs_rate": null,
+                  "ci_low": null,
+                  "ci_high": null
+                },
+                {
+                  "bin_lo": 0.8,
+                  "bin_hi": 0.9,
+                  "n": 0,
+                  "mean_p": null,
+                  "obs_rate": null,
+                  "ci_low": null,
+                  "ci_high": null
+                },
+                {
+                  "bin_lo": 0.9,
+                  "bin_hi": 1.0,
+                  "n": 0,
+                  "mean_p": null,
+                  "obs_rate": null,
+                  "ci_low": null,
+                  "ci_high": null
+                }
+              ],
+              "scoring": {
+                "margin_mae": 3.85,
+                "margin_rmse": 3.85,
+                "margin_bias": 3.85,
+                "total_mae": 8.81,
+                "total_rmse": 8.81,
+                "total_bias": 8.81
+              },
               "insufficient": true
             },
             "spread": {
-              "n_games": 0,
-              "n_forecasts": 0,
+              "n_games": 1,
+              "n_forecasts": 1,
               "n_bets": 0,
               "record": {
                 "w": 0,
@@ -687,22 +1275,120 @@
               "mean_clv_points": null,
               "clv_beat_rate": null,
               "clv_coverage": null,
-              "brier": null,
-              "brier_market": null,
-              "brier_skill": null,
-              "log_loss": null,
-              "log_loss_market": null,
+              "brier": 0.3279,
+              "brier_market": 0.2291,
+              "brier_skill": -0.4311,
+              "log_loss": 0.85,
+              "log_loss_market": 0.6513,
               "ece": null,
               "ece_status": "insufficient",
               "cal_slope": null,
               "cal_intercept": null,
-              "reliability": [],
-              "scoring": {},
+              "reliability": [
+                {
+                  "bin_lo": 0.0,
+                  "bin_hi": 0.1,
+                  "n": 0,
+                  "mean_p": null,
+                  "obs_rate": null,
+                  "ci_low": null,
+                  "ci_high": null
+                },
+                {
+                  "bin_lo": 0.1,
+                  "bin_hi": 0.2,
+                  "n": 0,
+                  "mean_p": null,
+                  "obs_rate": null,
+                  "ci_low": null,
+                  "ci_high": null
+                },
+                {
+                  "bin_lo": 0.2,
+                  "bin_hi": 0.3,
+                  "n": 0,
+                  "mean_p": null,
+                  "obs_rate": null,
+                  "ci_low": null,
+                  "ci_high": null
+                },
+                {
+                  "bin_lo": 0.3,
+                  "bin_hi": 0.4,
+                  "n": 0,
+                  "mean_p": null,
+                  "obs_rate": null,
+                  "ci_low": null,
+                  "ci_high": null
+                },
+                {
+                  "bin_lo": 0.4,
+                  "bin_hi": 0.5,
+                  "n": 0,
+                  "mean_p": null,
+                  "obs_rate": null,
+                  "ci_low": null,
+                  "ci_high": null
+                },
+                {
+                  "bin_lo": 0.5,
+                  "bin_hi": 0.6,
+                  "n": 1,
+                  "mean_p": 0.5726,
+                  "obs_rate": 0.0,
+                  "ci_low": 0.0,
+                  "ci_high": 0.7935
+                },
+                {
+                  "bin_lo": 0.6,
+                  "bin_hi": 0.7,
+                  "n": 0,
+                  "mean_p": null,
+                  "obs_rate": null,
+                  "ci_low": null,
+                  "ci_high": null
+                },
+                {
+                  "bin_lo": 0.7,
+                  "bin_hi": 0.8,
+                  "n": 0,
+                  "mean_p": null,
+                  "obs_rate": null,
+                  "ci_low": null,
+                  "ci_high": null
+                },
+                {
+                  "bin_lo": 0.8,
+                  "bin_hi": 0.9,
+                  "n": 0,
+                  "mean_p": null,
+                  "obs_rate": null,
+                  "ci_low": null,
+                  "ci_high": null
+                },
+                {
+                  "bin_lo": 0.9,
+                  "bin_hi": 1.0,
+                  "n": 0,
+                  "mean_p": null,
+                  "obs_rate": null,
+                  "ci_low": null,
+                  "ci_high": null
+                }
+              ],
+              "scoring": {
+                "margin_mae": 3.85,
+                "margin_rmse": 3.85,
+                "margin_bias": 3.85,
+                "total_mae": 8.81,
+                "total_rmse": 8.81,
+                "total_bias": 8.81
+              },
               "insufficient": true
             },
             "total": {
-              "n_games": 0,
-              "n_forecasts": 0,
+              "n_games": 1,
+              "n_forecasts": 1,
               "n_bets": 0,
               "record": {
                 "w": 0,
@@ -719,24 +1405,122 @@
               "mean_clv_points": null,
               "clv_beat_rate": null,
               "clv_coverage": null,
-              "brier": null,
-              "brier_market": null,
-              "brier_skill": null,
-              "log_loss": null,
-              "log_loss_market": null,
+              "brier": 0.285,
+              "brier_market": 0.2526,
+              "brier_skill": -0.1282,
+              "log_loss": 0.7633,
+              "log_loss_market": 0.6984,
               "ece": null,
               "ece_status": "insufficient",
               "cal_slope": null,
               "cal_intercept": null,
-              "reliability": [],
-              "scoring": {},
+              "reliability": [
+                {
+                  "bin_lo": 0.0,
+                  "bin_hi": 0.1,
+                  "n": 0,
+                  "mean_p": null,
+                  "obs_rate": null,
+                  "ci_low": null,
+                  "ci_high": null
+                },
+                {
+                  "bin_lo": 0.1,
+                  "bin_hi": 0.2,
+                  "n": 0,
+                  "mean_p": null,
+                  "obs_rate": null,
+                  "ci_low": null,
+                  "ci_high": null
+                },
+                {
+                  "bin_lo": 0.2,
+                  "bin_hi": 0.3,
+                  "n": 0,
+                  "mean_p": null,
+                  "obs_rate": null,
+                  "ci_low": null,
+                  "ci_high": null
+                },
+                {
+                  "bin_lo": 0.3,
+                  "bin_hi": 0.4,
+                  "n": 0,
+                  "mean_p": null,
+                  "obs_rate": null,
+                  "ci_low": null,
+                  "ci_high": null
+                },
+                {
+                  "bin_lo": 0.4,
+                  "bin_hi": 0.5,
+                  "n": 0,
+                  "mean_p": null,
+                  "obs_rate": null,
+                  "ci_low": null,
+                  "ci_high": null
+                },
+                {
+                  "bin_lo": 0.5,
+                  "bin_hi": 0.6,
+                  "n": 1,
+                  "mean_p": 0.5339,
+                  "obs_rate": 0.0,
+                  "ci_low": 0.0,
+                  "ci_high": 0.7935
+                },
+                {
+                  "bin_lo": 0.6,
+                  "bin_hi": 0.7,
+                  "n": 0,
+                  "mean_p": null,
+                  "obs_rate": null,
+                  "ci_low": null,
+                  "ci_high": null
+                },
+                {
+                  "bin_lo": 0.7,
+                  "bin_hi": 0.8,
+                  "n": 0,
+                  "mean_p": null,
+                  "obs_rate": null,
+                  "ci_low": null,
+                  "ci_high": null
+                },
+                {
+                  "bin_lo": 0.8,
+                  "bin_hi": 0.9,
+                  "n": 0,
+                  "mean_p": null,
+                  "obs_rate": null,
+                  "ci_low": null,
+                  "ci_high": null
+                },
+                {
+                  "bin_lo": 0.9,
+                  "bin_hi": 1.0,
+                  "n": 0,
+                  "mean_p": null,
+                  "obs_rate": null,
+                  "ci_low": null,
+                  "ci_high": null
+                }
+              ],
+              "scoring": {
+                "margin_mae": 3.85,
+                "margin_rmse": 3.85,
+                "margin_bias": 3.85,
+                "total_mae": 8.81,
+                "total_rmse": 8.81,
+                "total_bias": 8.81
+              },
               "insufficient": true
             }
           }
         },
         "season": {
-          "n_games": 0,
-          "n_forecasts": 0,
+          "n_games": 1,
+          "n_forecasts": 3,
           "n_bets": 0,
           "record": {
             "w": 0,
@@ -753,22 +1537,120 @@
           "mean_clv_points": null,
           "clv_beat_rate": null,
           "clv_coverage": null,
-          "brier": null,
-          "brier_market": null,
-          "brier_skill": null,
-          "log_loss": null,
-          "log_loss_market": null,
+          "brier": 0.2376,
+          "brier_market": 0.2077,
+          "brier_skill": -0.144,
+          "log_loss": 0.6645,
+          "log_loss_market": 0.6072,
           "ece": null,
           "ece_status": "insufficient",
           "cal_slope": null,
           "cal_intercept": null,
-          "reliability": [],
-          "scoring": {},
+          "reliability": [
+            {
+              "bin_lo": 0.0,
+              "bin_hi": 0.1,
+              "n": 0,
+              "mean_p": null,
+              "obs_rate": null,
+              "ci_low": null,
+              "ci_high": null
+            },
+            {
+              "bin_lo": 0.1,
+              "bin_hi": 0.2,
+              "n": 0,
+              "mean_p": null,
+              "obs_rate": null,
+              "ci_low": null,
+              "ci_high": null
+            },
+            {
+              "bin_lo": 0.2,
+              "bin_hi": 0.3,
+              "n": 0,
+              "mean_p": null,
+              "obs_rate": null,
+              "ci_low": null,
+              "ci_high": null
+            },
+            {
+              "bin_lo": 0.3,
+              "bin_hi": 0.4,
+              "n": 0,
+              "mean_p": null,
+              "obs_rate": null,
+              "ci_low": null,
+              "ci_high": null
+            },
+            {
+              "bin_lo": 0.4,
+              "bin_hi": 0.5,
+              "n": 0,
+              "mean_p": null,
+              "obs_rate": null,
+              "ci_low": null,
+              "ci_high": null
+            },
+            {
+              "bin_lo": 0.5,
+              "bin_hi": 0.6,
+              "n": 2,
+              "mean_p": 0.5532,
+              "obs_rate": 0.0,
+              "ci_low": 0.0,
+              "ci_high": 0.6576
+            },
+            {
+              "bin_lo": 0.6,
+              "bin_hi": 0.7,
+              "n": 1,
+              "mean_p": 0.6838,
+              "obs_rate": 1.0,
+              "ci_low": 0.2065,
+              "ci_high": 1.0
+            },
+            {
+              "bin_lo": 0.7,
+              "bin_hi": 0.8,
+              "n": 0,
+              "mean_p": null,
+              "obs_rate": null,
+              "ci_low": null,
+              "ci_high": null
+            },
+            {
+              "bin_lo": 0.8,
+              "bin_hi": 0.9,
+              "n": 0,
+              "mean_p": null,
+              "obs_rate": null,
+              "ci_low": null,
+              "ci_high": null
+            },
+            {
+              "bin_lo": 0.9,
+              "bin_hi": 1.0,
+              "n": 0,
+              "mean_p": null,
+              "obs_rate": null,
+              "ci_low": null,
+              "ci_high": null
+            }
+          ],
+          "scoring": {
+            "margin_mae": 3.85,
+            "margin_rmse": 3.85,
+            "margin_bias": 3.85,
+            "total_mae": 8.81,
+            "total_rmse": 8.81,
+            "total_bias": 8.81
+          },
           "insufficient": true,
           "by_market": {
             "moneyline": {
-              "n_games": 0,
-              "n_forecasts": 0,
+              "n_games": 1,
+              "n_forecasts": 1,
               "n_bets": 0,
               "record": {
                 "w": 0,
@@ -785,22 +1667,120 @@
               "mean_clv_points": null,
               "clv_beat_rate": null,
               "clv_coverage": null,
-              "brier": null,
-              "brier_market": null,
-              "brier_skill": null,
-              "log_loss": null,
-              "log_loss_market": null,
+              "brier": 0.1,
+              "brier_market": 0.1414,
+              "brier_skill": 0.2928,
+              "log_loss": 0.3802,
+              "log_loss_market": 0.4717,
               "ece": null,
               "ece_status": "insufficient",
               "cal_slope": null,
               "cal_intercept": null,
-              "reliability": [],
-              "scoring": {},
+              "reliability": [
+                {
+                  "bin_lo": 0.0,
+                  "bin_hi": 0.1,
+                  "n": 0,
+                  "mean_p": null,
+                  "obs_rate": null,
+                  "ci_low": null,
+                  "ci_high": null
+                },
+                {
+                  "bin_lo": 0.1,
+                  "bin_hi": 0.2,
+                  "n": 0,
+                  "mean_p": null,
+                  "obs_rate": null,
+                  "ci_low": null,
+                  "ci_high": null
+                },
+                {
+                  "bin_lo": 0.2,
+                  "bin_hi": 0.3,
+                  "n": 0,
+                  "mean_p": null,
+                  "obs_rate": null,
+                  "ci_low": null,
+                  "ci_high": null
+                },
+                {
+                  "bin_lo": 0.3,
+                  "bin_hi": 0.4,
+                  "n": 0,
+                  "mean_p": null,
+                  "obs_rate": null,
+                  "ci_low": null,
+                  "ci_high": null
+                },
+                {
+                  "bin_lo": 0.4,
+                  "bin_hi": 0.5,
+                  "n": 0,
+                  "mean_p": null,
+                  "obs_rate": null,
+                  "ci_low": null,
+                  "ci_high": null
+                },
+                {
+                  "bin_lo": 0.5,
+                  "bin_hi": 0.6,
+                  "n": 0,
+                  "mean_p": null,
+                  "obs_rate": null,
+                  "ci_low": null,
+                  "ci_high": null
+                },
+                {
+                  "bin_lo": 0.6,
+                  "bin_hi": 0.7,
+                  "n": 1,
+                  "mean_p": 0.6838,
+                  "obs_rate": 1.0,
+                  "ci_low": 0.2065,
+                  "ci_high": 1.0
+                },
+                {
+                  "bin_lo": 0.7,
+                  "bin_hi": 0.8,
+                  "n": 0,
+                  "mean_p": null,
+                  "obs_rate": null,
+                  "ci_low": null,
+                  "ci_high": null
+                },
+                {
+                  "bin_lo": 0.8,
+                  "bin_hi": 0.9,
+                  "n": 0,
+                  "mean_p": null,
+                  "obs_rate": null,
+                  "ci_low": null,
+                  "ci_high": null
+                },
+                {
+                  "bin_lo": 0.9,
+                  "bin_hi": 1.0,
+                  "n": 0,
+                  "mean_p": null,
+                  "obs_rate": null,
+                  "ci_low": null,
+                  "ci_high": null
+                }
+              ],
+              "scoring": {
+                "margin_mae": 3.85,
+                "margin_rmse": 3.85,
+                "margin_bias": 3.85,
+                "total_mae": 8.81,
+                "total_rmse": 8.81,
+                "total_bias": 8.81
+              },
               "insufficient": true
             },
             "spread": {
-              "n_games": 0,
-              "n_forecasts": 0,
+              "n_games": 1,
+              "n_forecasts": 1,
               "n_bets": 0,
               "record": {
                 "w": 0,
@@ -817,22 +1797,120 @@
               "mean_clv_points": null,
               "clv_beat_rate": null,
               "clv_coverage": null,
-              "brier": null,
-              "brier_market": null,
-              "brier_skill": null,
-              "log_loss": null,
-              "log_loss_market": null,
+              "brier": 0.3279,
+              "brier_market": 0.2291,
+              "brier_skill": -0.4311,
+              "log_loss": 0.85,
+              "log_loss_market": 0.6513,
               "ece": null,
               "ece_status": "insufficient",
               "cal_slope": null,
               "cal_intercept": null,
-              "reliability": [],
-              "scoring": {},
+              "reliability": [
+                {
+                  "bin_lo": 0.0,
+                  "bin_hi": 0.1,
+                  "n": 0,
+                  "mean_p": null,
+                  "obs_rate": null,
+                  "ci_low": null,
+                  "ci_high": null
+                },
+                {
+                  "bin_lo": 0.1,
+                  "bin_hi": 0.2,
+                  "n": 0,
+                  "mean_p": null,
+                  "obs_rate": null,
+                  "ci_low": null,
+                  "ci_high": null
+                },
+                {
+                  "bin_lo": 0.2,
+                  "bin_hi": 0.3,
+                  "n": 0,
+                  "mean_p": null,
+                  "obs_rate": null,
+                  "ci_low": null,
+                  "ci_high": null
+                },
+                {
+                  "bin_lo": 0.3,
+                  "bin_hi": 0.4,
+                  "n": 0,
+                  "mean_p": null,
+                  "obs_rate": null,
+                  "ci_low": null,
+                  "ci_high": null
+                },
+                {
+                  "bin_lo": 0.4,
+                  "bin_hi": 0.5,
+                  "n": 0,
+                  "mean_p": null,
+                  "obs_rate": null,
+                  "ci_low": null,
+                  "ci_high": null
+                },
+                {
+                  "bin_lo": 0.5,
+                  "bin_hi": 0.6,
+                  "n": 1,
+                  "mean_p": 0.5726,
+                  "obs_rate": 0.0,
+                  "ci_low": 0.0,
+                  "ci_high": 0.7935
+                },
+                {
+                  "bin_lo": 0.6,
+                  "bin_hi": 0.7,
+                  "n": 0,
+                  "mean_p": null,
+                  "obs_rate": null,
+                  "ci_low": null,
+                  "ci_high": null
+                },
+                {
+                  "bin_lo": 0.7,
+                  "bin_hi": 0.8,
+                  "n": 0,
+                  "mean_p": null,
+                  "obs_rate": null,
+                  "ci_low": null,
+                  "ci_high": null
+                },
+                {
+                  "bin_lo": 0.8,
+                  "bin_hi": 0.9,
+                  "n": 0,
+                  "mean_p": null,
+                  "obs_rate": null,
+                  "ci_low": null,
+                  "ci_high": null
+                },
+                {
+                  "bin_lo": 0.9,
+                  "bin_hi": 1.0,
+                  "n": 0,
+                  "mean_p": null,
+                  "obs_rate": null,
+                  "ci_low": null,
+                  "ci_high": null
+                }
+              ],
+              "scoring": {
+                "margin_mae": 3.85,
+                "margin_rmse": 3.85,
+                "margin_bias": 3.85,
+                "total_mae": 8.81,
+                "total_rmse": 8.81,
+                "total_bias": 8.81
+              },
               "insufficient": true
             },
             "total": {
-              "n_games": 0,
-              "n_forecasts": 0,
+              "n_games": 1,
+              "n_forecasts": 1,
               "n_bets": 0,
               "record": {
                 "w": 0,
@@ -849,17 +1927,115 @@
               "mean_clv_points": null,
               "clv_beat_rate": null,
               "clv_coverage": null,
-              "brier": null,
-              "brier_market": null,
-              "brier_skill": null,
-              "log_loss": null,
-              "log_loss_market": null,
+              "brier": 0.285,
+              "brier_market": 0.2526,
+              "brier_skill": -0.1282,
+              "log_loss": 0.7633,
+              "log_loss_market": 0.6984,
               "ece": null,
               "ece_status": "insufficient",
               "cal_slope": null,
               "cal_intercept": null,
-              "reliability": [],
-              "scoring": {},
+              "reliability": [
+                {
+                  "bin_lo": 0.0,
+                  "bin_hi": 0.1,
+                  "n": 0,
+                  "mean_p": null,
+                  "obs_rate": null,
+                  "ci_low": null,
+                  "ci_high": null
+                },
+                {
+                  "bin_lo": 0.1,
+                  "bin_hi": 0.2,
+                  "n": 0,
+                  "mean_p": null,
+                  "obs_rate": null,
+                  "ci_low": null,
+                  "ci_high": null
+                },
+                {
+                  "bin_lo": 0.2,
+                  "bin_hi": 0.3,
+                  "n": 0,
+                  "mean_p": null,
+                  "obs_rate": null,
+                  "ci_low": null,
+                  "ci_high": null
+                },
+                {
+                  "bin_lo": 0.3,
+                  "bin_hi": 0.4,
+                  "n": 0,
+                  "mean_p": null,
+                  "obs_rate": null,
+                  "ci_low": null,
+                  "ci_high": null
+                },
+                {
+                  "bin_lo": 0.4,
+                  "bin_hi": 0.5,
+                  "n": 0,
+                  "mean_p": null,
+                  "obs_rate": null,
+                  "ci_low": null,
+                  "ci_high": null
+                },
+                {
+                  "bin_lo": 0.5,
+                  "bin_hi": 0.6,
+                  "n": 1,
+                  "mean_p": 0.5339,
+                  "obs_rate": 0.0,
+                  "ci_low": 0.0,
+                  "ci_high": 0.7935
+                },
+                {
+                  "bin_lo": 0.6,
+                  "bin_hi": 0.7,
+                  "n": 0,
+                  "mean_p": null,
+                  "obs_rate": null,
+                  "ci_low": null,
+                  "ci_high": null
+                },
+                {
+                  "bin_lo": 0.7,
+                  "bin_hi": 0.8,
+                  "n": 0,
+                  "mean_p": null,
+                  "obs_rate": null,
+                  "ci_low": null,
+                  "ci_high": null
+                },
+                {
+                  "bin_lo": 0.8,
+                  "bin_hi": 0.9,
+                  "n": 0,
+                  "mean_p": null,
+                  "obs_rate": null,
+                  "ci_low": null,
+                  "ci_high": null
+                },
+                {
+                  "bin_lo": 0.9,
+                  "bin_hi": 1.0,
+                  "n": 0,
+                  "mean_p": null,
+                  "obs_rate": null,
+                  "ci_low": null,
+                  "ci_high": null
+                }
+              ],
+              "scoring": {
+                "margin_mae": 3.85,
+                "margin_rmse": 3.85,
+                "margin_bias": 3.85,
+                "total_mae": 8.81,
+                "total_rmse": 8.81,
+                "total_bias": 8.81
+              },
               "insufficient": true
             }
           }
@@ -867,8 +2043,8 @@
       },
       "nba": {
         "7d": {
-          "n_games": 1,
-          "n_forecasts": 3,
+          "n_games": 2,
+          "n_forecasts": 6,
           "n_bets": 0,
           "record": {
             "w": 0,
@@ -885,15 +2061,15 @@
           "mean_clv_points": null,
           "clv_beat_rate": null,
           "clv_coverage": null,
-          "brier": 0.22,
-          "brier_market": 0.2064,
-          "brier_skill": -0.0512,
-          "log_loss": 0.6288,
-          "log_loss_market": 0.6046,
+          "brier": 0.2019,
+          "brier_market": 0.2045,
+          "brier_skill": 0.0365,
+          "log_loss": 0.5916,
+          "log_loss_market": 0.5997,
           "ece": null,
           "ece_status": "insufficient",
-          "cal_slope": null,
-          "cal_intercept": null,
+          "cal_slope": 2.7633,
+          "cal_intercept": 0.073,
           "reliability": [
             {
               "bin_lo": 0.0,
@@ -943,11 +2119,11 @@
             {
               "bin_lo": 0.5,
               "bin_hi": 0.6,
-              "n": 0,
-              "mean_p": null,
-              "obs_rate": null,
-              "ci_low": null,
-              "ci_high": null
+              "n": 2,
+              "mean_p": 0.5332,
+              "obs_rate": 0.5,
+              "ci_low": 0.0945,
+              "ci_high": 0.9055
             },
             {
               "bin_lo": 0.6,
@@ -961,11 +2137,11 @@
             {
               "bin_lo": 0.7,
               "bin_hi": 0.8,
-              "n": 0,
-              "mean_p": null,
-              "obs_rate": null,
-              "ci_low": null,
-              "ci_high": null
+              "n": 1,
+              "mean_p": 0.71,
+              "obs_rate": 1.0,
+              "ci_low": 0.2065,
+              "ci_high": 1.0
             },
             {
               "bin_lo": 0.8,
@@ -987,18 +2163,18 @@
             }
           ],
           "scoring": {
-            "margin_mae": 5.14,
-            "margin_rmse": 5.14,
-            "margin_bias": -5.14,
-            "total_mae": 26.86,
-            "total_rmse": 26.86,
-            "total_bias": 26.86
+            "margin_mae": 21.525,
+            "margin_rmse": 27.052,
+            "margin_bias": -21.525,
+            "total_mae": 19.08,
+            "total_rmse": 20.605,
+            "total_bias": 19.08
           },
           "insufficient": true,
           "by_market": {
             "moneyline": {
-              "n_games": 1,
-              "n_forecasts": 1,
+              "n_games": 2,
+              "n_forecasts": 2,
               "n_bets": 0,
               "record": {
                 "w": 0,
@@ -1015,11 +2191,11 @@
               "mean_clv_points": null,
               "clv_beat_rate": null,
               "clv_coverage": null,
-              "brier": 0.0957,
-              "brier_market": 0.1584,
-              "brier_skill": 0.396,
-              "log_loss": 0.3701,
-              "log_loss_market": 0.5076,
+              "brier": 0.0899,
+              "brier_market": 0.1343,
+              "brier_skill": 0.3308,
+              "log_loss": 0.3563,
+              "log_loss_market": 0.4555,
               "ece": null,
               "ece_status": "insufficient",
               "cal_slope": null,
@@ -1091,11 +2267,11 @@
                 {
                   "bin_lo": 0.7,
                   "bin_hi": 0.8,
-                  "n": 0,
-                  "mean_p": null,
-                  "obs_rate": null,
-                  "ci_low": null,
-                  "ci_high": null
+                  "n": 1,
+                  "mean_p": 0.71,
+                  "obs_rate": 1.0,
+                  "ci_low": 0.2065,
+                  "ci_high": 1.0
                 },
                 {
                   "bin_lo": 0.8,
@@ -1117,18 +2293,18 @@
                 }
               ],
               "scoring": {
-                "margin_mae": 5.14,
-                "margin_rmse": 5.14,
-                "margin_bias": -5.14,
-                "total_mae": 26.86,
-                "total_rmse": 26.86,
-                "total_bias": 26.86
+                "margin_mae": 21.525,
+                "margin_rmse": 27.052,
+                "margin_bias": -21.525,
+                "total_mae": 19.08,
+                "total_rmse": 20.605,
+                "total_bias": 19.08
               },
               "insufficient": true
             },
             "spread": {
-              "n_games": 1,
-              "n_forecasts": 1,
+              "n_games": 2,
+              "n_forecasts": 2,
               "n_bets": 0,
               "record": {
                 "w": 0,
@@ -1145,11 +2321,11 @@
               "mean_clv_points": null,
               "clv_beat_rate": null,
               "clv_coverage": null,
-              "brier": 0.3381,
-              "brier_market": 0.2543,
-              "brier_skill": -0.3298,
-              "log_loss": 0.8711,
-              "log_loss_market": 0.7017,
+              "brier": 0.2699,
+              "brier_market": 0.2527,
+              "brier_skill": -0.0679,
+              "log_loss": 0.7335,
+              "log_loss_market": 0.6986,
               "ece": null,
               "ece_status": "insufficient",
               "cal_slope": null,
@@ -1203,11 +2379,11 @@
                 {
                   "bin_lo": 0.5,
                   "bin_hi": 0.6,
-                  "n": 0,
-                  "mean_p": null,
-                  "obs_rate": null,
-                  "ci_low": null,
-                  "ci_high": null
+                  "n": 1,
+                  "mean_p": 0.551,
+                  "obs_rate": 1.0,
+                  "ci_low": 0.2065,
+                  "ci_high": 1.0
                 },
                 {
                   "bin_lo": 0.6,
@@ -1247,18 +2423,18 @@
                 }
               ],
               "scoring": {
-                "margin_mae": 5.14,
-                "margin_rmse": 5.14,
-                "margin_bias": -5.14,
-                "total_mae": 26.86,
-                "total_rmse": 26.86,
-                "total_bias": 26.86
+                "margin_mae": 21.525,
+                "margin_rmse": 27.052,
+                "margin_bias": -21.525,
+                "total_mae": 19.08,
+                "total_rmse": 20.605,
+                "total_bias": 19.08
               },
               "insufficient": true
             },
             "total": {
-              "n_games": 1,
-              "n_forecasts": 1,
+              "n_games": 2,
+              "n_forecasts": 2,
               "n_bets": 0,
               "record": {
                 "w": 0,
@@ -1275,11 +2451,11 @@
               "mean_clv_points": null,
               "clv_beat_rate": null,
               "clv_coverage": null,
-              "brier": 0.226,
-              "brier_market": null,
-              "brier_skill": null,
-              "log_loss": 0.6452,
-              "log_loss_market": null,
+              "brier": 0.2459,
+              "brier_market": 0.2484,
+              "brier_skill": -0.0693,
+              "log_loss": 0.6849,
+              "log_loss_market": 0.69,
               "ece": null,
               "ece_status": "insufficient",
               "cal_slope": null,
@@ -1333,11 +2509,11 @@
                 {
                   "bin_lo": 0.5,
                   "bin_hi": 0.6,
-                  "n": 0,
-                  "mean_p": null,
-                  "obs_rate": null,
-                  "ci_low": null,
-                  "ci_high": null
+                  "n": 1,
+                  "mean_p": 0.5154,
+                  "obs_rate": 0.0,
+                  "ci_low": 0.0,
+                  "ci_high": 0.7935
                 },
                 {
                   "bin_lo": 0.6,
@@ -1377,20 +2553,20 @@
                 }
               ],
               "scoring": {
-                "margin_mae": 5.14,
-                "margin_rmse": 5.14,
-                "margin_bias": -5.14,
-                "total_mae": 26.86,
-                "total_rmse": 26.86,
-                "total_bias": 26.86
+                "margin_mae": 21.525,
+                "margin_rmse": 27.052,
+                "margin_bias": -21.525,
+                "total_mae": 19.08,
+                "total_rmse": 20.605,
+                "total_bias": 19.08
               },
               "insufficient": true
             }
           }
         },
         "30d": {
-          "n_games": 1,
-          "n_forecasts": 3,
+          "n_games": 2,
+          "n_forecasts": 6,
           "n_bets": 0,
           "record": {
             "w": 0,
@@ -1407,15 +2583,15 @@
           "mean_clv_points": null,
           "clv_beat_rate": null,
           "clv_coverage": null,
-          "brier": 0.22,
-          "brier_market": 0.2064,
-          "brier_skill": -0.0512,
-          "log_loss": 0.6288,
-          "log_loss_market": 0.6046,
+          "brier": 0.2019,
+          "brier_market": 0.2045,
+          "brier_skill": 0.0365,
+          "log_loss": 0.5916,
+          "log_loss_market": 0.5997,
           "ece": null,
           "ece_status": "insufficient",
-          "cal_slope": null,
-          "cal_intercept": null,
+          "cal_slope": 2.7633,
+          "cal_intercept": 0.073,
           "reliability": [
             {
               "bin_lo": 0.0,
@@ -1465,11 +2641,11 @@
             {
               "bin_lo": 0.5,
               "bin_hi": 0.6,
-              "n": 0,
-              "mean_p": null,
-              "obs_rate": null,
-              "ci_low": null,
-              "ci_high": null
+              "n": 2,
+              "mean_p": 0.5332,
+              "obs_rate": 0.5,
+              "ci_low": 0.0945,
+              "ci_high": 0.9055
             },
             {
               "bin_lo": 0.6,
@@ -1483,11 +2659,11 @@
             {
               "bin_lo": 0.7,
               "bin_hi": 0.8,
-              "n": 0,
-              "mean_p": null,
-              "obs_rate": null,
-              "ci_low": null,
-              "ci_high": null
+              "n": 1,
+              "mean_p": 0.71,
+              "obs_rate": 1.0,
+              "ci_low": 0.2065,
+              "ci_high": 1.0
             },
             {
               "bin_lo": 0.8,
@@ -1509,18 +2685,18 @@
             }
           ],
           "scoring": {
-            "margin_mae": 5.14,
-            "margin_rmse": 5.14,
-            "margin_bias": -5.14,
-            "total_mae": 26.86,
-            "total_rmse": 26.86,
-            "total_bias": 26.86
+            "margin_mae": 21.525,
+            "margin_rmse": 27.052,
+            "margin_bias": -21.525,
+            "total_mae": 19.08,
+            "total_rmse": 20.605,
+            "total_bias": 19.08
           },
           "insufficient": true,
           "by_market": {
             "moneyline": {
-              "n_games": 1,
-              "n_forecasts": 1,
+              "n_games": 2,
+              "n_forecasts": 2,
               "n_bets": 0,
               "record": {
                 "w": 0,
@@ -1537,11 +2713,11 @@
               "mean_clv_points": null,
               "clv_beat_rate": null,
               "clv_coverage": null,
-              "brier": 0.0957,
-              "brier_market": 0.1584,
-              "brier_skill": 0.396,
-              "log_loss": 0.3701,
-              "log_loss_market": 0.5076,
+              "brier": 0.0899,
+              "brier_market": 0.1343,
+              "brier_skill": 0.3308,
+              "log_loss": 0.3563,
+              "log_loss_market": 0.4555,
               "ece": null,
               "ece_status": "insufficient",
               "cal_slope": null,
@@ -1613,11 +2789,11 @@
                 {
                   "bin_lo": 0.7,
                   "bin_hi": 0.8,
-                  "n": 0,
-                  "mean_p": null,
-                  "obs_rate": null,
-                  "ci_low": null,
-                  "ci_high": null
+                  "n": 1,
+                  "mean_p": 0.71,
+                  "obs_rate": 1.0,
+                  "ci_low": 0.2065,
+                  "ci_high": 1.0
                 },
                 {
                   "bin_lo": 0.8,
@@ -1639,18 +2815,18 @@
                 }
               ],
               "scoring": {
-                "margin_mae": 5.14,
-                "margin_rmse": 5.14,
-                "margin_bias": -5.14,
-                "total_mae": 26.86,
-                "total_rmse": 26.86,
-                "total_bias": 26.86
+                "margin_mae": 21.525,
+                "margin_rmse": 27.052,
+                "margin_bias": -21.525,
+                "total_mae": 19.08,
+                "total_rmse": 20.605,
+                "total_bias": 19.08
               },
               "insufficient": true
             },
             "spread": {
-              "n_games": 1,
-              "n_forecasts": 1,
+              "n_games": 2,
+              "n_forecasts": 2,
               "n_bets": 0,
               "record": {
                 "w": 0,
@@ -1667,11 +2843,11 @@
               "mean_clv_points": null,
               "clv_beat_rate": null,
               "clv_coverage": null,
-              "brier": 0.3381,
-              "brier_market": 0.2543,
-              "brier_skill": -0.3298,
-              "log_loss": 0.8711,
-              "log_loss_market": 0.7017,
+              "brier": 0.2699,
+              "brier_market": 0.2527,
+              "brier_skill": -0.0679,
+              "log_loss": 0.7335,
+              "log_loss_market": 0.6986,
               "ece": null,
               "ece_status": "insufficient",
               "cal_slope": null,
@@ -1725,11 +2901,11 @@
                 {
                   "bin_lo": 0.5,
                   "bin_hi": 0.6,
-                  "n": 0,
-                  "mean_p": null,
-                  "obs_rate": null,
-                  "ci_low": null,
-                  "ci_high": null
+                  "n": 1,
+                  "mean_p": 0.551,
+                  "obs_rate": 1.0,
+                  "ci_low": 0.2065,
+                  "ci_high": 1.0
                 },
                 {
                   "bin_lo": 0.6,
@@ -1769,18 +2945,18 @@
                 }
               ],
               "scoring": {
-                "margin_mae": 5.14,
-                "margin_rmse": 5.14,
-                "margin_bias": -5.14,
-                "total_mae": 26.86,
-                "total_rmse": 26.86,
-                "total_bias": 26.86
+                "margin_mae": 21.525,
+                "margin_rmse": 27.052,
+                "margin_bias": -21.525,
+                "total_mae": 19.08,
+                "total_rmse": 20.605,
+                "total_bias": 19.08
               },
               "insufficient": true
             },
             "total": {
-              "n_games": 1,
-              "n_forecasts": 1,
+              "n_games": 2,
+              "n_forecasts": 2,
               "n_bets": 0,
               "record": {
                 "w": 0,
@@ -1797,11 +2973,11 @@
               "mean_clv_points": null,
               "clv_beat_rate": null,
               "clv_coverage": null,
-              "brier": 0.226,
-              "brier_market": null,
-              "brier_skill": null,
-              "log_loss": 0.6452,
-              "log_loss_market": null,
+              "brier": 0.2459,
+              "brier_market": 0.2484,
+              "brier_skill": -0.0693,
+              "log_loss": 0.6849,
+              "log_loss_market": 0.69,
               "ece": null,
               "ece_status": "insufficient",
               "cal_slope": null,
@@ -1855,11 +3031,11 @@
                 {
                   "bin_lo": 0.5,
                   "bin_hi": 0.6,
-                  "n": 0,
-                  "mean_p": null,
-                  "obs_rate": null,
-                  "ci_low": null,
-                  "ci_high": null
+                  "n": 1,
+                  "mean_p": 0.5154,
+                  "obs_rate": 0.0,
+                  "ci_low": 0.0,
+                  "ci_high": 0.7935
                 },
                 {
                   "bin_lo": 0.6,
@@ -1899,20 +3075,20 @@
                 }
               ],
               "scoring": {
-                "margin_mae": 5.14,
-                "margin_rmse": 5.14,
-                "margin_bias": -5.14,
-                "total_mae": 26.86,
-                "total_rmse": 26.86,
-                "total_bias": 26.86
+                "margin_mae": 21.525,
+                "margin_rmse": 27.052,
+                "margin_bias": -21.525,
+                "total_mae": 19.08,
+                "total_rmse": 20.605,
+                "total_bias": 19.08
               },
               "insufficient": true
             }
           }
         },
         "season": {
-          "n_games": 1,
-          "n_forecasts": 3,
+          "n_games": 2,
+          "n_forecasts": 6,
           "n_bets": 0,
           "record": {
             "w": 0,
@@ -1929,15 +3105,15 @@
           "mean_clv_points": null,
           "clv_beat_rate": null,
           "clv_coverage": null,
-          "brier": 0.22,
-          "brier_market": 0.2064,
-          "brier_skill": -0.0512,
-          "log_loss": 0.6288,
-          "log_loss_market": 0.6046,
+          "brier": 0.2019,
+          "brier_market": 0.2045,
+          "brier_skill": 0.0365,
+          "log_loss": 0.5916,
+          "log_loss_market": 0.5997,
           "ece": null,
           "ece_status": "insufficient",
-          "cal_slope": null,
-          "cal_intercept": null,
+          "cal_slope": 2.7633,
+          "cal_intercept": 0.073,
           "reliability": [
             {
               "bin_lo": 0.0,
@@ -1987,11 +3163,11 @@
             {
               "bin_lo": 0.5,
               "bin_hi": 0.6,
-              "n": 0,
-              "mean_p": null,
-              "obs_rate": null,
-              "ci_low": null,
-              "ci_high": null
+              "n": 2,
+              "mean_p": 0.5332,
+              "obs_rate": 0.5,
+              "ci_low": 0.0945,
+              "ci_high": 0.9055
             },
             {
               "bin_lo": 0.6,
@@ -2005,11 +3181,11 @@
             {
               "bin_lo": 0.7,
               "bin_hi": 0.8,
-              "n": 0,
-              "mean_p": null,
-              "obs_rate": null,
-              "ci_low": null,
-              "ci_high": null
+              "n": 1,
+              "mean_p": 0.71,
+              "obs_rate": 1.0,
+              "ci_low": 0.2065,
+              "ci_high": 1.0
             },
             {
               "bin_lo": 0.8,
@@ -2031,18 +3207,18 @@
             }
           ],
           "scoring": {
-            "margin_mae": 5.14,
-            "margin_rmse": 5.14,
-            "margin_bias": -5.14,
-            "total_mae": 26.86,
-            "total_rmse": 26.86,
-            "total_bias": 26.86
+            "margin_mae": 21.525,
+            "margin_rmse": 27.052,
+            "margin_bias": -21.525,
+            "total_mae": 19.08,
+            "total_rmse": 20.605,
+            "total_bias": 19.08
           },
           "insufficient": true,
           "by_market": {
             "moneyline": {
-              "n_games": 1,
-              "n_forecasts": 1,
+              "n_games": 2,
+              "n_forecasts": 2,
               "n_bets": 0,
               "record": {
                 "w": 0,
@@ -2059,11 +3235,11 @@
               "mean_clv_points": null,
               "clv_beat_rate": null,
               "clv_coverage": null,
-              "brier": 0.0957,
-              "brier_market": 0.1584,
-              "brier_skill": 0.396,
-              "log_loss": 0.3701,
-              "log_loss_market": 0.5076,
+              "brier": 0.0899,
+              "brier_market": 0.1343,
+              "brier_skill": 0.3308,
+              "log_loss": 0.3563,
+              "log_loss_market": 0.4555,
               "ece": null,
               "ece_status": "insufficient",
               "cal_slope": null,
@@ -2135,11 +3311,11 @@
                 {
                   "bin_lo": 0.7,
                   "bin_hi": 0.8,
-                  "n": 0,
-                  "mean_p": null,
-                  "obs_rate": null,
-                  "ci_low": null,
-                  "ci_high": null
+                  "n": 1,
+                  "mean_p": 0.71,
+                  "obs_rate": 1.0,
+                  "ci_low": 0.2065,
+                  "ci_high": 1.0
                 },
                 {
                   "bin_lo": 0.8,
@@ -2161,18 +3337,18 @@
                 }
               ],
               "scoring": {
-                "margin_mae": 5.14,
-                "margin_rmse": 5.14,
-                "margin_bias": -5.14,
-                "total_mae": 26.86,
-                "total_rmse": 26.86,
-                "total_bias": 26.86
+                "margin_mae": 21.525,
+                "margin_rmse": 27.052,
+                "margin_bias": -21.525,
+                "total_mae": 19.08,
+                "total_rmse": 20.605,
+                "total_bias": 19.08
               },
               "insufficient": true
             },
             "spread": {
-              "n_games": 1,
-              "n_forecasts": 1,
+              "n_games": 2,
+              "n_forecasts": 2,
               "n_bets": 0,
               "record": {
                 "w": 0,
@@ -2189,11 +3365,11 @@
               "mean_clv_points": null,
               "clv_beat_rate": null,
               "clv_coverage": null,
-              "brier": 0.3381,
-              "brier_market": 0.2543,
-              "brier_skill": -0.3298,
-              "log_loss": 0.8711,
-              "log_loss_market": 0.7017,
+              "brier": 0.2699,
+              "brier_market": 0.2527,
+              "brier_skill": -0.0679,
+              "log_loss": 0.7335,
+              "log_loss_market": 0.6986,
               "ece": null,
               "ece_status": "insufficient",
               "cal_slope": null,
@@ -2247,11 +3423,11 @@
                 {
                   "bin_lo": 0.5,
                   "bin_hi": 0.6,
-                  "n": 0,
-                  "mean_p": null,
-                  "obs_rate": null,
-                  "ci_low": null,
-                  "ci_high": null
+                  "n": 1,
+                  "mean_p": 0.551,
+                  "obs_rate": 1.0,
+                  "ci_low": 0.2065,
+                  "ci_high": 1.0
                 },
                 {
                   "bin_lo": 0.6,
@@ -2291,18 +3467,18 @@
                 }
               ],
               "scoring": {
-                "margin_mae": 5.14,
-                "margin_rmse": 5.14,
-                "margin_bias": -5.14,
-                "total_mae": 26.86,
-                "total_rmse": 26.86,
-                "total_bias": 26.86
+                "margin_mae": 21.525,
+                "margin_rmse": 27.052,
+                "margin_bias": -21.525,
+                "total_mae": 19.08,
+                "total_rmse": 20.605,
+                "total_bias": 19.08
               },
               "insufficient": true
             },
             "total": {
-              "n_games": 1,
-              "n_forecasts": 1,
+              "n_games": 2,
+              "n_forecasts": 2,
               "n_bets": 0,
               "record": {
                 "w": 0,
@@ -2319,11 +3495,11 @@
               "mean_clv_points": null,
               "clv_beat_rate": null,
               "clv_coverage": null,
-              "brier": 0.226,
-              "brier_market": null,
-              "brier_skill": null,
-              "log_loss": 0.6452,
-              "log_loss_market": null,
+              "brier": 0.2459,
+              "brier_market": 0.2484,
+              "brier_skill": -0.0693,
+              "log_loss": 0.6849,
+              "log_loss_market": 0.69,
               "ece": null,
               "ece_status": "insufficient",
               "cal_slope": null,
@@ -2377,11 +3553,11 @@
                 {
                   "bin_lo": 0.5,
                   "bin_hi": 0.6,
-                  "n": 0,
-                  "mean_p": null,
-                  "obs_rate": null,
-                  "ci_low": null,
-                  "ci_high": null
+                  "n": 1,
+                  "mean_p": 0.5154,
+                  "obs_rate": 0.0,
+                  "ci_low": 0.0,
+                  "ci_high": 0.7935
                 },
                 {
                   "bin_lo": 0.6,
@@ -2421,12 +3597,12 @@
                 }
               ],
               "scoring": {
-                "margin_mae": 5.14,
-                "margin_rmse": 5.14,
-                "margin_bias": -5.14,
-                "total_mae": 26.86,
-                "total_rmse": 26.86,
-                "total_bias": 26.86
+                "margin_mae": 21.525,
+                "margin_rmse": 27.052,
+                "margin_bias": -21.525,
+                "total_mae": 19.08,
+                "total_rmse": 20.605,
+                "total_bias": 19.08
               },
               "insufficient": true
             }
@@ -3350,8 +4526,8 @@
     },
     "by_market": {
       "moneyline": {
-        "n_games": 1,
-        "n_forecasts": 1,
+        "n_games": 3,
+        "n_forecasts": 3,
         "n_bets": 0,
         "record": {
           "w": 0,
@@ -3368,11 +4544,11 @@
         "mean_clv_points": null,
         "clv_beat_rate": null,
         "clv_coverage": null,
-        "brier": 0.0957,
-        "brier_market": 0.1584,
-        "brier_skill": 0.396,
-        "log_loss": 0.3701,
-        "log_loss_market": 0.5076,
+        "brier": 0.0933,
+        "brier_market": 0.1367,
+        "brier_skill": 0.3177,
+        "log_loss": 0.3642,
+        "log_loss_market": 0.4609,
         "ece": null,
         "ece_status": "insufficient",
         "cal_slope": null,
@@ -3435,20 +4611,20 @@
           {
             "bin_lo": 0.6,
             "bin_hi": 0.7,
-            "n": 0,
-            "mean_p": null,
-            "obs_rate": null,
-            "ci_low": null,
-            "ci_high": null
+            "n": 1,
+            "mean_p": 0.6838,
+            "obs_rate": 1.0,
+            "ci_low": 0.2065,
+            "ci_high": 1.0
           },
           {
             "bin_lo": 0.7,
             "bin_hi": 0.8,
-            "n": 0,
-            "mean_p": null,
-            "obs_rate": null,
-            "ci_low": null,
-            "ci_high": null
+            "n": 1,
+            "mean_p": 0.71,
+            "obs_rate": 1.0,
+            "ci_low": 0.2065,
+            "ci_high": 1.0
           },
           {
             "bin_lo": 0.8,
@@ -3470,18 +4646,18 @@
           }
         ],
         "scoring": {
-          "margin_mae": 5.14,
-          "margin_rmse": 5.14,
-          "margin_bias": -5.14,
-          "total_mae": 26.86,
-          "total_rmse": 26.86,
-          "total_bias": 26.86
+          "margin_mae": 15.633,
+          "margin_rmse": 22.199,
+          "margin_bias": -13.067,
+          "total_mae": 15.657,
+          "total_rmse": 17.576,
+          "total_bias": 15.657
         },
         "insufficient": true
       },
       "spread": {
-        "n_games": 1,
-        "n_forecasts": 1,
+        "n_games": 3,
+        "n_forecasts": 3,
         "n_bets": 0,
         "record": {
           "w": 0,
@@ -3498,11 +4674,11 @@
         "mean_clv_points": null,
         "clv_beat_rate": null,
         "clv_coverage": null,
-        "brier": 0.3381,
-        "brier_market": 0.2543,
-        "brier_skill": -0.3298,
-        "log_loss": 0.8711,
-        "log_loss_market": 0.7017,
+        "brier": 0.2892,
+        "brier_market": 0.2449,
+        "brier_skill": -0.1811,
+        "log_loss": 0.7724,
+        "log_loss_market": 0.6828,
         "ece": null,
         "ece_status": "insufficient",
         "cal_slope": null,
@@ -3556,11 +4732,11 @@
           {
             "bin_lo": 0.5,
             "bin_hi": 0.6,
-            "n": 0,
-            "mean_p": null,
-            "obs_rate": null,
-            "ci_low": null,
-            "ci_high": null
+            "n": 2,
+            "mean_p": 0.5618,
+            "obs_rate": 0.5,
+            "ci_low": 0.0945,
+            "ci_high": 0.9055
           },
           {
             "bin_lo": 0.6,
@@ -3600,18 +4776,18 @@
           }
         ],
         "scoring": {
-          "margin_mae": 5.14,
-          "margin_rmse": 5.14,
-          "margin_bias": -5.14,
-          "total_mae": 26.86,
-          "total_rmse": 26.86,
-          "total_bias": 26.86
+          "margin_mae": 15.633,
+          "margin_rmse": 22.199,
+          "margin_bias": -13.067,
+          "total_mae": 15.657,
+          "total_rmse": 17.576,
+          "total_bias": 15.657
         },
         "insufficient": true
       },
       "total": {
-        "n_games": 1,
-        "n_forecasts": 1,
+        "n_games": 3,
+        "n_forecasts": 3,
         "n_bets": 0,
         "record": {
           "w": 0,
@@ -3628,11 +4804,11 @@
         "mean_clv_points": null,
         "clv_beat_rate": null,
         "clv_coverage": null,
-        "brier": 0.226,
-        "brier_market": null,
-        "brier_skill": null,
-        "log_loss": 0.6452,
-        "log_loss_market": null,
+        "brier": 0.2589,
+        "brier_market": 0.2505,
+        "brier_skill": -0.099,
+        "log_loss": 0.711,
+        "log_loss_market": 0.6942,
         "ece": null,
         "ece_status": "insufficient",
         "cal_slope": null,
@@ -3686,11 +4862,11 @@
           {
             "bin_lo": 0.5,
             "bin_hi": 0.6,
-            "n": 0,
-            "mean_p": null,
-            "obs_rate": null,
-            "ci_low": null,
-            "ci_high": null
+            "n": 2,
+            "mean_p": 0.5247,
+            "obs_rate": 0.0,
+            "ci_low": 0.0,
+            "ci_high": 0.6576
           },
           {
             "bin_lo": 0.6,
@@ -3730,12 +4906,12 @@
           }
         ],
         "scoring": {
-          "margin_mae": 5.14,
-          "margin_rmse": 5.14,
-          "margin_bias": -5.14,
-          "total_mae": 26.86,
-          "total_rmse": 26.86,
-          "total_bias": 26.86
+          "margin_mae": 15.633,
+          "margin_rmse": 22.199,
+          "margin_bias": -13.067,
+          "total_mae": 15.657,
+          "total_rmse": 17.576,
+          "total_bias": 15.657
         },
         "insufficient": true
       }
@@ -3744,9 +4920,18 @@
       {
         "sport": "nba",
         "model_version": "nba_netrtg_v2+elo_v22",
+        "n": 6,
+        "brier": 0.2019,
+        "log_loss": 0.5916,
+        "ece": null,
+        "role": "champion"
+      },
+      {
+        "sport": "nfl",
+        "model_version": "nfl_epa_v2+elo_v22",
         "n": 3,
-        "brier": 0.22,
-        "log_loss": 0.6288,
+        "brier": 0.2376,
+        "log_loss": 0.6645,
         "ece": null,
         "role": "champion"
       }
@@ -3754,8 +4939,8 @@
     "cumulative": [],
     "grading_status": "graded",
     "message": null,
-    "graded_games": 1,
-    "evaluation_runs": 3
+    "graded_games": 3,
+    "evaluation_runs": 4
   },
   "slate": [
     {
@@ -4197,8 +5382,12 @@
       },
       "start_time_et": "Fri Dec 25 01:00 PM ET",
       "start_utc": "2026-12-25T18:00:00+00:00",
-      "status": "STATUS_IN_PROGRESS",
-      "result": null,
+      "status": "STATUS_FINAL",
+      "result": {
+        "home_score": 21,
+        "away_score": 19,
+        "end_type": "REG"
+      },
       "data_quality_badge": "good",
       "top_tier": "none",
       "markets": [
@@ -4631,8 +5820,12 @@
       },
       "start_time_et": "Fri Dec 25 02:30 PM ET",
       "start_utc": "2026-12-25T19:30:00+00:00",
-      "status": "STATUS_IN_PROGRESS",
-      "result": null,
+      "status": "STATUS_FINAL",
+      "result": {
+        "home_score": 131,
+        "away_score": 85,
+        "end_type": "REG"
+      },
       "data_quality_badge": "good",
       "top_tier": "none",
       "markets": [
@@ -5069,7 +6262,7 @@
       },
       "start_time_et": "Fri Dec 25 04:30 PM ET",
       "start_utc": "2026-12-25T21:30:00+00:00",
-      "status": "STATUS_SCHEDULED",
+      "status": "STATUS_IN_PROGRESS",
       "result": null,
       "data_quality_badge": "good",
       "top_tier": "none",
@@ -5526,7 +6719,7 @@
       },
       "start_time_et": "Fri Dec 25 05:00 PM ET",
       "start_utc": "2026-12-25T22:00:00+00:00",
-      "status": "STATUS_SCHEDULED",
+      "status": "STATUS_IN_PROGRESS",
       "result": null,
       "data_quality_badge": "good",
       "top_tier": "none",
@@ -5948,7 +7141,7 @@
     {
       "sport": "nba",
       "event_id": "401909100",
-      "snapshot_id": "nba_401909100_9ea5ce104b",
+      "snapshot_id": "nba_401909100_8d32985696",
       "model_version": "nba_netrtg_v2+elo_v22",
       "away": {
         "abbr": "OKC",
@@ -6297,7 +7490,7 @@
         "total_open": 233.5,
         "total_now": 223.5
       },
-      "snapshot_captured_at": "2026-12-25T22:23:22+00:00",
+      "snapshot_captured_at": "2026-12-25T22:36:29+00:00",
       "model_weight": {
         "moneyline": 0,
         "spread": 0,
@@ -6305,11 +7498,6 @@
       },
       "data_quality_reasons": [],
       "line_history": [
-        {
-          "t": "2026-12-25T20:39",
-          "spread": -4.5,
-          "total": 223.5
-        },
         {
           "t": "2026-12-25T20:44",
           "spread": -4.5,
@@ -6364,6 +7552,11 @@
           "t": "2026-12-25T22:23",
           "spread": -4.5,
           "total": 223.5
+        },
+        {
+          "t": "2026-12-25T22:36",
+          "spread": -4.5,
+          "total": 223.5
         }
       ],
       "proj": {
@@ -6377,7 +7570,7 @@
     {
       "sport": "nfl",
       "event_id": "401873143",
-      "snapshot_id": "nfl_401873143_6255cf3ece",
+      "snapshot_id": "nfl_401873143_25ef6d2800",
       "model_version": "nfl_epa_v2+elo_v22",
       "away": {
         "abbr": "LAR",
@@ -6411,9 +7604,9 @@
           "market_informed": null,
           "consensus": {
             "line": null,
-            "fair_prob_a": 0.3456,
-            "fair_prob_b": 0.6544,
-            "fair_value": 0.654,
+            "fair_prob_a": 0.3449,
+            "fair_prob_b": 0.6551,
+            "fair_value": 0.655,
             "n_books": 4,
             "books": [
               "DraftKings",
@@ -6431,7 +7624,7 @@
               "price": 176,
               "ev": null,
               "edge": null,
-              "quote_age_min": 0.1,
+              "quote_age_min": 0.2,
               "stale": false
             },
             {
@@ -6439,10 +7632,10 @@
               "book": "fanduel",
               "book_display": "FanDuel",
               "line": null,
-              "price": -198,
+              "price": -200,
               "ev": null,
               "edge": null,
-              "quote_age_min": 0.1,
+              "quote_age_min": 0.2,
               "stale": false
             }
           ],
@@ -6487,11 +7680,11 @@
               "book": "FanDuel",
               "a": {
                 "line": null,
-                "price": 166
+                "price": 168
               },
               "b": {
                 "line": null,
-                "price": -198
+                "price": -200
               },
               "stale": false
             }
@@ -6532,7 +7725,7 @@
               "price": -118,
               "ev": null,
               "edge": null,
-              "quote_age_min": 0.1,
+              "quote_age_min": 0.2,
               "stale": false
             },
             {
@@ -6543,7 +7736,7 @@
               "price": -112,
               "ev": null,
               "edge": null,
-              "quote_age_min": 0.1,
+              "quote_age_min": 0.2,
               "stale": false
             }
           ],
@@ -6633,7 +7826,7 @@
               "price": -104,
               "ev": null,
               "edge": null,
-              "quote_age_min": 0.1,
+              "quote_age_min": 0.2,
               "stale": false
             },
             {
@@ -6644,7 +7837,7 @@
               "price": -115,
               "ev": null,
               "edge": null,
-              "quote_age_min": 0.1,
+              "quote_age_min": 0.2,
               "stale": false
             }
           ],
@@ -6803,7 +7996,7 @@
         "total_open": 46.5,
         "total_now": 38.25
       },
-      "snapshot_captured_at": "2026-12-25T22:23:22+00:00",
+      "snapshot_captured_at": "2026-12-25T22:36:29+00:00",
       "model_weight": {
         "moneyline": 0,
         "spread": 0,
@@ -6811,11 +8004,6 @@
       },
       "data_quality_reasons": [],
       "line_history": [
-        {
-          "t": "2026-12-25T20:39",
-          "spread": -3.5,
-          "total": 38.25
-        },
         {
           "t": "2026-12-25T20:44",
           "spread": -3.5,
@@ -6870,6 +8058,11 @@
           "t": "2026-12-25T22:23",
           "spread": -4.0,
           "total": 38.25
+        },
+        {
+          "t": "2026-12-25T22:36",
+          "spread": -4.0,
+          "total": 38.25
         }
       ],
       "proj": {
@@ -6883,7 +8076,7 @@
     {
       "sport": "nba",
       "event_id": "401909101",
-      "snapshot_id": "nba_401909101_102fdf590e",
+      "snapshot_id": "nba_401909101_ad5c7e0bd1",
       "model_version": "nba_netrtg_v2+elo_v22",
       "away": {
         "abbr": "DEN",
@@ -7268,7 +8461,7 @@
         "total_open": 237.0,
         "total_now": 235.5
       },
-      "snapshot_captured_at": "2026-12-25T22:23:22+00:00",
+      "snapshot_captured_at": "2026-12-25T22:36:29+00:00",
       "model_weight": {
         "moneyline": 0,
         "spread": 0,
@@ -7276,11 +8469,6 @@
       },
       "data_quality_reasons": [],
       "line_history": [
-        {
-          "t": "2026-12-25T20:39",
-          "spread": 4.5,
-          "total": 235.5
-        },
         {
           "t": "2026-12-25T20:44",
           "spread": 4.5,
@@ -7333,6 +8521,11 @@
         },
         {
           "t": "2026-12-25T22:23",
+          "spread": 4.5,
+          "total": 235.5
+        },
+        {
+          "t": "2026-12-25T22:36",
           "spread": 4.5,
           "total": 235.5
         }
@@ -7736,6 +8929,27 @@
   "recent": [],
   "archive": [
     {
+      "snapshot_id": "nfl_401873143_25ef6d2800",
+      "sport": "nfl",
+      "event_id": "401873143",
+      "model_version": "nfl_epa_v2+elo_v22",
+      "captured_at": "2026-12-25T22:36:29+00:00"
+    },
+    {
+      "snapshot_id": "nba_401909100_8d32985696",
+      "sport": "nba",
+      "event_id": "401909100",
+      "model_version": "nba_netrtg_v2+elo_v22",
+      "captured_at": "2026-12-25T22:36:29+00:00"
+    },
+    {
+      "snapshot_id": "nba_401909101_ad5c7e0bd1",
+      "sport": "nba",
+      "event_id": "401909101",
+      "model_version": "nba_netrtg_v2+elo_v22",
+      "captured_at": "2026-12-25T22:36:29+00:00"
+    },
+    {
       "snapshot_id": "nfl_401873143_6255cf3ece",
       "sport": "nfl",
       "event_id": "401873143",
@@ -8063,52 +9277,31 @@
       "event_id": "401909101",
       "model_version": "nba_netrtg_v2+elo_v22",
       "captured_at": "2026-12-25T20:44:58+00:00"
-    },
-    {
-      "snapshot_id": "nfl_401873142_edabd78842",
-      "sport": "nfl",
-      "event_id": "401873142",
-      "model_version": "nfl_epa_v2+elo_v22",
-      "captured_at": "2026-12-25T20:39:33+00:00"
-    },
-    {
-      "snapshot_id": "nfl_401873143_7eeeece467",
-      "sport": "nfl",
-      "event_id": "401873143",
-      "model_version": "nfl_epa_v2+elo_v22",
-      "captured_at": "2026-12-25T20:39:33+00:00"
-    },
-    {
-      "snapshot_id": "nba_401909099_8bf5c1e6bb",
-      "sport": "nba",
-      "event_id": "401909099",
-      "model_version": "nba_netrtg_v2+elo_v22",
-      "captured_at": "2026-12-25T20:39:33+00:00"
     }
   ],
   "price_watch": {
     "started_at": "2026-12-25T16:53:44+00:00",
-    "open": 1,
+    "open": 0,
     "all": {
-      "graded": 0,
-      "w": 0,
+      "graded": 1,
+      "w": 1,
       "l": 0,
       "p": 0,
-      "units": 0,
-      "roi": null,
-      "beat_close": 0,
-      "close_n": 0
+      "units": 0.56,
+      "roi": 0.5556,
+      "beat_close": 1,
+      "close_n": 1
     },
     "by_sport": {
       "nba": {
-        "graded": 0,
-        "w": 0,
+        "graded": 1,
+        "w": 1,
         "l": 0,
         "p": 0,
-        "units": 0,
-        "roi": null,
-        "beat_close": 0,
-        "close_n": 0
+        "units": 0.56,
+        "roi": 0.5556,
+        "beat_close": 1,
+        "close_n": 1
       }
     },
     "latest": [
@@ -8122,9 +9315,9 @@
         "price": -180,
         "book": "BetMGM",
         "ev": 0.0411,
-        "status": "open",
-        "score": null,
-        "beat_close": null
+        "status": "W",
+        "score": "MIA 85, BOS 131",
+        "beat_close": true
       }
     ]
   }
