@@ -11,13 +11,13 @@ on:
 
 permissions:
   contents: write
-concurrency:
-  group: free-projections
-  cancel-in-progress: false
 
 jobs:
   refresh:
     runs-on: ubuntu-latest
+    concurrency:
+      group: free-projections
+      cancel-in-progress: false
     timeout-minutes: 26
     env:
       ODDS_API_KEY: ""
@@ -116,3 +116,27 @@ jobs:
           else
             echo "No live gateway configured; public data branch is active."
           fi
+
+  # GitHub's timer can be late or skip runs, so each run also starts the next one.
+  # Any newer run replaces this timer, so there is never more than one chain.
+  # To stop updates, disable this workflow on the Actions tab.
+  next:
+    needs: refresh
+    if: ${{ !cancelled() && github.ref == 'refs/heads/main' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 70
+    permissions:
+      actions: write
+    concurrency:
+      group: free-projections-timer
+      cancel-in-progress: true
+    steps:
+      - name: Wait, then start the next update
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          hour=$((10#$(TZ=America/New_York date +%H)))
+          if [ "$hour" -ge 2 ] && [ "$hour" -lt 9 ]; then wait=55; else wait=12; fi
+          echo "Next update in $wait minutes"
+          sleep "${wait}m"
+          gh workflow run free-projections.yml --repo "$GITHUB_REPOSITORY" --ref main
