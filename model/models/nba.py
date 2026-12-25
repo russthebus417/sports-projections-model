@@ -26,6 +26,7 @@ import config
 from data import advanced, espn
 from data.quality import DataProvenance
 from data.types import Game
+from models import nba_lineup
 from models.adjustments import injury_miss_prob
 from models.base import GameContext, Projection, ProjectionEngine
 from models.distributions import (
@@ -104,6 +105,44 @@ class NBAEngine(ProjectionEngine):
         self._recent_games: dict[str, list[dict]] | None = None
         self._player_index: dict[str, Any] | None = None
         self._sdv_impact_loaded: bool = False
+        self._lineup_data: dict[str, Any] | None = None
+
+    def _load_lineup_data(self, before: str) -> dict[str, Any]:
+        """Game logs and player ratings for the lineup model. Raises if anything needed is missing or old."""
+        if self._lineup_data is None:
+            sy = int(self.season.split("-")[0]) + 1 if "-" in self.season else int(self.season)
+            teams, players = advanced.nba_season_logs(sy)
+            imp = advanced.nba_current_impact(sy)
+            imp = imp[imp["as_of"].astype(str) <= before].sort_values("as_of").groupby("player_id").last()
+            hist, names = nba_lineup.build_history(teams, players, before)
+            self._lineup_data = {"hist": hist, "names": names, "rating": {int(p): float(v) for p, v in imp["current_impact"].items()},
+                                 "latest": max(players["game_date"].astype(str).str[:10])}
+        return self._lineup_data
+
+    def _lineup_view(self, abbr: str, inj_list: list[dict], before: str) -> tuple[dict, list[dict], list[str]]:
+        d = self._load_lineup_data(before)
+        team = config.norm_nba(abbr)
+        h = d["hist"].get(team)
+        if h is None or len(h.net) < nba_lineup.MIN_GAMES or not d["rating"]:
+            raise ValueError(f"not enough games for {team}")
+        # Logs normally run a day behind. More than four missed games means the feed has stopped.
+        missed = sum(1 for g in (self._recent_games or {}).get(team, []) if g["done"] and d["latest"] < g["date"].isoformat() < before)
+        if missed > 4:
+            raise ValueError(f"game logs are {missed} games behind for {team}")
+        listed = []
+        for i in inj_list:
+            pid = d["names"].get(team, {}).get(nba_lineup.norm_name(i.get("player")))
+            if pid is not None:
+                listed.append((pid, i, injury_miss_prob(i.get("status"))))
+        v = nba_lineup.team_view(h, d["rating"], {pid: mp for pid, _, mp in listed})
+        details, notes = [], []
+        for pid, i, mp in sorted(listed, key=lambda x: -v["effect"].get(x[0], 0.0) * x[2]):
+            pts = max(0.0, v["effect"].get(pid, 0.0))
+            details.append({"player": i.get("player"), "player_id": f"nba:{pid}", "status": i.get("status") or "", "miss_prob": round(mp, 2),
+                            "base_impact": round(pts, 2), "baked_mult": 1.0, "applied_pts": round(pts * mp, 2), "source": "lineup_model"})
+            if pts * mp >= 0.45:
+                notes.append(f"OUT: {abbr} {i.get('player')} (-{pts * mp:.1f}pts)" if mp >= 0.75 else f"Q: {abbr} {i.get('player')} ({i.get('status')}, -{pts * mp:.1f}pts)")
+        return v, details, notes[:5]
 
     def _load_player_index(self) -> dict[str, Any]:
         """Load pbpstats player totals and index by (team, norm_name) and norm_name."""
@@ -433,6 +472,18 @@ class NBAEngine(ProjectionEngine):
         proj_margin = h_pts - a_pts
         proj_total = max(185.0, min(265.0, h_pts + a_pts))
 
+        # Who is playing tonight, against who usually plays. Replaces the fixed injury subtraction in the margin.
+        method = "team rating and injury subtraction"
+        try:
+            hv, h_det, h_notes = self._lineup_view(game.home.abbr, ctx.injuries.get(game.home.abbr, []), gdate.isoformat())
+            av, a_det, a_notes = self._lineup_view(game.away.abbr, ctx.injuries.get(game.away.abbr, []), gdate.isoformat())
+            proj_margin = nba_lineup.margin(hv, av, h_rest, a_rest, game.neutral_site)
+            h_pts, a_pts = (proj_total + proj_margin) / 2.0, (proj_total - proj_margin) / 2.0
+            method = "lineup"
+        except Exception as e:  # the older method still gives a usable number, but say so
+            print(f"WARNING: lineup model unavailable for {game.label}: {e!r}")
+            ctx.data_quality.mark_fallback("nba_lineup_unavailable", 0.90)
+
         m_pmf = nba_margin_pmf(proj_margin)
         w, _, _ = settle_moneyline(m_pmf, "nba")
 
@@ -456,6 +507,8 @@ class NBAEngine(ProjectionEngine):
             proj_away_score=round(a_pts, 2),
             confidence=conf,
             adjustments={
+                "method": method,
+                **({"home_injury_details": h_det, "away_injury_details": a_det} if method == "lineup" else {}),
                 "net_rtg": {
                     game.home.abbr: round(hr["net"], 2),
                     game.away.abbr: round(ar["net"], 2),

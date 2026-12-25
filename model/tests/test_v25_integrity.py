@@ -26,6 +26,7 @@ from pathlib import Path
 import numpy as np
 
 import config
+import tests.prior_weights  # noqa: F401
 import dashboard as DSH
 import evaluate as E
 from backtest.guards import (
