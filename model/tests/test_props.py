@@ -123,7 +123,7 @@ class PropTests(unittest.TestCase):
             return {"team": "GSW", "minutes": 34, "sit": 0, "stats": {"pts": {"line": 25.5, "p_over": 0.49, "books": books, "proj": proj, "l10": [20] * n}}, **k}
         t = props.top_props({"Up": row()})
         self.assertEqual([(x["player"], x["side"], x["price"], x["book"]) for x in t], [("Up", "over", 100, "A")])
-        self.assertEqual(props.top_props({"Down": row(proj=20.0)})[0]["side"], "under")
+        self.assertEqual(props.top_props({"Down": row(proj=20.0, books=[quote("A", -120, 100), quote("B", -110, -110), quote("C", -108, -112)])})[0]["side"], "under")
         for bad in (row(proj=26.8), row(n=9), row(books=fair[:2]), row(sit=0.5), row(books=[quote(b, -135, -105) for b in "ABC"]),
                     {k: v for k, v in row().items() if k != "minutes"}):
             self.assertEqual(props.top_props({"X": bad}), [], bad)

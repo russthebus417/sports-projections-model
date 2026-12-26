@@ -2,17 +2,17 @@
 
 Interactive, mobile-first dashboard for the Bertino sports projection model. It is a static site: plain HTML, CSS, and JavaScript, with no build step and no external CDNs.
 
-**Paper-tracking mode.** Every projection, probability, stake, and backtest number is read from the published JSON. Nothing on this site places a bet.
+**Data, stats and results.** Every projection, price and test result is read from published JSON. Nothing on this site places or records a bet.
 
 Live site: https://russthebus417.github.io/sports-projections-model/
 
 ## Views
 
-- **Today** — how many games are worth a look, then the picks, then every game. Each pick shows a cautious edge, the worst price still worth taking and a suggested stake.
-- **Ruled out** (inside Today) — every other disagreement the model flagged, each with the reason it is not recommended.
-- **My bets** — log paper or real-money bets. They settle from final scores and are compared with the last pregame line the model stored (not an official closing price). Includes CSV export, a daily loss limit and timed breaks. Data stays in the browser.
-- **Calculator** — bankroll, slate exposure, custom EV and quarter-Kelly, and two-way devig.
-- **Record** — live graded results and the separate historical backtest.
+- **Games** — best spread, total and moneyline for each team, our number against the line, injuries, and top props or key player lines. Finished games show the score, what covered and whether our side won. All four sports keep a tab all year.
+- **Props** — NBA, NFL and NHL player lines from five books with last-10 game logs, plus NBA projections and the graded top props.
+- **Results** — our numbers against the line by sport, average miss, the top-props and prices-to-watch records, and every finished game from the last 10 days.
+- **Stats** — standings, last 10, scoring and home/road records for every team.
+- **Odds** — price check, fair odds and two-way fee removal.
 
 ### What past games showed (Dec 25, 2026)
 
@@ -24,15 +24,16 @@ Live site: https://russthebus417.github.io/sports-projections-model/
 - **NBA lineups.** `model/models/nba_lineup.py` compares tonight's likely lineup with the lineups that earned a team's results. In `model/research/nba_lineup_study.py`, margin error (RMSE) on 693 unseen games fell from 14.83 to 14.42, and it improved in all five seasons. The last pregame line was at 14.07, and betting on the disagreements lost, so the NBA model weight is 0 too. Totals still use the older method.
 - **Best estimate.** Game cards lead with the market moved toward the model by `model_weight_w`, which is mostly 0. The model's own numbers are shown beside the market.
 - **Next test.** `prices/` on the `model-data` branch now keeps a history of fair prices, the model's view and injury news through the day, to test the model against earlier lines.
-- **Price watch.** Betting the one side per market where a book pays 1–5% more than at least two others suggest (odds up to +200) returned +2.1% over 1,015 bets, 90% interval −3.5% to +8.4%. The latest 225 returned −2.5%. It is labeled as unproven and is for paper tracking. NFL price history was too thin to test.
-- **Player props.** On 40,354 NBA props after 2026-03-16 our projections called over or under less accurately than the books' lines on all five stats, so they are shown for context and never pick bets. Blending them in gave no reliable gain. Taking a price 1–5% better than at least two other books suggest returned −0.2% over 4,041 props since 2024 (90% interval −3.1% to +2.5%), against −4.4% when the best price was still below fair. NFL props show prices only.
+- **Price watch.** Betting the one side per market where a book pays 1–5% more than at least two others suggest (odds up to +200) returned +2.1% over 1,015 bets, 90% interval −3.5% to +8.4%. The latest 225 returned −2.5%. It is labeled as unproven. NFL price history was too thin to test.
+- **Player props.** On 40,354 NBA props after 2026-03-16 our projections called over or under less accurately than the books' lines on all five stats, so they are shown for context. Blending them in gave no reliable gain. Taking a price 1–5% better than at least two other books suggest returned −0.2% over 4,041 props since 2024 (90% interval −3.1% to +2.5%), against −4.4% when the best price was still below fair. 
+- **Top props.** Seven ways of choosing three props per NBA game were compared (`model/research/nba_top_props.py`). The one used here, our chance at least 3 points above the market's at a best price within 1% of fair, returned +5.2% before 2026-03-16 (part of the model's fitting period) and +3.1% over 1,109 props after it (90% interval −2.0% to +8.0%). It is unproven, and picking one of seven rules flatters the result. Choosing by last-10 hit rate returned +7.2%, then −6.3%.
 - Prices in the study are the last stored pregame prices, which may differ from what was available.
 
 ### Automatic price-watch record
 
 After each run, `model/price_watch.py` logs every new flag at the first price seen, grades it from the final score and compares it with the last pregame price. The full record is `price_watch.json` on the `model-data` branch. Each game day's last pregame prices from every book, all sports, are in `prices/`.
 
-`model/props.py` then writes `props.json`: NBA and NFL player lines from five books, plus NBA projections from `model/models/nba_props.py`. It also keeps `prop_results.json`, with each offered player's last pregame line and final stats for 14 days, so the app can grade logged props. If it fails, the last file stays up and the rest of the update continues.
+`model/props.py` then writes `props.json`: NBA, NFL and NHL player lines from five books, recent game logs, top props and NBA projections from `model/models/nba_props.py`. It also keeps `prop_results.json`, with each offered player's last pregame line and final stats for 14 days, plus the running top-props record. `model/team_stats.py` writes `teams.json`. If it fails, the last file stays up and the rest of the update continues.
 
 ### Phone alerts
 
@@ -74,7 +75,7 @@ Then open http://127.0.0.1:8765/.
 
 ## Offline smoke tests
 
-Run `node tests/bets.test.js` for picks, bet settlement and limits, `node tests/props.test.js` for player props, and `node tests/companion.test.js` to test rendering, probability mapping, exact line formatting, saved games, refresh failure, and tab navigation without external dependencies.
+Run `node tests/pages.test.js` for cards, results and sport tabs, `node tests/props.test.js` for player props, and `node tests/companion.test.js` to test rendering, probability mapping, exact line formatting, saved games, refresh failure, and tab navigation without external dependencies.
 
 ## Live connection (prepared; model hosting pending)
 
