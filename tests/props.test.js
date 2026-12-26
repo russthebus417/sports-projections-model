@@ -69,6 +69,11 @@ async function launch(p, storage = {}, results = null, hash = "") {
   assert.deepEqual(a.bets().map(x => x.status), ["W", "L", "P", "V", "open", "L", "open", "open"]);
   assert.deepEqual(a.bets()[0].close, {line: 27.5, p: .52}); assert.equal(a.bets()[1].close.p, .48); assert.equal(a.bets()[0].score, "27 points");
   assert.ok(a.html().includes("1 better") && a.html().includes("isn't in the final box score") && a.html().includes("didn't play"));
+  // Finished games list what each player did against our number and the line.
+  const slate2 = dash.slate; dash.slate = [game("1", 3), Object.assign(game("2", -3), {result: {home_score: 100, away_score: 110}})];
+  res.games["nba:2"].players[star].proj = {pts: 25.4}; res.games["nba:2"].players.Sat = {close: {pts: [9.5, .5]}};
+  a = await launch(props(), {}, res); a.click({"data-act": "props", "data-id": "nba:2"});
+  assert.ok(a.html().includes("Player results") && a.html().includes("<td>25.4</td><td>27.5</td><td>27 Under</td>") && a.html().includes("Didn't play")); dash.slate = slate2;
   // No results file: nothing is graded and the page still works.
   a = await launch(props(), {spm_bets_v1: JSON.stringify(list.slice(0, 1))}, null, "#bets");
   assert.equal(a.bets()[0].status, "open"); assert.ok(a.html().includes("Awaiting result"));

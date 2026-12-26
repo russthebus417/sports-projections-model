@@ -48,8 +48,8 @@ async function launch(data, storage = {}) {
 }
 (async () => {
   const a = await launch(base);
-  assert.match(a.app.innerHTML,/All games/);
-  assert.match(a.app.innerHTML,/Home by 5<\/td><td>Home by 4/);
+  assert.match(a.app.innerHTML,/Upcoming/);
+  assert.match(a.app.innerHTML,/Our number<\/th><td>CHI −5<\/td>.*Line now<\/th><td>CHI −4<\/td>/);
   assert.match(a.app.innerHTML,/47\.75/);
   assert.doesNotMatch(a.app.innerHTML,/Range of results/);
   a.action({"data-act":"toggle","data-id":"nfl:123"});
@@ -97,7 +97,7 @@ async function launch(data, storage = {}) {
   const fixture = path.join(__dirname,"../data/dashboard.json");
   if (fs.existsSync(fixture)) {
     const real = await launch(JSON.parse(fs.readFileSync(fixture,"utf8")));
-    assert.match(real.app.innerHTML,/All games/);
+    assert.match(real.app.innerHTML,/game-card/);
     for (const g of JSON.parse(fs.readFileSync(fixture,"utf8")).slate) real.action({"data-act":"toggle","data-id":g.sport+":"+g.event_id});
     assert.match(real.app.innerHTML,/Range of results/);
   }

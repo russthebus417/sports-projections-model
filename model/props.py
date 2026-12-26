@@ -238,6 +238,7 @@ def update_results(saved: dict, board: dict, dash: dict, now: datetime, summary)
         for name, r in rows.items():
             p = g["players"].setdefault(name, {"team": r["team"], "close": {}})
             p["close"].update({s: [m["line"], m["p_over"]] for s, m in r["stats"].items()})
+            p.setdefault("proj", {}).update({s: m["proj"] for s, m in r["stats"].items() if "proj" in m})
     for key, g in list(games.items()):
         start = when(g.get("start"))
         if not start or now - start > timedelta(days=KEEP_DAYS):

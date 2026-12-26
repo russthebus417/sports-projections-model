@@ -443,62 +443,109 @@
       '<p class="muted small">Prices are from the last update, not live. Model ' + esc(g.model_version || "") + ".</p></details></div>";
   }
 
-  // "Spurs by 6.5" reads faster than a signed home spread.
+  // Short team name: "Trail Blazers", "Spurs".
   function nick(sport, t) {
     var w = String(t.name || t.abbr || "").trim().split(/\s+/), last = w[w.length - 1];
     return /^(Sox|Jays|Blazers|Leafs|Wings|Jackets|Knights|Mammoth)$/.test(last) && w.length > 2 && last !== "Mammoth" ? w.slice(-2).join(" ") : last;
   }
-  function byText(g, homeSpread) {
-    if (!num(homeSpread)) return "—";
-    if (Math.abs(homeSpread) < 0.25) return "Even";
-    return nick(g.sport, homeSpread < 0 ? g.home : g.away) + " by " + lineFmt(Math.round(Math.abs(homeSpread) * 2) / 2 || 0.5);
+
+  // ---------- Game cards ----------
+  function marketOf(g, k) { return (g.markets || []).filter(function (m) { return m.market === k; })[0] || {}; }
+  // A home-side line shown from the favorite's side: "MIN −4.5".
+  function favLine(g, homeLine) {
+    if (!num(homeLine)) return "—";
+    var v = Math.round(Math.abs(homeLine) * 2) / 2;
+    return v < 0.25 ? "Even" : (homeLine < 0 ? g.home : g.away).abbr + " −" + lineFmt(v);
+  }
+  function favChance(g, p) { return num(p) ? (p >= 0.5 ? g.home : g.away).abbr + " " + pct(Math.max(p, 1 - p), 0) : "—"; }
+  function halfPoint(x) { return num(x) ? lineFmt(Math.round(x * 2) / 2) : "—"; }
+  function numbers(g) {
+    var p = g.proj || {}, ml = marketOf(g, "moneyline"), sp = marketOf(g, "spread"), tot = marketOf(g, "total"), mod = (ml.model || {}).prob_b;
+    return { margin: num(p.margin_home) ? p.margin_home : null, total: num(p.total) ? p.total : null, win: num(mod) ? mod : num(p.home_win_prob) ? p.home_win_prob : null,
+      line: num((sp.consensus || {}).line) ? sp.consensus.line : null, tline: num((tot.consensus || {}).line) ? tot.consensus.line : null, mwin: num((ml.consensus || {}).fair_prob_b) ? ml.consensus.fair_prob_b : null };
+  }
+  function isFinal(g) { return !!g.result && num(g.result.away_score) && num(g.result.home_score); }
+
+  // The sportsbook layout: each team's best spread, total and moneyline, then our number under the market's.
+  function oddsGrid(g) {
+    var n = numbers(g), mv = g.movement || {};
+    function cell(k, side) {
+      var m = marketOf(g, k), q = (m.best || []).filter(function (x) { return x.side === side; })[0];
+      if (!q || !num(q.price) || (k === "total" && !totalOrderKnown(m))) return "<td>—</td>";
+      var label = k === "moneyline" ? "" : k === "total" ? (side === "over" ? "O " : "U ") + lineFmt(q.line) : spreadFmt(q.line);
+      return "<td>" + (label ? "<b>" + label + "</b><small>" + american(q.price) + "</small>" : "<b>" + american(q.price) + "</b>") + "</td>";
+    }
+    function team(t, ou) { return '<tr class="team"><th scope="row"><span class="teamname">' + teamBadge(g.sport, t.abbr) + "<b>" + esc(nick(g.sport, t)) + "</b></span></th>" + cell("spread", t.abbr) + cell("total", ou) + cell("moneyline", t.abbr) + "</tr>"; }
+    function row(name, cls, a, b, c) { return '<tr class="' + cls + '"><th scope="row">' + name + "</th><td>" + a + "</td><td>" + b + "</td><td>" + c + "</td></tr>"; }
+    var moved = (num(mv.spread_open) && num(n.line) && mv.spread_open !== n.line) || (num(mv.total_open) && num(n.tline) && mv.total_open !== n.tline);
+    return '<table class="odds"><thead><tr><th></th><th scope="col">Spread</th><th scope="col">Total</th><th scope="col">To win</th></tr></thead><tbody>' + team(g.away, "over") + team(g.home, "under") +
+      row("Our number", "ours", esc(favLine(g, num(n.margin) ? -n.margin : null)), halfPoint(n.total), esc(favChance(g, n.win))) +
+      row(started(g) ? "Last line" : "Line now", "", esc(favLine(g, n.line)), lineFmt(n.tline), esc(favChance(g, n.mwin))) +
+      (moved ? row("Opened", "", esc(favLine(g, mv.spread_open)), lineFmt(mv.total_open), "") : "") + "</tbody></table>";
   }
 
-  // Our most accurate number: the market, moved toward the model only as far as past games support.
-  function bestEstimate(g) {
-    var w = g.model_weight || {}, proj = g.proj || {}, by = {};
-    (g.markets || []).forEach(function (m) { by[m.market] = m; });
-    function mix(k, model, market) { return !num(market) ? model : !num(model) ? market : (w[k] || 0) * model + (1 - (w[k] || 0)) * market; }
-    var ml = by.moneyline || {}, mp = (ml.model || {}).prob_b, cp = (ml.consensus || {}).fair_prob_b, p;
-    if (!num(mp)) mp = proj.home_win_prob;
-    if (num(mp) && num(cp) && mp > 0 && mp < 1 && cp > 0 && cp < 1) {
-      var z = (w.moneyline || 0) * Math.log(mp / (1 - mp)) + (1 - (w.moneyline || 0)) * Math.log(cp / (1 - cp));
-      p = 1 / (1 + Math.exp(-z));
-    } else p = num(cp) ? cp : mp;
-    var line = ((by.spread || {}).consensus || {}).line, fixedLine = g.sport === "nhl" || g.sport === "mlb";   // their spread is nearly always 1.5
-    var margin = mix("spread", proj.margin_home, num(line) && !fixedLine ? -line : null), total = mix("total", proj.total, ((by.total || {}).consensus || {}).line);
-    return { home: p, market: num(cp), scoreHome: num(total) && num(margin) ? (total + margin) / 2 : null, scoreAway: num(total) && num(margin) ? (total - margin) / 2 : null, model: mp, consensus: cp };
+  // What happened against the line, and whether the side our number pointed to would have won.
+  function gradeGame(g) {
+    var n = numbers(g), h = g.result.home_score, a = g.result.away_score, margin = h - a, total = h + a, out = { margin: margin, total: total, n: n, rows: [] };
+    function row(k, name, said, line, result, ours, actual) { out.rows.push({ k: k, name: name, said: said, line: line, result: result, hit: !ours || !actual ? null : ours === actual }); }
+    if (num(n.line)) {
+      var d = margin + n.line, side = d > 0 ? "h" : d < 0 ? "a" : null, gap = num(n.margin) ? n.margin + n.line : 0;
+      row("spread", "Spread", favLine(g, num(n.margin) ? -n.margin : null), favLine(g, n.line), side ? (side === "h" ? g.home.abbr + " " + spreadFmt(n.line) : g.away.abbr + " " + spreadFmt(-n.line)) : "Push", Math.abs(gap) < 0.25 ? null : gap > 0 ? "h" : "a", side);
+    }
+    if (num(n.tline)) {
+      var t = total - n.tline, ou = t > 0 ? "Over" : t < 0 ? "Under" : null, tg = num(n.total) ? n.total - n.tline : 0;
+      row("total", "Total", halfPoint(n.total), lineFmt(n.tline), total + " " + (ou || "Push"), Math.abs(tg) < 0.25 ? null : tg > 0 ? "Over" : "Under", ou);
+    }
+    row("win", "Winner", favChance(g, n.win), favChance(g, n.mwin), margin ? (margin > 0 ? g.home : g.away).abbr : "Tie", !num(n.win) || n.win === 0.5 ? null : n.win > 0.5 ? "h" : "a", margin > 0 ? "h" : margin < 0 ? "a" : null);
+    return out;
   }
-  function favText(g, home) {
-    return !num(home) ? "—" : nick(g.sport, home >= 0.5 ? g.home : g.away) + " " + pct(Math.max(home, 1 - home), 0);
+  function finalBlock(g) {
+    var x = gradeGame(g), n = x.n, digits = g.sport === "nba" || g.sport === "nfl" ? 0 : 1, known = num(n.margin) && num(n.total);
+    function team(t, score, other, proj) {
+      return '<tr class="team' + (score > other ? " won" : "") + '"><th scope="row"><span class="teamname">' + teamBadge(g.sport, t.abbr) + "<b>" + esc(nick(g.sport, t)) + "</b></span></th><td>" + score + "</td><td>" + (known ? fixed(proj, digits) : "—") + "</td></tr>";
+    }
+    var html = '<table class="odds scores"><thead><tr><th></th><th scope="col">Final</th><th scope="col">We said</th></tr></thead><tbody>' + team(g.away, g.result.away_score, g.result.home_score, (n.total - n.margin) / 2) + team(g.home, g.result.home_score, g.result.away_score, (n.total + n.margin) / 2) + "</tbody></table>" +
+      '<table class="odds graded"><thead><tr><th></th><th scope="col">We said</th><th scope="col">Line</th><th scope="col">Result</th><th scope="col">Us</th></tr></thead><tbody>' + x.rows.map(function (r) {
+        return '<tr><th scope="row">' + r.name + "</th><td>" + esc(r.said) + "</td><td>" + esc(r.line) + "</td><td>" + esc(r.result) + "</td><td>" + (r.hit == null ? "—" : '<b class="' + (r.hit ? "hit" : "miss") + '" role="img" aria-label="' + (r.hit ? "Our side won" : "Our side lost") + '">' + (r.hit ? "✓" : "✗") + "</b>") + "</td></tr>";
+      }).join("") + "</tbody></table>";
+    if (known && num(n.line) && num(n.tline)) {
+      var off = function (v) { return fixed(Math.abs(v), digits); };
+      html += '<p class="card-verdict">Off by: spread ' + off(x.margin - n.margin) + " (line " + off(x.margin + n.line) + "), total " + off(x.total - n.total) + " (line " + off(x.total - n.tline) + ").</p>";
+    }
+    return html;
+  }
+  function finalsSummary(list) {
+    var c = { spread: [0, 0], total: [0, 0], win: [0, 0] };
+    list.forEach(function (g) { gradeGame(g).rows.forEach(function (r) { if (r.hit != null) c[r.k][r.hit ? 0 : 1]++; }); });
+    function rec(k) { return c[k][0] + "-" + c[k][1]; }
+    return '<p class="section-note">Our side went <b>' + rec("spread") + "</b> on spreads, <b>" + rec("total") + "</b> on totals and <b>" + rec("win") + "</b> picking winners. One day is mostly luck.</p>";
+  }
+  function myBetsOn(id) {
+    return state.bets.filter(function (b) { return b.key === id; }).map(function (b) {
+      return '<p class="my-bet"><span>Your ' + (b.kind === "real" ? "" : "paper ") + "bet: <b>" + esc(pickName(b)) + " " + american(b.price) + '</b></span><b class="' + (b.status === "W" ? "hit" : b.status === "L" ? "miss" : "") + '">' + ({ W: "Won", L: "Lost", P: "Push", V: "Void" }[b.status] || "Open") + "</b></p>";
+    }).join("");
+  }
+  function injuryLine(g) {
+    var by = { Out: [], Questionable: [] };
+    injuries(g).forEach(function (p) { by[p[2] === "Out" ? "Out" : "Questionable"].push(esc(p[1]) + " (" + esc(p[0]) + ")"); });
+    return ["Out", "Questionable"].map(function (k) { return by[k].length ? '<p class="card-verdict"><b>' + k + ":</b> " + by[k].join(", ") + "</p>" : ""; }).join("");
   }
 
   function gameCard(g) {
-    var id = gameKey(g), open = !!state.open[id], saved = !!state.saved[id], proj = g.proj || {}, away = g.away || {}, home = g.home || {};
-    var list = allSignals().filter(function (s) { return gameKey(s) === id; });
-    function market(k) { return (g.markets || []).filter(function (m) { return m.market === k; })[0] || {}; }
-    var best = bestEstimate(g), sp = market("spread"), tot = market("total");
-    var ended = g.result && num(g.result.away_score) && num(g.result.home_score), quality = g.data_quality_badge || "unknown";
-    var status = ended ? "Final" : started(g) ? "In progress or finished" : isFinite(Date.parse(g.start_utc)) ? formatET(g.start_utc) : g.start_time_et || "Time to be announced";
-    var pb = best.home, pa = num(pb) ? 1 - pb : null;
-    function team(t, score, p, other, final) {
-      return '<div class="teamrow' + (num(p) && p > other ? " fav" : "") + '"><div class="teamname">' + teamBadge(g.sport, t.abbr) + "<b>" + esc(nick(g.sport, t)) + "</b></div><span>" + (ended ? final : fixed(score, g.sport === "nba" || g.sport === "nfl" ? 0 : 1)) + "</span><strong>" + pct(p, 0) + "</strong></div>";
-    }
+    var id = gameKey(g), open = !!state.open[id], saved = !!state.saved[id], away = g.away || {}, home = g.home || {}, ended = isFinal(g), live = !ended && started(g);
+    var quality = g.data_quality_badge || "unknown", list = ended || live ? [] : allSignals().filter(function (s) { return gameKey(s) === id; });
+    var status = ended ? "Final" + (/OT|SO/i.test(g.result.end_type || "") ? " (" + g.result.end_type + ")" : "") : live ? "Started. Waiting for the final score" : isFinite(Date.parse(g.start_utc)) ? formatET(g.start_utc) : g.start_time_et || "Time to be announced";
     var picks = list.filter(function (s) { return verdict(s).level === "pick"; });
     var line = picks.length ? '<p class="card-verdict yes">Edge: ' + picks.map(function (s) { return esc(pickName(s)) + " " + american(s.price); }).join(", ") + "</p>" :
-      ended || started(g) ? "" : '<p class="card-verdict">' + (quality !== "good" ? "No call. " + esc(titleCase(dqText(g) || "The data is incomplete")) + "." : list.length ? "Leans " + esc(pickName(list[0])) + ", but not by enough." : "No edge at these prices.") + "</p>";
-    var html = '<article class="card game-card" data-game="' + esc(id) + '"><div class="game-top"><div class="meta-line"><span class="league">' + esc(sportLabel(g.sport)) + "</span> " + esc(status) + (g.carried_snapshot ? " · Older numbers" : "") + "</div>" +
-      '<button class="save-game' + (saved ? ' saved' : '') + '" data-act="save" data-id="' + esc(id) + '" aria-pressed="' + saved + '" aria-label="' + (saved ? 'Unsave ' : 'Save ') + esc(away.abbr + " at " + home.abbr) + '" type="button">' + (saved ? '★' : '☆') + '</button></div>' +
-      '<div class="teamhead"><span>' + (best.market ? "Best estimate" : "Model only, no market yet") + '</span><span>' + (ended ? "Final" : "Projected") + "</span><span>To win</span></div>" +
-      team(away, best.scoreAway, pa, pb, ended && g.result.away_score) + team(home, best.scoreHome, pb, pa, ended && g.result.home_score) +
-      '<table class="compare"><thead><tr><th></th><th>Model</th><th>Market</th></tr></thead><tbody><tr><th>To win</th><td>' + esc(favText(g, best.model)) + "</td><td>" + esc(favText(g, best.consensus)) + '</td></tr><tr><th>Margin</th><td>' + esc(byText(g, num(proj.margin_home) ? -proj.margin_home : (sp.model || {}).line)) + "</td><td>" + esc(byText(g, (sp.consensus || {}).line)) + "</td></tr>" +
-      "<tr><th>Total</th><td>" + (num(proj.total) ? lineFmt(Math.round(proj.total * 2) / 2) : "—") + "</td><td>" + lineFmt((tot.consensus || {}).line) + "</td></tr></tbody></table>" + line +
-      '<div class="game-foot"><button class="details-link" type="button" data-act="toggle" data-id="' + esc(id) + '" aria-expanded="' + open + '">' + (open ? "Hide details" : "Prices and details") + "</button>" +
-      (propsFor(g) ? '<button class="details-link" type="button" data-act="props" data-id="' + esc(id) + '" aria-expanded="' + !!state.open["p:" + id] + '">' + (state.open["p:" + id] ? "Hide props" : "Player props") + "</button>" : "") +
-      (started(g) || ended ? "" : '<button class="details-link" type="button" data-act="log-game" data-id="' + esc(id) + '">Log a bet</button>') + "</div>";
-    if (state.open["p:" + id]) html += propsBlock(g);
-    if (open) html += '<div class="market-cards">' + marketCards(g) + "</div>" + detailBlock(g);
-    return html + "</article>";
+      ended || live ? "" : '<p class="card-verdict">' + (quality !== "good" ? "No call. " + esc(titleCase(dqText(g) || "The data is incomplete")) + "." : list.length ? "Leans " + esc(pickName(list[0])) + ", but not by enough." : "No edge at these prices.") + "</p>";
+    var props = propsFor(g), done = ended && propDone(g), past = !!g.past;
+    function link(act, on, a, b) { return '<button class="details-link" type="button" data-act="' + act + '" data-id="' + esc(id) + '" aria-expanded="' + !!on + '">' + (on ? a : b) + "</button>"; }
+    var foot = (past ? "" : link("toggle", open, "Hide details", ended || live ? "Last prices" : "Compare books")) + (props || done ? link("props", state.open["p:" + id], "Hide players", done ? "Player results" : "Player props") : "") +
+      (ended || live ? "" : '<button class="details-link" type="button" data-act="log-game" data-id="' + esc(id) + '">Log a bet</button>');
+    return '<article class="card game-card" data-game="' + esc(id) + '"><div class="game-top"><div class="meta-line"><span class="league">' + esc(sportLabel(g.sport)) + "</span> " + esc(status) + (g.carried_snapshot ? " · Older numbers" : "") + "</div>" +
+      (past ? "" : '<button class="save-game' + (saved ? ' saved' : '') + '" data-act="save" data-id="' + esc(id) + '" aria-pressed="' + saved + '" aria-label="' + (saved ? 'Unsave ' : 'Save ') + esc(away.abbr + " at " + home.abbr) + '" type="button">' + (saved ? '★' : '☆') + '</button>') + '</div>' +
+      (ended ? finalBlock(g) : oddsGrid(g)) + myBetsOn(id) + line + (ended ? "" : injuryLine(g)) + (foot ? '<div class="game-foot">' + foot + "</div>" : "") +
+      (state.open["p:" + id] ? (done ? propResultsBlock(g) : propsBlock(g)) : "") + (open && !past ? '<div class="market-cards">' + marketCards(g) + "</div>" + detailBlock(g) : "") + "</article>";
   }
 
   // ---------- Companion layer: verdicts, bet log, guardrails, change strip ----------
@@ -704,7 +751,7 @@
     var picks = todayPicks().sort(function (a, b) { return b.ev_cons - a.ev_cons; }), ids = {};
     picks.forEach(function (s) { ids[gameKey(s)] = 1; });
     var n = Object.keys(ids).length, blind = pre.filter(function (g) { return g.data_quality_badge !== "good"; }).length;
-    var title = !pre.length ? "No games left today" : n ? n + (n === 1 ? " game" : " games") + " with an edge" : "No edges right now";
+    var title = !pre.length ? "No more games to start today" : n ? n + (n === 1 ? " game" : " games") + " with an edge" : "No edges right now";
     var sub = !pre.length ? "" : pre.length + (pre.length === 1 ? " game" : " games") + " checked" + (blind ? ". " + blind + " can't be judged yet because data is missing." : ".");
     return '<section class="hero"><h2>' + title + "</h2>" + (sub ? "<p>" + sub + "</p>" : "") + "</section>" + sameGameNote(picks) +
       (picks.length ? '<div class="grid cards picks">' + picks.map(pickCard).join("") + "</div>" : "") +
@@ -1054,6 +1101,22 @@
     if (rows.length > 8) html += '<button class="btn" type="button" data-act="props-all" data-id="' + esc(id) + '">' + (full ? "Show fewer" : "Show all " + rows.length + " players") + "</button>";
     return html + "</section>";
   }
+  function propDone(g) { var r = state.propResults && state.propResults.games[gameKey(g)]; return r && r.final && Object.keys(r.players || {}).length ? r : null; }
+  function propResultsBlock(g) {
+    var r = propDone(g), id = gameKey(g);
+    if (!r) return "";
+    function rowsFor(k) { return Object.keys(r.players).filter(function (n) { var c = (r.players[n].close || {})[k]; return c && num(c[0]) && Object.prototype.hasOwnProperty.call(r.final, n); }); }
+    var stats = PROP_STATS.filter(function (s) { return rowsFor(s[0]).length; });
+    if (!stats.length) return "";
+    var k = (stats.filter(function (s) { return s[0] === state.propStat[id]; })[0] || stats[0])[0];
+    var ours = rowsFor(k).some(function (n) { return num((r.players[n].proj || {})[k]); });
+    return '<section class="props"><h3>Player results</h3><div class="seg" role="group" aria-label="Stat">' + stats.map(function (s) {
+      return '<button type="button" data-act="prop-stat" data-id="' + esc(id) + '" data-k="' + s[0] + '" class="' + (s[0] === k ? "active" : "") + '" aria-pressed="' + (s[0] === k) + '">' + s[1] + "</button>";
+    }).join("") + '</div><table class="odds graded"><thead><tr><th scope="col">Player</th>' + (ours ? '<th scope="col">We said</th>' : "") + '<th scope="col">Line</th><th scope="col">Result</th></tr></thead><tbody>' + rowsFor(k).sort(function (a, b) { return r.players[b].close[k][0] - r.players[a].close[k][0]; }).map(function (n) {
+      var line = r.players[n].close[k][0], f = r.final[n], v = f === "dnp" ? null : f[k], p = (r.players[n].proj || {})[k];
+      return '<tr><th scope="row">' + esc(n) + "</th>" + (ours ? "<td>" + (num(p) ? fixed(p, 1) : "—") + "</td>" : "") + "<td>" + lineFmt(line) + "</td><td>" + (num(v) ? v + " " + (v > line ? "Over" : v < line ? "Under" : "Push") : "Didn't play") + "</td></tr>";
+    }).join("") + "</tbody></table></section>";
+  }
   function propRow(g, name, p, k) {
     var m = p.stats[k], key = "prop:" + gameKey(g) + ":" + k + ":" + name, o = propTop(m, "over"), u = propTop(m, "under");
     function log(side, b) { return '<button class="btn" type="button" data-act="log-prop" data-id="' + esc(gameKey(g)) + '" data-k="' + k + '" data-player="' + esc(name) + '" data-side="' + side + '">Log ' + side + " " + lineFmt(b.line) + "</button>"; }
@@ -1069,7 +1132,8 @@
   // Final player stats, fetched only when a logged prop needs them.
   async function loadPropResults() {
     var need = state.bets.some(function (b) { var age = Date.now() - Date.parse(b.start); return b.market === "prop" && age >= 0 && age < 15 * 864e5 && (b.status === "open" || !b.close); });
-    if (!need) return;
+    var fresh = state.data && finishedGames().some(function (g) { return (g.sport === "nba" || g.sport === "nfl") && !propDone(g); });
+    if (!need && !fresh) return;
     try {
       var r = await getJSON(state.automationUrl.replace("dashboard.json", "prop_results.json"));
       if (!r || typeof r.games !== "object" || !r.games) return;
@@ -1201,7 +1265,7 @@
     return t.length === 2 ? '<span class="pair">' + teamBadge(x.sport, t[0], true) + teamBadge(x.sport, t[1], true) + "</span>" : "";
   }
   // Players who matter to the projection: questionable stars, then notable absences.
-  function keyPlayers(g) {
+  function injuries(g) {
     var seen = Object.create(null), list = [];
     function add(team, name, note) { if (!name || seen[name] || list.length >= 6) return; seen[name] = true; list.push([team, name, note]); }
     (g.scenarios || []).forEach(function (s) { add(s.team, s.player, s.status || "Questionable"); });
@@ -1209,6 +1273,10 @@
       var m = /^(OUT|Q|D|GTD): (\S+) (.+?) \((.*)\)$/.exec(String(d));
       if (m) add(m[2], m[3], m[1] === "OUT" ? "Out" : "Questionable");
     });
+    return list;
+  }
+  function keyPlayers(g) {
+    var list = injuries(g);
     if (!list.length) return "";
     return '<ul class="players" aria-label="Key injuries">' + list.map(function (p) {
       var w = String(p[1]).split(/\s+/), ini = (w[0] || "").charAt(0) + (w.length > 1 ? w[1].charAt(0) : "");
@@ -1224,13 +1292,23 @@
     }).join("") + "</div>";
   }
 
+  // The most recent finished day before today, from the short history that also settles bets.
+  function lastFinals() {
+    var list = (state.data.recent || []).filter(function (g) { return isFinal(g) && g.away && g.home && g.proj && num(g.proj.margin_home); });
+    var day = list.map(function (g) { return etDay(g.start_utc); }).sort().pop();
+    return list.filter(function (g) { return etDay(g.start_utc) === day; }).map(function (g) { return Object.assign({}, g, { past: true }); });
+  }
+  function dayName(t) { try { return new Intl.DateTimeFormat("en-US", { timeZone: "America/New_York", weekday: "long" }).format(new Date(t)); } catch (e) { return "the last game day"; } }
+  function finishedGames() { return games().filter(isFinal).concat(lastFinals()); }
   function renderSlate() {
-    function stage(g) { return g.result ? 2 : started(g) ? 1 : 0; }   // upcoming first, then playing, then final
-    var list = filteredGames().map(function (g, i) { return [g, i]; }).sort(function (a, b) { return stage(a[0]) - stage(b[0]) || a[1] - b[1]; }).map(function (x) { return x[0]; });
+    var shown = filteredGames(), all0 = [["Upcoming", []], ["Started", []], ["Final", []]];
+    shown.forEach(function (g) { all0[isFinal(g) ? 2 : started(g) ? 1 : 0][1].push(g); });
+    all0.forEach(function (x, i) { x[1].sort(function (a, b) { return ((Date.parse(a.start_utc) || 9e15) - (Date.parse(b.start_utc) || 9e15)) * (i === 2 ? -1 : 1); }); });
+    var last = state.scope === "all" && !state.query.trim() ? lastFinals().filter(function (g) { return state.sport === "all" || g.sport === state.sport; }) : [];
     var all = games(), sports = {};
     all.forEach(function (g) { sports[g.sport] = 1; });
     var savedCount = all.filter(function (g) { return state.saved[gameKey(g)]; }).length;
-    var html = heroBlock() + watchBlock() + heldBlock() + '<section class="slate-intro"><h2>All games</h2></section>';
+    var html = heroBlock() + watchBlock() + heldBlock() ;
     var tabs = [["all", "all", "All"]].concat(["nfl", "nba", "nhl", "mlb"].filter(function (s) { return sports[s]; }).map(function (s) { return [s, "all", sportLabel(s)]; }));
     if (savedCount || state.scope === "saved") tabs.push(["all", "saved", "★ Saved"]);
     if (tabs.length > 2 || state.scope === "saved") html += '<div class="toolbar"><div class="pills" role="group" aria-label="Filter games">' + tabs.map(function (t) {
@@ -1238,7 +1316,11 @@
       return '<button type="button" class="pill' + (on ? " active" : "") + '" data-act="game-filter" data-sport="' + t[0] + '" data-scope="' + t[1] + '" aria-pressed="' + on + '">' + t[2] + "</button>";
     }).join("") + "</div></div>";
     if (all.length > 10) html += '<div class="toolbar"><div class="field search"><label for="q">Find a team</label><input id="q" type="search" value="' + esc(state.query) + '" data-act="query"></div></div>';
-    html += list.length ? '<div class="grid cards">' + list.map(gameCard).join("") + "</div>" : '<div class="empty">No games here. Try All.</div>';
+    if (!shown.length) html += '<div class="empty">No games here. Try All.</div>';
+    all0.forEach(function (x) {
+      if (x[1].length) html += '<section class="slate-intro"><h2>' + x[0] + "</h2></section>" + (x[0] === "Final" ? finalsSummary(x[1]) : "") + '<div class="grid cards">' + x[1].map(gameCard).join("") + "</div>";
+    });
+    if (last.length) html += '<details class="more upcoming"' + (state.open["m:last"] ? " open" : "") + '><summary data-act="more" data-id="last">Results from ' + esc(dayName(last[0].start_utc)) + " (" + last.length + ")</summary>" + finalsSummary(last) + '<div class="grid cards">' + last.map(gameCard).join("") + "</div></details>";
     var up = (state.data.upcoming || []).filter(function (u) { return state.sport === "all" || u.sport === state.sport; });
     if (up.length && state.scope === "all" && !state.query.trim()) html += '<details class="more upcoming"' + (state.open["m:up"] ? " open" : "") + '><summary data-act="more" data-id="up">Coming up next (' + up.length + ")</summary><ul>" + up.map(function (u) {
       return "<li>" + matchBadges(u) + "<span>" + esc(u.matchup) + "<small>" + esc(u.start_time_et || "") + "</small></span></li>";
@@ -1258,7 +1340,7 @@
   function glossary() {
     return '<details class="more"' + (state.open["m:help"] ? " open" : "") + '><summary data-act="more" data-id="help">How to read this</summary><dl>' +
       [["Edge", "The price pays more than the bet's real chance suggests it should."], ["Cautious edge", "The edge left after allowing for the model being wrong. This is the number to trust."],
-        ["Price to watch", "One book pays more than the others suggest is fair. Promising on past games, not proven."], ["Good down to", "The worst odds worth taking. If your book is lower, skip it."], ["Best estimate", "Our most accurate projection. It follows the market closely, because on past games the market was closer than our model. It won't find edges by itself."], ["Model", "Our own projection from team and player stats."], ["Market", "The average chance across sportsbooks with their fee removed. It's hard to beat."],
+        ["Price to watch", "One book pays more than the others suggest is fair. Promising on past games, not proven."], ["Good down to", "The worst odds worth taking. If your book is lower, skip it."], ["Our number, or Model", "Our own projection from team and player stats. It has been less accurate than the final line, so a gap isn't a reason to bet by itself."], ["Us ✓ or ✗", "On finished games: whether the side our number pointed to won. If we said Bears by 6 and the line was Bears by 3.5, our side was the Bears −3.5."], ["Market", "The average chance across sportsbooks with their fee removed. It's hard to beat."],
         ["Player props", "The big number is the most common line. Over and Under show the best deal: a better line if the odds are -120 or better, otherwise the best price."], ["No call", "The app is missing information, so it won't recommend anything on that game."]].map(function (x) { return "<dt>" + x[0] + "</dt><dd>" + x[1] + "</dd>"; }).join("") + "</dl></details>";
   }
 

@@ -186,16 +186,36 @@ const finished = (h, a) => game({start_utc: new Date(Date.now() - 4 * HOUR).toIS
   const cal = await launch(snap([game()], []), {}, "#calc");
   assert.match(cal.html(), /Worth it if your 55% is right\. You'd expect to make \$5\.00 per \$100/); assert.match(cal.html(), /Suggested stake<\/div><div class="v">\$10\.00/);
 
-  // Best estimate: the market when the model has no weight, partway when it does, the model alone with no market.
-  const card = async o => (await launch(snap([game(o)], []))).html();
-  let be = await card({});
-  assert.match(be, /Best estimate/); assert.match(be, /<span>25<\/span><strong>58%/); assert.match(be, /Bears 60%<\/td><td>Bears 58%/);
-  assert.match(await card({model_weight: {moneyline: 1, spread: 1, total: 1}}), /<span>24<\/span><strong>60%/);
-  be = await card({markets: []}); assert.match(be, /Model only/); assert.match(be, /<span>24<\/span><strong>60%/);
+  // Upcoming cards: best price per side, our number above the market's, and the opening line only if it moved.
+  const upCard = async o => (await launch(snap([game(o)], []))).html();
+  let uc = await upCard({movement: {spread_open: -2.5, spread_now: -3.5, total_open: 45.5, total_now: 45.5}});
+  assert.match(uc, /<b>−3\.5<\/b><small>-105/); assert.match(uc, /Our number<\/th><td>CHI −4<\/td><td>44<\/td><td>CHI 60%/);
+  assert.match(uc, /Line now<\/th><td>CHI −3\.5<\/td><td>45\.5<\/td><td>CHI 58%/); assert.match(uc, /Opened<\/th><td>CHI −2\.5/);
+  assert.doesNotMatch(await upCard({}), /Opened/);
+  assert.match(await upCard({markets: []}), /Our number<\/th><td>CHI −4/);
+
+  // Finished cards: score, our score, what covered, and whether our side won. We had CHI by 4 and 44 against −3.5 and 45.5.
+  const fin = async (h, a) => (await launch(snap([finished(h, a)], []))).html();
+  let fc = await fin(27, 20);
+  assert.match(fc, /27<\/td><td>24<\/td>/); assert.match(fc, /20<\/td><td>20<\/td>/);
+  const row = (x, name) => x.match(new RegExp('<tr><th scope="row">' + name + "</th>.*?</tr>"))[0];
+  assert.match(row(fc, "Spread"), /CHI −4<\/td><td>CHI −3\.5<\/td><td>CHI −3\.5<.*✓/); assert.match(row(fc, "Total"), /47 Over<.*✗/); assert.match(row(fc, "Winner"), /CHI<.*✓/);
+  assert.match(fc, /<b>1-0<\/b> on spreads, <b>0-1<\/b> on totals and <b>1-0<\/b>/); assert.match(fc, /spread 3 \(line 4\), total 3 \(line 2\)/);
+  fc = await fin(20, 24); assert.match(row(fc, "Spread"), /GB \+3\.5<.*✗/); assert.match(row(fc, "Total"), /44 Under<.*✓/); assert.match(row(fc, "Winner"), /GB<.*✗/);
+  fc = await fin(21, 21); assert.match(row(fc, "Winner"), /Tie<\/td><td>—/);
+
+  // Yesterday's games stay available, with projections, below today's.
+  const past = Object.assign(finished(27, 20), {event_id: "77", start_utc: new Date(Date.now() - 30 * HOUR).toISOString()});
+  fc = (await launch(snap([game()], [], {recent: [past, Object.assign({}, past, {event_id: "78", proj: undefined})]}))).html();
+  assert.match(fc, /Results from \w+day \(1\)/); assert.ok(fc.indexOf('data-game="nfl:1"') < fc.indexOf('data-game="nfl:77"')); assert.ok(!fc.includes('data-act="save" data-id="nfl:77"'));
+
+  // Your own bets show on the game.
+  fc = (await launch(snap([finished(27, 20)], []), {spm_bets_v1: JSON.stringify([bet({side: "GB", line: 3.5})])})).html();
+  assert.match(fc, /Your paper bet: <b>GB \+3\.5 -110<\/b><\/span><b class="miss">Lost/);
 
   // Upcoming games come before ones that have started or finished.
   const order = (await launch(snap([finished(24, 20), game({event_id: "9"})], []))).html();
-  assert.ok(order.indexOf('data-game="nfl:9"') < order.indexOf('data-game="nfl:1"')); assert.match(order, />Projected</);
+  assert.ok(order.indexOf('data-game="nfl:9"') < order.indexOf('data-game="nfl:1"')); assert.ok(order.indexOf(">Upcoming<") < order.indexOf(">Final<"));
 
   // Text from stored data is escaped.
   const evil = await launch(snap([game()], []), {spm_bets_v1: JSON.stringify([bet({book: "<img src=x onerror=1>"})])}, "#bets");

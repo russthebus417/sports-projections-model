@@ -97,7 +97,7 @@ class PropTests(unittest.TestCase):
         self.assertIsNone(props.find_player(two, "Josh Allen", None))
 
     def test_results_file(self):
-        row = lambda line: {"team": "GSW", "stats": {"pts": {"line": line, "p_over": 0.5}}}
+        row = lambda line: {"team": "GSW", "stats": {"pts": {"line": line, "p_over": 0.5, "proj": 9.8}}}
         board = lambda line: {"games": {"nba:9": {"Nic Claxton": row(line), "Bench Guy": row(2.5), "Nobody": row(1.5)}}}
         def go(saved, b, now, get):
             with contextlib.redirect_stdout(io.StringIO()):
@@ -106,6 +106,7 @@ class PropTests(unittest.TestCase):
         r = go({}, board(10.5), NOW, never)
         r = go(r, board(11.5), NOW + timedelta(hours=1), never)
         self.assertEqual(r["games"]["nba:9"]["players"]["Nic Claxton"]["close"], {"pts": [11.5, 0.5]})
+        self.assertEqual(r["games"]["nba:9"]["players"]["Nic Claxton"]["proj"], {"pts": 9.8})
         def down(*a): raise RuntimeError("down")
         late, empty = START + timedelta(hours=3), {"games": {}}
         self.assertIsNone(go(r, empty, late, down)["games"]["nba:9"]["final"])
