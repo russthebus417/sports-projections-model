@@ -227,7 +227,7 @@ const finished = (h, a) => game({start_utc: new Date(Date.now() - 4 * HOUR).toIS
   const mine = JSON.stringify([bet({book: "<img src=x>"})]);
   for (const h of ["", "#bets", "#props", "#results", "#stats", "#calc", "#audit"]) {
     const x = await launch(snap([game()], [signal()]), {spm_bets_v1: mine}, h);
-    assert.doesNotMatch(x.html(), /Log a bet|My bets|paper|bankroll|stake|<img/i, h); assert.equal(x.storage.spm_bets_v1, mine);
+    assert.doesNotMatch(x.html(), /Log a bet|My bets|paper|bankroll|stake|<img\s+src=x/i, h); assert.equal(x.storage.spm_bets_v1, mine);
   }
   const pause = {spm_guard_v1: JSON.stringify({coolUntil: Date.now() + HOUR})};
   assert.match((await launch(snap([game()], []), pause)).html(), /on a break until/); assert.match((await launch(snap([game()], []), pause, "#results")).html(), /<h1>Results/);

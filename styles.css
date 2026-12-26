@@ -181,6 +181,27 @@ table { width: 100%; border-collapse: collapse; } th { font-weight: 500; color: 
 .margins { width: 100%; height: auto; display: block; margin-top: 12px; } .margins text { fill: var(--muted); font-size: 9.5px; text-anchor: middle; } .margins .over { fill: var(--ink); } .margins .under { fill: var(--line2); } .margins .zero { stroke: var(--muted); stroke-width: 1; } .margins .need { stroke: var(--good); stroke-width: 3; }
 .l10.many text { font-size: 8.5px; } .splits td, .log td { font-size: .9rem; white-space: nowrap; } .log td, .log th, .splits td, .splits th { padding-inline: 2px; font-stretch: 88%; } .log th:nth-child(2), .log td:nth-child(2) { text-align: left; } .player-stats { margin-top: 16px; } .team-foot { margin-top: 8px; }
 
+/* Real team logos and player photos; fixed footprints keep numbers aligned on mobile. */
+.media-icon { position:relative; display:inline-grid; place-items:center; flex:none; width:30px; height:30px; vertical-align:middle; }
+.media-icon.sm { width:31px; height:23px; }
+.media-icon.player-media { width:34px; height:34px; }
+.media-icon > .own-img { position:absolute; inset:0; width:100%; height:100%; object-fit:contain; opacity:0; }
+.media-icon.media-ready > .own-img { opacity:1; }
+.media-icon.media-ready > .team-badge, .media-icon.media-ready > .player-badge { visibility:hidden; }
+.media-icon.player-media > .own-img { border-radius:50%; background:var(--sunk); object-fit:cover; object-position:50% 18%; }
+.team-media.media-ready > .own-img { padding:1px; filter:drop-shadow(0 0 1px rgba(255,255,255,.2)); }
+.team-head .team-media { width:54px; height:54px; }
+.slip-identity { display:flex; align-items:center; gap:9px; min-width:0; }
+.slip-identity .player-media { width:43px; height:43px; }
+.slip-identity .player-badge { width:43px; height:43px; }
+.slip-name { display:grid; min-width:0; gap:2px; }
+.slip-name strong { overflow-wrap:anywhere; }
+.prop-who, .player-line { display:flex; align-items:center; gap:7px; min-width:0; }
+.player-text, .player-line > span:last-child { min-width:0; overflow-wrap:anywhere; }
+.player-line .player-media { width:30px; height:30px; }
+.player-line .player-badge { width:30px; height:30px; }
+.scenario-team > .team-media { justify-self:center; }
+@media(max-width:380px) { .prop-who { gap:5px; } .prop-who .player-media,.prop-who .player-badge { width:27px; height:27px; } .slip-identity .player-media,.slip-identity .player-badge { width:36px;height:36px; } }
 /* Facts about games */
 .note { display: grid; gap: 2px; width: 100%; padding: 12px 16px; } .note + .note { border-top: 1px solid var(--line); } .note small { color: var(--muted); } .note b { font-weight: 700; } .note span { font-size: .92rem; line-height: 1.4; }
 .row { scroll-margin-top: calc(64px + env(safe-area-inset-top)); } .notes small { line-height: 1.4; }
