@@ -25,6 +25,28 @@ class TrackerTest(unittest.TestCase):
         g=self.g();_,l=update({"slate":[g]}, {},self.time(16).replace(hour=15));self.assertFalse(l["games"])
         _,l=update({"slate":[g]}, {},self.time(20));self.assertFalse(l["games"])
         del g["snapshot_captured_at"];_,l=update({"slate":[g]}, {},self.time(17));self.assertFalse(l["games"])
+    def test_fixed_weights_use_frozen_common_cohort(self):
+        g=self.g()
+        d,ledger=update({"slate":[g]}, {},self.time(17))
+        self.assertAlmostEqual(g["forecast_comparison"]["win"]["experimental"],blend(.59,.5,.15,True))
+        self.assertAlmostEqual(g["forecast_comparison"]["total"]["experimental"],45.68)
+        g["proj"]["margin_home"]=50; g["model_weight"]["spread"]=1
+        g["result"]={"home_score":24,"away_score":20}
+        d,l=update({"recent":[g]},ledger,self.time(23))
+        trials=d["forecast_tracker"]["weight_study"]
+        self.assertEqual(trials["weights"],[0,5,10,15,25,50,100])
+        t=trials["sports"]["ncaaf"]["margin"]
+        self.assertEqual(t["n"],1)
+        self.assertEqual(t["errors"]["0"],3.)
+        self.assertEqual(t["errors"]["100"],.4)
+        self.assertEqual(t["errors"]["15"],2.61)
+        self.assertEqual(t["gain_vs_market"]["15"],.39)
+        self.assertEqual(t["closer_than_market"]["15"],1)
+        self.assertEqual(d["forecast_tracker"]["sports"]["ncaaf"]["margin"]["calibrated"],3.)
+        # Old records lack an experimental field; saved raw/market pairs suffice.
+        l["games"]["ncaaf:1"]["metrics"]["margin"].pop("experimental")
+        d,_=update({"recent":[g]},l,self.time(23))
+        self.assertEqual(d["forecast_tracker"]["weight_study"]["sports"]["ncaaf"]["margin"],t)
     def test_missing_and_blend(self):
         g=self.g();g["model_weight"].pop("moneyline")
         self.assertIsNone(comparison(g)["win"]["calibrated"])
