@@ -40,11 +40,11 @@
    "status": "open",
    "close": {
     "line": null,
-    "p": 0.5726
+    "p": 0.5745
    }
   }
  ],
- "updated_at": "2026-12-26T02:16:55+00:00",
+ "updated_at": "2026-12-26T02:29:56+00:00",
  "started_at": "2026-12-25T16:53:44+00:00",
  "alerts_on": false
 }
