@@ -21,9 +21,30 @@
     "p": 0.6577
    },
    "score": "MIA 85, BOS 131"
+  },
+  {
+   "game": "nba:401909101",
+   "sport": "nba",
+   "matchup": "DEN @ GS",
+   "start_utc": "2026-12-26T03:30:00+00:00",
+   "flagged_at": "2026-12-26T02:16:55+00:00",
+   "market": "moneyline",
+   "side": "DEN",
+   "k": "a",
+   "price": -130,
+   "ev": 0.0305,
+   "line": null,
+   "book": "BetMGM",
+   "p": 0.5824,
+   "others": 3,
+   "status": "open",
+   "close": {
+    "line": null,
+    "p": 0.5726
+   }
   }
  ],
- "updated_at": "2026-12-26T02:04:11+00:00",
+ "updated_at": "2026-12-26T02:16:55+00:00",
  "started_at": "2026-12-25T16:53:44+00:00",
  "alerts_on": false
 }
