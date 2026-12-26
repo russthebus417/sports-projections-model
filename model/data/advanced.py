@@ -80,21 +80,21 @@ SDV_NHL_SKATER_BOX = "https://github.com/sportsdataverse/sportsdataverse-data/re
 SDV_NHL_GOALIE_BOX = "https://github.com/sportsdataverse/sportsdataverse-data/releases/download/nhl_goalie_boxscores/goalie_box_{season_year}.csv"
 
 
-def nhl_skater_boxscores(season_year: int) -> pd.DataFrame:
+def nhl_skater_boxscores(season_year: int, fresh: float = 3600) -> pd.DataFrame:
     """sportsdataverse NHL skater lines per game: shots on goal, goals, assists, points, time on ice."""
-    raw = http.get(SDV_NHL_SKATER_BOX.format(season_year=season_year), as_json=False, cache_seconds=3600, timeout=60, stale_seconds=MAX_STALE)
+    raw = http.get(SDV_NHL_SKATER_BOX.format(season_year=season_year), as_json=False, cache_seconds=fresh, timeout=60, stale_seconds=MAX_STALE)
     return pd.read_csv(io.BytesIO(raw), low_memory=False)
 
 
-def nflverse_player_week(season: int) -> pd.DataFrame:
+def nflverse_player_week(season: int, fresh: float = 3600) -> pd.DataFrame:
     """Weekly NFL player EPA & usage stats (walk-forward safe when filtered to week <= max_week)."""
-    raw = http.get(NFLVERSE_PLAYER_WEEK.format(season=season), as_json=False, cache_seconds=3600, timeout=90)
+    raw = http.get(NFLVERSE_PLAYER_WEEK.format(season=season), as_json=False, cache_seconds=fresh, timeout=90)
     return pd.read_csv(io.BytesIO(raw), low_memory=False)
 
 
-def nflverse_snap_counts(season: int) -> pd.DataFrame:
+def nflverse_snap_counts(season: int, fresh: float = 3600) -> pd.DataFrame:
     """Weekly NFL player snap counts & snap shares (walk-forward safe when filtered to week <= max_week)."""
-    raw = http.get(NFLVERSE_SNAP_COUNTS.format(season=season), as_json=False, cache_seconds=3600, timeout=60)
+    raw = http.get(NFLVERSE_SNAP_COUNTS.format(season=season), as_json=False, cache_seconds=fresh, timeout=60)
     return pd.read_csv(io.BytesIO(raw), low_memory=False)
 
 

@@ -991,7 +991,11 @@
     }).join("") + "</ul></section>" : "";
   }
 
-  var TOP_NOTE = "NBA only. These are the props where our projection differs most from the line and the best price is close to fair. In testing this returned +3% on the newest 1,109 props, but the likely range runs from −2% to +8%, so it isn't proven.";
+  var TOP_NOTE = {
+    nba: "Where our projection differs most from the line and the best price is close to fair. In testing this returned +3% on the newest 1,109 props, but the likely range runs from −2% to +8%, so it isn't proven.",
+    nhl: "Shots on goal only, and nearly always unders. In testing this broke even on earlier seasons and returned +6% on the newest 666 props. The likely range runs from 0% to +13%, so it isn't proven."
+  };
+  var NFL_NOTE = "No top props for the NFL. We project every stat, but in testing the sportsbooks' lines were more accurate.";
   function recordText(x) { return x.w + "-" + x.l + (x.p ? "-" + x.p : ""); }
   function renderProps() {
     var P = state.props, v = state.propView, rows = [], stats = {}, has = {};
@@ -1006,9 +1010,10 @@
     var top = [];
     rows.forEach(function (x) { ((P.top || {})[gameKey(x[0])] || []).forEach(function (t) { if (t.player === x[1] && t.stat === x[3]) top.push([t, x]); }); });
     top.sort(function (a, b) { return b[0].gap - a[0].gap; });
-    var rec = state.propResults && state.propResults.record, got = rec && rec.w + rec.l + rec.p;
-    if (top.length) html += '<section class="card top-props"><h3>Top props</h3><p class="section-note">' + TOP_NOTE + (got ? " Record so far: <b>" + recordText(rec) + "</b>." : " We start keeping a record with these.") + "</p><ul>" + top.slice(0, state.open.topall ? 99 : 6).map(function (x) { return topItem(x[0], x[1][2].stats[x[1][3]], esc(x[1][0].away.abbr + " @ " + x[1][0].home.abbr) + " · "); }).join("") + "</ul>" +
+    var rec = ((state.propResults && state.propResults.record || {}).by_sport || {})[sport], got = rec && rec.w + rec.l + rec.p;
+    if (top.length) html += '<section class="card top-props"><h3>Top props</h3><p class="section-note">' + TOP_NOTE[sport] + (got ? " Record so far: <b>" + recordText(rec) + "</b>." : " We start keeping a record with these.") + "</p><ul>" + top.slice(0, state.open.topall ? 99 : 6).map(function (x) { return topItem(x[0], x[1][2].stats[x[1][3]], esc(x[1][0].away.abbr + " @ " + x[1][0].home.abbr) + " · "); }).join("") + "</ul>" +
       (top.length > 6 ? '<button class="details-link" type="button" data-act="open" data-id="topall">' + (state.open.topall ? "Show fewer" : "Show all " + top.length) + "</button>" : "") + "</section>";
+    if (sport === "nfl") html += '<p class="section-note">' + NFL_NOTE + "</p>";
     var list = PROP_STATS.filter(function (s) { return stats[s[0]]; }), k = stats[v.stat] ? v.stat : list[0][0], q = v.query.trim().toLowerCase();
     var ten = function (x) { var m = x[2].stats[k], n = (m.l10 || []).length; return n >= 5 ? Math.abs(hits(m) / n - 0.5) : -1; };
     var gap = function (x) { var m = x[2].stats[k]; return num(m.proj) ? Math.abs(m.proj - m.line) / Math.max(2, m.line) : -1; };
@@ -1231,7 +1236,7 @@
     return '<details class="more"' + (state.open["m:help"] ? " open" : "") + '><summary data-act="more" data-id="help">How to read this</summary><dl>' +
       [["Our number, or Model", "Our own projection from team and player stats. It has been less accurate than the final line, so a gap isn't a reason to bet by itself."],
         ["Market", "The average chance across sportsbooks with their fee removed. It's hard to beat."], ["Us ✓ or ✗", "On finished games: whether the side our number pointed to won. If we said Bears by 6 and the line was Bears by 3.5, our side was the Bears −3.5."],
-        ["Top props", TOP_NOTE], ["Player lines", "The big number is the most common line. Over and Under show the best deal: a better line if the odds are -120 or better, otherwise the best price."],
+        ["Top props", "NBA and NHL props picked by a rule we tested on past seasons. Promising, not proven. The Props page explains each rule, and Results keeps the record."], ["Player lines", "The big number is the most common line. Over and Under show the best deal: a better line if the odds are -120 or better, otherwise the best price."],
         ["Prices to watch", "One book pays more than the others suggest is fair."]].map(function (x) { return "<dt>" + x[0] + "</dt><dd>" + x[1] + "</dd>"; }).join("") + "</dl></details>";
   }
 
@@ -1274,7 +1279,7 @@
       }).join("") + '</tbody></table><p class="muted small">Closer to the real score is better, and it\'s highlighted.' + (list.length < 100 ? " " + list.length + (list.length === 1 ? " game is" : " games is") + " too few to judge." : "") + "</p>";
       html += "</section>";
     } else html += '<div class="empty">No finished ' + (sport === "all" ? "" : sportLabel(sport) + " ") + "games in the last 10 days.</div>";
-    if (sport === "all" || sport === "nba") html += propRecord();
+    if (sport === "all" || TOP_NOTE[sport]) html += propRecord(sport);
     if (sport === "all") html += watchRecord();
     var days = [];
     list.forEach(function (g) { var d = etDay(g.start_utc), x = days[days.length - 1]; if (!x || x[0] !== d) days.push(x = [d, []]); x[1].push(g); });
@@ -1285,10 +1290,10 @@
     return html + '<p><button class="btn" type="button" data-act="view" data-v="audit">How the model did on past seasons</button></p>';
   }
   function dayTitle(t) { try { return new Intl.DateTimeFormat("en-US", { timeZone: "America/New_York", weekday: "long", month: "short", day: "numeric" }).format(new Date(t)); } catch (e) { return String(t).slice(0, 10); } }
-  function propRecord() {
-    var R = state.propResults, r = R && R.record, n = r ? r.w + r.l + r.p : 0;
-    var done = R ? Object.keys(R.games).reduce(function (a, k) { return a.concat((R.games[k].top || []).filter(function (x) { return x.status; }).map(function (x) { return [R.games[k].start, x]; })); }, []).sort(function (a, b) { return String(b[0]).localeCompare(String(a[0])); }) : [];
-    return '<section class="card"><h3>Top props</h3>' + (n ? '<div class="kpi three">' + kpi("Record", recordText(r)) + kpi("Hit rate", r.w + r.l ? pct(r.w / (r.w + r.l), 0) : "—") + kpi("Return", signedPct(r.units / n)) + '</div><p class="muted small">' + (n < 500 ? "Too few to judge yet. " : "") + "Graded from the final box scores at the best price before the game.</p>" : "<p>The record starts with the next NBA games.</p>") +
+  function propRecord(sport) {
+    var R = state.propResults, all = R && R.record, by = all && all.by_sport || {}, r = sport === "all" ? all : by[sport], n = r ? r.w + r.l + r.p : 0;
+    var done = R ? Object.keys(R.games).reduce(function (a, k) { return sport !== "all" && k.split(":")[0] !== sport ? a : a.concat((R.games[k].top || []).filter(function (x) { return x.status; }).map(function (x) { return [R.games[k].start, x]; })); }, []).sort(function (a, b) { return String(b[0]).localeCompare(String(a[0])); }) : [];
+    return '<section class="card"><h3>Top props</h3>' + (n ? '<div class="kpi three">' + kpi("Record", recordText(r)) + kpi("Hit rate", r.w + r.l ? pct(r.w / (r.w + r.l), 0) : "—") + kpi("Return", signedPct(r.units / n)) + '</div><p class="muted small">' + (n < 500 ? "Too few to judge yet. " : "") + "Graded from the final box scores at the best price before the game." + (sport === "all" && Object.keys(by).length > 1 ? " " + Object.keys(by).map(function (k) { return sportLabel(k) + " " + recordText(by[k]); }).join(", ") + "." : "") + "</p>" : "<p>The record starts with the next graded games.</p>") +
       (done.length ? '<ul class="plain props-done">' + done.slice(0, 12).map(function (x) { var t = x[1]; return "<li><span><b>" + esc(topLine(t)) + "</b> <small>" + american(t.price) + (num(t.result) ? " · finished with " + t.result : " · didn't play") + '</small></span><b class="' + (t.status === "W" ? "hit" : t.status === "L" ? "miss" : "") + '">' + ({ W: "✓", L: "✗", P: "Push" }[t.status] || "—") + "</b></li>"; }).join("") + "</ul>" : "") + "</section>";
   }
 
