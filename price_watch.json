@@ -62,9 +62,9 @@
    "status": "open",
    "close": {
     "line": null,
-    "p": 0.5301,
+    "p": 0.5332,
     "books": 4,
-    "captured_at": "2026-12-26T13:26:24+00:00"
+    "captured_at": "2026-12-26T14:13:25+00:00"
    }
   },
   {
@@ -85,9 +85,9 @@
    "status": "open",
    "close": {
     "line": 2.5,
-    "p": 0.486,
-    "books": 3,
-    "captured_at": "2026-12-26T13:26:24+00:00"
+    "p": 0.4844,
+    "books": 2,
+    "captured_at": "2026-12-26T14:13:25+00:00"
    }
   },
   {
@@ -110,11 +110,11 @@
     "line": -1.5,
     "p": 0.34,
     "books": 3,
-    "captured_at": "2026-12-26T13:26:24+00:00"
+    "captured_at": "2026-12-26T14:13:25+00:00"
    }
   }
  ],
- "updated_at": "2026-12-26T13:26:34+00:00",
+ "updated_at": "2026-12-26T14:13:35+00:00",
  "started_at": "2026-12-25T16:53:44+00:00",
  "alerts_on": false,
  "performance_since": "2026-12-26T06:40:56+00:00",
@@ -349,13 +349,13 @@
     "market_win": 0.3289
    },
    "last": {
-    "captured_at": "2026-12-26T13:26:24+00:00",
-    "margin": -7.63,
-    "total": 220.55,
-    "win": 0.2963,
+    "captured_at": "2026-12-26T14:13:25+00:00",
+    "margin": -7.6,
+    "total": 220.54,
+    "win": 0.297,
     "spread": 5.5,
-    "total_line": 223.5,
-    "market_win": 0.3289
+    "total_line": 223.0,
+    "market_win": 0.3238
    }
   },
   "nba:401910188": {
@@ -372,13 +372,13 @@
     "market_win": 0.648
    },
    "last": {
-    "captured_at": "2026-12-26T13:26:24+00:00",
-    "margin": 8.12,
-    "total": 215.24,
-    "win": 0.7084,
+    "captured_at": "2026-12-26T14:13:25+00:00",
+    "margin": 8.1,
+    "total": 215.23,
+    "win": 0.7082,
     "spread": -5.5,
-    "total_line": 215.0,
-    "market_win": 0.6544
+    "total_line": 214.5,
+    "market_win": 0.6591
    }
   },
   "nfl:401873145": {
@@ -395,13 +395,13 @@
     "market_win": 0.2015
    },
    "last": {
-    "captured_at": "2026-12-26T13:26:24+00:00",
+    "captured_at": "2026-12-26T14:13:25+00:00",
     "margin": -4.75,
     "total": 48.05,
     "win": 0.3535,
-    "spread": 9.25,
-    "total_line": 53.5,
-    "market_win": 0.19
+    "spread": 9.5,
+    "total_line": 54.0,
+    "market_win": 0.1885
    }
   },
   "nba:401910189": {
@@ -418,12 +418,12 @@
     "market_win": 0.4199
    },
    "last": {
-    "captured_at": "2026-12-26T13:26:24+00:00",
-    "margin": -1.08,
+    "captured_at": "2026-12-26T14:13:25+00:00",
+    "margin": -1.06,
     "total": 228.06,
-    "win": 0.4697,
+    "win": 0.4704,
     "spread": 2.5,
-    "total_line": 232.5,
+    "total_line": 232.75,
     "market_win": 0.4202
    }
   },
@@ -441,13 +441,13 @@
     "market_win": 0.5518
    },
    "last": {
-    "captured_at": "2026-12-26T13:26:24+00:00",
-    "margin": 4.17,
+    "captured_at": "2026-12-26T14:13:25+00:00",
+    "margin": 4.16,
     "total": 223.54,
-    "win": 0.6141,
-    "spread": -2.5,
+    "win": 0.614,
+    "spread": -2.25,
     "total_line": 225.5,
-    "market_win": 0.5488
+    "market_win": 0.5503
    }
   },
   "nhl:401892994": {
@@ -464,13 +464,13 @@
     "market_win": 0.5327
    },
    "last": {
-    "captured_at": "2026-12-26T13:26:24+00:00",
+    "captured_at": "2026-12-26T14:13:25+00:00",
     "margin": 0.18,
     "total": 6.36,
     "win": 0.529,
     "spread": -1.5,
     "total_line": 5.75,
-    "market_win": 0.5201
+    "market_win": 0.5294
    }
   },
   "nba:401910191": {
@@ -487,7 +487,7 @@
     "market_win": 0.5907
    },
    "last": {
-    "captured_at": "2026-12-26T13:26:24+00:00",
+    "captured_at": "2026-12-26T14:13:25+00:00",
     "margin": 6.61,
     "total": 217.2,
     "win": 0.6732,
@@ -510,13 +510,13 @@
     "market_win": 0.5473
    },
    "last": {
-    "captured_at": "2026-12-26T13:26:24+00:00",
+    "captured_at": "2026-12-26T14:13:25+00:00",
     "margin": 0.13,
     "total": 6.51,
     "win": 0.5244,
     "spread": -1.5,
     "total_line": 6.25,
-    "market_win": 0.548
+    "market_win": 0.5485
    }
   },
   "nhl:401892996": {
@@ -533,13 +533,13 @@
     "market_win": 0.4346
    },
    "last": {
-    "captured_at": "2026-12-26T13:26:24+00:00",
+    "captured_at": "2026-12-26T14:13:25+00:00",
     "margin": -0.56,
     "total": 6.83,
     "win": 0.4192,
     "spread": 1.5,
     "total_line": 6.5,
-    "market_win": 0.4353
+    "market_win": 0.4346
    }
   },
   "nhl:401892997": {
@@ -556,13 +556,13 @@
     "market_win": 0.636
    },
    "last": {
-    "captured_at": "2026-12-26T13:26:24+00:00",
+    "captured_at": "2026-12-26T14:13:25+00:00",
     "margin": 0.51,
     "total": 6.08,
     "win": 0.5835,
     "spread": -1.5,
     "total_line": 6.25,
-    "market_win": 0.6323
+    "market_win": 0.6261
    }
   },
   "nhl:401892999": {
@@ -579,13 +579,13 @@
     "market_win": 0.7587
    },
    "last": {
-    "captured_at": "2026-12-26T13:26:24+00:00",
+    "captured_at": "2026-12-26T14:13:25+00:00",
     "margin": 1.17,
     "total": 6.41,
     "win": 0.682,
     "spread": -1.5,
     "total_line": 6.5,
-    "market_win": 0.7612
+    "market_win": 0.7624
    }
   },
   "nhl:401893000": {
@@ -602,7 +602,7 @@
     "market_win": 0.5702
    },
    "last": {
-    "captured_at": "2026-12-26T13:26:24+00:00",
+    "captured_at": "2026-12-26T14:13:25+00:00",
     "margin": 0.43,
     "total": 6.32,
     "win": 0.5696,
@@ -625,13 +625,13 @@
     "market_win": 0.6551
    },
    "last": {
-    "captured_at": "2026-12-26T13:26:24+00:00",
+    "captured_at": "2026-12-26T14:13:25+00:00",
     "margin": 0.64,
     "total": 6.44,
     "win": 0.6023,
     "spread": -1.5,
     "total_line": 6.25,
-    "market_win": 0.6577
+    "market_win": 0.6576
    }
   },
   "nfl:401873147": {
@@ -648,13 +648,13 @@
     "market_win": 0.7528
    },
    "last": {
-    "captured_at": "2026-12-26T13:26:24+00:00",
+    "captured_at": "2026-12-26T14:13:25+00:00",
     "margin": 7.39,
     "total": 38.12,
     "win": 0.7235,
     "spread": -7.0,
     "total_line": 42.75,
-    "market_win": 0.7601
+    "market_win": 0.7565
    }
   },
   "nba:401910192": {
@@ -671,13 +671,13 @@
     "market_win": 0.4015
    },
    "last": {
-    "captured_at": "2026-12-26T13:26:24+00:00",
-    "margin": -2.92,
+    "captured_at": "2026-12-26T14:13:25+00:00",
+    "margin": -2.94,
     "total": 225.67,
-    "win": 0.4189,
+    "win": 0.4186,
     "spread": 3.5,
     "total_line": 225.5,
-    "market_win": 0.4015
+    "market_win": 0.3963
    }
   },
   "nba:401910193": {
@@ -694,10 +694,10 @@
     "market_win": 0.5945
    },
    "last": {
-    "captured_at": "2026-12-26T13:26:24+00:00",
-    "margin": 1.35,
+    "captured_at": "2026-12-26T14:13:25+00:00",
+    "margin": 1.41,
     "total": 224.4,
-    "win": 0.538,
+    "win": 0.5398,
     "spread": -3.5,
     "total_line": 221.5,
     "market_win": 0.5894
@@ -717,13 +717,13 @@
     "market_win": 0.6397
    },
    "last": {
-    "captured_at": "2026-12-26T13:26:24+00:00",
+    "captured_at": "2026-12-26T14:13:25+00:00",
     "margin": 0.58,
     "total": 6.59,
     "win": 0.589,
     "spread": -1.5,
     "total_line": 6.25,
-    "market_win": 0.6423
+    "market_win": 0.6435
    }
   },
   "nhl:401893002": {
@@ -740,13 +740,13 @@
     "market_win": 0.626
    },
    "last": {
-    "captured_at": "2026-12-26T13:26:24+00:00",
+    "captured_at": "2026-12-26T14:13:25+00:00",
     "margin": 0.47,
     "total": 6.48,
     "win": 0.5752,
     "spread": -1.5,
     "total_line": 6.5,
-    "market_win": 0.6256
+    "market_win": 0.6245
    }
   },
   "nhl:401893003": {
@@ -763,13 +763,13 @@
     "market_win": 0.4749
    },
    "last": {
-    "captured_at": "2026-12-26T13:26:24+00:00",
+    "captured_at": "2026-12-26T14:13:25+00:00",
     "margin": 0.04,
     "total": 6.54,
     "win": 0.5068,
     "spread": 1.5,
     "total_line": 6.25,
-    "market_win": 0.4679
+    "market_win": 0.4652
    }
   },
   "nhl:401893004": {
@@ -786,13 +786,13 @@
     "market_win": 0.3935
    },
    "last": {
-    "captured_at": "2026-12-26T13:26:24+00:00",
+    "captured_at": "2026-12-26T14:13:25+00:00",
     "margin": -0.43,
     "total": 6.6,
     "win": 0.4362,
     "spread": 1.5,
     "total_line": 6.5,
-    "market_win": 0.3886
+    "market_win": 0.3919
    }
   },
   "nba:401910194": {
@@ -809,15 +809,39 @@
     "market_win": 0.2401
    },
    "last": {
-    "captured_at": "2026-12-26T13:26:24+00:00",
-    "margin": -6.66,
-    "total": 220.23,
-    "win": 0.3256,
+    "captured_at": "2026-12-26T14:13:25+00:00",
+    "margin": -6.68,
+    "total": 220.22,
+    "win": 0.3252,
     "spread": 8.5,
-    "total_line": 220.5,
+    "total_line": 219.5,
     "market_win": 0.2395
    }
   }
  },
- "early": []
+ "early": [
+  {
+   "game": "nba:401910189",
+   "sport": "nba",
+   "matchup": "IND @ UTAH",
+   "start_utc": "2026-12-26T22:00:00+00:00",
+   "flagged_at": "2026-12-26T14:13:35+00:00",
+   "kind": "early_total",
+   "market": "total",
+   "side": "under",
+   "k": "b",
+   "price": -112,
+   "line": 233.5,
+   "book": "BetMGM",
+   "open": 233.5,
+   "ours": 228.1,
+   "status": "open",
+   "close": {
+    "line": 232.5,
+    "p": 0.4924,
+    "books": 2,
+    "captured_at": "2026-12-26T14:13:25+00:00"
+   }
+  }
+ ]
 }
