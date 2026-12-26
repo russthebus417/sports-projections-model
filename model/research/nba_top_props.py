@@ -29,7 +29,6 @@ def probe():
     r = requests.get("https://api.actionnetwork.com/web/v1/games/props/types", headers=H, timeout=30); print("PROP types", r.status_code, r.text[:300])
     r = requests.get("https://api.actionnetwork.com/web/v2/scoreboard/nhl", params={"date": "20261226"}, headers=H, timeout=30).json(); print("PROP nhlkeys", [k for k in r], json.dumps(r.get("market_rules") or {})[:1500])
 if __name__ == "__main__":
-    probe()
     d = features(); f = fit(d[d.date < CUT]); al = {s: f[s]["alpha"] for s in P.STATS}
     for s in P.STATS: d["mu_" + s] = np.exp(X(d, s) @ np.array(f[s]["coef"]))
     d = d.sort_values(["pid", "date"]).reset_index(drop=True)
@@ -56,3 +55,15 @@ if __name__ == "__main__":
         t = z.sort_values("k", ascending=False).drop_duplicates(["gid", "pid"]).groupby("gid").head(3)
         for lab, w in (("fit", t[t.date < CUT]), ("test", t[t.date >= CUT])):
             roi(list(zip(w.ret, w.date)), f"top3 {name} {lab} won {w.win.mean():.3f} expected {w.pm.mean():.3f}")
+
+    # How strong is a play? Put the price and our projection together into one chance, fitted on the earlier games only, then see whether bigger expected returns really paid more.
+    lg = lambda v: logit(np.clip(v, .02, .98)); r["mp"] = (r.gap + r.pm).clip(.02, .98)
+    a = r[(r.date < CUT)]; bb = np.zeros(3); XX = np.column_stack([np.ones(len(a)), lg(a.pm.values), lg(a.mp.values)]); w = a.win.astype(float).values
+    for _ in range(50): p_ = expit(XX @ bb); bb += np.linalg.solve(XX.T @ (XX * (p_ * (1 - p_))[:, None]) + 1e-6 * np.eye(3), XX.T @ (w - p_))
+    print("PROP mix", [round(float(v), 5) for v in bb]); r["c"] = expit(np.column_stack([np.ones(len(r)), lg(r.pm.values), lg(r.mp.values)]) @ bb); r["ev"] = r.c * r.o - 1
+    z = r[(r.price > -.01) & (r.gap > .03)].sort_values("gap", ascending=False).drop_duplicates(["gid", "pid"]).groupby("gid").head(3)
+    for lab, t in (("fit", z[z.date < CUT]), ("test", z[z.date >= CUT])):
+        print("PROP quantiles", lab, t.ev.quantile([.1, .2, .4, .6, .8, .9]).round(4).tolist(), "gap", t.gap.quantile([.2, .4, .6, .8]).round(3).tolist())
+        for k, E in (("ev", (-9, 0, .01, .02, .03, .05, 9)), ("gap", (.03, .06, .09, .12, .16, 9))):
+            for lo, hi in zip(E, E[1:]):
+                q_ = t[(t[k] >= lo) & (t[k] < hi)]; roi(list(zip(q_.ret, q_.date)), f"{lab} {k} {lo}..{hi} won {q_.win.mean() if len(q_) else 0:.3f} said {q_.c.mean() if len(q_) else 0:.3f} market {q_.pm.mean() if len(q_) else 0:.3f}")

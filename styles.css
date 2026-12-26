@@ -380,3 +380,10 @@ button.pulse-item:hover, button.pulse-item:focus-visible { background: color-mix
   .hs-team b { font-size: 1.45rem; }
   .pulse { padding: 12px; }
 }
+
+/* Play strength: dark red (weakest) to dark green (strongest). White text stays readable on all five. */
+:root { --s1: #8a1c1c; --s2: #b34a12; --s3: #856404; --s4: #33802f; --s5: #0a5a37; }
+.s1 { background: var(--s1); } .s2 { background: var(--s2); } .s3 { background: var(--s3); } .s4 { background: var(--s4); } .s5 { background: var(--s5); }
+.slip-stub.s1, .slip-stub.s2, .slip-stub.s3, .slip-stub.s4, .slip-stub.s5 { color: #fff; } .slip-stub[class*=" s"] small { color: rgba(255, 255, 255, .92); }
+.slip-stub em { font-style: normal; font-weight: 700; font-size: .8rem; margin-bottom: 7px; }
+.strength-key { display: flex; align-items: center; gap: 4px; margin: 0 0 12px; color: var(--muted); font-size: .82rem; } .strength-key i { width: 26px; height: 9px; border-radius: 2px; } .strength-key span:first-child { margin-right: 4px; } .strength-key span:last-child { margin-left: 4px; }

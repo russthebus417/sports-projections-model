@@ -57,8 +57,13 @@ async function launch(p, storage = {}, results = null, hash = "", teams = null) 
   assert.match(a.html(), /<strong>Star &lt;b&gt;One&lt;\/b&gt;<\/strong><span class="slip-pick">Over 27\.5 points<\/span>.*We project 31\.2 against a line of 27\.5\..*<b>\+102<\/b><span>FanDuel<\/span><small>\+102 or better</);
   const slipId = {"data-act": "open", "data-id": "s:nba:1:" + star + ":pts"};
   a.click(slipId); assert.ok(a.html().includes("Over in 6 of his last 10.") && a.html().includes('class="l10"') && a.html().includes("isn&#39;t proven") && !a.html().includes("<b>One</b>"));
+  // Strength colours: set by the tested groups, strongest play first, and always said in words too.
+  const look = async t => { const Q = JSON.parse(JSON.stringify(P)); Q.top["nba:1"] = t.map(x => ({...P.top["nba:1"][0], ...x})); const h = (await launch(Q)).html(); return [...h.matchAll(/class="slip-stub s(\d)"><em>(\w+)</g)].map(m => m[1] + m[2]); };
+  for (const [gap, want] of [[.16, "5Strongest"], [.10, "3Medium"], [.04, "2Weak"]]) assert.deepEqual(await look([{market: .48, ours: .48 + gap + 1e-9}]), [want]);
+  assert.deepEqual(await look([{market: .48, ours: .53}, {market: .48, ours: .70}]), ["5Strongest", "2Weak"]);
+  assert.match(a.html(), /Play strength, from dark red for the weakest to dark green for the strongest/); assert.match(a.html(), /<b>Medium\.<\/b> A normal-sized gap/);
   // My sportsbooks: plays use only the chosen books, and say what was left out.
-  const slips = x => [...x.html().matchAll(/class="slip-stub"><b>([^<]+)<\/b><span>([^<]+)</g)].map(m => m[1] + " " + m[2]);
+  const slips = x => [...x.html().matchAll(/class="slip-stub s\d"><em>\w+<\/em><b>([^<]+)<\/b><span>([^<]+)</g)].map(m => m[1] + " " + m[2]);
   let mb = await launch(P); assert.deepEqual(slips(mb), ["+102 FanDuel"]); assert.match(mb.html(), /Showing prices from every sportsbook/);
   mb.click({"data-act": "open", "data-id": "books"}); mb.click({"data-act": "book", "data-k": "Caesars"}); assert.deepEqual(slips(mb), []); assert.match(mb.html(), /Your sportsbooks: <b>Caesars<\/b>.*1 more play is only at books you didn't pick/);
   mb.click({"data-act": "book", "data-k": "FanDuel"}); assert.deepEqual(slips(mb), ["+102 FanDuel"]); mb.click({"data-act": "book", "data-k": ""}); assert.match(mb.html(), /Showing prices from every sportsbook/);
