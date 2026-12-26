@@ -96,7 +96,8 @@
     if (m === "total") return "Total";
     return titleCase(m);
   }
-  function sportLabel(s) { s = String(s || "").toLowerCase(); return ({ ncaaf: "NCAAF", ncaab: "NCAAB", cfb: "CFB", cbb: "CBB" })[s] || s.toUpperCase(); }
+  function sportLabel(s) { s = String(s || "").toLowerCase(); return ({ ncaaf: "NCAAF", ncaab: "NCAAB", cfb: "CFB", cbb: "CBB", ufc: "UFC" })[s] || s.toUpperCase(); }
+  function isUfc(s) { return String(s || "").toLowerCase() === "ufc"; }
 
 
   function formatET(iso) {
@@ -146,7 +147,7 @@
     data.slate.concat(data.recent || []).forEach(function (g) {
       // College has always exported over/under. Older pro snapshots used under/over.
       // Explicit game metadata wins, including on carried and historical cards.
-      var gameOrder = g.total_probability_order || (/^(ncaaf|ncaab)$/.test(g.sport) ? "over_under" : order);
+      var gameOrder = g.total_probability_order || (/^(ncaaf|ncaab|ufc)$/.test(g.sport) ? "over_under" : order);
       (g.markets || []).forEach(function (m) {
         if (m.market !== "total") return;
         var sourceOrder = m.total_probability_order || gameOrder;
@@ -671,15 +672,15 @@
 
   // What happened against the line, and whether the side our number pointed to would have won.
   function gradeGame(g) {
-    var n = numbers(g), h = g.result.home_score, a = g.result.away_score, margin = h - a, total = h + a, out = { margin: margin, total: total, n: n, rows: [] };
+    var n = numbers(g), h = g.result.home_score, a = g.result.away_score, margin = h - a, total = isUfc(g.sport) ? (num(g.result.total_rounds) ? g.result.total_rounds : null) : h + a, out = { margin: margin, total: total, n: n, rows: [] };
     function row(k, name, said, line, result, ours, actual) { out.rows.push({ k: k, name: name, said: said, line: line, result: result, hit: !ours || !actual ? null : ours === actual }); }
     if (num(n.line)) {
       var d = margin + n.line, side = d > 0 ? "h" : d < 0 ? "a" : null, gap = num(n.margin) ? n.margin + n.line : 0;
       row("spread", "Spread", favLine(g, num(n.margin) ? -n.margin : null), favLine(g, n.line), side ? (side === "h" ? g.home.abbr + " " + spreadFmt(n.line) : g.away.abbr + " " + spreadFmt(-n.line)) : "Push", Math.abs(gap) < 0.25 ? null : gap > 0 ? "h" : "a", side);
     }
-    if (num(n.tline)) {
+    if (num(n.tline) && num(total)) {
       var t = total - n.tline, ou = t > 0 ? "Over" : t < 0 ? "Under" : null, tg = num(n.total) ? n.total - n.tline : 0;
-      row("total", "Total", halfPoint(n.total), lineFmt(n.tline), total + " " + (ou || "Push"), Math.abs(tg) < 0.25 ? null : tg > 0 ? "Over" : "Under", ou);
+      row("total", isUfc(g.sport) ? "Rounds" : "Total", isUfc(g.sport) ? fixed(n.total, 2) + " rds" : halfPoint(n.total), lineFmt(n.tline), (isUfc(g.sport) ? fixed(total, 2) + " rds " : total + " ") + (ou || "Push"), Math.abs(tg) < 0.15 ? null : tg > 0 ? "Over" : "Under", ou);
     }
     row("win", "Winner", favChance(g, n.win), favChance(g, n.mwin), margin ? (margin > 0 ? g.home : g.away).abbr : "Tie", !num(n.win) || n.win === 0.5 ? null : n.win > 0.5 ? "h" : "a", margin > 0 ? "h" : margin < 0 ? "a" : null);
     return out;
@@ -928,6 +929,7 @@
   // ---------- The board: one line per game, detail on tap ----------
   function mark(r) { return !r || r.hit == null ? '<i class="mark none">–</i>' : '<i class="mark ' + (r.hit ? "hit" : "miss") + '" role="img" aria-label="' + (r.hit ? "Our side won" : "Our side lost") + '">' + (r.hit ? "✓" : "✗") + "</i>"; }
   function boardRow(g) {
+    if (isUfc(g.sport)) return ufcBoardRow(g);
     var id = gameKey(g), open = !!state.open[id], ended = isFinal(g), live = !ended && started(g), n = numbers(g), cells, count = ended || live || COLLEGE[g.sport] ? 0 : plays("all").filter(function (p) { return p.g === g; }).length;
     var time = ended ? "Final" + (/OT|SO/i.test(g.result.end_type || "") ? " " + g.result.end_type : "") : live ? (g.now && g.now.text ? g.now.text.replace(" - ", " ") : "Started") : when(g);
     function pair(a, b, cls) { return '<span class="cell ' + (cls || "") + '"><b>' + a + "</b><b>" + b + "</b></span>"; }
@@ -940,8 +942,45 @@
     }
     return '<article class="row' + (open ? " open" : "") + (live ? " live" : "") + '" data-game="' + esc(id) + '"><button class="row-main" type="button" data-act="toggle" data-id="' + esc(id) + '" aria-expanded="' + open + '"><span class="row-time"><b>' + esc(time) + "</b>" + sportLabel(g.sport) + (count ? '<em>' + count + (count === 1 ? " play" : " plays") + "</em>" : "") + '</span><span class="row-teams">' + [g.away, g.home].map(function (t) { return "<span>" + teamLink(g.sport, t.abbr, teamBadge(g.sport, t.abbr, true) + (t.rank ? '<i class="rank" aria-label="Ranked ' + esc(t.rank) + '">' + esc(t.rank) + "</i>" : "") + "<b>" + esc(nick(g.sport, t)) + "</b>", "row-team") + "</span>"; }).join("") + "</span>" + cells + "</button>" + (open ? gameDetail(g, ended, live) + safely("Deep dive", function () { return analyzer(g); }) : "") + (open ? "" : safely("Preview", function () { return previewStrip(g); })) + (open || !(live || ended) ? "" : safely("Live tracker", function () { return liveTracker(g, true); })) + "</article>";
   }
+  function ufcBoardRow(g) {
+    var id = gameKey(g), open = !!state.open[id], ended = isFinal(g), live = !ended && started(g), n = numbers(g), u = g.ufc || {};
+    var time = ended ? (g.result && g.result.round ? "R" + g.result.round + (g.result.clock ? " " + g.result.clock : "") : "Final") : live ? "Live" : when(g);
+    var ml = (g.markets || []).filter(function (m) { return m.market === "moneyline"; })[0];
+    var bestA = ml && ml.best && ml.best[0], bestB = ml && ml.best && ml.best[1];
+    var favSide = num(n.win) ? (n.win >= 0.5 ? g.home : g.away) : null, favP = num(n.win) ? Math.max(n.win, 1 - n.win) : null;
+    var col1, col2;
+    if (ended) {
+      var winner = g.result.home_score > g.result.away_score ? g.home : g.result.away_score > g.result.home_score ? g.away : null;
+      col1 = '<span class="cell"><b>' + esc(winner ? winner.abbr : "Draw") + "</b><b>" + esc(winner ? "Won" : "NC") + "</b></span>";
+      var x = gradeGame(g), by = {}; x.rows.forEach(function (r) { by[r.k] = r; });
+      col2 = '<span class="cell marks">' + mark(by.total) + mark(by.win) + "</span>";
+    } else {
+      col1 = '<span class="cell model-main ufc-cell"><b>' + (favSide ? pct(favP, 0) : "—") + "</b><small>" + (favSide ? esc(favSide.abbr) : "") + (num(n.total) ? " · " + fixed(n.total, 1) + "r" : "") + "</small></span>";
+      var favMl = bestA && bestB && num(bestA.price) && num(bestB.price) ? (bestB.price < bestA.price ? [g.home.abbr, american(bestB.price)] : [g.away.abbr, american(bestA.price)]) : null;
+      col2 = '<span class="cell us ufc-cell"><b>' + (favMl ? esc(favMl[1]) : "TBD") + "</b><small>" + (favMl ? esc(favMl[0]) : u.scheduled_rounds ? u.scheduled_rounds + " Rnd" : "—") + "</small></span>";
+    }
+    var metaBar = '<div class="ufc-meta-line">' + (u.card_segment ? '<span class="ufc-seg">' + esc(u.card_segment) + "</span>" : "") + (u.weight_class ? "<span>" + esc(u.weight_class) + "</span>" : "") + (u.event_name ? "<span>· " + esc(u.event_name) + "</span>" : "") + "</div>";
+    return '<article class="row ufc-row' + (open ? " open" : "") + (live ? " live" : "") + '" data-game="' + esc(id) + '">' + metaBar + '<button class="row-main" type="button" data-act="toggle" data-id="' + esc(id) + '" aria-expanded="' + open + '"><span class="row-time"><b>' + esc(time) + "</b>UFC</span>" +
+      '<span class="row-teams">' + [g.away, g.home].map(function (t) {
+        return "<span>" + teamLink(g.sport, t.abbr, fighterAvatar(t, false) + '<span class="ufc-fname"><b>' + esc(t.name || t.abbr) + "</b>" + (t.record ? '<span class="ufc-rec">' + esc(t.record) + "</span>" : "") + "</span>", "row-team") + "</span>";
+      }).join("") + "</span>" + col1 + col2 + "</button>" +
+      (open ? gameDetail(g, ended, live) + safely("Deep dive", function () { return analyzer(g); }) : "") +
+      (open ? "" : safely("Preview", function () { return ufcPreviewStrip(g); })) + "</article>";
+  }
+  function ufcPreviewStrip(g) {
+    if (!upcomingOnly(g)) return "";
+    var n = numbers(g), saved = !!state.saved[gameKey(g)], pa = num(n.win) ? (1 - n.win) * 100 : 50, pb = num(n.win) ? n.win * 100 : 50;
+    var mktPos = num(n.mwin) ? (1 - n.mwin) * 100 : null;
+    var bar = num(n.win) ? '<div class="ufc-prob-bar"><div class="ufc-prob-labels"><span><b>' + esc(g.away.abbr) + "</b> " + pct(1 - n.win, 0) + "</span><span class=\"muted\">Model win prob" + (num(n.mwin) ? " · Books " + esc(g.home.abbr) + " " + pct(n.mwin, 0) : "") + "</span><span>" + pct(n.win, 0) + " <b>" + esc(g.home.abbr) + '</b></span></div><div class="ufc-prob-track"><span class="ufc-prob-away" style="width:' + pa.toFixed(1) + '%"></span><span class="ufc-prob-home" style="width:' + pb.toFixed(1) + '%"></span>' + (mktPos != null ? '<span class="ufc-prob-mkt" style="left:' + mktPos.toFixed(1) + '%" title="Sportsbook fair prob"></span>' : "") + "</div></div>" : "";
+    var note = (g.drivers || [])[0] || "";
+    return '<div class="preview" style="--sport:' + sportStyle("ufc")[1] + '"><div class="preview-top">' + bar +
+      '<button type="button" class="pin" data-act="save" data-id="' + esc(gameKey(g)) + '" aria-pressed="' + saved + '" aria-label="' + (saved ? "Remove from watchlist: " : "Add to watchlist: ") + esc(matchupName(g)) + '">' + (saved ? "★" : "☆") + "</button></div>" +
+      (note ? '<p class="story">' + esc(note) + "</p>" : "") + "</div>";
+  }
   function board(title, list, kind) {
-    var heads = { Upcoming: ["Model", "Market"], Live: ["Score", "Line"], Final: ["Score", '<span class="three"><i>Spr</i><i>Tot</i><i>Win</i></span>'] }[kind];
+    if (list.length && list.every(function (g) { return isUfc(g.sport); })) list = list.slice().sort(function (a, b) { return ((a.ufc || {}).card_order ?? 99) - ((b.ufc || {}).card_order ?? 99); });
+    var allUfc = list.length && list.every(function (g) { return isUfc(g.sport); });
+    var heads = allUfc ? ({ Upcoming: ["Model", "Odds"], Live: ["Bout", "Odds"], Final: ["Winner", '<span class="three"><i>Rnd</i><i>Win</i></span>'] }[kind]) : ({ Upcoming: ["Model", "Market"], Live: ["Score", "Line"], Final: ["Score", '<span class="three"><i>Spr</i><i>Tot</i><i>Win</i></span>'] }[kind]);
     return '<section class="board">' + (title ? "<h2>" + title + "</h2>" : "") + (kind === "Final" ? finalsSummary(list) : "") + '<div class="sheet"><div class="row-head" aria-hidden="true"><span></span><span></span><span>' + heads[0] + "</span><span>" + heads[1] + "</span></div>" + list.map(boardRow).join("") + "</div></section>";
   }
   // A long college list opens on the ranked teams, with the rest one tap away.
@@ -1514,8 +1553,14 @@
     return 0.2126 * c[0] + 0.7152 * c[1] + 0.0722 * c[2];
   }
   function badgeStyle(sport, abbr) {
-    var c = (TEAM_COLORS[sport] || {})[abbr] || ["334766", "8FA6C6"], l = luminance(c[0]);
+    var c = isUfc(sport) ? ["43506C", "8FA6C6"] : (TEAM_COLORS[sport] || {})[abbr] || ["334766", "8FA6C6"], l = luminance(c[0]);
     return "background:#" + c[0] + ";border-color:#" + c[1] + ";color:" + (1.05 / (l + 0.05) >= (l + 0.05) / 0.05 ? "#fff" : "#000");
+  }
+  function fighterAvatar(f, large) {
+    var name = (f && (f.name || f.abbr)) || "TBD", parts = String(name).trim().split(/\s+/);
+    var ini = ((parts[0] || "")[0] || "") + ((parts[parts.length - 1] || "")[0] || "");
+    var url = f && f.headshot && /^https:\/\//.test(String(f.headshot)) ? f.headshot : "";
+    return '<span class="fighter-ava' + (large ? " lg" : "") + '" aria-hidden="true">' + esc(ini.toUpperCase()) + (url ? '<img src="' + esc(url) + '" alt="" loading="lazy" decoding="async" onerror="this.remove()">' : "") + "</span>";
   }
   // Images the site owner uploads to /images replace the badges. One request lists the folder.
   var IMAGE_LIST = "https://api.github.com/repos/russthebus417/sports-projections-model/git/trees/main?recursive=1";
@@ -1688,7 +1733,7 @@
     return d ? 1 / d : null;
   }
 
-  var SPORTS = ["nfl", "ncaaf", "nba", "ncaab", "nhl", "mlb"];
+  var SPORTS = ["nfl", "ncaaf", "nba", "ncaab", "nhl", "mlb", "ufc"];
   // Each page keeps its own sport, so a choice on one never hides games on another.
   function pills(tabs) {
     return '<div class="toolbar"><div class="pills" role="group" aria-label="Sport">' + tabs.map(function (t) {
@@ -1872,7 +1917,11 @@
       if (g.carried_snapshot || (cap && (!isFinite(Date.parse(cap)) || !isFinite(start) || Date.parse(cap) >= start)) ||
           (g.pricedAt && (!isFinite(start) || g.pricedAt >= start))) { excluded++; return; }
       var n = numbers(g), h = g.result.home_score, a = g.result.away_score;
-      var pairs = {
+      var pairs = isUfc(g.sport) ? {
+        margin: [null, null, null],
+        total: [n.total, n.tline, num(g.result.total_rounds) ? g.result.total_rounds : null],
+        win: [n.win, n.mwin, h === a ? null : h > a ? 1 : 0]
+      } : {
         margin: [n.margin, num(n.line) ? -n.line : null, h - a],
         total: [n.total, n.tline, h + a],
         win: [n.win, n.mwin, h === a ? null : h > a ? 1 : 0]
@@ -2552,6 +2601,13 @@
     var html = "<h1>Team stats</h1>" + pagePills("team-sport", s, false);
     if (!T || !T[s]) return html + '<div class="empty">Team stats are loading, or haven\'t been published yet.</div>';
     state.teamShown = s;
+    if (isUfc(s)) {
+      var frows = (T.ufc.teams || []).slice().sort(function (a, b) { return (b.w || 0) - (a.w || 0); });
+      return "<h1>UFC fighters</h1>" + pagePills("team-sport", s, false) + '<section class="card"><div class="table-scroll"><table class="data teams"><thead><tr><th scope="col">Fighter</th><th scope="col">Record</th><th scope="col">Division</th><th scope="col">Reach</th><th scope="col">SLpM</th><th scope="col">Str. Acc</th><th scope="col">TD Acc</th></tr></thead><tbody>' +
+        frows.map(function (f) {
+          return '<tr><td><button type="button" class="team-open" data-act="team" data-k="ufc" data-id="' + esc(f.abbr) + '" aria-label="Open ' + esc(f.name || f.abbr) + '">' + fighterAvatar(f, false) + "<b>" + esc(f.name || f.abbr) + "</b></button></td><td>" + esc(f.record || "—") + "</td><td>" + esc(f.weight_class || "—") + "</td><td>" + esc(f.reach || "—") + "</td><td>" + (num(f.slpm) ? fixed(f.slpm, 2) : "—") + "</td><td>" + (num(f.sacc) ? fixed(f.sacc, 0) + "%" : "—") + "</td><td>" + (num(f.tdacc) ? fixed(f.tdacc, 0) + "%" : "—") + "</td></tr>";
+        }).join("") + '</tbody></table></div><p class="muted small">Tap any fighter to open their profile, stats, and bout history.</p></section><p><button class="btn" type="button" data-act="view" data-v="calc">Open the odds calculator</button></p>';
+    }
     var ncaa = !!COLLEGE[s], k = ncaa && !state.teamSorted[s] ? "rating" : !ncaa && state.teamSort === "rating" ? "win_pct" : state.teamSort, digits = s === "nhl" || s === "mlb" ? 2 : 1, month = new Date().getMonth();
     var val = { rating: function (t) { return t.rating; }, win_pct: function (t) { return t.win_pct; }, scored: function (t) { return t.scored; }, allowed: function (t) { return -t.allowed; }, diff: function (t) { return t.scored - t.allowed; }, last10: function (t) { var x = String(t.last10 || "").split("-").map(Number); return x.length > 1 ? x[0] * 2 + (x[2] || 0) : -1; } }[k];
     var rows = T[s].teams.slice().sort(function (a, b) { return val(b) - val(a); }), ten = rows.some(function (t) { return t.last10; }), many = rows.length > 40 && !state.open["st:" + s], total = rows.length;
@@ -3014,6 +3070,17 @@
     else if (act === "calc-prob") { state.calc.prob = t.value; rerenderKeep(t, "prob"); }
     else if (act === "calc-oddsA") { state.calc.oddsA = t.value; rerenderKeep(t, "oddsA"); }
     else if (act === "calc-oddsB") { state.calc.oddsB = t.value; rerenderKeep(t, "oddsB"); }
+    else if (act === "wf-ufc") {
+      var uid = t.getAttribute("data-id"), us = state.whatif[uid] || (state.whatif[uid] = {});
+      us.ufcProb = parseFloat(t.value);
+      var ug = gameFor(uid);
+      if (ug) {
+        var uo = document.getElementById("wufo-" + uid);
+        if (uo) uo.innerHTML = ufcWhatIfOut(ug, us.ufcProb / 100);
+        var ul = t.previousElementSibling;
+        if (ul && ul.tagName === "LABEL") { var ub = ul.querySelector("b"); if (ub) ub.textContent = Math.round(us.ufcProb) + "%"; }
+      }
+    }
     else if (act === "wf-line" || act === "wf-shift" || act === "wf-total") {
       var wid = t.getAttribute("data-id"), ws = state.whatif[wid] || (state.whatif[wid] = { line: null, shift: 0, total: null });
       var val = parseFloat(t.value);
@@ -3090,7 +3157,7 @@
   // Everything below reads the published snapshot only. Nothing here invents a number.
   var SPORT_STYLE = {
     nfl: ["NFL", "#475569"], nba: ["NBA", "#5b6ee1"], nhl: ["NHL", "#2e7ea8"], mlb: ["MLB", "#6d5ba8"],
-    ncaaf: ["NCAAF", "#3b6998"], cfb: ["CFB", "#3b6998"], ncaab: ["NCAAB", "#7b5ea7"], cbb: ["CBB", "#7b5ea7"]
+    ncaaf: ["NCAAF", "#3b6998"], cfb: ["CFB", "#3b6998"], ncaab: ["NCAAB", "#7b5ea7"], cbb: ["CBB", "#7b5ea7"], ufc: ["UFC", "#43506c"]
   };
   var FALLBACK_COLORS = ["#475569", "#5b6ee1", "#2e7ea8", "#6d5ba8", "#3b6998", "#7b5ea7"];
   function sportStyle(s) {
@@ -3108,14 +3175,15 @@
     }
     return out;
   }
-  function unitOf(sport) { return sport === "nhl" ? "goals" : sport === "mlb" ? "runs" : "points"; }
+  function unitOf(sport) { return sport === "nhl" ? "goals" : sport === "mlb" ? "runs" : sport === "ufc" ? "rounds" : "points"; }
   function upcomingOnly(g) { return !isFinal(g) && !started(g) && !g.past; }
   function slateUpcoming() {
     return games().filter(function (g) { return upcomingOnly(g) && (state.sport === "all" || g.sport === state.sport) && (state.scope !== "saved" || state.saved[gameKey(g)]); });
   }
-  function matchupName(g) { return g.away.abbr + " @ " + g.home.abbr; }
+  function matchupName(g) { return isUfc(g.sport) ? (g.away.name || g.away.abbr) + " vs " + (g.home.name || g.home.abbr) : g.away.abbr + " @ " + g.home.abbr; }
   function matchupLinks(g) {
     if (!g || !g.away || !g.home) return esc(g ? matchupName(g) : "");
+    if (isUfc(g.sport)) return teamLink(g.sport, g.away.abbr, esc(g.away.name || g.away.abbr), "inline-team") + " vs " + teamLink(g.sport, g.home.abbr, esc(g.home.name || g.home.abbr), "inline-team");
     return teamLink(g.sport, g.away.abbr, esc(g.away.abbr), "inline-team") + " @ " + teamLink(g.sport, g.home.abbr, esc(g.home.abbr), "inline-team");
   }
   function jumpBtn(g, cls, inner, label) {
@@ -3280,7 +3348,62 @@
       ticks.map(function (t) { return '<text class="dist-tick" x="' + X(t).toFixed(1) + '" y="' + (H - 6) + '" text-anchor="middle">' + esc(fmt(t)) + "</text>"; }).join("") + "</svg>";
   }
 
+  function ufcTaleOfTape(g) {
+    var a = g.away || {}, h = g.home || {}, sa = a.stats || {}, sh = h.stats || {}, rows = [];
+    function add(label, av, hv, at, ht, better) {
+      if (at == null && ht == null) return;
+      rows.push({ label: label, av: av, hv: hv, at: at || "—", ht: ht || "—", better: better || "high" });
+    }
+    add("Record", recordWins(a.record), recordWins(h.record), a.record || null, h.record || null, "high");
+    if (a.age || h.age) add("Age", a.age, h.age, a.age ? String(a.age) : null, h.age ? String(h.age) : null, "none");
+    if (a.height || h.height) add("Height", null, null, a.height || null, h.height || null, "none");
+    if (a.reach || h.reach) {
+      var ra = parseFloat(String(a.reach || "")), rh = parseFloat(String(h.reach || ""));
+      add("Reach", isFinite(ra) ? ra : null, isFinite(rh) ? rh : null, a.reach || null, h.reach || null, "high");
+    }
+    if (a.stance || h.stance) add("Stance", null, null, a.stance || null, h.stance || null, "none");
+    if (num(sa.strikeLPM) || num(sh.strikeLPM)) add("Sig. strikes / min", sa.strikeLPM, sh.strikeLPM, num(sa.strikeLPM) ? fixed(sa.strikeLPM, 2) : null, num(sh.strikeLPM) ? fixed(sh.strikeLPM, 2) : null, "high");
+    if (num(sa.strikeAccuracy) || num(sh.strikeAccuracy)) add("Strike accuracy", sa.strikeAccuracy, sh.strikeAccuracy, num(sa.strikeAccuracy) ? fixed(sa.strikeAccuracy, 1) + "%" : null, num(sh.strikeAccuracy) ? fixed(sh.strikeAccuracy, 1) + "%" : null, "high");
+    if (num(sa.takedownAccuracy) || num(sh.takedownAccuracy)) add("Takedown accuracy", sa.takedownAccuracy, sh.takedownAccuracy, num(sa.takedownAccuracy) ? fixed(sa.takedownAccuracy, 1) + "%" : null, num(sh.takedownAccuracy) ? fixed(sh.takedownAccuracy, 1) + "%" : null, "high");
+    if (num(sa.takedownAvg) || num(sh.takedownAvg)) add("Takedowns / 15m", sa.takedownAvg, sh.takedownAvg, num(sa.takedownAvg) ? fixed(sa.takedownAvg, 2) : null, num(sh.takedownAvg) ? fixed(sh.takedownAvg, 2) : null, "high");
+    var koA = num(sa.koPercentage) || num(sa.tkoPercentage) ? (sa.koPercentage || 0) + (sa.tkoPercentage || 0) : null;
+    var koH = num(sh.koPercentage) || num(sh.tkoPercentage) ? (sh.koPercentage || 0) + (sh.tkoPercentage || 0) : null;
+    if (koA != null || koH != null) add("KO / TKO win %", koA, koH, koA != null ? fixed(koA, 0) + "%" : null, koH != null ? fixed(koH, 0) + "%" : null, "high");
+    if (!rows.length) return "";
+    var body = rows.map(function (r) {
+      var adv = "", cls = "even";
+      if (r.better !== "none" && num(r.av) && num(r.hv) && Math.abs(r.hv - r.av) > 1e-9) {
+        adv = (r.hv > r.av ? h.abbr : a.abbr) + " edge"; cls = "edge";
+      }
+      var max = Math.max(Math.abs(num(r.av) ? r.av : 0), Math.abs(num(r.hv) ? r.hv : 0)) || 1;
+      var wa = num(r.av) ? Math.max(6, 100 * Math.abs(r.av) / max) : 0, wh = num(r.hv) ? Math.max(6, 100 * Math.abs(r.hv) / max) : 0;
+      return '<div class="h2h-row"><div class="h2h-val away"><b>' + esc(r.at) + '</b><span class="h2h-track"><i class="h2h-bar away" style="width:' + wa.toFixed(0) + '%"></i></span></div>' +
+        '<div class="h2h-mid"><span>' + esc(r.label) + "</span>" + (adv ? '<small class="h2h-adv ' + cls + '">' + esc(adv) + "</small>" : "") + "</div>" +
+        '<div class="h2h-val home"><b>' + esc(r.ht) + '</b><span class="h2h-track"><i class="h2h-bar home" style="width:' + wh.toFixed(0) + '%"></i></span></div></div>';
+    }).join("");
+    return '<section class="analysis-card h2h ufc-tape"><div class="analysis-heading"><h3>Tale of the tape</h3><span class="muted small">' + esc((g.ufc || {}).weight_class || "UFC") + "</span></div>" +
+      '<div class="h2h-head"><span>' + teamLink("ufc", a.abbr, fighterAvatar(a, false) + " <b>" + esc(a.name || a.abbr) + "</b>", "inline-team", true) + "</span><span>" + teamLink("ufc", h.abbr, "<b>" + esc(h.name || h.abbr) + "</b> " + fighterAvatar(h, false), "inline-team", true) + "</span></div>" +
+      body + '<p class="muted small">Fighter physicals and career striking/grappling rates from ESPN MMA.</p></section>';
+  }
+  function ufcWhatIf(g) {
+    var id = gameKey(g), n = numbers(g);
+    if (!num(n.win)) return "";
+    var st = state.whatif[id] || (state.whatif[id] = { ufcProb: Math.round(n.win * 100) });
+    var pHome = num(st.ufcProb) ? Math.max(10, Math.min(90, st.ufcProb)) / 100 : n.win;
+    var pAway = 1 - pHome;
+    return '<section class="analysis-card whatif"><div class="analysis-heading"><h3>What-if win probability</h3><span class="muted small">Fair moneyline explorer</span></div>' +
+      '<label class="wf-label" for="wufc-' + esc(id) + '">' + esc(g.home.name || g.home.abbr) + ' win chance: <b>' + pct(pHome, 0) + '</b></label>' +
+      '<input id="wufc-' + esc(id) + '" class="wf-range" type="range" min="10" max="90" step="1" value="' + Math.round(pHome * 100) + '" data-act="wf-ufc" data-id="' + esc(id) + '">' +
+      '<div class="wf-out" id="wufo-' + esc(id) + '">' + ufcWhatIfOut(g, pHome) + '</div>' +
+      '<p class="muted small">Slide to test your own win probability estimate and see the equivalent no-vig fair moneylines.</p></section>';
+  }
+  function ufcWhatIfOut(g, pHome) {
+    var pAway = 1 - pHome;
+    return '<div class="wf-grid"><div><span>' + esc(g.away.name || g.away.abbr) + '</span><b>' + pct(pAway, 0) + '</b><small>fair ' + fairAmerican(pAway) + '</small></div>' +
+      '<div><span>' + esc(g.home.name || g.home.abbr) + '</span><b>' + pct(pHome, 0) + '</b><small>fair ' + fairAmerican(pHome) + '</small></div></div>';
+  }
   function whatIf(g) {
+    if (isUfc(g.sport)) return ufcWhatIf(g);
     var id = gameKey(g), n = numbers(g), u = g.uncertainty || {};
     var mp = qPoints(u.margin_home), tp = qPoints(u.total);
     if (!mp && !tp) return "";
@@ -3580,6 +3703,7 @@
   }
 
   function matchupBreakdown(g) {
+    if (isUfc(g.sport)) return ufcTaleOfTape(g);
     var a = teamStats(g.sport, g.away.abbr), h = teamStats(g.sport, g.home.abbr);
     var la = teamLog(g, g.away), lh = teamLog(g, g.home);
     var rows = [];
@@ -4111,7 +4235,58 @@
       (r.status ? '<span class="availability-tag ' + (r.group === "out" ? "out" : r.group === "uncertain" ? "uncertain" : "") + '">' + esc(r.status) + "</span>" : "") + "</li>";
   }
 
+  function renderUfcFighter(abbr) {
+    var file = state.teamFiles.ufc, page = file && file.data && file.data.teams && file.data.teams[abbr];
+    var summary = (((state.teams || {}).sports || {}).ufc || { teams: [] }).teams.filter(function (x) { return x.abbr === abbr; })[0];
+    var matchGame = games().concat((state.data || {}).recent || []).filter(function (g) { return isUfc(g.sport) && (g.away.abbr === abbr || g.home.abbr === abbr); })[0];
+    var fromCard = matchGame ? (matchGame.away.abbr === abbr ? matchGame.away : matchGame.home) : null;
+    var f = Object.assign({}, summary || {}, fromCard || {}, page || {});
+    var name = f.name || abbr, st = f.stats || {};
+    var bioBits = [
+      f.weight_class || (matchGame && matchGame.ufc && matchGame.ufc.weight_class),
+      f.stance,
+      f.height ? "Ht " + f.height : "",
+      f.reach ? "Reach " + f.reach : "",
+      num(f.age) ? "Age " + f.age : "",
+      f.country
+    ].filter(Boolean);
+    var html = '<div class="back-row"><button type="button" class="back" data-act="back">← Back</button>' + sportTag("ufc") + "</div>" +
+      '<section class="card hero-card"><div class="hero-head">' + fighterAvatar(f, true) + '<div><div class="hero-tags">' + sportTag("ufc") + (f.record ? '<span class="gtag">' + esc(f.record) + "</span>" : "") + "</div><h1>" + esc(name) + "</h1>" +
+      (f.nickname ? '<p class="muted">“' + esc(f.nickname) + "”</p>" : "") +
+      (bioBits.length ? '<div class="ufc-bio-chips">' + bioBits.map(function (b) { return '<span class="ufc-bio-chip">' + esc(b) + "</span>"; }).join("") + "</div>" : "") +
+      "</div></div>";
+    var metricItems = [
+      ["Sig. strikes / min", num(st.strikeLPM) ? fixed(st.strikeLPM, 2) : null],
+      ["Strike accuracy", num(st.strikeAccuracy) ? fixed(st.strikeAccuracy, 1) + "%" : null],
+      ["Takedown accuracy", num(st.takedownAccuracy) ? fixed(st.takedownAccuracy, 1) + "%" : null],
+      ["Takedowns / 15m", num(st.takedownAvg) ? fixed(st.takedownAvg, 2) : null],
+      ["Submissions / 15m", num(st.submissionAvg) ? fixed(st.submissionAvg, 2) : null],
+      ["KO / TKO win %", (num(st.koPercentage) || num(st.tkoPercentage)) ? fixed((st.koPercentage || 0) + (st.tkoPercentage || 0), 0) + "%" : null]
+    ].filter(function (x) { return x[1] != null; });
+    if (metricItems.length) {
+      html += '<div class="ufc-stat-grid">' + metricItems.map(function (x) { return '<div class="ufc-stat-box"><span>' + esc(x[0]) + "</span><b>" + esc(x[1]) + "</b></div>"; }).join("") + "</div>";
+    }
+    html += "</section>";
+    var nextBout = games().filter(function (g) { return isUfc(g.sport) && !isFinal(g) && (g.away.abbr === abbr || g.home.abbr === abbr); })[0];
+    if (nextBout) {
+      var opp = nextBout.away.abbr === abbr ? nextBout.home : nextBout.away;
+      var n = numbers(nextBout), myWin = num(n.win) ? (nextBout.home.abbr === abbr ? n.win : 1 - n.win) : null;
+      html += '<h2>Upcoming bout</h2><section class="card"><p><b>' + esc(name) + " vs " + esc(opp.name || opp.abbr) + "</b> · " + esc((nextBout.ufc || {}).event_name || "UFC") + "</p>" +
+        '<p class="muted small">' + esc(when0(nextBout)) + (myWin != null ? " · Model win chance: " + pct(myWin, 0) : "") + "</p>" +
+        '<p><button type="button" class="btn" data-act="note" data-id="' + esc(gameKey(nextBout)) + '">Open bout Deep Dive</button></p></section>';
+    }
+    var log = (page && Array.isArray(page.games) ? page.games : []).slice().reverse();
+    if (log.length) {
+      html += '<h2>Recent UFC bouts</h2><section class="card"><div class="table-scroll"><table class="data log"><thead><tr><th>Date</th><th>Opponent</th><th>Result</th><th>Round</th></tr></thead><tbody>' +
+        log.map(function (r) {
+          var won = r[3] > r[4], draw = r[3] === r[4];
+          return "<tr><td>" + esc(shortDay(r[0])) + '</td><td class="opp-cell" data-act="team" data-k="ufc" data-id="' + esc(r[1]) + '" role="link" tabindex="0">vs ' + esc(r[1]) + '</td><td><b class="' + (won ? "up" : draw ? "" : "down") + '">' + (won ? "W" : draw ? "D" : "L") + "</b></td><td>" + (r[6] ? "R" + r[6] + (r[7] ? " " + esc(r[7]) : "") : esc(r[5] || "Final")) + "</td></tr>";
+        }).join("") + "</tbody></table></div></section>";
+    }
+    return html;
+  }
   function renderTeamPlus() {
+    if (state.team && isUfc(state.team.sport)) return renderUfcFighter(state.team.abbr);
     var t = state.team, sport = t.sport, abbr = canonTeam(sport, t.abbr), me = teamStats(sport, abbr), T = state.teams && state.teams.sports && state.teams.sports[sport];
     var file = state.teamFiles[sport], page = teamPageOf(sport, abbr), dg = points(sport) ? 1 : 2, unit = unitOf(sport);
     var html = backBar('<button type="button" class="text-link" data-act="view" data-v="stats">All ' + sportLabel(sport) + " teams</button>");

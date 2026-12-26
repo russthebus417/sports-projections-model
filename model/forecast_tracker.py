@@ -78,14 +78,21 @@ def update(dashboard,ledger,now):
         if not r or tuple(r["teams"])!=teams(g): continue
         start=iso(g.get("start_utc")); h,a=actual.get("home_score"),actual.get("away_score")
         if start and now>=start and finite(h) and finite(a) and h>=0 and a>=0:
-            r["result"]={"home":h,"away":a}
+            res_entry={"home":h,"away":a}
+            if finite(actual.get("total_rounds")) and actual["total_rounds"]>=0:
+                res_entry["total_rounds"]=actual["total_rounds"]
+            r["result"]=res_entry
     acc={}; pending={}; studies={}; versions={}
     for r in records.values():
         sport=r["sport"]; result=r.get("result")
         if not result:
             pending[sport]=pending.get(sport,0)+1; continue
         h,a=result["home"],result["away"]
-        actual={"margin":h-a,"total":h+a,"win":float(h>a) if h!=a else None}
+        if sport=="ufc":
+            tr_val=result.get("total_rounds")
+            actual={"margin":None,"total":tr_val if finite(tr_val) else None,"win":float(h>a) if h!=a else None}
+        else:
+            actual={"margin":h-a,"total":h+a,"win":float(h>a) if h!=a else None}
         for metric,v in r["metrics"].items():
             y=actual[metric]
             if y is None: continue

@@ -699,3 +699,36 @@ td.opp-cell { cursor: pointer; text-decoration: underline dotted; text-decoratio
 
 .rc-weight-relative b { font-size: .66rem; letter-spacing: -.02em; white-space: nowrap; }
 @media (min-width: 700px) { .rc-weight-relative b { font-size: .76rem; } }
+
+/* ---------- UFC fight cards, tale of the tape, and fighter profiles ---------- */
+.fighter-ava { position: relative; display: inline-flex; align-items: center; justify-content: center; width: 28px; height: 28px; border-radius: 50%; overflow: hidden; flex: 0 0 auto; background: #43506c; color: #fff; font-size: .68rem; font-weight: 800; letter-spacing: .02em; border: 1.5px solid color-mix(in srgb, #43506c 65%, var(--line)); }
+.fighter-ava.lg { width: 60px; height: 60px; font-size: 1.15rem; border-width: 2px; }
+.fighter-ava img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; object-position: top center; }
+.ufc-meta-line { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; font-size: .74rem; color: var(--muted); padding: 6px 12px 0; }
+.ufc-seg { display: inline-flex; align-items: center; padding: 1px 7px; border-radius: 999px; background: color-mix(in srgb, #43506c 14%, var(--sunk)); color: var(--ink); font-weight: 700; font-size: .68rem; letter-spacing: .02em; }
+.ufc-rec { font-size: .74rem; font-weight: 500; color: var(--muted); margin-left: 4px; font-variant-numeric: tabular-nums; }
+.ufc-prob-bar { display: grid; gap: 5px; margin-top: 4px; }
+.ufc-prob-labels { display: flex; justify-content: space-between; align-items: baseline; gap: 8px; font-size: .78rem; }
+.ufc-prob-track { position: relative; height: 8px; border-radius: 999px; overflow: hidden; display: flex; background: var(--sunk); }
+.ufc-prob-away { background: #5b7c99; height: 100%; }
+.ufc-prob-home { background: #43506c; height: 100%; }
+.ufc-prob-mkt { position: absolute; top: -2px; bottom: -2px; width: 2.5px; background: var(--ink); border-radius: 2px; transform: translateX(-50%); }
+.ufc-bio-chips { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; }
+.ufc-bio-chip { font-size: .76rem; padding: 3px 9px; border-radius: 999px; background: var(--sunk); border: 1px solid var(--line); color: var(--ink); }
+.ufc-stat-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(112px, 1fr)); gap: 10px; margin-top: 10px; }
+.ufc-stat-box { background: var(--sunk); border: 1px solid var(--line); border-radius: 10px; padding: 10px 12px; }
+.ufc-stat-box span { display: block; font-size: .72rem; color: var(--muted); }
+.ufc-stat-box b { display: block; font-size: 1.15rem; margin-top: 2px; font-variant-numeric: tabular-nums; }
+
+.ufc-row .row-main { grid-template-columns: 56px minmax(0, 1fr) 74px 66px; gap: 6px; align-items: center; }
+.ufc-fname { display: flex; flex-direction: column; min-width: 0; line-height: 1.2; }
+.ufc-fname b { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ufc-fname .ufc-rec { margin-left: 0; font-size: .7rem; white-space: nowrap; }
+.ufc-cell { display: flex; flex-direction: column; align-items: flex-end; text-align: right; min-width: 0; overflow: hidden; }
+.ufc-cell b { font-size: .9rem; line-height: 1.15; white-space: nowrap; }
+.ufc-cell small { font-size: .68rem; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 100%; }
+@media (min-width: 640px) {
+  .ufc-row .row-main { grid-template-columns: 88px minmax(0, 1fr) 115px 105px; gap: 10px; }
+  .ufc-fname { flex-direction: row; align-items: baseline; gap: 6px; }
+  .ufc-cell small { font-size: .74rem; }
+}
