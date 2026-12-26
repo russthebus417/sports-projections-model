@@ -2,7 +2,7 @@
   "meta": {
     "schema_version": "v2.4",
     "dashboard_revision": "v2.5-wave2",
-    "generated_at_et": "2026-12-25T20:31:46-05:00",
+    "generated_at_et": "2026-12-25T20:37:43-05:00",
     "date": "2026-12-25",
     "date_to": "2026-12-25",
     "sports": [
@@ -8030,7 +8030,7 @@
     {
       "sport": "nba",
       "event_id": "401909101",
-      "snapshot_id": "nba_401909101_aea7bece5a",
+      "snapshot_id": "nba_401909101_f5b744520c",
       "model_version": "nba_netrtg_v2+elo_v22",
       "away": {
         "abbr": "DEN",
@@ -8415,7 +8415,7 @@
         "total_open": 237.0,
         "total_now": 235.5
       },
-      "snapshot_captured_at": "2026-12-26T01:31:46+00:00",
+      "snapshot_captured_at": "2026-12-26T01:37:43+00:00",
       "model_weight": {
         "moneyline": 0,
         "spread": 0,
@@ -8423,11 +8423,6 @@
       },
       "data_quality_reasons": [],
       "line_history": [
-        {
-          "t": "2026-12-25T23:21",
-          "spread": 4.5,
-          "total": 235.5
-        },
         {
           "t": "2026-12-25T23:34",
           "spread": 4.5,
@@ -8480,6 +8475,11 @@
         },
         {
           "t": "2026-12-26T01:31",
+          "spread": 4.5,
+          "total": 235.5
+        },
+        {
+          "t": "2026-12-26T01:37",
           "spread": 4.5,
           "total": 235.5
         }
@@ -8883,6 +8883,13 @@
   "recent": [],
   "archive": [
     {
+      "snapshot_id": "nba_401909101_f5b744520c",
+      "sport": "nba",
+      "event_id": "401909101",
+      "model_version": "nba_netrtg_v2+elo_v22",
+      "captured_at": "2026-12-26T01:37:43+00:00"
+    },
+    {
       "snapshot_id": "nba_401909101_aea7bece5a",
       "sport": "nba",
       "event_id": "401909101",
@@ -9224,13 +9231,6 @@
       "event_id": "401909101",
       "model_version": "nba_netrtg_v2+elo_v22",
       "captured_at": "2026-12-25T22:23:22+00:00"
-    },
-    {
-      "snapshot_id": "nfl_401873143_140b98286b",
-      "sport": "nfl",
-      "event_id": "401873143",
-      "model_version": "nfl_epa_v2+elo_v22",
-      "captured_at": "2026-12-25T22:09:46+00:00"
     }
   ],
   "price_watch": {
