@@ -31,54 +31,62 @@ async function launch(p, storage = {}, results = null, hash = "", teams = null) 
 
 (async () => {
   let a = await launch(props()), id = "nba:1";
-  assert.equal(a.html().split('data-act="props"').length - 1, 1, "only the game that has not started offers props");
+  const open = (x, g) => { x.click({"data-act": "toggle", "data-id": g}); x.click({"data-act": "game-tab", "data-id": g, "data-k": "players"}); };
+  a.click({"data-act": "toggle", "data-id": "nba:2"}); assert.ok(!a.html().includes('data-k="players"'), "a started game does not offer props"); a.click({"data-act": "toggle", "data-id": "nba:2"});
   assert.ok(!a.html().includes('class="prop"'));
-  a.click({"data-act": "props", "data-id": id});
+  open(a, id);
   let h = a.html();
   assert.equal(h.split('<details class="prop"').length - 1, 8);
   assert.ok(h.includes("Star &lt;b&gt;One") && !h.includes("<b>One</b>"), "names are escaped");
-  assert.ok(h.includes("Over 27.5 <b>+102</b> <small>FanDuel") && h.includes("Under 28.5 <b>-118</b> <small>Caesars"), "a better line wins only at a fair price");
-  assert.ok(h.includes("we project 26.9"));
+  assert.ok(h.includes('<td>FanDuel</td><td class="best">27.5 +102</td>') && h.includes('<td>Caesars</td><td>28.5 +110</td><td class="best">28.5 -118</td>'), "a better line wins only at a fair price");
+  assert.ok(h.includes('<b>27.5</b><b class="us">26.9</b>'));
   a.click({"data-act": "props-all", "data-id": id});
-  assert.equal(a.html().split('<details class="prop"').length - 1, 10); assert.ok(a.html().includes("may sit out"));
+  assert.equal(a.html().split('<details class="prop"').length - 1, 10); assert.ok(a.html().includes("May sit out"));
   a.click({"data-act": "prop-stat", "data-id": id, "data-k": "reb"});
   assert.equal(a.html().split('<details class="prop"').length - 1, 1); assert.ok(a.html().includes("Caesars"));
-  a.click({"data-act": "props", "data-id": id}); assert.ok(!a.html().includes('class="prop"'));
-  a = await launch(props(3)); a.click({"data-act": "props", "data-id": id}); assert.ok(a.html().includes("over 3 hours old"));
-  a = await launch(null); assert.ok(a.html().includes("Nuggets") && !a.html().includes("Player props</button>"), "missing props leave the page intact");
+  a.click({"data-act": "toggle", "data-id": id}); assert.ok(!a.html().includes('class="prop"'));
+  a = await launch(props(3)); open(a, id); assert.ok(a.html().includes("over 3 hours old"));
+  a = await launch(null); assert.ok(a.html().includes("Nuggets") && !a.html().includes("Players</button>"), "missing props leave the page intact");
 
   // Recent games: counts against the line, the average and the chart.
   const P = props(); P.games["nba:1"][star].stats.pts.l10 = [20, 30, 28, 27, 40, 31, 10, 29, 33, 12];
   P.top = {"nba:1": [{player: star, team: "DEN", stat: "pts", side: "over", line: 27.5, price: 102, book: "FanDuel", proj: 31.2, gap: .08}]};
   const teams = {generated_at: "x", sports: {nba: {teams: [{abbr: "DEN", record: "20-10", win_pct: .667, home: "12-3", road: "8-7", last10: "7-3", streak: "W2", scored: 116.1, allowed: 114.9}, {abbr: "GS", record: "15-15", win_pct: .5, home: "9-6", road: "6-9", last10: "4-6", streak: "L2", scored: 118.2, allowed: 113.7}]}}};
   a = await launch(P, {}, null, "", teams);
-  assert.ok(a.html().includes("Top props") && a.html().includes("over 27.5 points") && a.html().includes("over in 6 of last 10") && a.html().includes("<small>20-10</small>"));
-  a.click({"data-act": "toggle", "data-id": id}); assert.ok(a.html().includes("DEN road, GS home</th><td>8-7</td><td>9-6</td>"));
+  assert.match(a.html(), /<h1>1 play worth a look<\/h1>/); assert.match(a.html(), /<em>1 play<\/em>/);
+  assert.match(a.html(), /<strong>Star &lt;b&gt;One&lt;\/b&gt;<\/strong><span class="slip-pick">Over 27\.5 points<\/span>.*We project 31\.2 against a line of 27\.5\..*<b>\+102<\/b><span>FanDuel<\/span><small>\+102 or better</);
+  const slipId = {"data-act": "open", "data-id": "s:nba:1:" + star + ":pts"};
+  a.click(slipId); assert.ok(a.html().includes("Over in 6 of his last 10.") && a.html().includes('class="l10"') && a.html().includes("isn&#39;t proven") && !a.html().includes("<b>One</b>"));
+  // A play goes away when its prices are old, its floor isn't met, or the player's line is gone.
+  const gone = async change => { const Q = JSON.parse(JSON.stringify(P)); change(Q); const x = await launch(Q); assert.match(x.html(), /No plays right now/); assert.doesNotMatch(x.html(), /class="slip"/); return x.html(); };
+  assert.match(await gone(Q => { Q.generated_at = at(-2); }), /too old to trust/);
+  await gone(Q => { Q.top["nba:1"][0].floor = 2.1; }); await gone(Q => { delete Q.games["nba:1"][star].stats.pts; });
+  a.click({"data-act": "toggle", "data-id": id}); assert.ok(a.html().includes("<small>20-10</small>")); a.click({"data-act": "game-tab", "data-id": id, "data-k": "stats"}); assert.ok(a.html().includes("DEN road, GS home</th><td>8-7</td><td>9-6</td>"));
   a = await launch(P, {}, null, "#props", teams);
-  assert.ok(a.html().includes("Over in 6 of last 10") && a.html().includes('class="l10"') && a.html().includes("isn't proven") && !a.html().includes("<b>One</b>"));
+  assert.ok(a.html().includes("<h2>1 play</h2>") && a.html().includes("<span>6 of 10</span>") && a.html().includes("isn't proven") && !a.html().includes("<b>One</b>"));
   a.click({"data-act": "pv-sport", "data-k": "nhl"}); assert.ok(a.html().includes("No NHL player lines right now"));
   const N = {generated_at: at(0), missing: [], games: {"nhl:7": {Shooter: {team: "TBL", stats: {sog: {line: 2.5, p_over: .5, n: 1, proj: 1.8, l10: [1, 2, 3, 1, 2], books: [{book: "DraftKings", line: 2.5, over: -110, under: 105}]}}}}, "nfl:8": {Passer: {team: "KC", sit: .5, stats: {pass_yds: {line: 240.5, p_over: .5, n: 1, proj: 251.4, books: [{book: "DraftKings", line: 240.5, over: -110, under: -110}]}}}}},
     top: {"nhl:7": [{player: "Shooter", team: "TBL", stat: "sog", side: "under", line: 2.5, price: 105, book: "DraftKings", proj: 1.8, chance: .51, gap: .05}]}};
   const slateWas = dash.slate; dash.slate = [Object.assign(game("7", 3), {sport: "nhl"}), Object.assign(game("8", 3), {sport: "nfl"})];
   const recs = {games: {}, record: {w: 3, l: 1, p: 0, units: 1.9, by_sport: {nba: {w: 1, l: 1, p: 0, units: 0}, nhl: {w: 2, l: 0, p: 0, units: 1.9}}}};
   a = await launch(N, {}, recs, "#props"); a.click({"data-act": "pv-sport", "data-k": "nhl"});
-  assert.ok(a.html().includes("Shooter under 2.5 shots on goal") && a.html().includes("We say 51%, odds need 49%") && a.html().includes("nearly always unders") && a.html().includes("Record so far: <b>2-0</b>"));
-  a.click({"data-act": "pv-sport", "data-k": "nfl"}); assert.ok(a.html().includes("No top props for the NFL") && a.html().includes("we project 251.4") && a.html().includes("may sit out"));
-  a = await launch(N, {}, recs, "#results"); assert.ok(a.html().includes("NBA 1-1, NHL 2-0")); dash.slate = slateWas;
+  assert.match(a.html(), /<strong>Shooter<\/strong><span class="slip-pick">Under 2\.5 shots on goal<.*We say 51%, odds need 49%.*<small>\+100 or better/); assert.ok(a.html().includes("nearly always unders") && a.html().includes("Record so far: 2-0"));
+  a.click({"data-act": "pv-sport", "data-k": "nfl"}); assert.ok(a.html().includes("No top props for the NFL") && a.html().includes('<b class="us">251.4</b>') && a.html().includes("May sit out"));
+  a = await launch(N, {}, recs, "#results"); assert.match(a.html(), /NBA props<\/td><td>1-1<.*NHL props<\/td><td>2-0</); dash.slate = slateWas;
   // With no tested pick, the card lists the best-known lines instead.
-  P.top = {}; a = await launch(P); assert.ok(a.html().includes("Key player lines") && !a.html().includes("<h3>Top props</h3>"));
+  P.top = {}; a = await launch(P); a.click({"data-act": "toggle", "data-id": id}); assert.ok(a.html().includes("Key player lines") && !a.html().includes('class="slip"'));
   // The team table sorts by the chosen column.
   a = await launch(P, {}, null, "#stats", teams); assert.ok(a.html().indexOf(">DEN<") < a.html().indexOf(">GS<"));
   a.click({"data-act": "team-sort", "data-k": "diff"}); assert.ok(a.html().indexOf(">GS<") < a.html().indexOf(">DEN<"));
 
   const res = {games: {"nba:2": {start: at(-3), players: {[star]: {team: "DEN", close: {pts: [27.5, .52]}}}, final: {[star]: {pts: 27, reb: 9}, Sat: "dnp"},
     top: [{player: star, stat: "pts", side: "under", line: 27.5, price: -110, proj: 25.4, status: "W", result: 27}, {player: "Sat", stat: "pts", side: "over", line: 9.5, price: 100, proj: 12, status: "V"}]}},
-    record: {w: 1, l: 0, p: 0, units: .9091}};
+    record: {w: 1, l: 0, p: 0, units: .9091, by_sport: {nba: {w: 1, l: 0, p: 0, units: .9091}}}};
   // Finished games list what each player did against our number and the line.
   const slate2 = dash.slate; dash.slate = [game("1", 3), Object.assign(game("2", -3), {result: {home_score: 100, away_score: 110}})];
   res.games["nba:2"].players[star].proj = {pts: 25.4}; res.games["nba:2"].players.Sat = {close: {pts: [9.5, .5]}};
-  a = await launch(props(), {}, res); a.click({"data-act": "props", "data-id": "nba:2"});
-  assert.ok(a.html().includes("Player results") && a.html().includes("<td>25.4</td><td>27.5</td><td>27 Under</td>") && a.html().includes("Didn't play")); dash.slate = slate2;
-  a = await launch(props(), {}, res, "#results"); assert.ok(a.html().includes("1-0") && a.html().includes("+90.9%") && a.html().includes("Too few to judge yet") && a.html().includes("finished with 27") && a.html().includes("didn't play"));
+  a = await launch(props(), {}, res); open(a, "nba:2");
+  assert.ok(a.html().includes("<td>25.4</td><td>27.5</td><td>27 Under</td>") && a.html().includes("Didn't play")); dash.slate = slate2;
+  a = await launch(props(), {}, res, "#results"); assert.ok(a.html().includes("1-0") && a.html().includes("+90.9%") && a.html().includes("It takes several hundred") && a.html().includes("finished with 27") && a.html().includes("He didn't play".replace("'", "&#39;")));
   console.log("Player props tests passed: started games, best price, stats, escaping, old prices, missing file, top props, recent games, team stats, results.");
 })().catch(e => { console.error(e); process.exit(1); });

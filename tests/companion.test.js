@@ -48,12 +48,13 @@ async function launch(data, storage = {}) {
 }
 (async () => {
   const a = await launch(base);
-  assert.match(a.app.innerHTML,/Upcoming/);
-  assert.match(a.app.innerHTML,/Our number<\/th><td>CHI −5<\/td>.*Line now<\/th><td>CHI −4<\/td>/);
-  assert.match(a.app.innerHTML,/47\.75/);
+  assert.match(a.app.innerHTML,/>Games</);
+  assert.match(a.app.innerHTML,/<b>CHI −4<\/b><b>47\.75<\/b><\/span><span class="cell us"><b>CHI −5<\/b>/);
   assert.doesNotMatch(a.app.innerHTML,/Range of results/);
   a.action({"data-act":"toggle","data-id":"nfl:123"});
+  a.action({"data-act":"game-tab","data-id":"nfl:123","data-k":"stats"});
   assert.match(a.app.innerHTML,/Range of results/);
+  a.action({"data-act":"game-tab","data-id":"nfl:123","data-k":"books"});
   assert.match(a.app.innerHTML,/Over 47\.75<\/td><td>55%/);
   assert.match(a.app.innerHTML,/CHI −3\.75<\/td><td>56%/);
   assert.match(a.app.innerHTML,/GB \+3\.75<\/td><td>44%/);
@@ -65,6 +66,7 @@ async function launch(data, storage = {}) {
   assert.match(a.app.innerHTML,/aria-label="Unsave GB at CHI"/);
   assert.equal(a.storage.spm_saved_games_v1,'["nfl:123"]');
   const b = await launch(base,a.storage);
+  b.action({"data-act":"toggle","data-id":"nfl:123"});
   assert.match(b.app.innerHTML,/aria-label="Unsave GB at CHI"/);
   b.action({"data-act":"scope","data-scope":"saved"});
   assert.doesNotMatch(b.app.innerHTML,/data-game="nba:123"/);
@@ -83,11 +85,11 @@ async function launch(data, storage = {}) {
   correct.slate[0].markets[2].model.prob_a=.5519;
   correct.slate[0].markets[2].model.prob_b=.4481;
   const c = await launch(correct);
-  c.action({"data-act":"toggle","data-id":"nfl:123"});
+  c.action({"data-act":"toggle","data-id":"nfl:123"});c.action({"data-act":"game-tab","data-id":"nfl:123","data-k":"books"});
   assert.match(c.app.innerHTML,/Over 47\.75<\/td><td>55%/);
   const unknown = clone(base);unknown.meta.dashboard_revision="future";
   const d = await launch(unknown);
-  d.action({"data-act":"toggle","data-id":"nfl:123"});
+  d.action({"data-act":"toggle","data-id":"nfl:123"});d.action({"data-act":"game-tab","data-id":"nfl:123","data-k":"books"});
   assert.match(d.app.innerHTML,/Side order unverified/);
   assert.doesNotMatch(d.app.innerHTML,/Over 47/);
   a.setData({});await a.reload();
@@ -97,8 +99,8 @@ async function launch(data, storage = {}) {
   const fixture = path.join(__dirname,"../data/dashboard.json");
   if (fs.existsSync(fixture)) {
     const real = await launch(JSON.parse(fs.readFileSync(fixture,"utf8")));
-    assert.match(real.app.innerHTML,/game-card/);
-    for (const g of JSON.parse(fs.readFileSync(fixture,"utf8")).slate) real.action({"data-act":"toggle","data-id":g.sport+":"+g.event_id});
+    assert.match(real.app.innerHTML,/data-game=/);
+    for (const g of JSON.parse(fs.readFileSync(fixture,"utf8")).slate) { real.action({"data-act":"toggle","data-id":g.sport+":"+g.event_id}); real.action({"data-act":"game-tab","data-id":g.sport+":"+g.event_id,"data-k":"stats"}); }
     assert.match(real.app.innerHTML,/Range of results/);
   }
   console.log("Companion smoke tests passed: totals, precise lines, market-informed quote, sport-safe filters/saves, cached refresh failure, tabs, unknown schema and current data.");

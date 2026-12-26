@@ -33,21 +33,22 @@ async function launch(d, feeds, p = null, hash = "") {
       if (url.includes("dashboard.json")) return ok(d);
       return url.includes("/props.json") && p ? ok(p) : no; },
     setInterval() {}, setTimeout, clearTimeout, console, Date, Intl});
+  const html = () => app.innerHTML;
   const wait = async () => { for (let i = 0; i < 40; i++) await settle(); };
   events.DOMContentLoaded(); await wait();
-  return {html: () => app.innerHTML, stamp: () => updated.textContent, calls, async refresh() { events.click({target: {id: "refreshBtn", getAttribute: () => null, closest() { return this; }}}); await wait(); }};
+  return {html, open(id, tab) { const c = (act, o) => events.click({target: {getAttribute: k => Object.assign({"data-act": act, "data-id": id}, o)[k] || null, classList: {contains: () => false}, closest() { return this; }}}); c("toggle"); if (tab) c("game-tab", {"data-k": tab}); return html(); }, stamp: () => updated.textContent, calls, async refresh() { events.click({target: {id: "refreshBtn", getAttribute: () => null, closest() { return this; }}}); await wait(); }};
 }
 const row = (h, n) => h.match(new RegExp('<th scope="row">' + n + "</th>.*?</tr>"))[0];
 
 (async () => {
   // Odds: best number then price per side, most common line, alternates ignored, team codes matched.
-  let a = await launch(dash([game("1", 3)]), {odds: odds()});
+  let a = await launch(dash([game("1", 3)]), {odds: odds()}); a.open("nba:1");
   assert.match(a.html(), /\+3\.5<\/b><small>-105<.*?O 223\.5<\/b><small>-108<.*?\+125/); assert.match(a.html(), /−3<\/b><small>-105<.*?U 224<\/b><small>-110<.*?-140/);
   assert.match(row(a.html(), "Line now"), /GS −3\.5<\/td><td>223\.5/); assert.match(a.stamp(), /^Odds .* Our numbers /);
   assert.match(row(a.html(), "Our number"), /GS −3<\/td><td>220/);
   // Live or suspended prices, a started game and a wrong game never replace the last pregame prices.
   for (const bad of [odds(3, {is_live: true}), odds(3, {line_status: "suspended"}), odds(3, {}, "inprogress"), odds(40), {games: null}, null]) {
-    const x = await launch(dash([game("1", 3)]), {odds: bad}); assert.match(row(x.html(), "Line now"), /GS −2\.5<\/td><td>221\.5/); assert.doesNotMatch(x.stamp(), /^Odds/);
+    const x = await launch(dash([game("1", 3)]), {odds: bad}); x.open("nba:1"); assert.match(row(x.html(), "Line now"), /GS −2\.5<\/td><td>221\.5/); assert.doesNotMatch(x.stamp(), /^Odds/);
   }
   assert.match((await launch(dash([game("1", 3)]), {})).html(), /Couldn't get the latest odds/);
   // Pulling again straight away is ignored, so tapping Refresh repeatedly can't hammer the feeds.
@@ -55,18 +56,18 @@ const row = (h, n) => h.match(new RegExp('<th scope="row">' + n + "</th>.*?</tr>
 
   // Scores: live, then final. The final grades itself.
   a = await launch(dash([game("2", -1)]), {score: score("2", 60, 55, "in", "6:56 - 3rd")});
-  assert.match(a.html(), /<h2>Live/); assert.match(a.html(), /Live · 6:56 - 3rd/); assert.match(a.html(), /GS by 5/); assert.match(a.html(), />60<\/td>/);
+  assert.match(a.html(), /<h2>Live/); assert.match(a.html(), /<b>6:56 3rd<\/b>.*score second"><b>55<\/b><b>60</); a.open("nba:2"); assert.match(a.html(), /GS by 5/); assert.match(a.html(), />60<\/td>/);
   a = await launch(dash([game("2", -3)]), {score: score("2", 110, 104, "post", "Final/OT")});
-  assert.match(a.html(), /Final \(OT\)/); assert.match(a.html(), /<b>1-0<\/b> on spreads/);
-  a = await launch(dash([game("2", -3)]), {}); assert.match(a.html(), /Waiting for the score/);
+  assert.match(a.html(), /<b>Final OT<\/b>/); assert.match(a.html(), /<b>1-0<\/b> on spreads/);
+  a = await launch(dash([game("2", -3)]), {}); assert.match(a.html(), /<b>Started<\/b>/);
   // A late game from yesterday stays up while it is being played.
   const late = dash([game("1", 9)]); late.recent = [Object.assign(game("5", -2), {result: null})];
-  a = await launch(late, {score: score("5", 66, 72, "in", "6:56 - 3rd")}); assert.match(a.html(), /data-game="nba:5"/); assert.match(a.html(), /DEN by 6/);
+  a = await launch(late, {score: score("5", 66, 72, "in", "6:56 - 3rd")}); assert.match(a.html(), /data-game="nba:5"/); assert.match(a.open("nba:5"), /DEN by 6/);
 
   // Props: fresh prices keep our projection and recent games. Players the books dropped disappear.
   a = await launch(dash([game("1", 3)]), {odds: odds(), props: live()}, props());
-  assert.match(a.html(), /Star One over 25\.5 points/); assert.match(a.html(), /\+104<\/b><small>DraftKings/);
-  a = await launch(dash([game("1", 3)]), {props: live()}, props(), "#props"); assert.match(a.html(), /we project 28\.0/); assert.doesNotMatch(a.html(), /Gone Guy/);
-  a = await launch(dash([game("1", 3)]), {props: live(27.5)}, props()); assert.match(a.html(), /line is now 27\.5/);
+  assert.match(a.html(), /<strong>Star One<\/strong><span class="slip-pick">Over 25\.5 points/); assert.match(a.html(), /<b>\+104<\/b><span>DraftKings/);
+  a = await launch(dash([game("1", 3)]), {props: live()}, props(), "#props"); assert.match(a.html(), /<b class="us">28\.0/); assert.doesNotMatch(a.html(), /Gone Guy/);
+  a = await launch(dash([game("1", 3)]), {props: live(27.5)}, props()); assert.match(a.html(), /No plays right now/); assert.doesNotMatch(a.html(), /class="slip"/);
   console.log("Live feed tests passed: odds, bad prices, scores, finals, late games, props, moved lines, repeat taps.");
 })().catch(e => { console.error(e); process.exit(1); });

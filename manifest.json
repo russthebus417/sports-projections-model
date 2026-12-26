@@ -1,13 +1,13 @@
 {
   "name": "Sports Projections",
   "short_name": "Projections",
-  "description": "Mobile sports projections, signals, and paper-tracking dashboard.",
+  "description": "Tested plays, projections, odds and results.",
   "start_url": "./",
   "scope": "./",
   "display": "standalone",
   "orientation": "portrait-primary",
-  "background_color": "#0b1220",
-  "theme_color": "#0b1220",
+  "background_color": "#e8edef",
+  "theme_color": "#e8edef",
   "icons": [
     {
       "src": "./icon.svg",

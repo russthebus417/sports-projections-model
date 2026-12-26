@@ -8,11 +8,12 @@ Live site: https://russthebus417.github.io/sports-projections-model/
 
 ## Views
 
-- **Games** — best spread, total and moneyline for each team, our number against the line, injuries, and top props or key player lines. Finished games show the score, what covered and whether our side won. All four sports keep a tab all year.
-- **Props** — NBA, NFL and NHL player lines from five books with last-10 game logs, plus NBA projections and the graded top props.
-- **Results** — our numbers against the line by sport, average miss, the top-props and prices-to-watch records, and every finished game from the last 10 days.
-- **Stats** — standings, last 10, scoring and home/road records for every team.
-- **Odds** — price check, fair odds and two-way fee removal.
+- **Today** — plays first: each is a slip with the pick, the best odds, the book, and the worst odds still worth taking. A play disappears if its line moves, its price drops too far or the prices are over 90 minutes old. Below that, one board per status (live, upcoming, final). Tap a game for odds, players, every book and stats.
+- **Props** — NBA, NFL and NHL plays, then every player line with our projection, last 10 games and each book's price.
+- **Results** — the record of every play, our numbers against the line, and every finished game from the last 10 days.
+- **Stats** — standings, scoring and home/road records, plus the odds calculator.
+
+Light and dark follow the phone's setting. The typeface is Archivo (`fonts/`, SIL Open Font License).
 
 ## How it stays current
 
