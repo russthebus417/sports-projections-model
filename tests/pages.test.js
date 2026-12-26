@@ -60,7 +60,7 @@ const finished = (h, a) => game({start_utc: new Date(Date.now() - 4 * HOUR).toIS
   const pl = await launch(snap([game({drivers: ["OUT: GB Sam O'Neil-Jones (-2.3pts)"], scenarios: [{player: "Al Bo", team: "CHI", status: "Questionable"}], away: {abbr: "ZZZ", name: "New Team"}})], []));
   openGame(pl, "nfl:1", "stats");
   assert.match(pl.html(), /background:#0B162A;border-color:#C83803;color:#fff">CHI</);
-  assert.match(pl.html(), /background:#334766[^>]*>ZZZ</); assert.match(pl.html(), />AB<\/span>/); assert.match(pl.html(), /Sam O&#39;Neil-Jones<\/b><small>GB · Out/);
+  assert.match(pl.html(), /background:#334766[^>]*>ZZZ</); assert.match(pl.html(), />AB<\/span>/); assert.doesNotMatch(pl.html(), /Sam O&#39;Neil-Jones<\/b><small>GB · Out/); // unrelated team must not appear in injury list
 
   // Uploaded images replace only the matching badge; other files are ignored.
   const im = await launch(snap([game({drivers: ["OUT: GB Sam O'Neil-Jones (-2.3pts)"]})], []), {}, "", ["images/NFL-GB.png", "images/nfl-sam-oneil-jones.jpg", "images/README.md", "images/nfl-chi.html"]);
