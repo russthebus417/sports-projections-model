@@ -7,6 +7,7 @@ Blueprint (research-brief.md + quant_spec.md):
   - HFA (+1.6, +0.5 DEN altitude, 0 neutral) + rest/bye/short-week from nflverse schedule
   - QB & key-starter injury adjustments (net of recent absences, unit stacking, capped at 10 pts)
   - Open-Meteo outdoor weather adjustment (wind/temp/rain/snow; 0 for domes)
+  - From 2026: margins come from models/nfl_rating.py (last season + starting quarterback); totals stay play-by-play based
   - Discrete key-number hybrid distribution (models/distributions.py)
 """
 from __future__ import annotations
@@ -21,6 +22,7 @@ from data import advanced
 from data.types import Game
 from models.adjustments import injury_miss_prob, nfl_weather_delta
 from models.base import GameContext, Projection, ProjectionEngine
+from models import nfl_rating
 from models.distributions import (
     conditional_win_prob,
     load_quant_defaults,
@@ -43,6 +45,12 @@ OFF_POS = {"QB", "WR", "TE", "RB", "OT", "T", "G", "OG", "C", "OL"}
 DEF_POS = {"DE", "EDGE", "OLB", "CB", "DT", "NT", "LB", "ILB", "MLB", "S", "FS", "SS", "DB"}
 
 
+def _last(name: str) -> str:
+    """Last name in lower case, without Jr. or III."""
+    w = [x for x in name.lower().replace(".", " ").split() if x not in ("jr", "sr", "ii", "iii", "iv")]
+    return w[-1] if w else ""
+
+
 class NFLEngine(ProjectionEngine):
     name = "nfl_epa_v2"
 
@@ -58,6 +66,7 @@ class NFLEngine(ProjectionEngine):
         self._snaps: pd.DataFrame | None = None
         self._player_val_cache: dict[int | None, dict[str, Any]] = {}
         self._ratings_cache: dict[int | None, dict[str, Any]] = {}
+        self._margin: Any = None
 
     def _get_pbp(self) -> pd.DataFrame:
         if self._pbp is None:
@@ -246,6 +255,62 @@ class NFLEngine(ProjectionEngine):
         self._ratings_cache[mw] = res
         return res
 
+    def _margin_rating(self) -> dict[str, Any] | None:
+        """The newer margin rating, or None to keep the play-by-play margin. Its quarterback file runs through 2025, so older replays skip it."""
+        if self._margin is None:
+            self._margin = False
+            try:
+                state = nfl_rating._state()
+                if self.season > state["season"]:
+                    pbp, games = self._get_pbp(), advanced.nflverse_games()
+                    done = games[(games["season"] == self.season) & games["home_score"].notna()]["week"]
+                    week = 1 + int(self.max_week if self.max_week is not None else done.max())
+                    seasons = [nfl_rating.dropbacks(advanced.nflverse_pbp(y)) for y in range(state["season"] + 1, self.season)]
+                    rating = nfl_rating.NFLRating(games, pd.concat([*seasons, nfl_rating.dropbacks(pbp)]), self.season, week, state)
+                    names: dict[tuple[str, str], str] = {}
+                    sub = pbp[pbp["passer_player_id"].notna()][["posteam", "passer_player_id", "passer_player_name"]].drop_duplicates()
+                    for tm, qid, nm in sub.itertuples(index=False):
+                        names[(tm, _last(str(nm).split(".", 1)[-1]))] = qid
+                    hurt: set[str] = set()
+                    try:
+                        inj = advanced.nflverse_injuries(self.season)
+                        hurt = set(inj[(inj["week"] == week - 1) & (inj["position"] == "QB") & inj["report_status"].isin(["Out", "Doubtful"])]["gsis_id"])
+                    except Exception:
+                        pass
+                    self._margin = {"rating": rating, "names": names, "hurt": hurt}
+            except Exception as exc:   # the older margin still works
+                print(f"NFL margin rating unavailable: {type(exc).__name__}: {exc}")
+        return self._margin or None
+
+    def _new_margin(self, game: Game, ctx: GameContext, h_nf: str, a_nf: str, now_utc: datetime, details: dict[str, list[dict]] | None = None) -> tuple[float, dict[str, str]] | None:
+        m = self._margin_rating()
+        if not m:
+            return None
+        value, other, who = {}, {}, {}
+        for side, nf in ((game.home, h_nf), (game.away, a_nf)):
+            inj = ctx.injuries.get(side.abbr, []); miss = {}; listed: dict[str, str] = {}
+            for x in inj:
+                if (x.get("position") or "").upper() == "QB":
+                    pid = str(x.get("player_id") or "")
+                    q = pid[5:] if pid.startswith("gsis:") else m["names"].get((nf, _last(x.get("player") or "")))
+                    if q: miss[q] = max(miss.get(q, 0.0), injury_miss_prob(x.get("status"))); listed[q] = x.get("player") or "?"
+            value[nf], who[side.abbr] = m["rating"].tonight(nf, miss, m["hurt"])
+            q = who[side.abbr]
+            for row in (details or {}).get(side.abbr, []):      # this rating's own price for the quarterback
+                if row["position"] == "QB":
+                    worth = 0.0
+                    if q in listed and listed[q] == row["player"] and miss[q] > 0:
+                        sit = m["rating"].tonight(nf, {**miss, q: 1.0}, m["hurt"])[0]
+                        worth = max(0.0, (value[nf] - sit) / (1 - miss[q])) if miss[q] < 1 else 0.0
+                    row.update(base_impact=round(worth, 3), baked_mult=1.0, applied_pts=round(worth * miss.get(q, 0.0), 3))
+            other[nf] = self._injury_delta(side.abbr, nf, [x for x in inj if (x.get("position") or "").upper() != "QB"], set(), now_utc)[0]
+        g = self._get_games(); g = g[g["home_score"].notna()]; days = {}
+        for nf in (h_nf, a_nf):
+            d = g[((g["home_team"] == nf) | (g["away_team"] == nf))]["gameday"]
+            days[nf] = (pd.Timestamp(now_utc).tz_convert(config.LOCAL_TZ).tz_localize(None).normalize() - pd.Timestamp(d.max())).days if len(d) else 7
+        out = m["rating"].margin(h_nf, a_nf, value[h_nf], value[a_nf], bool(game.neutral_site), days[h_nf] - days[a_nf])
+        return None if out is None else (out + other[a_nf] - other[h_nf], who)
+
     def _rest_delta(self, home_nf: str, away_nf: str, week: int | None) -> tuple[float, dict]:
         """Look up rest days from nflverse schedule and return (home_margin_delta, detail)."""
         g = self._get_games()
@@ -329,8 +394,10 @@ class NFLEngine(ProjectionEngine):
         return res
 
     def _injury_delta(self, team_abbr: str, team_nf: str, inj_list: list[dict],
-                      recent_qbs: set[str], now_utc: datetime) -> tuple[float, float, list[str]]:
-        """Return (margin_penalty_pts, total_penalty_pts, notable_flags) for one team."""
+                      recent_qbs: set[str], now_utc: datetime, details: list[dict] | None = None) -> tuple[float, float, list[str]]:
+        """Return (margin_penalty_pts, total_penalty_pts, notable_flags) for one team.
+
+        details, when given, collects what each listed player was worth, so the simulator never prices him a second time."""
         cap = load_quant_defaults()["injuries"]["team_adjustment_cap"]["NFL"]
         pvals = self._build_player_values()
         qb_vals = pvals["qb_val"]
@@ -348,6 +415,9 @@ class NFLEngine(ProjectionEngine):
             pos = (item.get("position") or "").upper()
             name = item.get("player") or "?"
             status = item.get("status") or ""
+            row = {"player": name, "position": pos, "status": status, "miss_prob": round(mp, 3), "base_impact": 0.0, "baked_mult": 1.0, "applied_pts": 0.0}
+            if details is not None:
+                details.append(row)
 
             # Check if injury is long-term / already baked into recent ratings
             baked_mult = 1.0
@@ -371,6 +441,7 @@ class NFLEngine(ProjectionEngine):
                     continue  # backup QB or already out for weeks
                 qb_base = qb_vals.get((team_nf, last), POS_VALUE["QB"])
                 val = qb_base * mp
+                row.update(base_impact=round(qb_base, 3), applied_pts=round(val, 3))
                 pen += val
                 tot_delta -= val * 0.50
                 notes.append(f"{team_abbr} QB {name} ({status}: -{val:.1f}pts)")
@@ -379,6 +450,7 @@ class NFLEngine(ProjectionEngine):
                 last = name.split()[-1].lower() if name else ""
                 sm = snap_mults.get((team_nf, last), 1.0)
                 val = base_v * sm * mp * baked_mult
+                row.update(base_impact=round(base_v * sm, 3), baked_mult=baked_mult, applied_pts=round(val, 3))
                 pen += val
                 # Offensive injuries reduce own scoring; defensive injuries increase opponent scoring
                 if pos in OFF_POS:
@@ -440,18 +512,22 @@ class NFLEngine(ProjectionEngine):
 
         # Injuries (pre-distribution)
         now_utc = game.start_utc or datetime.now(timezone.utc)
+        h_det: list[dict] = []; a_det: list[dict] = []
         h_inj_pen, h_tot_pen, h_notes = self._injury_delta(
             game.home.abbr, h_nf, ctx.injuries.get(game.home.abbr, []),
-            ratings["recent_qbs"].get(h_nf, set()), now_utc,
+            ratings["recent_qbs"].get(h_nf, set()), now_utc, details=h_det,
         )
         a_inj_pen, a_tot_pen, a_notes = self._injury_delta(
             game.away.abbr, a_nf, ctx.injuries.get(game.away.abbr, []),
-            ratings["recent_qbs"].get(a_nf, set()), now_utc,
+            ratings["recent_qbs"].get(a_nf, set()), now_utc, details=a_det,
         )
         margin_inj_delta = a_inj_pen - h_inj_pen
         total_inj_delta = h_tot_pen + a_tot_pen
 
         proj_margin = (h_pts - a_pts) + margin_inj_delta
+        newer = self._new_margin(game, ctx, h_nf, a_nf, now_utc, {game.home.abbr: h_det, game.away.abbr: a_det})
+        if newer:
+            proj_margin = newer[0]
         proj_total = (h_pts + a_pts) + total_inj_delta
 
         # Outdoor weather (pre-distribution)
@@ -490,6 +566,8 @@ class NFLEngine(ProjectionEngine):
                     game.away.abbr: round(ar["net_comp"], 4),
                 },
                 "hfa": hfa,
+                "margin_source": "rating" if newer else "play_by_play",
+                "home_injury_details": h_det, "away_injury_details": a_det,
                 "rest": rest_info,
                 "injuries": {
                     game.home.abbr: {"penalty_pts": h_inj_pen, "flags": h_notes},

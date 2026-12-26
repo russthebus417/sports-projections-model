@@ -8,10 +8,11 @@ Live site: https://russthebus417.github.io/sports-projections-model/
 
 ## Views
 
-- **Today** — plays first: each is a slip with the pick, the best odds, the book, and the worst odds still worth taking. A play disappears if its line moves, its price drops too far or the prices are over 90 minutes old. Below that, one board per status (live, upcoming, final). Tap a game for odds, players, every book and stats.
+- **Today** — plays first: each is a slip with the pick, the best odds, the book, and the worst odds still worth taking. A play disappears if its line moves, its price drops too far or the prices are over 90 minutes old. Below that, one board per status (live, upcoming, final). Tap a game for odds, players, every book and stats. "Around the games" and each game's "Worth knowing" list background facts (line moves, injuries, rest, past meetings, trends, form, goalies). They are never picks.
 - **Props** — NBA, NFL and NHL plays, then every player line with our projection, last 10 games and each book's price.
-- **Results** — the record of every play, our numbers against the line, and every finished game from the last 10 days.
-- **Stats** — standings, scoring and home/road records, plus the odds calculator.
+- **Results** — how often our plays beat the closing line, then record and return by play type, then every play with its posted price, closing price and result. Props are logged the first time they are posted (`posted` and `posted_record` in `prop_results.json`) and graded at that price even if they were gone by the start. Below that: how our number did on every recent game.
+- **My sportsbooks** — on Today and Props. Plays then use only the chosen books' prices. Saved on the device. The public record always covers every book.
+- **Stats** — standings, plus the odds calculator. Tap a team for its page: next game, what stands out lately, records against the spread and total (season, recent, home, road, favorite, underdog), player trends with last-20 charts and today's lines, and every game. Built by `model/team_pages.py` into `teams/*.json`; closing lines fill in over the first few updates.
 
 Light and dark follow the phone's setting. The typeface is Archivo (`fonts/`, SIL Open Font License).
 
@@ -33,6 +34,10 @@ Light and dark follow the phone's setting. The typeface is Archivo (`fonts/`, SI
 - **Price watch.** Betting the one side per market where a book pays 1–5% more than at least two others suggest (odds up to +200) returned +2.1% over 1,015 bets, 90% interval −3.5% to +8.4%. The latest 225 returned −2.5%. It is labeled as unproven. NFL price history was too thin to test.
 - **Player props.** On 40,354 NBA props after 2026-03-16 our projections called over or under less accurately than the books' lines on all five stats, so they are shown for context. Blending them in gave no reliable gain. Taking a price 1–5% better than at least two other books suggest returned −0.2% over 4,041 props since 2024 (90% interval −3.1% to +2.5%), against −4.4% when the best price was still below fair. 
 - **Top props.** Seven ways of choosing three props per NBA game were compared (`model/research/nba_top_props.py`). The one used here, our chance at least 3 points above the market's at a best price within 1% of fair, returned +5.2% before 2026-03-16 (part of the model's fitting period) and +3.1% over 1,109 props after it (90% interval −2.0% to +8.0%). It is unproven, and picking one of seven rules flatters the result. Choosing by last-10 hit rate returned +7.2%, then −6.3%.
+- **NFL margins (Dec 26, 2026).** `model/models/nfl_rating.py` replaced the play-by-play margin. It rates teams on every game since 2020 and adjusts for the starting quarterbacks. Settings were chosen on 2021–24. Replayed with only the injury reports out before each game, typical error (RMSE) on 365 later games (2025 week 5 to 2026 week 15) fell from 12.94 to 12.59 points. Over all 1,231 games the gain before other injuries was real but modest (90% interval above zero); on the later games alone it was not conclusive. On the same later games the public nfelo model was at 12.44 (it may include later quarterback news), the opening line 12.34 and the closing line 12.08. Weeks 16 and on were not used. nfelo data © nfelo, github.com/greerreNFL/nfelo, used for comparison only.
+- **Questionable players counted twice (fixed Dec 26, 2026).** The simulator added a generic value for a questionable player whenever his own effect was small or, in the NFL, always, although the model had already priced him. NBA and NFL margins and win chances in games with questionable players were off by up to about a point per NBA bench player and more for an NFL quarterback. The walk-forward tests never used the simulator, so their results stand.
+- **Early NBA totals (play, from Dec 26, 2026).** Our total at least 3.65 points from the opening total, only while a book still offers the opening number (or up to a point better) at -115 or better. Logged once, graded in its own record (`early` in `price_watch.json`). The 3.65 cutoff came from the earlier test period. The test used a simpler model without injury news and bet every opening price; the live rule uses the site's own total, so its record starts from zero.
+- **Early lines.** `model/research/early_lines.py` checks whether opening lines move toward our number. In the NBA totals moved our way 65% (earlier) and 71% (after 2026-03-16) of the time when our gap was large, by about 1.6 points. Betting the opening total returned +0.3% and +4.4% (90% interval −4.9% to +14.0%), so it is promising and unproven. NFL lines also moved toward the new rating, but betting them did not clearly profit. NBA moneylines, NHL moneylines and recent MLB moneylines lost. NHL opening totals in the feed looked wrong and were thrown out. The site's own price history started on Dec 25, 2026.
 - **NFL and NHL props.** `model/models/skill_props.py`, tested in `model/research/skill_props_market.py` on prices the models had not seen (NFL 2026 weeks 1–15, NHL after 2026-03-16). NFL projections were less accurate than the lines on all five stats and added nothing to them, so the NFL has no top props. For NHL shots on goal, adding our projection to the price improved log loss by 0.0006 (90% interval 0.0003 to 0.0009, 14,163 props), beyond simply correcting the price. Taking up to three per game with a combined edge of 2% returned −1.1% over 1,082 props in the fitting period and +6.3% over 666 later ones (90% interval −0.4% to +13.3%). Nearly all are unders. Unproven.
 - Prices in the study are the last stored pregame prices, which may differ from what was available.
 
@@ -95,3 +100,20 @@ The V2.5 engine is in `model/`. The workflow `.github/workflows/free-projections
 A Render gateway is optional: configure the free gateway with a private writer token, put `LIVE_BASE_URL` and `PUBLISH_TOKEN` in GitHub Actions secrets, then configure its URL in `data/live-config.json`. Until then the app reads the automatically generated branch. Render free hosting may sleep, so it is a delivery option, not a guaranteed always-on engine. It does not make the underlying free upstream feeds instant.
 
 **History:** the source ZIP did not include the prior SQLite database or the V2.3 backtest report. The new prospective model records are started cleanly and cached in GitHub Actions for best-effort persistence; cache eviction can interrupt historical continuity. Caches and data branches contain only public sports data, never credentials. The existing V2.5 historical audit report remains separate. The offline test suite has two artifact-dependent tests that require the missing source artifacts; all other supplied suites passed in the local compatibility environment.
+
+
+
+### Prospective performance and update health
+
+Results now includes lifetime game accuracy (first recorded and latest pregame snapshots,
+paired with the market on the same snapshot), player-stat mean absolute error, price-flag
+closing-line comparisons, and update health. Game snapshots are stored in the existing
+`model-data/price_watch.json` ledger independent of runner cache retention. Only snapshots with
+a recorded pre-start capture timestamp qualify. The player prop ledger accumulates paired
+errors and preserves newly graded picks even after detailed player boxes age out.
+Historical snapshots already recorded before kickoff can seed game accuracy; no historical
+predictions are recreated. Prop category metrics begin with newly graded games.
+Closing-line value for price flags and first-observed player prop flags uses a strictly later, two-book-or-more fair quote within 60 minutes of
+start and distinguishes same-line price advantage from line movement. It is not an official
+closing-price feed. The dashboard shows separate publication and grading timestamps; GitHub
+Actions history remains the authoritative job monitor. No new paid service is required.

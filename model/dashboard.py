@@ -244,6 +244,30 @@ def _alert_row(a: dict, downgrade: bool, lines_by_book: dict, ref: datetime, max
     }
 
 
+def _injury_report(ctx: dict) -> list[dict] | None:
+    """Publish the actual injury entries from the projection snapshot, not inferred statuses.
+
+    None means the snapshot did not contain a report; an empty list is not a
+    confirmation that everyone is available.
+    """
+    injuries = (ctx or {}).get("injuries")
+    if not isinstance(injuries, dict):
+        return None
+    rows = []
+    for team, items in injuries.items():
+        if not isinstance(items, list):
+            continue
+        for item in items:
+            if not isinstance(item, dict) or not item.get("player"):
+                continue
+            row = {"team": str(team), "player": str(item["player"])}
+            for key in ("status", "position", "detail", "date", "source"):
+                if isinstance(item.get(key), (str, int, float)):
+                    row[key] = str(item[key])
+            rows.append(row)
+    return rows
+
+
 def _chips(sport, ctx, lines, proj) -> list[dict]:
     chips = []
     inj = (ctx or {}).get("injuries") or {}
@@ -306,7 +330,7 @@ def build_card(con, g: dict, snap: dict | None, downgrade: bool, results: dict) 
         "status": g.get("status") or "", "result": None,
         "data_quality_badge": "missing_odds", "top_tier": "none",
         "markets": [], "alerts": [], "suspects": [],
-        "uncertainty": _uncertainty(sport, {}), "scenarios": [], "context_chips": [], "drivers": [],
+        "uncertainty": _uncertainty(sport, {}), "scenarios": [], "context_chips": [], "drivers": [], "injury_report": None,
         "movement": {"spread_open": None, "spread_now": None, "total_open": None, "total_now": None},
     }
     res = results.get((sport, g["event_id"]))
@@ -447,6 +471,7 @@ def build_card(con, g: dict, snap: dict | None, downgrade: bool, results: dict) 
     card["top_tier"] = max(active, key=lambda t: TIER_RANK.get(t, 0)) if active else ("suspect" if card["suspects"] else "none")
     card["uncertainty"] = _uncertainty(sport, proj)
     card["scenarios"] = _scenarios(proj)
+    card["injury_report"] = _injury_report(ctx)
     card["context_chips"] = _chips(sport, ctx, lines_raw, proj)
     card["drivers"] = [str(n) for n in (proj.get("notes") or [])][:8]
     sp = [ln.get("spread_home") for ln in lines_raw if ln.get("spread_home") is not None]
