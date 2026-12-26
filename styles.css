@@ -696,3 +696,6 @@ td.opp-cell { cursor: pointer; text-decoration: underline dotted; text-decoratio
   .rc-results-sports .pills { flex-wrap: nowrap; justify-content: space-between; gap: 0 5px; }
   .rc-results-sports .pill { font-size: .8rem; }
 }
+
+.rc-weight-relative b { font-size: .66rem; letter-spacing: -.02em; white-space: nowrap; }
+@media (min-width: 700px) { .rc-weight-relative b { font-size: .76rem; } }
