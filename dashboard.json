@@ -2,7 +2,7 @@
   "meta": {
     "schema_version": "v2.4",
     "dashboard_revision": "v2.5-wave2",
-    "generated_at_et": "2026-12-25T23:45:32-05:00",
+    "generated_at_et": "2026-12-25T23:50:23-05:00",
     "date": "2026-12-25",
     "date_to": "2026-12-25",
     "sports": [
@@ -46,7 +46,7 @@
     "automation": {
       "mode": "free_scheduled",
       "provider_key_enabled": false,
-      "grading": "completed",
+      "grading": "not_due",
       "feeds": [
         {
           "sport": "nfl",
