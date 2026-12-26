@@ -15,6 +15,8 @@ permissions:
 jobs:
   refresh:
     runs-on: ubuntu-latest
+    outputs:
+      busy: ${{ steps.pace.outputs.busy }}
     concurrency:
       group: free-projections
       cancel-in-progress: false
@@ -81,6 +83,17 @@ jobs:
       - name: Generate fresh pregame projections with free feeds
         working-directory: model
         run: python automation_cycle.py --out "$RUNNER_TEMP/dashboard.json" --previous "$RUNNER_TEMP/previous-dashboard.json"
+      - name: Go faster from three hours before a game until it ends
+        id: pace
+        run: |
+          python - "$RUNNER_TEMP/dashboard.json" >> "$GITHUB_OUTPUT" <<'PY'
+          import json, sys
+          from datetime import datetime, timezone
+          d, now = json.load(open(sys.argv[1])), datetime.now(timezone.utc)
+          hours = [(datetime.fromisoformat(g["start_utc"].replace("Z", "+00:00")) - now).total_seconds() / 3600
+                   for g in d["slate"] + (d.get("recent") or []) if g.get("start_utc") and not g.get("result")]
+          print("busy=" + ("true" if any(-5 < h < 3 for h in hours) else "false"))
+          PY
       - name: Save newly generated public-data history
         uses: actions/cache/save@v4
         with:
@@ -153,7 +166,8 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           hour=$((10#$(TZ=America/New_York date +%H)))
-          if [ "$hour" -ge 2 ] && [ "$hour" -lt 9 ]; then wait=55; else wait=12; fi
+          if [ "${{ needs.refresh.outputs.busy }}" = "true" ]; then wait=4
+          elif [ "$hour" -ge 2 ] && [ "$hour" -lt 9 ]; then wait=55; else wait=12; fi
           echo "Next update in $wait minutes"
           sleep "${wait}m"
           gh workflow run free-projections.yml --repo "$GITHUB_REPOSITORY" --ref main
