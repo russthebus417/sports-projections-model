@@ -460,3 +460,24 @@ button.pulse-item:hover, button.pulse-item:focus-visible { background: color-mix
 .bl-team { display: flex; align-items: center; gap: 7px; min-width: 0; } .bl-team b { font-size: .93rem; font-weight: 650; font-stretch: 78%; line-height: 1.15; min-width: 0; overflow-wrap: break-word; } .bl-team b.tight { font-size: .86rem; font-stretch: 70%; }
 .bl-cell { display: grid; justify-items: center; gap: 1px; line-height: 1.25; min-width: 0; } .bl-cell b { font-size: 1.02rem; font-weight: 700; } .bl-cell span { font-size: .84rem; } .bl-cell small { color: var(--muted); font-size: .74rem; font-stretch: 85%; }
 @media (min-width: 760px) { .bl-list { grid-template-columns: 1fr 1fr; } }
+
+/* Independent forecasts lead; blue is informational, not a betting recommendation. */
+.cell.model-main b { color: var(--blue); font-weight: 750; }
+.forecast-overview { margin: 0 0 16px; padding: 12px; background: var(--paper); border: 1px solid var(--line2); border-radius: 12px; min-width: 0; }
+.forecast-overview h3 { margin: 0 0 6px; font-size: 1.12rem; }
+.forecast-overview .hero-score { margin: 0 0 8px; }
+.forecast-table { border-collapse: collapse; width: 100%; table-layout: fixed; font-size: .84rem; text-align: right; }
+.forecast-table th, .forecast-table td { padding: 9px 3px; border-bottom: 1px solid var(--line); overflow-wrap: anywhere; }
+.forecast-table th:first-child { text-align:left; width: 29%; font-weight: 650; }
+.forecast-table td { font-weight: 600; }
+.forecast-table thead th { color:var(--muted); font-size:.76rem; font-weight:500; }
+.forecast-table .model-emphasis th, .forecast-table .model-emphasis td { color:var(--blue); font-weight:750; }
+.forecast-weight { font-size: .84rem; color:var(--muted); margin: 10px 0 5px; }
+.forecast-mini { flex:1; min-width:0; display:grid; grid-template-columns: repeat(3,minmax(0,1fr)); gap:6px; }
+.forecast-mini > div { padding: 5px 3px; display:grid; gap:2px; text-align:center; min-width:0; background:var(--sunk); border-radius:6px; }
+.forecast-mini small { color:var(--muted); font-size:.72rem; line-height:1.2; }
+.forecast-mini b { font-size:.86rem; line-height:1.25; overflow-wrap:anywhere; }
+.forecast-mini .model-emphasis b { color:var(--blue); font-weight:750; }
+.forecast-tracker h2 { margin:0 0 8px; }
+.tracker-table th small { display:block; font-size:.75rem; color:var(--muted); }
+@media(max-width:360px) { .forecast-overview { padding:8px; } .forecast-table {font-size:.75rem;} .forecast-mini {gap:3px;} .forecast-mini small {font-size:.68rem;} }
