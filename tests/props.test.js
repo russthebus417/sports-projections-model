@@ -80,7 +80,7 @@ async function launch(p, storage = {}, results = null, hash = "", teams = null) 
   a = await launch(N, {}, recs, "#props"); a.click({"data-act": "pv-sport", "data-k": "nhl"});
   assert.match(a.html(), /<strong>Shooter<\/strong><span class="slip-pick">Under 2\.5 shots on goal<.*We say 51%, odds need 49%.*<small>\+100 or better/); assert.ok(a.html().includes("nearly always unders") && a.html().includes("Record so far: 2-0"));
   a.click({"data-act": "pv-sport", "data-k": "nfl"}); assert.ok(a.html().includes("No top props for the NFL") && a.html().includes('<b class="us">251.4</b>') && a.html().includes("May sit out"));
-  a = await launch(N, {}, recs, "#results"); assert.match(a.html(), /<b>75%<\/b><span>of our plays beat the closing line \(3 of 4\)/); assert.match(a.html(), /NBA props<\/td><td>1-1<.*<td>1 of 2<.*NHL props<\/td><td>2-0<.*All plays<\/td><td>3-1<\/td><td class="up">\+47\.5%<\/td><td>3 of 4</); dash.slate = slateWas;
+  a = await launch(N, {}, recs, "#results"); assert.match(a.html(), /<b>3 of 4<\/b><span>plays beat the closing line\. Far too few/); assert.match(a.html(), /NBA props<\/td><td>1-1<.*<td>1 of 2<.*NHL props<\/td><td>2-0<.*All plays<\/td><td>3-1<\/td><td class="up">\+47\.5%<\/td><td>3 of 4</); dash.slate = slateWas;
   // With no tested pick, the card lists the best-known lines instead.
   P.top = {}; a = await launch(P); a.click({"data-act": "toggle", "data-id": id}); assert.ok(a.html().includes("Key player lines") && !a.html().includes('class="slip"'));
   // The team table sorts by the chosen column.
