@@ -326,6 +326,7 @@ button.pulse-item:hover, button.pulse-item:focus-visible { background: color-mix
 .hs-team span { font-weight: 700; font-size: .85rem; } .hs-team b { font-size: 1.7rem; font-weight: 800; letter-spacing: -.03em; }
 .hs-mid { text-align: center; display: grid; gap: 3px; justify-items: center; } .hs-mid small { color: var(--muted); font-size: .68rem; text-transform: uppercase; letter-spacing: .08em; }
 .margin-pill { font-size: .78rem; padding: 3px 8px; border-radius: 999px; background: var(--ink); color: var(--ground); white-space: nowrap; }
+@media (max-width: 520px) { .hero-score { grid-template-columns: 1fr 1fr; row-gap: 10px; padding: 12px 10px; } .hs-team b { font-size: 1.45rem; } .hs-mid { grid-column: 1 / -1; order: 2; display: flex; align-items: center; justify-content: center; gap: 8px; padding-top: 8px; border-top: 1px solid var(--line); } }
 .ou { margin-top: 8px; } .ou-labels { display: flex; justify-content: space-between; font-size: .74rem; color: var(--muted); }
 .ou-track { position: relative; height: 8px; border-radius: 999px; background: var(--line); margin: 4px 0; }
 .ou-mid { position: absolute; left: 50%; top: -3px; width: 2px; height: 14px; background: var(--muted); }
