@@ -42,9 +42,30 @@
     "line": null,
     "p": 0.574
    }
+  },
+  {
+   "game": "nhl:401893003",
+   "sport": "nhl",
+   "matchup": "UTA @ LA",
+   "start_utc": "2026-12-27T03:00:00+00:00",
+   "flagged_at": "2026-12-26T05:19:50+00:00",
+   "market": "moneyline",
+   "side": "UTA",
+   "k": "a",
+   "price": 100,
+   "ev": 0.048,
+   "line": null,
+   "book": "BetMGM",
+   "p": 0.524,
+   "others": 3,
+   "status": "open",
+   "close": {
+    "line": null,
+    "p": 0.5126
+   }
   }
  ],
- "updated_at": "2026-12-26T05:06:28+00:00",
+ "updated_at": "2026-12-26T05:19:50+00:00",
  "started_at": "2026-12-25T16:53:44+00:00",
  "alerts_on": false
 }
