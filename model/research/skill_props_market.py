@@ -39,6 +39,26 @@ for sport, mk, F in (("nfl", nfl_features, K.NFL_FEATURES), ("nhl", nhl_features
         if len(b) < 50: J(sport, s, len(a), len(b)); continue
         W = np.round(np.arange(0, 1.01, .02), 2); bl = lambda v, z: expit(v * logit(np.clip(z.mp.values, .01, .99)) + (1 - v) * logit(z.pm.values)); w = float(W[np.argmin([ll(bl(v, a), a.win.values).mean() for v in W])]); gn = ll(bl(w, b), b.win.values) - ll(b.pm.values, b.win.values)
         J(sport, s, {"n": [len(a), len(b)], "w": w, "ll_model": round(float(ll(np.clip(b.mp.values, .01, .99), b.win.values).mean()), 4), "ll_market": round(float(ll(b.pm.values, b.win.values).mean()), 4), "blend_gain": [round(float(gn.mean()), 5), boot(gn, b.date.values)], "over": [round(float(b.win.mean()), 3), round(float(b.pm.mean()), 3), round(float(b.mp.mean()), 3)]})
+    def lr(X, w):
+        b = np.zeros(X.shape[1])
+        for _ in range(50): p = expit(X @ b); b += np.linalg.solve(X.T @ (X * (p * (1 - p))[:, None]) + 1e-6 * np.eye(len(b)), X.T @ (w - p))
+        return b
+    C = {}; lg = lambda v: logit(np.clip(v, .01, .99)); one = lambda z, k: np.column_stack([np.ones(len(z)), lg(z.pm.values)] + ([lg(z.mp.values)] if k else []))
+    for s in P:
+        a, b = M[(M.stat == s) & M.tr], M[(M.stat == s) & ~M.tr]; w = b.win.values.astype(float); r = {}
+        c0, c1 = lr(one(a, 0), a.win.values.astype(float)), lr(one(a, 1), a.win.values.astype(float)); C[s] = (c0, c1); l0, l1, lm = ll(expit(one(b, 0) @ c0), w), ll(expit(one(b, 1) @ c1), w), ll(b.pm.values, w)
+        J(sport, s, "market only recalibrated", [round(float((l0 - lm).mean()), 5), boot(l0 - lm, b.date.values)], "model added on top", [round(float((l1 - l0).mean()), 5), boot(l1 - l0, b.date.values)], "coef", [round(float(x), 3) for x in c1])
+        for lab, z in (("2024-25", b[b.date < "2026-09-01"]), ("2026-27", b[b.date >= "2026-09-01"])):
+            if len(z) > 200: v = ll(expit(one(z, 1) @ c1), z.win.values) - ll(expit(one(z, 0) @ c0), z.win.values); J("   ", sport, s, lab, len(z), round(float(v.mean()), 5), boot(v, z.date.values))
+    pmid = np.where(S.over, S.pm, 1 - S.pm); mmid = np.where(S.over, S.gap + S.pm, 1 - (S.gap + S.pm)); S["ev1"] = 0.; S["ev0"] = 0.
+    for s in P:
+        m = (S.stat == s).values; X = np.column_stack([np.ones(m.sum()), lg(pmid[m]), lg(mmid[m])]); p1, p0 = expit(X @ C[s][1]), expit(X[:, :2] @ C[s][0]); ov = S.over.values[m]
+        S.loc[m, "ev1"] = np.where(ov, p1, 1 - p1) * S.o.values[m] - 1; S.loc[m, "ev0"] = np.where(ov, p0, 1 - p0) * S.o.values[m] - 1
+    for lab, z in (("fit", S[S.tr]), ("test", S[~S.tr])):
+        for th in (0, .02, .04):
+            roi(z[(z.ev1 > th) & (z.o <= 4)], f"{sport} {lab} COMBINED ev>{th}"); roi(z[(z.ev0 > th) & (z.o <= 4)], f"{sport} {lab} price-only ev>{th}")
+            if lab == "test":
+                for s in P: roi(z[(z.ev1 > th) & (z.o <= 4) & (z.stat == s)], f"    {sport} {s} COMBINED ev>{th}")
     for lab, z in (("fit", S[S.tr]), ("test", S[~S.tr])):
         J(sport, lab, "books at line", z.n.value_counts().sort_index().to_dict()); roi(z, f"{sport} {lab} every side at best price"); r = z[z.o.between(1.6, 2.6) & (z.gap > .03) & (z.price > -.01)]
         for nb in (3, 2):
