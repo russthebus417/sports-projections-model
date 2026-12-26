@@ -41,6 +41,7 @@
     storageFailed: false,
     images: Object.create(null),
     props: null,
+    propResults: null,
     propStat: {}
   };
 
@@ -591,6 +592,7 @@
   }
 
   function pickName(x) {
+    if (x.market === "prop") return x.player + " " + x.side + " " + lineFmt(x.line) + " " + statName(x.stat);
     return (x.market === "total" ? titleCase(x.side) : x.side) + (x.market === "moneyline" ? " to win" : " " + (x.market === "total" ? lineFmt(x.line) : spreadFmt(x.line)));
   }
   function backtestReturn(sport) {
@@ -759,6 +761,30 @@
     }
     return !num(diff) ? null : diff > 0 ? "W" : diff < 0 ? "L" : "P";
   }
+  // Props grade from the published box scores. "dnp" means he never played, so the bet is void.
+  function propGame(b) { return state.propResults && state.propResults.games[b.key] || null; }
+  function propFinal(b) {
+    var r = propGame(b), f = r && r.final;
+    return f ? (Object.prototype.hasOwnProperty.call(f, b.player) ? f[b.player] : "missing") : null;
+  }
+  function settleProp(b) {
+    var f = propFinal(b);
+    if (f === "dnp") return { status: "V", score: "didn't play" };
+    if (!f || f === "missing" || !num(f[b.stat]) || !num(b.line)) return null;
+    var diff = (f[b.stat] - b.line) * (b.side === "under" ? -1 : 1);
+    return { status: diff > 0 ? "W" : diff < 0 ? "L" : "P", score: f[b.stat] + " " + statName(b.stat) };
+  }
+  function propClose(b, before) {
+    var c = null;
+    if (before) {
+      var p = state.props && state.props.games[b.key], m = p && p[b.player] && p[b.player].stats[b.stat];
+      if (m) c = [m.line, m.p_over];
+    } else {
+      var r = propGame(b), q = r && r.players && r.players[b.player];
+      c = q && q.close && q.close[b.stat];
+    }
+    return c && num(c[0]) && num(c[1]) ? { line: c[0], p: b.side === "under" ? 1 - c[1] : c[1] } : null;
+  }
   function closeFor(b, g) {
     var m = (g.markets || []).filter(function (x) { return x.market === b.market; })[0];
     if (!m || !m.consensus || !totalOrderKnown(m)) return null;
@@ -772,7 +798,7 @@
     var c = b.close;
     if (!c || !num(c.p)) return null;
     var pts = b.market === "moneyline" ? 0 : b.market === "spread" || b.side === "under" ? b.line - c.line : c.line - b.line;
-    if (Math.abs(pts) >= 0.25) return { beat: pts > 0, text: (pts > 0 ? "+" : "−") + lineFmt(Math.abs(pts)) + " pts", ev: null };
+    if (Math.abs(pts) >= 0.25) return { beat: pts > 0, text: b.market === "prop" ? lineFmt(Math.abs(pts)) + (pts > 0 ? " better" : " worse") : (pts > 0 ? "+" : "−") + lineFmt(Math.abs(pts)) + " pts", ev: null };
     var ev = c.p * americanToDecimal(b.price) - 1;
     return { beat: ev > 0, text: signedPct(ev), ev: ev };
   }
@@ -780,6 +806,15 @@
     var dirty = false, pool = games().concat(state.data.recent || []);
     state.bets.forEach(function (b) {
       var g = pool.filter(function (x) { return gameKey(x) === b.key; })[0];
+      if (b.market === "prop") {
+        var at = g && g.start_utc || (propGame(b) || {}).start;
+        if (at && b.start !== at) { b.start = at; dirty = true; }
+        if (!(Date.parse(b.start) <= Date.now())) return;
+        if (!b.close) { var pc = propClose(b); if (pc) { b.close = pc; dirty = true; } }
+        var pr = b.status === "open" && !b.manual ? settleProp(b) : null;
+        if (pr) { b.status = pr.status; b.score = pr.score; b.settledAt = new Date().toISOString(); dirty = true; }
+        return;
+      }
       if (!g) return;
       if (g.start_utc && b.start !== g.start_utc) { b.start = g.start_utc; dirty = true; }
       if (started(g) && !b.close) { var c = closeFor(b, g); if (c) { b.close = c; dirty = true; } }
@@ -815,6 +850,17 @@
   function fillQuote(f) {
     var o = options().filter(function (x) { return x.key === f.key; })[0];
     if (!o) return;
+    var board = o.g && propsFor(o.g);
+    if (f.market === "prop" && !board) f.market = "moneyline";
+    if (f.market === "prop") {
+      if (!board[f.player]) f.player = propNames(board)[0];
+      var stats = board[f.player].stats;
+      if (!stats[f.stat]) f.stat = PROP_STATS.filter(function (s) { return stats[s[0]]; })[0][0];
+      if (f.side !== "under") f.side = "over";
+      var top = propTop(stats[f.stat], f.side);
+      f.price = american(top[f.side]); f.line = String(top.line); f.book = top.book;
+      return;
+    }
     var sides = f.market === "total" ? ["over", "under"] : [o.a, o.b];
     if (sides.indexOf(f.side) === -1) f.side = sides[0];
     var m = o.g && (o.g.markets || []).filter(function (x) { return x.market === f.market; })[0];
@@ -837,28 +883,39 @@
     state.form.line = num(s.line) ? String(s.line) : ""; state.form.book = s.book || "";
     if (v.stake > 0) state.form.stake = (v.stake * state.bankroll).toFixed(2);
   }
+  function openFormFromProp(key, stat, player, side) {
+    openForm(key);
+    state.form.market = "prop"; state.form.stat = stat; state.form.player = player; state.form.side = side;
+    fillQuote(state.form);
+  }
   function submitForm() {
     var f = state.form, o = options().filter(function (x) { return x.key === f.key; })[0];
     var price = Number(String(f.price).replace("−", "-")), stake = Number(f.stake), line = Number(String(f.line).replace("−", "-"));
     state.formError = !o ? "That game has started or left the list. Pick another." :
+      f.market === "prop" && !(o.g && (propsFor(o.g) || {})[f.player]) ? "That player's props are no longer listed. Pick another." :
       americanToDecimal(price) == null ? "Enter American odds, like -110 or +150." :
       f.market !== "moneyline" && (String(f.line).trim() === "" || !isFinite(line)) ? "Enter the line you got, like -3.5 or 47.5." :
       !(stake > 0 && isFinite(stake)) ? "Enter a stake above zero." : null;
     if (state.formError) return;
-    state.bets.unshift({ id: Date.now().toString(36) + Math.random().toString(36).slice(2, 6), key: f.key, sport: o.sport, matchup: o.a + " @ " + o.b, start: o.start,
+    var bet = { id: Date.now().toString(36) + Math.random().toString(36).slice(2, 6), key: f.key, sport: o.sport, matchup: o.a + " @ " + o.b, start: o.start,
       market: f.market, side: f.side, line: f.market === "moneyline" ? null : line, price: price, book: String(f.book).slice(0, 40), stake: stake,
-      kind: f.kind === "real" ? "real" : "paper", at: new Date().toISOString(), status: "open", close: null });
+      kind: f.kind === "real" ? "real" : "paper", at: new Date().toISOString(), status: "open", close: null };
+    if (f.market === "prop") { bet.player = f.player; bet.stat = f.stat; }
+    state.bets.unshift(bet);
     saveBets(); state.form = null; state.betKind = f.kind === "real" ? "real" : "paper";
   }
 
   function betForm() {
     var f = state.form, list = options(), o = list.filter(function (x) { return x.key === f.key; })[0];
     if (!list.length) return '<section class="card"><p>No upcoming games are listed right now. Check back after the next update.</p><button class="btn" type="button" data-act="form-cancel">Close</button></section>';
-    var sides = !o ? [] : f.market === "total" ? [["over", "Over"], ["under", "Under"]] : [[o.a, o.a], [o.b, o.b]];
+    var board = o && o.g && propsFor(o.g), prop = f.market === "prop" && board && board[f.player];
+    var sides = !o ? [] : f.market === "total" || f.market === "prop" ? [["over", "Over"], ["under", "Under"]] : [[o.a, o.a], [o.b, o.b]];
     function input(k, label, mode) { return '<div class="field"><label for="f-' + k + '">' + label + '</label><input id="f-' + k + '" type="text" inputmode="' + mode + '" autocomplete="off" value="' + esc(f[k]) + '" data-act="form-text" data-k="' + k + '"></div>'; }
     return '<section class="card bet-form"><h3>Log a bet</h3><div class="toolbar"><div class="field wide"><label for="f-key">Game</label><select id="f-key" data-act="form-pick" data-k="key">' +
       (o ? "" : '<option value="" selected>Choose a game</option>') + list.map(function (x) { return opt(x.key, sportLabel(x.sport) + " " + x.a + " @ " + x.b + " · " + (x.when || ""), f.key); }).join("") + "</select></div>" +
-      '<div class="field"><label for="f-market">Bet type</label><select id="f-market" data-act="form-pick" data-k="market">' + opt("moneyline", "Moneyline", f.market) + opt("spread", "Spread", f.market) + opt("total", "Total", f.market) + "</select></div>" +
+      '<div class="field"><label for="f-market">Bet type</label><select id="f-market" data-act="form-pick" data-k="market">' + opt("moneyline", "Moneyline", f.market) + opt("spread", "Spread", f.market) + opt("total", "Total", f.market) + (board ? opt("prop", "Player prop", f.market) : "") + "</select></div>" +
+      (prop ? '<div class="field"><label for="f-player">Player</label><select id="f-player" data-act="form-pick" data-k="player">' + propNames(board).map(function (n) { return opt(n, n + (board[n].team ? " (" + board[n].team + ")" : ""), f.player); }).join("") + "</select></div>" +
+        '<div class="field"><label for="f-stat">Stat</label><select id="f-stat" data-act="form-pick" data-k="stat">' + PROP_STATS.filter(function (s) { return prop.stats[s[0]]; }).map(function (s) { return opt(s[0], s[1], f.stat); }).join("") + "</select></div>" : "") +
       '<div class="field"><label for="f-side">Side</label><select id="f-side" data-act="form-pick" data-k="side">' + sides.map(function (x) { return opt(x[0], x[1], f.side); }).join("") + "</select></div>" +
       (f.market === "moneyline" ? "" : input("line", "Line you got", "text")) + input("price", "Odds", "text") + input("stake", "Stake ($)", "decimal") + input("book", "Sportsbook", "text") + "</div>" +
       '<div class="seg" role="group" aria-label="Bet kind">' + [["paper", "Paper"], ["real", "Real money"]].map(function (x) { return '<button type="button" data-act="form-kind" data-k="' + x[0] + '" class="' + (f.kind === x[0] ? "active" : "") + '" aria-pressed="' + (f.kind === x[0]) + '">' + x[1] + "</button>"; }).join("") + "</div>" +
@@ -871,13 +928,14 @@
     var c = clv(b), open = b.status === "open", began = isFinite(Date.parse(b.start)) && Date.parse(b.start) <= Date.now();
     var word = { W: "Won", L: "Lost", P: "Push", V: "Void" }[b.status] || (began ? "Awaiting result" : "Open");
     var recap = c && (b.status === "W" || b.status === "L") ? (c.beat ? (b.status === "W" ? "Good number, and it paid off." : "Good number, unlucky result.") : (b.status === "W" ? "Won, but the last pregame line was better." : "Lost, and the last pregame line was better.")) : "";
-    var g = gameFor(b.key), now = open && !began && g ? closeFor(b, g) : null, live = now ? clv({ market: b.market, side: b.side, line: b.line, price: b.price, close: now }) : null;
+    var g = gameFor(b.key), now = open && !began && g ? (b.market === "prop" ? propClose(b, true) : closeFor(b, g)) : null, live = now ? clv({ market: b.market, side: b.side, line: b.line, price: b.price, close: now }) : null;
     var mates = open ? state.bets.filter(function (x) { return x.key === b.key && x.status === "open"; }).length : 0;
     var html = '<article class="card bet"><div class="card-head"><div>' + matchBadges(b) + '<b>' + esc(pickName(b)) + " " + american(b.price) + '</b><div class="meta-line">' + esc(sportLabel(b.sport)) + " · " + esc(b.matchup) + (b.start ? " · " + esc(formatET(b.start)) : "") + (b.book ? " · " + esc(b.book) : "") + "</div></div>" +
       '<div class="bet-result ' + esc(b.status) + '"><b>' + word + "</b><span>" + (open ? money(b.stake) : b.status === "P" || b.status === "V" ? money(0) : (betProfit(b) > 0 ? "+" : "") + money(betProfit(b))) + "</span></div></div>";
     if (c) html += '<p class="small">Against the last pregame line: <b class="' + (c.beat ? "up" : "down") + '">' + c.text + "</b>" + (recap ? ". " + recap : "") + "</p>";
     else if (live) html += '<p class="small">Against the current line: <b class="' + (live.beat ? "up" : "down") + '">' + live.text + "</b></p>";
     if (b.score) html += '<p class="muted small">Final: ' + esc(b.score) + "</p>";
+    if (open && b.market === "prop" && propFinal(b) === "missing") html += '<p class="warn-text small">He isn\'t in the final box score. Most books cancel the bet if he didn\'t play. Check yours, then set the result.</p>';
     if (mates > 1) html += '<p class="warn-text small">You have ' + mates + " open bets on this game. They can win or lose together.</p>";
     if (open && b.stake > state.bankroll * 0.02) html += '<p class="warn-text small">This stake is over 2% of your bankroll. The model never goes above 1%.</p>';
     html += '<div class="bet-actions">';
@@ -926,15 +984,15 @@
       html += '<div class="kpi">' + kpi("Record", s.w + "-" + s.l + "-" + s.p) + kpi("Profit", s.n ? (s.profit > 0 ? "+" : "") + money(s.profit) : "—") + kpi("Return on bets", s.staked ? signedPct(s.profit / s.staked) : "—") + kpi("Beat last line", s.clvN ? s.beat + " of " + s.clvN : "—") + "</div>";
       html += '<p class="section-note">' + (s.n < 100 ? "With " + s.n + " settled, this is mostly luck. " : "") + "Regularly beating the last pregame line is the earliest sign of a real edge.</p>";
       html += '<div class="grid cards">' + list.map(betRow).join("") + "</div>" + '<p><button class="btn" type="button" data-act="bet-csv">Download all as CSV</button></p>';
-    } else html += '<div class="empty">No ' + (state.betKind === "real" ? "real-money" : "paper") + " bets yet. Log one and it settles itself when the final score arrives.</div>";
+    } else html += '<div class="empty">No ' + (state.betKind === "real" ? "real-money" : "paper") + " bets yet. Log one and it settles itself after the game, player props included.</div>";
     return html + guardBlock() + '<p class="foot">Bets and limits are stored only in this browser. Clearing site data deletes them, so download a copy now and then.</p>';
   }
 
   function betCSV() {
     function cell(v) { v = v == null ? "" : String(v); if (/^[=+@\t\r]/.test(v) || (/^-/.test(v) && !/^-\d/.test(v))) v = "'" + v; return '"' + v.replace(/"/g, '""') + '"'; }
-    var rows = [["Logged", "Kind", "Sport", "Game", "Start", "Type", "Side", "Line", "Odds", "Book", "Stake", "Result", "Profit", "Last pregame line", "Last pregame fair probability"]];
+    var rows = [["Logged", "Kind", "Sport", "Game", "Start", "Type", "Side", "Line", "Odds", "Book", "Stake", "Result", "Profit", "Last pregame line", "Last pregame fair probability", "Player", "Stat"]];
     state.bets.forEach(function (b) {
-      rows.push([b.at, b.kind, sportLabel(b.sport), b.matchup, b.start, b.market, b.side, b.line, b.price, b.book, b.stake, b.status, b.status === "open" ? "" : betProfit(b).toFixed(2), b.close && b.close.line, b.close && b.close.p]);
+      rows.push([b.at, b.kind, sportLabel(b.sport), b.matchup, b.start, b.market, b.side, b.line, b.price, b.book, b.stake, b.status, b.status === "open" ? "" : betProfit(b).toFixed(2), b.close && b.close.line, b.close && b.close.p, b.player, b.stat && statName(b.stat)]);
     });
     return rows.map(function (r) { return r.map(cell).join(","); }).join("\r\n");
   }
@@ -966,6 +1024,15 @@
   // ---------- Player props: fair line, best price, every book, and our projection for context ----------
   var PROP_STATS = [["pts", "Points"], ["reb", "Rebounds"], ["ast", "Assists"], ["fg3m", "Threes"], ["pra", "Pts+Reb+Ast"],
     ["pass_yds", "Pass yards"], ["pass_tds", "Pass TDs"], ["rush_yds", "Rush yards"], ["rec", "Catches"], ["rec_yds", "Rec yards"]];
+  function statName(k) {
+    return { pts: "points", reb: "rebounds", ast: "assists", fg3m: "threes", pra: "points+rebounds+assists", pass_yds: "passing yards", pass_tds: "passing TDs", rush_yds: "rushing yards", rec: "catches", rec_yds: "receiving yards" }[k] || "";
+  }
+  function propNames(board) { return Object.keys(board).filter(function (n) { return PROP_STATS.some(function (s) { return board[n].stats[s[0]]; }); }).sort(); }
+  // A better number beats a slightly better price, as long as the price is no worse than -120. Otherwise compare at the shared line.
+  function propTop(m, side) {
+    var fits = m.books.filter(function (b) { return b.line === m.line || ((side === "over" ? b.line < m.line : b.line > m.line) && americanToDecimal(b[side]) >= 1.83); });
+    return fits.sort(function (a, b) { return (side === "over" ? a.line - b.line : b.line - a.line) || americanToDecimal(b[side]) - americanToDecimal(a[side]); })[0];
+  }
   function propsFor(g) {
     var p = state.props && state.props.games && state.props.games[gameKey(g)];
     return p && !started(g) && !g.result && Object.keys(p).length ? p : null;
@@ -988,24 +1055,31 @@
     return html + "</section>";
   }
   function propRow(g, name, p, k) {
-    var m = p.stats[k], key = "prop:" + gameKey(g) + ":" + k + ":" + name;
-    // A better number beats a slightly better price, as long as the price is no worse than -120. Otherwise compare at the shared line.
-    function top(side) {
-      var fits = m.books.filter(function (b) { return b.line === m.line || ((side === "over" ? b.line < m.line : b.line > m.line) && americanToDecimal(b[side]) >= 1.83); });
-      return fits.sort(function (a, b) { return (side === "over" ? a.line - b.line : b.line - a.line) || americanToDecimal(b[side]) - americanToDecimal(a[side]); })[0];
-    }
-    var o = top("over"), u = top("under");
+    var m = p.stats[k], key = "prop:" + gameKey(g) + ":" + k + ":" + name, o = propTop(m, "over"), u = propTop(m, "under");
+    function log(side, b) { return '<button class="btn" type="button" data-act="log-prop" data-id="' + esc(gameKey(g)) + '" data-k="' + k + '" data-player="' + esc(name) + '" data-side="' + side + '">Log ' + side + " " + lineFmt(b.line) + "</button>"; }
     function cell(b, side) { return "<td" + (b.line === (side === "over" ? o : u).line && americanToDecimal(b[side]) === americanToDecimal((side === "over" ? o : u)[side]) ? ' class="best"' : "") + ">" + lineFmt(b.line) + " " + american(b[side]) + "</td>"; }
     var facts = [num(m.proj) ? "We project " + fixed(m.proj, 1) : "", num(m.avg) ? "last 10 games " + fixed(m.avg, 1) : "", p.sit >= 0.25 ? '<span class="warn-text">' + (p.sit >= 0.95 ? "listed as out" : "may sit out") + "</span>" : ""].filter(Boolean).join(" · ");
     return '<details class="prop"' + (state.open["m:" + key] ? " open" : "") + '><summary data-act="more" data-id="' + esc(key) + '"><span class="prop-who"><b>' + esc(name) + "</b>" + (p.team ? " <small>" + esc(p.team) + "</small>" : "") + '</span><span class="prop-line">' + lineFmt(m.line) + "</span>" +
       (facts ? '<span class="prop-facts">' + facts + "</span>" : "") +
       '<span class="prop-price">Over ' + lineFmt(o.line) + " <b>" + american(o.over) + "</b> <small>" + esc(o.book) + '</small></span><span class="prop-price">Under ' + lineFmt(u.line) + " <b>" + american(u.under) + "</b> <small>" + esc(u.book) + "</small></span></summary>" +
       '<table class="data shop"><thead><tr><th>Book</th><th>Over</th><th>Under</th></tr></thead><tbody>' + m.books.map(function (b) { return "<tr><td>" + esc(b.book) + "</td>" + cell(b, "over") + cell(b, "under") + "</tr>"; }).join("") + "</tbody></table>" +
-      '<p class="muted small">' + (m.n > 1 ? m.n + " books at " + lineFmt(m.line) + " put the chance of going over at " : "With the book's fee removed, the chance of going over is ") + pct(m.p_over, 0) + "." + (num(p.minutes) ? " We expect about " + fixed(p.minutes, 0) + " minutes." : "") + "</p></details>";
+      '<p class="muted small">' + (m.n > 1 ? m.n + " books at " + lineFmt(m.line) + " put the chance of going over at " : "With the book's fee removed, the chance of going over is ") + pct(m.p_over, 0) + "." + (num(p.minutes) ? " We expect about " + fixed(p.minutes, 0) + " minutes." : "") + '</p><div class="pick-actions">' + log("over", o) + log("under", u) + "</div></details>";
   }
   // A separate file, so slow or missing props never hold up the projections.
+  // Final player stats, fetched only when a logged prop needs them.
+  async function loadPropResults() {
+    var need = state.bets.some(function (b) { var age = Date.now() - Date.parse(b.start); return b.market === "prop" && age >= 0 && age < 15 * 864e5 && (b.status === "open" || !b.close); });
+    if (!need) return;
+    try {
+      var r = await getJSON(state.automationUrl.replace("dashboard.json", "prop_results.json"));
+      if (!r || typeof r.games !== "object" || !r.games) return;
+      state.propResults = r;
+      if (state.data) { syncBets(); if (editingField()) state.pendingLiveRender = true; else render(); }
+    } catch (e) {}
+  }
   async function loadProps() {
     if (!state.automationUrl) return;
+    loadPropResults();
     try {
       var p = await getJSON(state.automationUrl.replace("dashboard.json", "props.json"));
       if (!p || typeof p.games !== "object" || !p.games || !isFinite(Date.parse(p.generated_at)) || (state.props && p.generated_at === state.props.generated_at)) return;
@@ -1036,6 +1110,10 @@
     }
     if (act === "log-signal" || act === "log-game" || act === "form-open") {
       if (!breakReason()) { if (act === "log-signal") openFormFromSignal(id); else openForm(id); }
+      setView("bets"); return true;
+    }
+    if (act === "log-prop") {
+      if (!breakReason()) openFormFromProp(id, k, t.getAttribute("data-player"), t.getAttribute("data-side"));
       setView("bets"); return true;
     }
     if (act === "more") { state.open["m:" + id] = !state.open["m:" + id]; return true; }

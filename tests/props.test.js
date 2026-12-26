@@ -18,14 +18,14 @@ const props = (age = 0) => {
   return {generated_at: at(-age), games: {"nba:1": many, "nba:2": many}, missing: []};
 };
 
-async function launch(p) {
+async function launch(p, storage = {}, results = null, hash = "") {
   const app = {innerHTML: ""}, events = {};
   const document = {readyState: "loading", hidden: false, activeElement: null, querySelector: s => s === "#app" ? app : null, querySelectorAll: () => [], getElementById: () => null, addEventListener: (k, f) => { events[k] = f; }};
-  vm.runInNewContext(source, {document, window: {scrollTo() {}}, location: {hash: ""}, history: {replaceState() {}}, localStorage: {getItem: () => null, setItem() {}},
-    fetch: async url => url.includes("props.json") ? (p ? {ok: true, json: async () => p} : {ok: false, status: 404}) : {ok: true, json: async () => url.includes("live-config") ? {automation_snapshot_url: URL_} : JSON.parse(JSON.stringify(dash))},
+  vm.runInNewContext(source, {document, window: {scrollTo() {}}, location: {hash}, history: {replaceState() {}}, localStorage: {getItem: k => storage[k] || null, setItem: (k, v) => { storage[k] = v; }},
+    fetch: async url => url.includes("prop_results.json") ? (results ? {ok: true, json: async () => results} : {ok: false, status: 404}) : url.includes("props.json") ? (p ? {ok: true, json: async () => p} : {ok: false, status: 404}) : {ok: true, json: async () => url.includes("live-config") ? {automation_snapshot_url: URL_} : JSON.parse(JSON.stringify(dash))},
     sessionStorage: {getItem: () => "[]", setItem() {}}, setInterval() {}, setTimeout, clearTimeout, console, Date, Intl});
   events.DOMContentLoaded(); for (let i = 0; i < 6; i++) await settle();
-  return {html: () => app.innerHTML, click: a => events.click({target: {getAttribute: k => a[k] || null, classList: {contains: () => false}, closest() { return this; }}})};
+  return {html: () => app.innerHTML, bets: () => JSON.parse(storage.spm_bets_v1 || "[]"), pick: (k, v) => events.change({target: {value: v, getAttribute: a => ({"data-act": "form-pick", "data-k": k})[a] || null, classList: {contains: () => false}, closest() { return this; }}}), click: a => events.click({target: {getAttribute: k => a[k] || null, classList: {contains: () => false}, closest() { return this; }}})};
 }
 
 (async () => {
@@ -45,5 +45,32 @@ async function launch(p) {
   a.click({"data-act": "props", "data-id": id}); assert.ok(!a.html().includes('class="prop"'));
   a = await launch(props(3)); a.click({"data-act": "props", "data-id": id}); assert.ok(a.html().includes("over 3 hours old"));
   a = await launch(null); assert.ok(a.html().includes("Nuggets") && !a.html().includes("Player props</button>"), "missing props leave the page intact");
-  console.log("Player props tests passed: started games, best price, stats, escaping, old prices, missing file.");
+
+  // Logging from a player row fills in the best number, price and book.
+  const star = "Star <b>One</b>";
+  a = await launch(props()); a.click({"data-act": "log-prop", "data-id": id, "data-k": "pts", "data-player": star, "data-side": "under"});
+  assert.ok(a.html().includes("Player prop") && !a.html().includes("<b>One</b>"));
+  a.click({"data-act": "form-save"});
+  let b = a.bets()[0];
+  assert.deepEqual([b.market, b.player, b.stat, b.side, b.line, b.price, b.book, b.kind, b.status], ["prop", star, "pts", "under", 28.5, -118, "Caesars", "paper", "open"]);
+  assert.ok(a.html().includes("under 28.5 points") && a.html().includes("Against the current line"));
+  // Switching player keeps a stat that player has; leaving props returns to a normal bet.
+  a.click({"data-act": "form-open", "data-id": id}); a.pick("market", "prop"); a.pick("player", star); a.pick("stat", "reb"); a.pick("player", "Bench 1");
+  a.click({"data-act": "form-save"}); b = a.bets()[0]; assert.deepEqual([b.player, b.stat, b.side, b.line], ["Bench 1", "pts", "over", 10.5]);
+  a.click({"data-act": "form-open", "data-id": id}); a.pick("market", "prop"); a.pick("market", "spread"); assert.ok(!a.html().includes('id="f-player"'));
+  // A game whose props are gone falls back instead of failing.
+  a = await launch(null); a.click({"data-act": "log-prop", "data-id": id, "data-k": "pts", "data-player": star, "data-side": "over"}); assert.ok(a.html().includes("Log a bet"));
+
+  // Grading: win, loss, push, sat out, not found, set by hand, and a game not finished yet.
+  const bet = (i, o) => Object.assign({id: "b" + i, key: "nba:2", sport: "nba", matchup: "DEN @ GS", start: at(-3), market: "prop", player: star, stat: "pts", side: "over", line: 26.5, price: 100, book: "X", stake: 10, kind: "paper", at: at(-5), status: "open", close: null}, o);
+  const list = [bet(1, {}), bet(2, {side: "under"}), bet(3, {line: 27}), bet(4, {player: "Sat"}), bet(5, {player: "Gone"}), bet(6, {manual: true, status: "L"}), bet(7, {key: "nba:3"}), bet(8, {player: "constructor"})];
+  const res = {games: {"nba:2": {start: at(-3), players: {[star]: {team: "DEN", close: {pts: [27.5, .52]}}}, final: {[star]: {pts: 27, reb: 9}, Sat: "dnp"}}, "nba:3": {start: at(-1), players: {}, final: null}}};
+  a = await launch(props(), {spm_bets_v1: JSON.stringify(list)}, res, "#bets");
+  assert.deepEqual(a.bets().map(x => x.status), ["W", "L", "P", "V", "open", "L", "open", "open"]);
+  assert.deepEqual(a.bets()[0].close, {line: 27.5, p: .52}); assert.equal(a.bets()[1].close.p, .48); assert.equal(a.bets()[0].score, "27 points");
+  assert.ok(a.html().includes("1 better") && a.html().includes("isn't in the final box score") && a.html().includes("didn't play"));
+  // No results file: nothing is graded and the page still works.
+  a = await launch(props(), {spm_bets_v1: JSON.stringify(list.slice(0, 1))}, null, "#bets");
+  assert.equal(a.bets()[0].status, "open"); assert.ok(a.html().includes("Awaiting result"));
+  console.log("Player props tests passed: started games, best price, stats, escaping, old prices, missing file, logging, grading.");
 })().catch(e => { console.error(e); process.exit(1); });

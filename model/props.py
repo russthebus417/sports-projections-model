@@ -2,6 +2,8 @@
 
 Runs after the dashboard is built and writes props.json next to it on the model-data branch. It never picks bets:
 on past games our projections did not beat the books' lines (research/nba_props_market.py).
+
+It also keeps prop_results.json: each offered player's last pregame line and final stats, so the app can grade logged props.
 """
 from __future__ import annotations
 
@@ -189,15 +191,91 @@ def build(dash: dict, now: datetime, get=fetch, projector=NbaProjector) -> dict:
     return out
 
 
+# ESPN box score labels
+NBA_BOX = {"pts": "PTS", "reb": "REB", "ast": "AST", "fg3m": "3PT"}
+NFL_BOX = {"passing": {"YDS": "pass_yds", "TD": "pass_tds"}, "rushing": {"YDS": "rush_yds"}, "receiving": {"REC": "rec", "YDS": "rec_yds"}}
+KEEP_DAYS = 14
+
+
+def box_score(sport: str, s: dict) -> dict | None:
+    """{(team, name): stats, or None if he sat out}. None until the game is final."""
+    status = s["header"]["competitions"][0]["status"]["type"]
+    if not status.get("completed") or "FINAL" not in str(status.get("name")):
+        return None
+    out: dict = {}
+    for t in s["boxscore"]["players"]:
+        team = NORM[sport](t["team"]["abbreviation"])
+        for g in t["statistics"]:
+            for a in g["athletes"]:
+                key, line = (team, norm_name(a["athlete"].get("displayName"))), dict(zip(g["labels"], a.get("stats") or []))
+                if sport == "nba":
+                    if a.get("didNotPlay") or not line:
+                        out[key] = None
+                        continue
+                    r = {k: int(str(line[c]).split("-")[0]) for k, c in NBA_BOX.items()}
+                    out[key] = {**r, "pra": r["pts"] + r["reb"] + r["ast"]}
+                else:      # anyone in the box score played, so a missing group means zero
+                    r = out.setdefault(key, {k: 0 for k in TYPES["nfl"]})
+                    r.update({k: int(line[c]) for c, k in NFL_BOX.get(g.get("name"), {}).items() if line})
+    return out
+
+
+def find_player(box: dict, name: str, team: str | None):
+    """The box score key for a sportsbook's player name, or None unless exactly one player fits."""
+    n = norm_name(name)
+    same = [k for k in box if k[1] == n and team in (None, k[0])] or [k for k in box if k[1] == n]
+    if not same and n:      # Nic and Nicolas, Cam and Cameron
+        same = [k for k in box if k[0] == team and k[1][:1] == n[:1] and k[1].split()[-1:] == n.split()[-1:]]
+    return same[0] if len(same) == 1 else None
+
+
+def update_results(saved: dict, board: dict, dash: dict, now: datetime, summary) -> dict:
+    games = saved.setdefault("games", {})
+    starts = {f"{g['sport']}:{g['event_id']}": g.get("start_utc") for g in dash.get("slate") or []}
+    for key, rows in board["games"].items():
+        g = games.setdefault(key, {"players": {}, "final": None})
+        g["start"] = starts.get(key) or g.get("start")
+        for name, r in rows.items():
+            p = g["players"].setdefault(name, {"team": r["team"], "close": {}})
+            p["close"].update({s: [m["line"], m["p_over"]] for s, m in r["stats"].items()})
+    for key, g in list(games.items()):
+        start = when(g.get("start"))
+        if not start or now - start > timedelta(days=KEEP_DAYS):
+            del games[key]
+        elif g["final"] is None and now - start > timedelta(minutes=100):
+            sport, event = key.split(":", 1)
+            try:
+                box = box_score(sport, summary(sport, event))
+            except Exception as e:  # try again next run
+                print(f"WARNING: no box score for {key}: {e!r}")
+                continue
+            if not box:
+                continue
+            g["final"] = {}
+            for name, p in g["players"].items():
+                k = find_player(box, name, p["team"])
+                if k:
+                    g["final"][name] = box[k] or "dnp"
+            print(f"Prop results {key}: {len(g['final'])} of {len(g['players'])} players found, not found {[n for n in g['players'] if n not in g['final']]}")
+    saved["updated_at"] = now.isoformat(timespec="seconds")
+    return saved
+
+
 def main(argv=None) -> None:
     ap = argparse.ArgumentParser()
     ap.add_argument("--dashboard", type=Path, required=True)
     ap.add_argument("--out", type=Path, required=True)
+    ap.add_argument("--results", type=Path)
     args = ap.parse_args(argv)
-    found = build(json.loads(args.dashboard.read_text()), datetime.now(timezone.utc))
+    dash, now = json.loads(args.dashboard.read_text()), datetime.now(timezone.utc)
+    found = build(dash, now)
     write(args.out, found, indent=None)
     rows = [r for g in found["games"].values() for r in g.values()]
     print(f"Props: {len(found['games'])} games, {len(rows)} players, {sum('minutes' in r for r in rows)} projected, missing {found['missing']}")
+    if args.results:
+        from data import espn
+        saved = json.loads(args.results.read_text()) if args.results.exists() else {}
+        write(args.results, update_results(saved, found, dash, now, espn.summary), indent=None)
 
 
 if __name__ == "__main__":
