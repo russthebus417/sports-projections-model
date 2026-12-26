@@ -720,18 +720,18 @@
     var rec = ((state.propResults && state.propResults.record || {}).by_sport || {})[k];
     return TOP_NOTE[k] + (rec && rec.w + rec.l + rec.p ? " Record so far: " + recordText(rec) + "." : "");
   }
-  function slip(p) {
-    var open = !!state.open["s:" + p.id], ten = p.m && (p.m.l10 || []), n = ten ? ten.length : 0, hit = n ? ten.filter(function (v) { return p.side === "under" ? v < p.m.line : v > p.m.line; }).length : 0;
+  function slip(p, place) {
+    var key = (place === "game" ? "g:" : "s:") + p.id, open = !!state.open[key], ten = p.m && (p.m.l10 || []), n = ten ? ten.length : 0, hit = n ? ten.filter(function (v) { return p.side === "under" ? v < p.m.line : v > p.m.line; }).length : 0;
     var them = p.kind === "gap" ? "Other books" : "We";
     var meter = p.us == null ? "" : '<span class="meter" role="img" aria-label="' + them + " say " + pct(p.us, 0) + ", the odds need " + pct(p.need, 0) + '"><i style="width:' + (100 * p.us).toFixed(1) + '%"></i><em style="left:' + (100 * p.need).toFixed(1) + '%"></em></span><span class="slip-why">' + them + " say " + pct(p.us, 0) + ", odds need " + pct(p.need, 0) + "</span>";
-    return '<article class="slip' + (open ? " open" : "") + '"><button class="slip-main" type="button" data-act="open" data-id="' + esc("s:" + p.id) + '" aria-expanded="' + open + '"><span class="slip-game">' + sportLabel(p.g.sport) + ", " + esc(when(p.g)) + ", " + esc(p.g.away.abbr + " at " + p.g.home.abbr) + '</span><strong>' + esc(p.title) + '</strong><span class="slip-pick">' + esc(p.pick) + "</span>" + meter + (p.why ? '<span class="slip-why">' + esc(p.why) + "</span>" : "") + (p.sit >= 0.25 ? '<span class="slip-why warn-text">He may sit out.</span>' : "") + '</button>' +
+    return '<article class="slip' + (open ? " open" : "") + '"><button class="slip-main" type="button" data-act="open" data-id="' + esc(key) + '" aria-expanded="' + open + '"><span class="slip-game">' + sportLabel(p.g.sport) + ", " + esc(when(p.g)) + ", " + esc(p.g.away.abbr + " at " + p.g.home.abbr) + '</span><strong>' + esc(p.title) + '</strong><span class="slip-pick">' + esc(p.pick) + "</span>" + meter + (p.why ? '<span class="slip-why">' + esc(p.why) + "</span>" : "") + (p.sit >= 0.25 ? '<span class="slip-why warn-text">He may sit out.</span>' : "") + '</button>' +
       '<div class="slip-stub"><b>' + american(p.price) + "</b><span>" + esc(p.book) + "</span><small>" + american(oddsAtLeast(p.floor)) + " or better</small></div>" +
       (open ? '<div class="slip-more">' + (n ? "<p><b>" + titleCase(p.side) + " in " + hit + " of his last " + n + ".</b></p>" + lastTen(p.m) : "") + (p.m ? bookTable(p.m) : "") + "<p>" + esc(kindNote(p.kind)) + "</p></div>" : "") + "</article>";
   }
   function playsBlock(sport, limit) {
     var list = plays(sport), all = !!state.open.plays;
     if (!list.length) return "";
-    return '<div class="slips">' + list.slice(0, all ? 99 : limit).map(slip).join("") + "</div>" + (list.length > limit ? '<button class="btn" type="button" data-act="open" data-id="plays">' + (all ? "Show fewer" : "Show all " + list.length + " plays") + "</button>" : "");
+    return '<div class="slips">' + list.slice(0, all ? 99 : limit).map(function (p) { return slip(p); }).join("") + "</div>" + (list.length > limit ? '<button class="btn" type="button" data-act="open" data-id="plays">' + (all ? "Show fewer" : "Show all " + list.length + " plays") + "</button>" : "");
   }
 
   // ---------- The board: one line per game, detail on tap ----------
@@ -760,18 +760,26 @@
     var cur = (tabs.filter(function (t) { return t[0] === state.gameTab[id]; })[0] || tabs[0])[0], html = "", quality = g.data_quality_badge || "unknown", saved = !!state.saved[id];
     if (cur === "main") {
       var picks = ended || live ? [] : allSignals().filter(function (s) { return gameKey(s) === id && verdict(s).level === "pick"; });
-      html = (ended ? finalBlock(g) : live && g.now ? nowBlock(g) : oddsGrid(g)) + (picks.length ? '<p class="card-verdict yes">Edge: ' + picks.map(function (s) { return esc(pickName(s)) + " " + american(s.price); }).join(", ") + "</p>" : "") +
-        (ended || live || quality === "good" ? "" : '<p class="card-verdict warn-text">Incomplete data: ' + esc(dqText(g) || "some inputs are missing") + ".</p>") + (ended ? "" : injuryLine(g)) + (ended ? donePlays(g) : keyBlock(g, all));
+      var mine = ended || live ? [] : plays("all").filter(function (p) { return p.g === g; });
+      html = (mine.length ? "<h3>" + (mine.length === 1 ? "Play" : mine.length + " plays") + '</h3><div class="slips">' + mine.map(function (p) { return slip(p, "game"); }).join("") + "</div><h3>Odds</h3>" : "") + (ended ? finalBlock(g) : live && g.now ? nowBlock(g) : oddsGrid(g)) + (picks.length ? '<p class="card-verdict yes">Edge: ' + picks.map(function (s) { return esc(pickName(s)) + " " + american(s.price); }).join(", ") + "</p>" : "") +
+        (ended || live || quality === "good" ? "" : '<p class="card-verdict warn-text">Incomplete data: ' + esc(dqText(g) || "some inputs are missing") + ".</p>") + (ended ? "" : injuryLine(g)) + (ended || live ? donePlays(g) : keyBlock(g, all));
     } else if (cur === "players") html = done ? propResultsBlock(g) : propsBlock(g);
     else if (cur === "books") html = '<div class="market-cards">' + marketCards(g) + "</div>";
     else html = matchup(g) + detailBlock(g);
     return '<div class="row-detail">' + (tabs.length > 1 ? '<div class="subtabs" role="group" aria-label="Game detail">' + tabs.map(function (t) { return '<button type="button" data-act="game-tab" data-id="' + esc(id) + '" data-k="' + t[0] + '" aria-pressed="' + (t[0] === cur) + '">' + t[1] + "</button>"; }).join("") +
       (past ? "" : '<button class="save-game" data-act="save" data-id="' + esc(id) + '" aria-pressed="' + saved + '" aria-label="' + (saved ? "Unsave " : "Save ") + esc(g.away.abbr + " at " + g.home.abbr) + '" type="button">' + (saved ? "★" : "☆") + "</button>") + "</div>" : "") + html + "</div>";
   }
+  // Plays we made on this game once it has started: props and better prices, with results when they're in.
   function donePlays(g) {
-    var r = propDone(g), done = r && r.top || [];
-    return done.length ? '<h3>Our props</h3><ul class="lines">' + done.map(function (x) {
-      return "<li><span><b>" + esc(topLine(x)) + "</b><small>" + (num(x.result) ? "He finished with " + x.result : "He didn't play") + '</small></span><b class="' + (x.status === "W" ? "hit" : x.status === "L" ? "miss" : "") + '">' + ({ W: "✓", L: "✗", P: "Push" }[x.status] || "—") + "</b></li>";
+    var r = state.propResults && state.propResults.games[gameKey(g)], done = (r && r.top || []).map(function (x) {
+      return [topLine(x), x.price, x.book, x.status, num(x.result) ? "He finished with " + x.result : x.status === "V" ? "He didn't play" : ""];
+    });
+    ((state.data.price_watch || {}).latest || []).forEach(function (b) {
+      if (b.sport === g.sport && b.matchup === g.away.abbr + " @ " + g.home.abbr && etDay(b.start_utc) === etDay(g.start_utc)) done.push([pickName(b), b.price, b.book, b.status, ""]);
+    });
+    return done.length ? "<h3>Our plays</h3><ul class=\"lines\">" + done.map(function (x) {
+      var end = { W: "✓", L: "✗", P: "Push", V: "Void" }[x[3]] || (isFinal(g) ? "Not graded yet" : "In play");
+      return "<li><span><b>" + esc(x[0]) + " " + american(x[1]) + "</b><small>" + esc([x[2], x[4]].filter(Boolean).join(". ")) + '</small></span><b class="' + (x[3] === "W" ? "hit" : x[3] === "L" ? "miss" : "end small") + '">' + end + "</b></li>";
     }).join("") + "</ul>" : "";
   }
   function keyBlock(g, all) {
@@ -1056,7 +1064,7 @@
     var html = "<h1>Player props</h1>" + pills(["nba", "nfl", "nhl"].map(function (x) { return [sportLabel(x), 'data-act="pv-sport" data-k="' + x + '"', x === sport]; })) + propsAge();
     if (!rows.length) return html + '<div class="empty">' + (!P ? "Player lines are loading, or haven't been posted yet." : "No " + sportLabel(sport) + " player lines right now. Books usually post them the day of the game.") + "</div>";
     var top = plays(sport).filter(function (p) { return p.m; });
-    if (top.length) html += "<h2>" + top.length + (top.length === 1 ? " play" : " plays") + '</h2><p class="section-note">' + kindNote(sport) + '</p><div class="slips">' + top.map(slip).join("") + "</div>";
+    if (top.length) html += "<h2>" + top.length + (top.length === 1 ? " play" : " plays") + '</h2><p class="section-note">' + kindNote(sport) + '</p><div class="slips">' + top.map(function (p) { return slip(p); }).join("") + "</div>";
     if (sport === "nfl") html += '<p class="section-note">' + NFL_NOTE + "</p>";
     var list = PROP_STATS.filter(function (s) { return stats[s[0]]; }), k = stats[v.stat] ? v.stat : list[0][0], q = v.query.trim().toLowerCase();
     var ten = function (x) { var m = x[2].stats[k], n = (m.l10 || []).length; return n >= 5 ? Math.abs(hits(m) / n - 0.5) : -1; };

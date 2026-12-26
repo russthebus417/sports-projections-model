@@ -88,6 +88,9 @@ main > h1 { margin: 4px 0 12px; }
 .subtabs .save-game { margin-left: auto; min-width: 40px; text-align: center; font-size: 1.3rem; font-weight: 400; } .save-game[aria-pressed="true"] { color: var(--warn); }
 .card-verdict { font-size: .89rem; margin-top: 9px; } .card-verdict.yes { color: var(--good); font-weight: 700; }
 
+.row-detail .slip-stub::before, .row-detail .slip-stub::after { background: var(--sunk); } .row-detail .slips { margin: 8px 0 20px; }
+.row-detail .slip { box-shadow: 0 0 0 1px var(--line); } .row-detail .slip-stub::before, .row-detail .slip-stub::after { box-shadow: 0 0 0 1px var(--line); clip-path: inset(8px -2px -2px -2px); } .row-detail .slip-stub::after { clip-path: inset(-2px -2px 8px -2px); }
+
 /* Tables */
 .card { background: var(--paper); border-radius: 6px; padding: 14px 16px 16px; } .card > h3:first-child { margin-top: 0; } .card + .card { margin-top: 12px; }
 table { width: 100%; border-collapse: collapse; } th { font-weight: 500; color: var(--muted); text-align: left; font-size: .8rem; } td { font-size: .92rem; }
