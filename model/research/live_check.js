@@ -1,0 +1,15 @@
+const vm=require("vm"),fs=require("fs");let src=fs.readFileSync("../app.js","utf8");
+src=src.replace(/\}\)\(\);\s*$/,"globalThis.__s=state;})();");
+const app={innerHTML:""},up={textContent:""},ev={};let bytes=0,n=0,log=[];
+const document={readyState:"loading",hidden:false,activeElement:null,querySelector:s=>({"#app":app,"#updated":up})[s]||null,querySelectorAll:()=>[],getElementById:()=>null,addEventListener:(k,f)=>{ev[k]=f}};
+const ctx={document,window:{scrollTo(){}},location:{hash:""},history:{replaceState(){}},localStorage:{getItem:()=>null,setItem(){}},sessionStorage:{getItem:()=>"[]",setItem(){}},setInterval(){},setTimeout,clearTimeout,console,Date,Intl,
+ fetch:async(u,o)=>{if(u.startsWith("./live-config"))return{ok:true,json:async()=>({automation_snapshot_url:"https://raw.githubusercontent.com/russthebus417/sports-projections-model/model-data/dashboard.json"})};if(u.startsWith("./"))return{ok:false,status:404};
+  const r=await fetch(u,{headers:{Origin:"https://russthebus417.github.io","User-Agent":"Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X) AppleWebKit/605.1.15 Version/18.0 Mobile/15E148 Safari/604.1"}});const t=await r.text();if(!u.includes("githubusercontent")){n++;bytes+=t.length;log.push(r.status+" "+(r.headers.get("access-control-allow-origin")||"none"))}
+  if(u.includes("dashboard.json"))ctx.raw=t;if(u.includes("/props.json"))ctx.rawp=t;return{ok:r.ok,status:r.status,json:async()=>JSON.parse(t)}}};
+vm.createContext(ctx);vm.runInContext(src,ctx);const t0=Date.now();ev.DOMContentLoaded();
+(async()=>{for(let i=0;i<120;i++){await new Promise(r=>setTimeout(r,500));if(ctx.__s.live.pulled&&!ctx.__s.live.busy)break}
+const s=ctx.__s,old=JSON.parse(ctx.raw),P=(...a)=>console.log("PROP",...a);P("secs",(Date.now()-t0)/1000,"requests",n,"bytes",bytes,"failed",s.live.failed||"none",[...new Set(log)],up.textContent);
+P("games",s.data.slate.length,"with live odds",Object.keys(s.live.odds).length,"scores",JSON.stringify(s.live.scores).slice(0,400));let max={},cnt=0;
+for(const g of s.data.slate){const o=old.slate.find(x=>x.event_id===g.event_id);const f=m=>Object.fromEntries(m.map(x=>[x.market,x.consensus&&[x.consensus.line,+(x.consensus.fair_prob_a||0).toFixed(3),x.books&&x.books.length]]));P(g.sport,g.away.abbr+"@"+g.home.abbr,"server",JSON.stringify(f(o.markets)),"phone",JSON.stringify(f(g.markets)))}
+const p0=JSON.parse(ctx.rawp);let same=0,diff=0,gone=0,add=0,ex=[];for(const[k,g]of Object.entries(p0.games)){for(const[nm,r]of Object.entries(g))for(const[st,m]of Object.entries(r.stats)){const x=s.props.games[k]&&s.props.games[k][nm]&&s.props.games[k][nm].stats[st];if(!x)gone++;else if(x.line===m.line&&Math.abs(x.p_over-m.p_over)<.011)same++;else{diff++;ex.push([nm,st,m.line,m.p_over,x.line,+x.p_over.toFixed(3)])}}}
+P("props same",same,"changed",diff,"gone",gone,"players now",Object.values(s.props.games).reduce((a,g)=>a+Object.keys(g).length,0),"before",Object.values(p0.games).reduce((a,g)=>a+Object.keys(g).length,0),JSON.stringify(ex.slice(0,8)),"file",p0.generated_at)})();
