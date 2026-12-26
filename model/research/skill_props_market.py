@@ -59,6 +59,12 @@ for sport, mk, F in (("nfl", nfl_features, K.NFL_FEATURES), ("nhl", nhl_features
             roi(z[(z.ev1 > th) & (z.o <= 4)], f"{sport} {lab} COMBINED ev>{th}"); roi(z[(z.ev0 > th) & (z.o <= 4)], f"{sport} {lab} price-only ev>{th}")
             if lab == "test":
                 for s in P: roi(z[(z.ev1 > th) & (z.o <= 4) & (z.stat == s)], f"    {sport} {s} COMBINED ev>{th}")
+    if sport == "nhl":
+        J("SOG combine", [round(float(x), 5) for x in C["sog"][1]])
+        for lab, z in (("fit", S[S.tr]), ("test", S[~S.tr])):
+            for th in (.0, .01, .02, .03):
+                t = z[(z.stat == "sog") & (z.ev1 > th) & (z.o <= 4)].sort_values("ev1", ascending=False).drop_duplicates(["ev", "pid"]).groupby("ev").head(3); roi(t, f"SITE sog top3 {lab} ev>{th}")
+                if th == .02: roi(t[t.over], f"SITE   overs {lab}"); roi(t[~t.over], f"SITE   unders {lab}"); roi(t[t.n >= 2], f"SITE   2+ books {lab}"); roi(t[t.n == 1], f"SITE   1 book {lab}")
     for lab, z in (("fit", S[S.tr]), ("test", S[~S.tr])):
         J(sport, lab, "books at line", z.n.value_counts().sort_index().to_dict()); roi(z, f"{sport} {lab} every side at best price"); r = z[z.o.between(1.6, 2.6) & (z.gap > .03) & (z.price > -.01)]
         for nb in (3, 2):
