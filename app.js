@@ -199,6 +199,12 @@
     });
   }
 
+  // Same fee removal as the server (power method): find k where x^k + y^k = 1.
+  function noFee(x, y) {
+    var lo = 1, hi = 5;
+    for (var i = 0; i < 50; i++) { var k = (lo + hi) / 2; if (Math.pow(x, k) + Math.pow(y, k) > 1) lo = k; else hi = k; }
+    return Math.pow(x, lo) / (Math.pow(x, lo) + Math.pow(y, lo));
+  }
   // Main line per book: both sides at the same number, no alternates or live prices, closest to even.
   function bookQuote(rows, kind, g) {
     var ok = (Array.isArray(rows) ? rows : []).filter(function (o) { return o && !o.is_live && !o.is_alt_market && (!o.period || o.period === "event") && (o.line_status || "normal") === "normal" && americanToDecimal(o.odds); });
@@ -210,7 +216,7 @@
         var x = 1 / americanToDecimal(a.odds), y = 1 / americanToDecimal(b.odds);
         if (x + y < 1 || x + y > 1.12) return;
         var gap = Math.abs(x - y);
-        if (!best || gap < best.gap) best = { gap: gap, p: x / (x + y), line: kind === "moneyline" ? 0 : b.value, a: { price: a.odds, line: kind === "moneyline" ? null : a.value }, b: { price: b.odds, line: kind === "moneyline" ? null : b.value } };
+        if (!best || gap < best.gap) best = { gap: gap, p: noFee(x, y), line: kind === "moneyline" ? 0 : b.value, a: { price: a.odds, line: kind === "moneyline" ? null : a.value }, b: { price: b.odds, line: kind === "moneyline" ? null : b.value } };
       });
     });
     return best;
@@ -337,13 +343,14 @@
     });
   }
 
-  // full: scores, odds and props. Otherwise only scores, and only while a game is on.
-  async function pullLive(full) {
+  // full: scores and odds. Props are a bigger download, so they come with a tap on Refresh, on opening, or every 15 minutes.
+  async function pullLive(full, props) {
     if (!state.data || state.live.busy || state.breakUntil > Date.now()) return;
     if (full && Date.now() - state.live.pulled < 15000) return;      // the feeds themselves only change every 30 seconds
     state.live.busy = true;
-    var jobs = [["scores", pullScores]].concat(full ? [["odds", pullOdds], ["props", pullProps]] : []), bad = [];
+    var jobs = [["scores", pullScores]].concat(full ? [["odds", pullOdds]].concat(props || Date.now() - (state.live.propTry || 0) > 9e5 ? [["props", pullProps]] : []) : []), bad = [];
     await Promise.all(jobs.map(async function (x) { try { await x[1](); } catch (e) { bad.push(x[0]); } }));
+    if (jobs.length === 3) state.live.propTry = Date.now();
     state.live.failed = bad.join(" and ");
     if (full) state.live.pulled = Date.now();
     state.live.busy = false;
@@ -1558,7 +1565,7 @@
     }
     await fetchDashboard();
     var full = manual || !state.live.pulled || Date.now() - state.live.pulled > 3e5;
-    if (manual) { await loadProps(); await pullLive(true); }
+    if (manual) { await loadProps(); await pullLive(true, true); }
     state.refreshing = false;
     if (btn) { btn.textContent = "Refresh"; btn.disabled = false; }
     if (manual || changed || !oldGeneration || !state.data || oldGeneration !== state.data.meta.generated_at_et ||

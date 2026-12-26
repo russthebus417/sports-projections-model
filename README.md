@@ -14,6 +14,11 @@ Live site: https://russthebus417.github.io/sports-projections-model/
 - **Stats** — standings, last 10, scoring and home/road records for every team.
 - **Odds** — price check, fair odds and two-way fee removal.
 
+## How it stays current
+
+- **On your device:** opening the site or tapping Refresh reads scores from ESPN's public feed, and odds and props from Action Network's, directly. Scores then update every minute while a game is on, odds every 5 minutes and props every 15. Prices stop at the start of a game. If a feed fails, the last published prices stay and the page says so.
+- **On GitHub:** our projections, injuries, top props, grading and records update about every 5 minutes from three hours before a game until it ends, about every 13 minutes otherwise, and hourly overnight.
+
 ### What past games showed (Dec 25, 2026)
 
 `model/research/edge_study.py` runs in GitHub Actions from the `model-research` branch.
@@ -75,7 +80,7 @@ Then open http://127.0.0.1:8765/.
 
 ## Offline smoke tests
 
-Run `node tests/pages.test.js` for cards, results and sport tabs, `node tests/props.test.js` for player props, and `node tests/companion.test.js` to test rendering, probability mapping, exact line formatting, saved games, refresh failure, and tab navigation without external dependencies.
+Run `node tests/pages.test.js` for cards, results and sport tabs, `node tests/props.test.js` for player props, `node tests/live-feeds.test.js` for refreshing from the feeds, and `node tests/companion.test.js` to test rendering, probability mapping, exact line formatting, saved games, refresh failure, and tab navigation without external dependencies.
 
 ## Live connection (prepared; model hosting pending)
 
