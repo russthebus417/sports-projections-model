@@ -1,0 +1,131 @@
+{
+"nba:401910187": {
+"AJ Dybantsa:reb:over": 3,
+"Alex Sarr:ast:over": 2,
+"Alex Sarr:pts:over": 2,
+"Alex Sarr:reb:over": 3,
+"Deni Avdija:fg3m:under": 3,
+"Deni Avdija:pra:under": 3,
+"Ja Morant:ast:under": 2,
+"Ja Morant:pra:under": 3,
+"Jrue Holiday:ast:over": 3,
+"Toumani Camara:ast:under": 2,
+"Trae Young:ast:over": 3,
+"Trae Young:reb:over": 2
+},
+"nba:401910188": {
+"Brandon Miller:fg3m:under": 3,
+"Brandon Miller:pra:over": 3,
+"Brandon Miller:reb:over": 2,
+"Dennis Schroder:ast:under": 3,
+"Dyson Daniels:pra:under": 2,
+"Dyson Daniels:reb:under": 2,
+"Kingston Flemings:fg3m:under": 3,
+"Kingston Flemings:pts:under": 3,
+"Luguentz Dort:ast:under": 3,
+"Luguentz Dort:reb:under": 3,
+"Naz Reid:pra:over": 3,
+"Naz Reid:pts:over": 2,
+"Naz Reid:reb:over": 3,
+"Onyeka Okongwu:fg3m:over": 3,
+"Ryan Kalkbrenner:pra:under": 3,
+"Ryan Kalkbrenner:reb:under": 3
+},
+"nba:401910189": {
+"Ace Bailey:fg3m:over": 3,
+"Andrew Nembhard:fg3m:under": 3,
+"Brice Sensabaugh:ast:under": 3,
+"Keyonte George:pra:over": 3
+},
+"nba:401910190": {
+"Day'Ron Sharpe:pts:under": 3,
+"Day'Ron Sharpe:reb:under": 5,
+"Derik Queen:ast:under": 3,
+"Derik Queen:pra:under": 5,
+"Derik Queen:pts:under": 3,
+"Egor Demin:pts:under": 3,
+"Jalen Green:pts:under": 3,
+"Jeremiah Fears:ast:under": 5,
+"Jeremiah Fears:pra:under": 3,
+"Michael Porter:fg3m:under": 3,
+"Michael Porter:reb:under": 3,
+"Mikel Brown:pra:under": 5,
+"Mikel Brown:reb:under": 3,
+"Trey Murphy:reb:under": 3,
+"Zion Williamson:ast:under": 3,
+"Zion Williamson:reb:under": 3
+},
+"nba:401910191": {
+"Anthony Black:ast:over": 2,
+"Desmond Bane:reb:under": 2,
+"Nikola Vucevic:reb:under": 5,
+"Tristan da Silva:reb:under": 2
+},
+"nba:401910192": {
+"Ausar Thompson:ast:under": 3,
+"Ausar Thompson:pts:under": 5,
+"Ausar Thompson:reb:under": 3,
+"Daniss Jenkins:ast:under": 3,
+"Daniss Jenkins:pts:under": 3,
+"Daniss Jenkins:reb:under": 3,
+"Duncan Robinson:pts:under": 3,
+"Isaac Okoro:pts:under": 2,
+"Isaiah Joe:pts:under": 3,
+"Nic Claxton:reb:under": 5,
+"Norman Powell:pts:under": 5
+},
+"nba:401910193": {
+"Caleb Martin:pts:over": 3,
+"Cooper Flagg:ast:over": 2,
+"Miles Bridges:fg3m:under": 2,
+"Morez Johnson:ast:under": 3,
+"Morez Johnson:pra:under": 5,
+"Santi Aldama:reb:under": 2
+},
+"nba:401910194": {
+"Aaron Gordon:pts:under": 3,
+"Baba Miller:pra:under": 3,
+"Baba Miller:reb:under": 5,
+"Brook Lopez:fg3m:over": 5,
+"Cam Spencer:fg3m:under": 3,
+"Keaton Wagler:ast:under": 3,
+"Keaton Wagler:pra:under": 5,
+"Zach Edey:pts:under": 3
+},
+"nhl:401892994": {
+"Aleksander Barkov:sog:under": 2,
+"Matthew Tkachuk:sog:under": 3
+},
+"nhl:401892995": {
+"James Hagens:sog:under": 3
+},
+"nhl:401892996": {
+"Jack Quinn:sog:under": 1
+},
+"nhl:401892997": {
+"Auston Matthews:sog:under": 3
+},
+"nhl:401892998": {
+"Jordan Kyrou:sog:under": 1,
+"Luca Del Bel Belluz:sog:under": 5,
+"Ryan Leonard:sog:under": 1,
+"Valeri Nichushkin:sog:under": 3
+},
+"nhl:401892999": {
+"Thomas Novak:sog:under": 1
+},
+"nhl:401893000": {
+"Filip Forsberg:sog:under": 1,
+"Mavrik Bourque:sog:under": 1
+},
+"nhl:401893001": {
+"Matt Boldy:sog:under": 1
+},
+"nhl:401893002": {
+"Brendan Gallagher:sog:under": 3
+},
+"nhl:401893004": {
+"Trevor Connelly:sog:under": 1,
+"Tyler Toffoli:sog:under": 1
+}
+}

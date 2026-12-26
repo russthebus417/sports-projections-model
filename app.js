@@ -1809,13 +1809,13 @@
       Object.keys(keys).forEach(function (k) {
         var s = k.split(":")[0], start = ((R.posted || {})[k] || (R.games || {})[k] || {}).start; if (sport !== "all" && s !== sport) return;
         postedPlays(k).forEach(function (t) { take(function () {
-          out.push({ kind: s, start: start, name: topLine(t), price: t.price, book: t.book, at: t.entry, line: t.line, close: t.close, status: t.status || "", beat: t.beat, note: num(t.result) ? "Finished with " + t.result : t.status === "V" ? "Didn't play" : "" });
+          out.push({ kind: s, strength: t.strength || 0, start: start, name: topLine(t), price: t.price, book: t.book, at: t.entry, line: t.line, close: t.close, status: t.status || "", beat: t.beat, note: num(t.result) ? "Finished with " + t.result : t.status === "V" ? "Didn't play" : "" });
         }); });
       });
     }
     [[W.latest, "gap"], [(W.early || {}).latest, "early"]].forEach(function (z) {
       (z[0] || []).forEach(function (b) { take(function () {
-        if (sport === "all" || b.sport === sport) out.push({ kind: z[1], start: b.start_utc, name: (b.market === "total" ? String(b.matchup || "").replace(" @ ", " at ") + " " : "") + pickName(b), price: b.price, book: b.book, at: b.flagged_at, line: b.line, market: b.market, close: b.close, status: b.status === "open" ? "" : b.status === "void" ? "V" : b.status, beat: b.beat_close, note: b.score || "" });
+        if (sport === "all" || b.sport === sport) out.push({ kind: z[1], strength: 3, start: b.start_utc, name: (b.market === "total" ? String(b.matchup || "").replace(" @ ", " at ") + " " : "") + pickName(b), price: b.price, book: b.book, at: b.flagged_at, line: b.line, market: b.market, close: b.close, status: b.status === "open" ? "" : b.status === "void" ? "V" : b.status, beat: b.beat_close, note: b.score || "" });
       }); });
     });
     return out.sort(function (a, b) { return String(b.start).localeCompare(String(a.start)); });
@@ -1832,7 +1832,26 @@
         var r = x[1], k = r.w + r.l, all = x[0] === "All plays";
         return "<tr" + (all ? ' class="all"' : "") + "><td>" + x[0] + "</td><td>" + recordText(r) + '</td><td class="' + (k && r.units > 0 ? "up" : k && r.units < 0 ? "down" : "") + '">' + (k ? signedPct(r.units / k) : "–") + "</td><td>" + (r.closed ? r.beat + " of " + r.closed : "–") + "</td></tr>";
       }).join("") + '</tbody></table><p class="muted small">' + (risked < 500 ? (n ? n + " graded so far. " : "") + "It takes several hundred to tell skill from luck. " : "") + "Every play counts at the first price we posted, win or lose, even if it was gone by game time.</p></section>";
-    return html + playLog(list);
+    return html + strengthRecord(sport, list) + playLog(list);
+  }
+  // Does a darker green really do better? Each play keeps the strength it had when we first posted it.
+  function strengthRecord(sport, list) {
+    var W = state.data.price_watch || {}, by = {}, wait = {}, total = 0;
+    function row(n) { return by[n] = by[n] || { w: 0, l: 0, p: 0, units: 0, beat: 0, closed: 0 }; }
+    list.forEach(function (x) {
+      if (!x.status) { wait[x.strength] = (wait[x.strength] || 0) + 1; return; }
+      if (x.kind === "gap" || x.kind === "early" || !/^[WLP]$/.test(x.status)) return;      // those two are added below from their full record
+      var r = row(x.strength), d = americanToDecimal(x.price) || 1; r[x.status.toLowerCase()]++; r.units += x.status === "W" ? d - 1 : x.status === "L" ? -1 : 0;
+      if (x.beat === true || x.beat === false) { r.closed++; if (x.beat) r.beat++; }
+    });
+    [sport === "all" ? W.all : (W.by_sport || {})[sport], sport === "all" || sport === "nba" ? W.early : null].forEach(function (x) {
+      if (!x) return; var r = row(3); r.w += x.w || 0; r.l += x.l || 0; r.p += x.p || 0; r.units += x.units || 0; r.beat += x.beat_close || 0; r.closed += x.close_n || 0;
+    });
+    var html = [5, 4, 3, 2, 1].concat(by[0] || wait[0] ? [0] : []).map(function (n) {
+      var r = by[n] || { w: 0, l: 0, p: 0, units: 0, beat: 0, closed: 0 }, k = r.w + r.l; total += k + r.p;
+      return '<tr><td><span class="strength-name">' + (n ? '<i class="s' + n + '"></i>' + STRENGTH[n] : "Not rated") + "</span></td><td>" + recordText(r) + '</td><td class="' + (k && r.units > 0 ? "up" : k && r.units < 0 ? "down" : "") + '">' + (k ? signedPct(r.units / k) : "–") + "</td><td>" + (r.closed ? r.beat + " of " + r.closed : "–") + "</td><td>" + (wait[n] || 0) + "</td></tr>";
+    }).join("");
+    return '<h2>Record by strength</h2><section class="card"><table class="data record strengths"><thead><tr><th></th><th>Record</th><th>Return</th><th>Beat close</th><th>Waiting</th></tr></thead><tbody>' + html + '</tbody></table><p class="muted small">If the colors mean something, the greens should do better than the reds over time.' + (total < 300 ? " Each color needs a hundred or more results before you can tell." : "") + " Early totals and better prices always count as Medium.</p></section>";
   }
   function playLog(list) {
     var done = list.filter(function (x) { return x.status; }), wait = list.filter(function (x) { return !x.status; }).reverse(), tab = state.logTab || (done.length ? "done" : "wait"), show = tab === "done" ? done : wait, all = !!state.open.donelist;
@@ -1840,7 +1859,7 @@
     return '<h2>Every play</h2><div class="seg" role="group" aria-label="Plays to show">' + [["done", "Graded (" + done.length + ")"], ["wait", "Waiting (" + wait.length + ")"]].map(function (x) { return '<button type="button" data-act="log-tab" data-k="' + x[0] + '" class="' + (tab === x[0] ? "active" : "") + '" aria-pressed="' + (tab === x[0]) + '">' + x[1] + "</button>"; }).join("") + "</div>" +
       (show.length ? '<section class="sheet log-list">' + show.slice(0, all ? 200 : 10).map(function (x) {
         var c = closeText(x), end = { W: "✓", L: "✗", P: "Push", V: "Void" }[x.status], beat = x.beat === true ? '<span class="up">Beat the close</span>' : x.beat === false ? "<span>Didn't beat the close</span>" : "";
-        return '<div class="log-row"><div><b>' + esc(x.name) + "</b><small>" + esc(x.status ? [x.note, formatDay(x.start)].filter(Boolean).join(". ") : "Starts " + formatET(x.start)) + "</small></div>" + (end ? '<strong class="' + (x.status === "W" ? "hit" : x.status === "L" ? "miss" : "small") + '" aria-label="' + ({ W: "Won", L: "Lost" }[x.status] || end) + '">' + end + "</strong>" : "<span></span>") +
+        return '<div class="log-row"><div><b>' + (x.strength ? '<i class="strength-dot s' + x.strength + '" role="img" aria-label="' + STRENGTH[x.strength] + '"></i>' : "") + esc(x.name) + "</b><small>" + esc(x.status ? [x.note, formatDay(x.start)].filter(Boolean).join(". ") : "Starts " + formatET(x.start)) + "</small></div>" + (end ? '<strong class="' + (x.status === "W" ? "hit" : x.status === "L" ? "miss" : "small") + '" aria-label="' + ({ W: "Won", L: "Lost" }[x.status] || end) + '">' + end + "</strong>" : "<span></span>") +
           '<dl><div><dt>Posted</dt><dd>' + american(x.price) + (x.book ? " <small>" + esc(x.book) + "</small>" : "") + "</dd></div><div><dt>" + (x.status ? "Closed" : "Fair now") + "</dt><dd>" + (c || "–") + "</dd></div>" + (beat ? "<div><dt>Result</dt><dd>" + beat + "</dd></div>" : "") + "</dl></div>";
       }).join("") + "</section>" + (show.length > 10 ? '<button class="btn" type="button" data-act="open" data-id="donelist">' + (all ? "Show fewer" : "Show all " + show.length) + "</button>" : "") : '<div class="empty">' + (tab === "done" ? "Nothing graded yet. Plays are graded soon after each game ends." : "No plays waiting on a game.") + "</div>") +
       '<p class="muted small">"Closed" is the fair price once the sportsbooks\' fee is removed, or the new number if the line moved.</p>';

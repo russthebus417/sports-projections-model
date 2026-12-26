@@ -463,3 +463,5 @@ button.pulse-item:hover, button.pulse-item:focus-visible { background: color-mix
 .track-flag { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin-top: 8px; font-size: .8rem; }
 .shop-game .sport-tag { justify-self: start; width: max-content; }
 .shop-row { align-items: start; }
+.strength-name { display: inline-flex; align-items: center; gap: 8px; white-space: nowrap; } .strength-name i { width: 12px; height: 12px; border-radius: 3px; flex: none; } .strength-dot { display: inline-block; width: 10px; height: 10px; border-radius: 3px; margin-right: 7px; }
+@media (max-width: 400px) { .strengths th, .strengths td { padding-inline: 4px; } }

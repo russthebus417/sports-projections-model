@@ -108,5 +108,10 @@ async function launch(p, storage = {}, results = null, hash = "", teams = null) 
   assert.match(log, /Graded \(1\)<.*Waiting \(1\)</); assert.match(log, /Won It over 20\.5 points<\/b><small>Finished with 24\..*Posted<\/dt><dd>\+105 <small>FanDuel.*Closed<\/dt><dd>21\.5<.*Beat the close/); assert.doesNotMatch(log, /MAE|Brier|not_due/);
   a.click({"data-act": "log-tab", "data-k": "wait"}); assert.match(a.html(), /Gone &lt;i&gt;Early.*\+120 <small>BetRivers.*Fair now<\/dt><dd>\+122</);
 
+  // Record by strength: props at their saved strength, better prices and early totals always Medium.
+  posted.posted["nba:7"].plays[0].strength = 5; posted.posted["nba:7"].plays.push({player: "Lost It", stat: "reb", side: "under", line: 5.5, price: -110, status: "L", beat: false, strength: 1}, {player: "Sat Out", stat: "reb", side: "under", line: 5.5, price: -110, status: "V", strength: 5}); posted.games["nba:8"] = {start: at(3), players: {}, clv_picks: {b: {player: "Later", stat: "ast", side: "over", line: 2.5, price: 100, entry: at(-1), strength: 2}}};
+  a = await launch(props(), {}, posted, "#results"); const st = a.html().match(/Record by strength[\s\S]*?<\/table>/)[0], cell = n => st.match(new RegExp(n + "<\\/span><\\/td>(.*?)<\\/tr>"))[1].replace(/<[^>]+>/g, "|").replace(/\|+/g, "|");
+  assert.equal(cell("Strongest"), "|1-0|+105.0%|1 of 1|0|"); assert.equal(cell("Weakest"), "|0-1|-100.0%|0 of 1|0|"); assert.equal(cell("Weak"), "|0-0|–|–|1|"); assert.match(a.html(), /strength-dot s5" role="img" aria-label="Strongest"/);
+
   console.log("Player props tests passed: started games, best price, stats, escaping, old prices, missing file, top props, recent games, team stats, results.");
 })().catch(e => { console.error(e); process.exit(1); });
