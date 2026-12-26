@@ -73,6 +73,7 @@ jobs:
           python -m tests.test_auto_calibration
           python -m tests.test_nba_lineup
           python -m tests.test_college
+          python -m tests.test_college_availability
       - name: Get previous public dashboard for safe fallback
         shell: bash
         run: |
@@ -122,7 +123,7 @@ jobs:
             git -C "$dest" switch --orphan model-data
           fi
           # Optional extra: a failure here must not block fresh projections or touch the saved record.
-          (cd model && timeout 200 python college.py --dashboard "$RUNNER_TEMP/dashboard.json" --data-dir "$dest") || echo "::warning::College games did not update"
+          (cd model && timeout 300 python college.py --dashboard "$RUNNER_TEMP/dashboard.json" --data-dir "$dest") || echo "::warning::College games did not update"
           python model/price_watch.py --dashboard "$RUNNER_TEMP/dashboard.json" --data-dir "$dest" --outbox "$RUNNER_TEMP/alerts.json" || echo "::warning::Price watch did not update"
           cp "$RUNNER_TEMP/dashboard.json" "$dest/dashboard.json"
           # Also optional. The last props file stays up if this one fails, and the app hides games that have started.
@@ -130,7 +131,7 @@ jobs:
           (cd model && timeout 90 python team_stats.py --out "$dest/teams.json") || echo "::warning::Team stats did not update"
           (cd model && timeout 150 python team_pages.py --teams "$dest/teams.json" --dashboard "$dest/dashboard.json" --props "$dest/props.json" --out "$dest/teams") || echo "::warning::Team pages did not update"
           (cd model && timeout 120 python college.py --teams --dashboard "$dest/dashboard.json" --data-dir "$dest") || echo "::warning::College team pages did not update"
-          git -C "$dest" add -A -- dashboard.json $(cd "$dest" && ls -d college.json price_watch.json prices props.json prop_results.json teams.json teams 2>/dev/null || true)
+          git -C "$dest" add -A -- dashboard.json $(cd "$dest" && ls -d college.json college_availability_results.json price_watch.json prices props.json prop_results.json teams.json teams 2>/dev/null || true)
           if ! git -C "$dest" diff --cached --quiet; then
             git -C "$dest" commit -m "Update automated projection snapshot"
             git -C "$dest" push origin HEAD:refs/heads/model-data

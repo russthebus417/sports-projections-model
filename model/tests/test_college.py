@@ -51,10 +51,11 @@ def test_cards():
     games = C.parse_scoreboard({"events": [event(1, "101", "104", soon), event(2, "105", "106", soon), event(3, "-1", "-2", soon), {"id": "bad"}]})
     assert [x["id"] for x in games] == ["1", "2"] and games[0]["home"]["rank"] == 3 and games[0]["away"]["rank"] is None
     books = [quote("draftkings"), quote("fanduel"), quote("betmgm", -5.0)]
-    ev = [{"id": 77, "home_team": "School 101 Bears", "away_team": "Other Spelling", "commence_time": soon, "lines": books},
+    ev = [{"id": 77, "home_team": "School 101 Bears", "away_team": "School 104 Bears", "commence_time": soon, "lines": books},
           {"id": 78, "home_team": "School 106 Bears", "away_team": "School 105 Bears", "commence_time": soon, "lines": books}]
     s = C.update("ncaaf", {}, games, ev, r, TODAY, NOW); a, b = s["cards"]
     assert a["odds_id"] == 77 and b["odds_id"] is None
+    assert C.match(games[0], [{**ev[0], "away_team": "Unrelated opponent"}]) == ([],None)
     by = {m["market"]: m for m in a["markets"]}
     assert by["spread"]["consensus"]["line"] == -4.5 and by["spread"]["consensus"]["n_books"] == 3 and a["movement"]["total_open"] == 50.5
     assert abs(by["spread"]["model"]["prob_a"] + by["spread"]["model"]["prob_b"] - 1) < 1e-3
@@ -98,8 +99,12 @@ def test_outs():
         f.write_text(json.dumps({"games": {"1": {"checked_at": "2026-12-26T12:00:00+00:00", "players": [x, {**x, "sources": ["a", "a"]}]}, "2": {"checked_at": "z", "players": []}}})); got = C.outs(f); assert len(got["1"]) == 1 and got["2"] == []
         f.write_text("{"); assert C.outs(f) == {} and C.outs(Path(d) / "none") == {}
     r, _ = test_rating(); soon = NOW + timedelta(hours=3); games = C.parse_scoreboard({"events": [event(1, "101", "104", soon), event(2, "105", "106", soon)]})
-    a, b = C.update("ncaaf", {}, games, [], r, TODAY, NOW, got)["cards"]; assert a["injury_report"][0]["player"] == "Al Q" and "including quarterback Al Q" in a["drivers"][2] and b["injury_report"] == [] and "aren't in our number" in b["drivers"][2]
+    a, b = C.update("ncaaf", {}, games, [], r, TODAY, NOW, got)["cards"]; assert a["injury_report"][0]["player"] == "Al Q" and "Roster adjustment included" in a["drivers"][2] and b["injury_report"] == []
+    audit=a["availability_adjustment"]; assert audit["margin_delta"] == -3 and audit["total_delta"] == -3 and not audit["validated"]
+    assert a["proj"]["home_score"] == round(audit["baseline"]["home_score"]-3,2)
+    assert C.update("ncaaf", {"date":TODAY.isoformat(),"cards":[a]}, games[:1], [], r, TODAY, NOW, {"1":[]})["cards"][0]["availability_adjustment"]["margin_delta"] == 0
 
 
 if __name__ == "__main__":
     test_teams(); test_outs(); print("college tests passed")
+
