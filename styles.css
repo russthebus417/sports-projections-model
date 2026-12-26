@@ -290,14 +290,9 @@ table.data th button { background: none; border: 0; color: inherit; font: inheri
 .game-top .meta-line { font-size: .76rem; }
 .save-game { border: 1px solid var(--line); border-radius: 10px; min-height: 44px; background: var(--bg2); color: var(--muted); padding: 5px 9px; flex: none; font-size: .78rem; font-weight: 700; }
 .save-game.saved { color: #fbbf24; border-color: #6b5420; }
-.teamhead, .teamrow { display: grid; grid-template-columns: minmax(0, 1fr) 49px 49px 65px; gap: 7px; align-items: center; text-align: right; }
-.teamhead { font-size: .69rem; color: var(--muted); padding: 3px 0; }
-.teamhead span:first-child { text-align: left; }
-.teamrow { padding: 7px 0; border-top: 1px solid #263653; font-variant-numeric: tabular-nums; }
 .teamname { text-align: left; min-width: 0; display: flex; flex-direction: column; line-height: 1.2; gap: 3px; }
 .teamname b { font-size: 1.08rem; }
 .teamname span { color: var(--muted); font-size: .71rem; overflow-wrap: anywhere; }
-.teamrow strong { font-size: 1.06rem; letter-spacing: -.04em; }
 .winprob { color: #d1e7ef; font-size: .84rem; font-weight: 650; }
 .winprob small { display: block; color: var(--muted); font-size: .61rem; font-weight: 400; overflow-wrap: anywhere; }
 .mini-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; margin-top: 8px; }
@@ -327,7 +322,7 @@ table.data th button { background: none; border: 0; color: inherit; font: inheri
 .market-note { margin: 8px 0 2px; }
 .upcoming-title { margin-top: 18px; }
 button:focus-visible, input:focus-visible, select:focus-visible { outline: 2px solid var(--accent2); outline-offset: 2px; }
-@media (max-width: 390px) { .mode-pill { display: none; } .topbar { padding-inline: 10px; } .game-card { padding: 10px; } .teamhead, .teamrow { grid-template-columns: minmax(0, 1fr) 60px 54px; gap: 5px; } .teamrow strong { font-size: .98rem; } .winprob { font-size: .78rem; } .tab { padding-inline: 2px; font-size: .65rem; } }
+@media (max-width: 390px) { .mode-pill { display: none; } .topbar { padding-inline: 10px; } .game-card { padding: 10px; } .winprob { font-size: .78rem; } .tab { padding-inline: 2px; font-size: .65rem; } }
 @media (min-width: 860px) { .scope { max-width: 520px; } .cheat-filters { max-width: 600px; } .slate-summary { max-width: 520px; } .game-card { padding: 15px; } }
 
 /* Companion: verdict first, then picks, bet log and limits. */
@@ -408,17 +403,6 @@ input::placeholder { color: #8ea0ba; }
 .game-top { align-items: center; padding-bottom: 2px; }
 .game-top .meta-line { font-size: .82rem; margin: 0; }
 .save-game { border: 0; background: none; font-size: 1.25rem; min-width: 44px; margin: -8px -8px -8px 0; }
-.teamhead, .teamrow { grid-template-columns: minmax(0, 1fr) 62px 58px; }
-.teamhead span:first-child { text-align: left; }
-.teamrow { border-top: 0; padding: 5px 0; color: #c4d1e2; }
-.teamrow .teamname b { font-size: 1.05rem; font-weight: 600; }
-.teamrow strong { font-size: 1.2rem; font-weight: 600; }
-.teamrow.fav, .teamrow.fav strong { color: var(--text); } .teamrow.fav b, .teamrow.fav strong { font-weight: 800; }
-.compare { width: 100%; border-collapse: collapse; margin-top: 8px; font-size: .86rem; table-layout: fixed; }
-.compare th { text-align: left; color: var(--muted); font-weight: 500; font-size: .8rem; padding: 4px 0; }
-.compare th:first-child { width: 22%; }
-.compare tbody tr { border-top: 1px solid var(--line); }
-.compare td { padding: 7px 6px 7px 0; font-weight: 650; font-variant-numeric: tabular-nums; }
 .card-verdict { margin: 8px 0 0; font-size: .85rem; color: var(--muted); }
 .card-verdict.yes { color: #5eead4; font-weight: 750; font-size: .95rem; }
 .game-foot .details-link { padding: 3px 0; }
@@ -465,3 +449,24 @@ main > .card { margin-bottom: 12px; } main > .card h3:first-child { margin-top: 
 .prop-price { grid-column: span 4; font-size: .86rem; } .prop-price b { color: var(--accent); }
 .prop[open] { padding-bottom: 12px; }
 .game-foot { flex-wrap: wrap; }
+
+/* Game cards: sportsbook-style grid */
+.odds { width: 100%; border-collapse: collapse; table-layout: fixed; font-variant-numeric: tabular-nums; font-size: .88rem; }
+.odds th:first-child { width: 39%; text-align: left; }
+.odds th, .odds td { padding: 6px 2px; text-align: center; font-weight: 500; overflow-wrap: anywhere; }
+.odds thead th { color: var(--muted); font-size: .76rem; padding: 2px; }
+.odds tbody tr + tr { border-top: 1px solid var(--line); }
+.odds tbody th { color: var(--muted); font-size: .82rem; }
+.odds .team th { color: var(--text); font-size: 1rem; }
+.odds .team td b { display: block; font-size: .98rem; font-weight: 750; } .odds .team td small { color: var(--muted); font-size: .8rem; }
+.odds .teamname { gap: 7px; } .odds .teamname b { font-size: .92rem; letter-spacing: -.01em; font-weight: 700; overflow-wrap: normal; }
+.odds .teamname .team-badge { width: 28px; height: 28px; font-size: .58rem; border-radius: 8px; flex: none; }
+.odds .ours td, .odds .ours th { color: var(--accent); font-weight: 700; }
+.scores th:first-child { width: 56%; } .scores .team td { font-size: 1rem; color: var(--muted); } .scores .team td:nth-child(2) { font-size: 1.3rem; font-weight: 650; }
+.scores .won td:nth-child(2) { color: var(--text); font-weight: 850; }
+.graded { margin-top: 10px; border-top: 1px solid var(--line); } .graded thead th { padding-top: 9px; } .graded th:first-child { width: 18%; } .graded th:nth-child(5) { width: 11%; } .graded td { white-space: nowrap; }
+.props .graded th:first-child { width: 38%; color: var(--text); }
+.graded td { font-weight: 650; } 
+.hit { color: #4ade80; } .miss { color: #f87171; }
+.my-bet { display: flex; justify-content: space-between; gap: 10px; margin: 10px 0 0; padding: 9px 11px; border-radius: 10px; background: rgba(56, 189, 248, .1); font-size: .86rem; }
+.upcoming > .grid { margin-top: 10px; }
