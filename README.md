@@ -108,7 +108,7 @@ a recorded pre-start capture timestamp qualify. The player prop ledger accumulat
 errors and preserves newly graded picks even after detailed player boxes age out.
 Historical snapshots already recorded before kickoff can seed game accuracy; no historical
 predictions are recreated. Prop category metrics begin with newly graded games.
-Closing-line value uses a strictly later, two-book-or-more fair quote within 60 minutes of
+Closing-line value for price flags and first-observed player prop flags uses a strictly later, two-book-or-more fair quote within 60 minutes of
 start and distinguishes same-line price advantage from line movement. It is not an official
 closing-price feed. The dashboard shows separate publication and grading timestamps; GitHub
 Actions history remains the authoritative job monitor. No new paid service is required.

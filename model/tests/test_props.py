@@ -148,6 +148,19 @@ class PropTests(unittest.TestCase):
         self.assertEqual(r["graded_picks"]["nba:9"]["top"][0]["status"], "W")
         self.assertEqual({k: r["record"][k] for k in ("w", "l", "p", "units")}, {"w": 1, "l": 0, "p": 1, "units": 1.5})
 
+    def test_prop_clv_requires_later_near_start_quote(self):
+        g = {"start": START.isoformat(), "final": {"A": {"pts": 10}}}
+        row = {"A": {"stats": {"pts": {"line": 9.5, "p_over": .55, "n": 3}}}}
+        pick = {"player": "A", "stat": "pts", "side": "over", "line": 9.5, "price": 100}
+        props.track_prop_prices(g, row, [pick], NOW)
+        saved = {}
+        props.grade_prop_prices(saved, g, "nba")
+        self.assertNotIn("clv", saved)
+        props.track_prop_prices(g, row, [], START-timedelta(minutes=30))
+        props.grade_prop_prices(saved, g, "nba")
+        self.assertEqual(saved["clv"]["nba"]["positive"], 1)
+        self.assertAlmostEqual(saved["clv"]["nba"]["sum"], .1)
+
     def test_nhl_uses_game_logs_and_shots(self):
         head = {"competitions": [{"status": {"type": {"name": "STATUS_FINAL", "completed": True}}}]}
         s = {"header": head, "boxscore": {"players": [{"team": {"abbreviation": "TB"}, "statistics": [

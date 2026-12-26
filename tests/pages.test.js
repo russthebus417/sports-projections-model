@@ -158,6 +158,24 @@ const finished = (h, a) => game({start_utc: new Date(Date.now() - 4 * HOUR).toIS
   perf.click({"data-act":"result-sport","data-k":"nhl"});
   assert.match(perf.html(), /No paired final results yet/);
 
+  // Mobile matchup analysis: friendly ranges, separate movement scales, no repeated chart labels.
+  const mobile = await launch(snap([game({scenarios:[{player:"Injured Player",team:"CHI",status:"Day-To-Day",p_out:.5,plays:{proj_margin_home:5,proj_total:45,home_win_prob:.65},out:{proj_margin_home:-3,proj_total:43,home_win_prob:.4}}],
+    uncertainty:{margin_home:{q05:-15,q25:-1,q50:9,q75:19,q95:33},total:{q05:183,q25:202,q50:215,q75:228,q95:247}},
+    line_history:Array.from({length:12},(_,i)=>({t:new Date(Date.now()+i*60000).toISOString(),spread:-3.5,total:i<6?215.5:216.5}))})],[]));
+  mobile.click({"data-act":"toggle","data-id":"nfl:1"});
+  mobile.click({"data-act":"game-tab","data-id":"nfl:1","data-k":"stats"});
+  assert.match(mobile.html(),/How injuries affect the game/);
+  assert.match(mobile.html(),/50% chance he misses the game/);
+  assert.match(mobile.html(),/GB by 1 to CHI by 19/);
+  assert.match(mobile.html(),/202 to 228/);
+  assert.match(mobile.html(),/No line movement/);
+  assert.match(mobile.html(),/Total rose 1/);
+  assert.equal((mobile.html().match(/class="movement-plot"/g)||[]).length,1);
+  assert.doesNotMatch(mobile.html(),/Weighted Mix|stored P\(out\)/);
+  mobile.click({"data-act":"sc-mode","data-id":"nfl:1","data-mode":"out"});
+  assert.match(mobile.html(),/Projected score if he sits/);
+  assert.match(mobile.html(),/GB by 3.0/);
+
   // Bet logging is gone everywhere. Stored bets are left alone, and a break already started still counts.
   const mine = JSON.stringify([bet({book: "<img src=x>"})]);
   for (const h of ["", "#bets", "#props", "#results", "#stats", "#calc", "#audit"]) {

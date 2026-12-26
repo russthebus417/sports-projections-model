@@ -437,146 +437,104 @@
     return state.scenario[id];
   }
 
-  function scenarioBlock(g) {
-    var sc = g.scenarios || [];
-    if (!sc.length) return '<p class="muted small">No Questionable or Day-To-Day star scenario split is stored for this game.</p>';
-    var st = scenarioState(g);
-    if (st.player >= sc.length) st.player = 0;
-    var cur = sc[st.player];
-    var playerBtns = sc.length > 1 ? '<div class="seg" role="group" aria-label="Scenario player">' + sc.map(function (s, i) {
-      return '<button type="button" data-act="sc-player" data-id="' + esc(gameKey(g)) + '" data-player="' + i + '" class="' + (i === st.player ? "active" : "") + '">' +
-        esc(s.team) + " " + esc(s.player) + "</button>";
-    }).join("") + "</div>" : '<p class="small"><b>' + esc(cur.team) + " " + esc(cur.player) + "</b> · " + esc(cur.status) +
-      (num(cur.p_out) ? ' · stored P(out) ' + pct(cur.p_out, 0) : "") + "</p>";
-
-    var modes = [
-      ["mix", "Weighted Mix"],
-      ["plays", "Star Plays"],
-      ["out", "Star Out"]
-    ];
-    var modeBtns = '<div class="seg" role="group" aria-label="Scenario">' + modes.map(function (m) {
-      return '<button type="button" data-act="sc-mode" data-id="' + esc(gameKey(g)) + '" data-mode="' + m[0] + '" class="' + (st.mode === m[0] ? "active" : "") + '">' + m[1] + "</button>";
-    }).join("") + "</div>";
-
-    var margin, total, homeWin, score, note;
-    if (st.mode === "mix") {
-      margin = g.proj && g.proj.margin_home;
-      total = g.proj && g.proj.total;
-      homeWin = g.proj && g.proj.home_win_prob;
-      score = g.proj ? { away: g.proj.away_score, home: g.proj.home_score } : null;
-      note = "Weighted mix is the stored active projection" + (num(cur.p_out) ? " (P(out) " + pct(cur.p_out, 0) + ")." : ".");
-    } else {
-      var branch = cur[st.mode] || {};
-      margin = branch.proj_margin_home;
-      total = branch.proj_total;
-      homeWin = branch.home_win_prob;
-      score = scoresFromScenario(margin, total);
-      note = (st.mode === "plays" ? "Star plays" : "Star out") + " branch stored for " + cur.player + ". Projected score is derived from that branch's stored margin and total.";
-    }
-    var homeAbbr = g.home && g.home.abbr;
-    var awayAbbr = g.away && g.away.abbr;
-    return "<h3>Questionable / Day-To-Day scenarios</h3>" +
-      (sc.length > 1 ? '<p class="muted small">Each star has its own stored plays/out branch. Toggles show that star only; they do not invent a joint scenario.</p>' : "") +
-      playerBtns + modeBtns +
-      '<div class="scenario-readout">' +
-        '<div class="stat"><div class="k">Home margin</div><div class="v">' + spreadFmt(margin) + '</div><div class="muted small">' + esc(homeAbbr) + " margin</div></div>" +
-        '<div class="stat"><div class="k">' + esc(homeAbbr) + ' win</div><div class="v">' + pct(homeWin) + "</div></div>" +
-        '<div class="stat"><div class="k">Proj. score</div><div class="v" style="font-size:.95rem">' +
-          (score ? esc(awayAbbr) + " " + fixed(score.away, 1) + " – " + esc(homeAbbr) + " " + fixed(score.home, 1) : "—") +
-        "</div><div class=\"muted small\">total " + fixed(total, 1) + "</div></div>" +
-      "</div>" +
-      '<p class="muted small">' + esc(note) + "</p>";
+  function marginLabel(g, value, digits) {
+    if (!num(value)) return "—";
+    var v = Math.abs(value), n = digits == null ? lineFmt(v) : fixed(v, digits);
+    if (Number(n) === 0) return "Tie";
+    return (value > 0 ? g.home.abbr : g.away.abbr) + " by " + n;
   }
 
-  function quantileChart(q, title, zeroLine) {
-    if (!q) return "";
-    var pts = [
-      ["q05", q.q05], ["q25", q.q25], ["q50", q.q50], ["q75", q.q75], ["q95", q.q95]
-    ].filter(function (p) { return num(p[1]); });
-    if (pts.length < 3) return "";
-    var vals = pts.map(function (p) { return p[1]; });
-    var min = Math.min.apply(null, vals);
-    var max = Math.max.apply(null, vals);
-    if (min === max) { min -= 1; max += 1; }
-    var pad = (max - min) * 0.08;
-    min -= pad; max += pad;
-    var W = 340, H = 118, L = 16, R = 16, top = 28, bot = 86;
-    function x(v) { return L + (v - min) / (max - min) * (W - L - R); }
-    var q05 = q.q05, q25 = q.q25, q50 = q.q50, q75 = q.q75, q95 = q.q95;
-    var svg = '<svg class="chart" viewBox="0 0 ' + W + " " + H + '" role="img" aria-label="' + esc(title) + ' quantile band">';
-    svg += '<text x="12" y="18" fill="var(--muted)" font-size="12">' + esc(title) + "</text>";
-    if (num(q05) && num(q95)) {
-      svg += '<line x1="' + x(q05) + '" y1="56" x2="' + x(q95) + '" y2="56" stroke="var(--line2)" stroke-width="3" stroke-linecap="round"/>';
+  function scenarioBlock(g) {
+    var sc = g.scenarios || [];
+    if (!sc.length) return "";
+    var st = scenarioState(g);
+    if (st.player >= sc.length) st.player = 0;
+    var cur = sc[st.player], p = g.proj || {};
+    var playerBtns = sc.length > 1 ? '<div class="seg scenario-players" role="group" aria-label="Choose player">' + sc.map(function (s, i) {
+      return '<button type="button" data-act="sc-player" data-id="' + esc(gameKey(g)) + '" data-player="' + i + '" class="' + (i === st.player ? "active" : "") + '" aria-pressed="' + (i === st.player) + '">' + esc(s.player) + '</button>';
+    }).join("") + "</div>" : "";
+    var modes = [["mix", "Current"], ["plays", "If he plays"], ["out", "If he sits"]];
+    var modeBtns = '<div class="seg scenario-modes" role="group" aria-label="Injury scenario">' + modes.map(function(m) {
+      return '<button type="button" data-act="sc-mode" data-id="' + esc(gameKey(g)) + '" data-mode="' + m[0] + '" class="' + (st.mode === m[0] ? "active" : "") + '" aria-pressed="' + (st.mode === m[0]) + '">' + m[1] + '</button>';
+    }).join("") + '</div>';
+    var margin, total, homeWin, awayWin, score;
+    if (st.mode === "mix") {
+      margin = p.margin_home; total = p.total; homeWin = p.home_win_prob; awayWin = p.away_win_prob;
+      score = num(p.away_score) && num(p.home_score) ? {away:p.away_score,home:p.home_score} : scoresFromScenario(margin,total);
+    } else {
+      var branch = cur[st.mode] || {};
+      margin = branch.proj_margin_home; total = branch.proj_total; homeWin = branch.home_win_prob; awayWin = branch.away_win_prob;
+      score = scoresFromScenario(margin,total);
     }
-    if (num(q25) && num(q75)) {
-      svg += '<rect x="' + x(q25) + '" y="44" width="' + Math.max(2, x(q75) - x(q25)) + '" height="24" rx="6" fill="var(--green)" opacity="0.35"/>';
+    // Do not imply a two-way probability in a sport/game where ties can occur.
+    if (!num(awayWin) && num(homeWin) && g.sport !== "nfl") awayWin = 1-homeWin;
+    var digits = g.sport === "nhl" || g.sport === "mlb" ? 1 : 0;
+    function team(t, pts, win) {
+      return '<div class="scenario-team"><span>' + esc(t.abbr) + '</span><b>' + fixed(pts,digits) + '</b>' + (num(win) ? '<small>' + pct(win,0) + ' win chance</small>' : '') + '</div>';
     }
-    if (num(q50)) {
-      svg += '<line x1="' + x(q50) + '" y1="40" x2="' + x(q50) + '" y2="72" stroke="var(--ink)" stroke-width="3"/>';
-    }
-    if (zeroLine && min < 0 && max > 0) {
-      svg += '<line x1="' + x(0) + '" y1="36" x2="' + x(0) + '" y2="76" stroke="var(--muted)" stroke-dasharray="3 3"/>';
-    }
-    pts.forEach(function (p) {
-      svg += '<text x="' + x(p[1]) + '" y="104" fill="var(--ink)" font-size="10" text-anchor="middle">' + esc(p[0].replace("q", "")) + " " + fixed(p[1], 0) + "</text>";
-    });
-    svg += "</svg>";
-    return svg;
+    var status = String(cur.status || "Questionable").replace(/Day-To-Day/i,"Day-to-day");
+    return '<h3>How injuries affect the game</h3><div class="analysis-card injury-scenario">' + playerBtns +
+      '<div class="injury-title"><b>' + esc(cur.player) + ' <span class="muted">' + esc(cur.team) + '</span></b><span class="injury-status">' + esc(status) + '</span></div>' +
+      (num(cur.p_out) ? '<p class="muted small">Model estimates a ' + pct(cur.p_out,0) + ' chance he misses the game.</p>' : '') +
+      modeBtns +
+      '<div class="scenario-label">' + (st.mode === "mix" ? "Current projected score" : st.mode === "plays" ? "Projected score if he plays" : "Projected score if he sits") + '</div>' +
+      '<div class="scenario-score">' + team(g.away,score && score.away,awayWin) + '<span class="scenario-vs">–</span>' + team(g.home,score && score.home,homeWin) + '</div>' +
+      '<div class="scenario-summary"><div><span>Projected winner</span><b>' + esc(marginLabel(g,margin,1)) + '</b></div><div><span>Projected total</span><b>' + fixed(total,1) + '</b></div></div>' +
+      '<p class="muted small">' + (st.mode === "mix" ? "Current forecast accounts for injury uncertainty." : "This estimate changes only " + esc(cur.player) + "'s availability; other assumptions stay the same.") + '</p></div>';
+  }
+
+  function quantileChart(q, title, g) {
+    if (!q || !num(q.q25) || !num(q.q50) || !num(q.q75)) return "";
+    var outer = num(q.q05) && num(q.q95) && q.q05 <= q.q25 && q.q95 >= q.q75;
+    var lo = outer ? q.q05 : q.q25, hi = outer ? q.q95 : q.q75;
+    if (hi < lo || q.q25 > q.q50 || q.q50 > q.q75) return "";
+    var value = function(v) { return g ? marginLabel(g,v,g.sport === "nhl" || g.sport === "mlb" ? 1 : 0) : lineFmt(v); };
+    var pos = function(v) { return 6 + 88*(hi === lo ? .5 : (v-lo)/(hi-lo)); };
+    var typical = value(q.q50), middle = value(q.q25) + ' to ' + value(q.q75);
+    return '<section class="analysis-card result-range"><div class="range-title"><h4>' + esc(title) + '</h4><span>Middle result</span></div><b class="range-main">' + esc(typical) + '</b>' +
+      '<div class="range-track" role="img" aria-label="' + esc("Middle result " + typical + "; middle 50% " + middle) + '"><span class="range-track-line"></span><span class="range-band" style="left:' + pos(q.q25).toFixed(2) + '%;width:' + Math.max(1,pos(q.q75)-pos(q.q25)).toFixed(2) + '%"></span><span class="range-center" style="left:' + pos(q.q50).toFixed(2) + '%"></span></div>' +
+      '<div class="range-labels"><span><i class="range-key"></i> Middle 50%</span><b>' + esc(middle) + '</b></div>' +
+      (outer ? '<div class="range-labels outer-range"><span>Middle 90%</span><b>' + esc(value(q.q05) + ' to ' + value(q.q95)) + '</b></div>' : '') + '</section>';
   }
 
   function movementChart(g) {
-    var hist = g.line_history || [];
-    var mv = g.movement || {};
-    var series = [];
-    var caption = "";
-    if (hist.length >= 2) {
-      series = hist.map(function (h) { return { t: h.t, spread: h.spread, total: h.total }; });
-      caption = "Stored market snapshots (" + hist.length + "). Spread is the home line.";
-    } else if (num(mv.spread_open) || num(mv.spread_now) || num(mv.total_open) || num(mv.total_now)) {
-      series = [
-        { t: "Open", spread: mv.spread_open, total: mv.total_open },
-        { t: "Now", spread: mv.spread_now, total: mv.total_now }
-      ];
-      caption = "Only open and current consensus are stored for this game, so the chart shows those two points rather than a full snapshot history.";
-    } else {
-      return '<p class="muted small">No line movement is stored for this game.</p>';
+    var hist = g.line_history || [], mv = g.movement || {};
+    function display(key,v) {
+      return key === "spread" ? (v === 0 ? "Pick’em" : (v < 0 ? g.home.abbr : g.away.abbr) + " −" + lineFmt(Math.abs(v))) : lineFmt(v);
     }
-    var W = 340, H = 150, L = 36, R = 12, T = 24, B = 28;
-    function draw(key, color) {
-      var vals = series.map(function (p) { return p[key]; }).filter(num);
-      if (vals.length < 2) return "";
-      var min = Math.min.apply(null, vals), max = Math.max.apply(null, vals);
-      if (min === max) { min -= 1; max += 1; }
-      var pad = (max - min) * 0.15;
-      min -= pad; max += pad;
-      function x(i) { return L + (series.length === 1 ? 0 : i / (series.length - 1) * (W - L - R)); }
-      function y(v) { return T + (1 - (v - min) / (max - min)) * (H - T - B); }
-      var d = "";
-      var dots = "";
-      series.forEach(function (p, i) {
-        if (!num(p[key])) return;
-        d += (d ? " L " : "M ") + x(i).toFixed(1) + " " + y(p[key]).toFixed(1);
-        dots += '<circle cx="' + x(i).toFixed(1) + '" cy="' + y(p[key]).toFixed(1) + '" r="3.5" fill="' + color + '"/>';
-        dots += '<text x="' + x(i).toFixed(1) + '" y="' + (y(p[key]) - 8).toFixed(1) + '" fill="var(--ink)" font-size="10" text-anchor="middle">' + fixed(p[key], 1) + "</text>";
-      });
-      return '<path d="' + d + '" fill="none" stroke="' + color + '" stroke-width="2.5"/>' + dots;
+    function draw(key,label) {
+      var series = hist.filter(function(h){return num(h[key]);}).map(function(h){return {t:h.t,v:h[key]};});
+      var history = series.length >= 2;
+      if (!history) {
+        series = [];
+        if (num(mv[key+"_open"])) series.push({t:"Opening line",v:mv[key+"_open"]});
+        if (num(mv[key+"_now"])) series.push({t:"Current line",v:mv[key+"_now"]});
+      }
+      if (!series.length) return "";
+      var first = series[0], last = series[series.length-1], changed = series.some(function(p){return p.v !== first.v;});
+      function timeLabel(t) { return isFinite(Date.parse(t)) ? formatET(t) : ""; }
+      var chart = "";
+      if (changed && series.length > 1) {
+        var vals = series.map(function(p){return p.v;});
+        var lo = Math.min.apply(null,vals), hi = Math.max.apply(null,vals), pad = (hi-lo)*.17;
+        var times = series.map(function(p){return Date.parse(p.t);}), dateAxis = times.every(isFinite) && times[times.length-1] > times[0] && times.every(function(t,i){return !i || t>=times[i-1];});
+        var path = series.map(function(p,i){var x = 8 + 304*(dateAxis ? (times[i]-times[0])/(times[times.length-1]-times[0]) : i/(series.length-1)); var y = 8 + 54*(hi+pad-p.v)/(hi-lo+2*pad); return (i ? "L" : "M")+x.toFixed(1)+" "+y.toFixed(1);}).join(" ");
+        chart = '<svg class="movement-plot" viewBox="0 0 320 70" role="img" aria-label="' + esc(label + " movement from " + display(key,first.v) + " to " + display(key,last.v)) + '"><path d="M8 35 H312" stroke="var(--line)" stroke-dasharray="4 4" fill="none"/><path d="' + path + '" stroke="var(--blue)" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" fill="none" vector-effect="non-scaling-stroke"/></svg>';
+      }
+      var delta = last.v-first.v;
+      var note = series.length === 1 ? "Only one line available" : !changed ? "No line movement" : delta === 0 ? "Moved, then returned to the first line" : key === "total" ? "Total " + (delta>0?"rose ":"fell ") + lineFmt(Math.abs(delta)) : "Spread moved " + lineFmt(Math.abs(delta));
+      function point(name,p) { return '<div><span>' + name + '</span><b>' + esc(display(key,p.v)) + '</b>' + (history && timeLabel(p.t) ? '<small>' + esc(timeLabel(p.t)) + '</small>' : '') + '</div>'; }
+      return '<section class="analysis-card movement-card"><div class="range-title"><h4>' + label + '</h4><span>' + esc(note) + '</span></div><div class="movement-points">' + point(history?"First saved":first.t,first) +
+        (series.length>1 ? '<span aria-hidden="true">→</span>' + point(history?"Latest saved":last.t,last) : '') + '</div>' + chart +
+        (history ? '<p class="muted small">' + series.length + ' saved snapshots</p>' : '') + '</section>';
     }
-    var labels = "";
-    series.forEach(function (p, i) {
-      var x = L + (series.length === 1 ? 0 : i / (series.length - 1) * (W - L - R));
-      var lab = String(p.t || "");
-      if (lab.length > 16) lab = lab.slice(5, 16);
-      labels += '<text x="' + x.toFixed(1) + '" y="' + (H - 8) + '" fill="var(--muted)" font-size="10" text-anchor="middle">' + esc(lab) + "</text>";
-    });
-    return '<svg class="chart" viewBox="0 0 ' + W + " " + H + '" role="img" aria-label="Market line movement">' +
-      '<text x="12" y="16" fill="var(--blue)" font-size="11">Spread</text>' +
-      '<text x="70" y="16" fill="var(--ink)" font-size="11">Total</text>' +
-      draw("spread", "var(--blue)") + draw("total", "var(--ink)") + labels + "</svg>" +
-      '<p class="muted small">' + esc(caption) + "</p>";
+    return draw("spread","Spread") + draw("total","Total");
   }
 
   function detailBlock(g) {
-    var u = g.uncertainty || {}, home = g.home && g.home.abbr || "Home";
+    var u = g.uncertainty || {};
+    var ranges = quantileChart(u.margin_home, "Winning margin", g) + quantileChart(u.total, "Total score");
+    var movement = movementChart(g);
     var chips = (g.context_chips || []).filter(function (c) { return c.kind !== "line_move" && c.kind !== "injury"; }).map(function (c) {
       return '<span class="chip ' + esc(c.tone || "") + '">' + esc(c.text) + "</span>";
     }).join("");
@@ -584,9 +542,8 @@
     return '<div class="detail">' + keyPlayers(g) + (chips ? '<div class="chips">' + chips + "</div>" : "") +
       '<details class="more"' + (state.open["m:" + gameKey(g)] ? " open" : "") + '><summary data-act="more" data-id="' + esc(gameKey(g)) + '">Deeper numbers</summary>' +
       ((g.scenarios || []).length ? scenarioBlock(g) : "") +
-      '<h3>Range of results</h3><p class="muted small">Half of simulated games land in the shaded band. The solid line is the middle result.</p>' +
-      quantileChart(u.margin_home, home + " winning margin", true) + quantileChart(u.total, "Total", false) +
-      ((g.line_history || []).length >= 2 ? "<h3>Line movement</h3>" + movementChart(g) : "") +
+      '<h3>Range of results</h3>' + (ranges ? '<p class="muted small analysis-intro">These are simulated outcomes for the current forecast, not guaranteed results.</p>' + ranges : '<p class="muted small">No simulation range available for this game.</p>') +
+      (movement ? '<h3>Line movement</h3><p class="muted small analysis-intro">How sportsbook lines changed in the saved snapshots.</p>' + movement : "") +
       (drivers ? "<h3>What moved the projection</h3>" + '<ul class="drivers">' + drivers + "</ul>" : "") +
       '<p class="muted small">Prices are from the last update, not live. Model ' + esc(g.model_version || "") + ".</p></details></div>";
   }
@@ -1326,6 +1283,11 @@
       html += '<h2>Closing line value</h2><section class="card"><p class="section-note">Price flags compared with a later no-vig consensus observed within 60 minutes before kickoff, not an official closing price. Same-line price and line movement are counted separately.</p>';
       html += c && c.n ? '<div class="kpi three">' + kpi("Same-line sample",c.n) + kpi("Positive CLV",pct(c.positive/c.n)) + kpi("Mean CLV",signedPct(c.mean)) + '</div>' : '<p class="muted small">No qualifying same-line closing comparisons yet.</p>';
       if (c && c.moved_n) html += '<p>Favorable line movement: <b>' + c.moved_positive + '/' + c.moved_n + '</b></p>';
+      var cp = {n:0,positive:0,sum:0,moved_n:0,moved_positive:0};
+      sports.forEach(function(s){var x = ((state.propResults || {}).clv || {})[s]; if (x) Object.keys(cp).forEach(function(k){cp[k] += x[k] || 0;});});
+      html += '<h3>Player prop flags</h3><p class="muted small">First observed prop flag compared with later consensus, separately from the last-pregame picks record.</p>';
+      html += cp.n ? '<div class="kpi three">' + kpi("Same-line sample",cp.n) + kpi("Positive CLV",pct(cp.positive/cp.n)) + kpi("Mean CLV",signedPct(cp.sum/cp.n)) + '</div>' : '<p class="muted small">No qualifying prop comparisons yet.</p>';
+      if (cp.moved_n) html += '<p>Favorable prop line movement: <b>' + cp.moved_positive + '/' + cp.moved_n + '</b></p>';
       html += '</section>';
     }
     var rows = "";

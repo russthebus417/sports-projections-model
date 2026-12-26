@@ -413,6 +413,46 @@ def find_player(box: dict, name: str, team: str | None):
     return same[0] if len(same) == 1 else None
 
 
+def track_prop_prices(g, rows, picks, now):
+    """First observed flagged prop and later pregame consensus, separate from last-pick grading."""
+    tracked = g.setdefault("clv_picks", {})
+    for t in picks:
+        key = f"{t['player']}:{t['stat']}:{t['side']}"
+        tracked.setdefault(key, {"player": t["player"], "stat": t["stat"], "side": t["side"],
+                                 "line": t["line"], "price": t["price"], "entry": now.isoformat()})
+    for t in tracked.values():
+        m = (rows.get(t["player"], {}).get("stats") or {}).get(t["stat"]) or {}
+        if not isinstance(m.get("n"), int) or m["n"] < 2 or not isinstance(m.get("line"), (int, float)):
+            continue
+        po = m.get("p_over")
+        if not isinstance(po, (float, int)) or not 0 < po < 1 or now <= when(t["entry"]):
+            continue
+        t["close"] = {"at": now.isoformat(), "line": m["line"], "p": po if t["side"] == "over" else 1-po}
+
+
+def grade_prop_prices(saved, game, sport):
+    start = when(game["start"])
+    for t in game.get("clv_picks", {}).values():
+        c = t.get("close") or {}
+        at, entry = when(c.get("at")), when(t["entry"])
+        if not at or not start or not entry or not entry < at < start or start-at > timedelta(minutes=60):
+            continue
+        if not isinstance(game["final"].get(t["player"]), dict):
+            continue
+        d = dec(t["price"])
+        if d is None:
+            continue
+        a = saved.setdefault("clv", {}).setdefault(sport, {"n": 0, "positive": 0, "sum": 0., "moved_n": 0, "moved_positive": 0})
+        if c["line"] == t["line"]:
+            v = c["p"] * d - 1
+            a["n"] += 1
+            a["positive"] += int(v > 0)
+            a["sum"] += v
+        else:
+            a["moved_n"] += 1
+            a["moved_positive"] += int(c["line"] > t["line"] if t["side"] == "over" else c["line"] < t["line"])
+
+
 def update_results(saved: dict, board: dict, dash: dict, now: datetime, summary) -> dict:
     games = saved.setdefault("games", {})
     starts = {f"{g['sport']}:{g['event_id']}": g.get("start_utc") for g in dash.get("slate") or []}
@@ -425,6 +465,7 @@ def update_results(saved: dict, board: dict, dash: dict, now: datetime, summary)
         if key in board.get("top", {}):
             g["top"] = board["top"][key]      # the picks shown at the last update before the start are the ones graded
         g["start"] = starts.get(key) or g.get("start")
+        track_prop_prices(g, rows, board.get("top", {}).get(key, []), now)
         for name, r in rows.items():
             p = g["players"].setdefault(name, {"team": r["team"], "close": {}})
             p["close"].update({s: [m["line"], m["p_over"]] for s, m in r["stats"].items()})
@@ -480,6 +521,7 @@ def update_results(saved: dict, board: dict, dash: dict, now: datetime, summary)
                 for x in (record, record.setdefault("by_sport", {}).setdefault(sport, {"w": 0, "l": 0, "p": 0, "units": 0.0})):
                     x[t["status"].lower()] += 1
                     x["units"] = round(x["units"] + (dec(t["price"]) - 1 if diff > 0 else -1 if diff < 0 else 0), 4)
+            grade_prop_prices(saved, g, sport)
             # Keep the graded picks indefinitely, separate from recent detailed player box scores.
             if g.get("top"):
                 saved.setdefault("graded_picks", {})[key] = {"start": g["start"], "top": g["top"]}
