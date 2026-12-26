@@ -39,7 +39,12 @@
     teamFiles: {},
     teamSorted: {},
     teamStat: {},
-    whatif: {}
+    whatif: {},
+    priceDays: {},
+    sessionLines: {},
+    lineKind: {},
+    pulseView: "story",
+    shopMarket: "all"
   };
 
 
@@ -328,6 +333,12 @@
         });
       });
       g.pricedAt = o.at;
+      var snap = { t: new Date(o.at).toISOString() }, sp = marketOf(g, "spread"), tt = marketOf(g, "total");
+      if (num((sp.consensus || {}).line)) snap.spread = sp.consensus.line;
+      if (num((tt.consensus || {}).line)) snap.total = tt.consensus.line;
+      var hist = state.sessionLines[gameKey(g)] || (state.sessionLines[gameKey(g)] = []);
+      if (!hist.length || hist[hist.length - 1].spread !== snap.spread || hist[hist.length - 1].total !== snap.total) hist.push(snap);
+      if (hist.length > 40) hist.shift();
     });
     if (state.props) Object.keys(state.live.props).forEach(function (gk) {
       var g = gameFor(gk), pulled = state.live.props[gk];
@@ -892,7 +903,7 @@
     } else {
       cells = (live ? g.now ? pair(g.now.a, g.now.h, "score" + (g.now.h > g.now.a ? " second" : g.now.h < g.now.a ? " first" : "")) : pair("–", "–", "score") : "") + pair(esc(favLine(g, n.line)), lineFmt(n.tline)) + (live ? "" : pair(esc(favLine(g, num(n.margin) ? -n.margin : null)), halfPoint(n.total), "us"));
     }
-    return '<article class="row' + (open ? " open" : "") + (live ? " live" : "") + '" data-game="' + esc(id) + '"><button class="row-main" type="button" data-act="toggle" data-id="' + esc(id) + '" aria-expanded="' + open + '"><span class="row-time"><b>' + esc(time) + "</b>" + sportLabel(g.sport) + (count ? '<em>' + count + (count === 1 ? " play" : " plays") + "</em>" : "") + '</span><span class="row-teams">' + [g.away, g.home].map(function (t) { return "<span>" + teamBadge(g.sport, t.abbr, true) + (t.rank ? '<i class="rank" aria-label="Ranked ' + esc(t.rank) + '">' + esc(t.rank) + "</i>" : "") + "<b>" + esc(nick(g.sport, t)) + "</b></span>"; }).join("") + "</span>" + cells + "</button>" + (open ? gameDetail(g, ended, live) + safely("Deep dive", function () { return analyzer(g); }) : "") + (open ? "" : safely("Preview", function () { return previewStrip(g); })) + "</article>";
+    return '<article class="row' + (open ? " open" : "") + (live ? " live" : "") + '" data-game="' + esc(id) + '"><button class="row-main" type="button" data-act="toggle" data-id="' + esc(id) + '" aria-expanded="' + open + '"><span class="row-time"><b>' + esc(time) + "</b>" + sportLabel(g.sport) + (count ? '<em>' + count + (count === 1 ? " play" : " plays") + "</em>" : "") + '</span><span class="row-teams">' + [g.away, g.home].map(function (t) { return "<span>" + teamBadge(g.sport, t.abbr, true) + (t.rank ? '<i class="rank" aria-label="Ranked ' + esc(t.rank) + '">' + esc(t.rank) + "</i>" : "") + "<b>" + esc(nick(g.sport, t)) + "</b></span>"; }).join("") + "</span>" + cells + "</button>" + (open ? gameDetail(g, ended, live) + safely("Deep dive", function () { return analyzer(g); }) : "") + (open ? "" : safely("Preview", function () { return previewStrip(g); })) + (open || !(live || ended) ? "" : safely("Live tracker", function () { return liveTracker(g, true); })) + "</article>";
   }
   function board(title, list, kind) {
     var heads = { Upcoming: ["Line", "Us"], Live: ["Score", "Line"], Final: ["Score", '<span class="three"><i>Spr</i><i>Tot</i><i>Win</i></span>'] }[kind];
@@ -1379,6 +1390,7 @@
     loadExtra("prop_results.json", function (x) { if (!x.games || typeof x.games !== "object" || (state.propResults && state.propResults.updated_at === x.updated_at)) return false; state.propResults = x; return true; });
     if (state.team) loadTeam(true);
     SPORTS.forEach(function (x) { if (games().some(function (g) { return g.sport === x && !isFinal(g); })) loadTeamFile(x, 18e5); });
+    loadPrices();
     loadExtra("teams.json", function (x) { if (!x.sports || (state.teams && state.teams.generated_at === x.generated_at)) return false; state.teams = x; learnColors(); return true; });
     try {
       var p = await getJSON(state.automationUrl.replace("dashboard.json", "props.json"));
@@ -1647,7 +1659,10 @@
     var tabs = ["all"].concat(sportList()).map(function (x) { return [x, "all", x === "all" ? "All" : sportLabel(x)]; });
     if (!plain || all.some(function (g) { return state.saved[gameKey(g)]; })) tabs.push(["all", "saved", "Saved"]);
     var n = plays(state.sport).length, html = pills(tabs.map(function (t) { return [t[2], 'data-act="game-filter" data-sport="' + t[0] + '" data-scope="' + t[1] + '"', state.sport === t[0] && state.scope === t[1]]; }));
-    if (plain) html += safely("Slate pulse", function () { return pulseBlock(); });
+    html = safely("Watchlist", function () { return watchlistStrip(); }) + html;
+    if (plain) html += safely("Slate view toggle", function () { return pulseToggle(); });
+    if (plain && state.pulseView === "lines") html += safely("Best lines", function () { return bestLinesBlock(); });
+    else if (plain) html += safely("Slate pulse", function () { return pulseBlock(); });
     if (plain && ncaa && shown.length) html += '<header class="lead"><h1>' + titleCase(ncaa) + "</h1><p>Compare our number with the line and find the best price. We don't make college plays: in testing, the final line was more accurate than we were.</p></header>" + booksLine(state.sport);
     else if (plain && groups[0][1].length) html += '<header class="lead"><h1>' + (n ? n + (n === 1 ? " play" : " plays") + " worth a look" : "No plays right now") + "</h1><p>" + (n ? 'These fit rules that made money on our newest test games, but none is proven yet. <button type="button" class="text-link" data-act="view" data-v="results">See the record</button>' : (propsMinutes() > MAX_PRICE_AGE ? "The prices we have are too old to trust. Tap Refresh to try again." : "Nothing is priced well enough. Odds are checked again every few minutes.")) + "</p></header>" + booksLine(state.sport) + playsBlock(state.sport, 6);
     if (!shown.length) html += plain && state.sport !== "all" ? noGames(state.sport) : '<div class="empty">' + (plain ? "No games today." : "No saved games today.") + "</div>";
@@ -2267,6 +2282,9 @@
     if (companionClick(act, t)) return;
     if (act === "sport") { state.sport = t.getAttribute("data-sport"); render(); }
     else if (act === "scope") { state.scope = t.getAttribute("data-scope"); render(); }
+    else if (act === "pulse-view") { state.pulseView = t.getAttribute("data-k") === "lines" ? "lines" : "story"; render(); }
+    else if (act === "shop-market") { state.shopMarket = t.getAttribute("data-k") || "all"; render(); }
+    else if (act === "line-kind") { state.lineKind[t.getAttribute("data-id")] = t.getAttribute("data-k") === "total" ? "total" : "spread"; render(); }
     else if (act === "save") { var key = t.getAttribute("data-id"); if (state.saved[key]) delete state.saved[key]; else state.saved[key] = true; saveSaved(); render(); }
     else if (act === "toggle") {
       var id = t.getAttribute("data-id");
@@ -2633,7 +2651,8 @@
   }
 
   function analyzer(g) {
-    if (isFinal(g) || g.past) return "";
+    if (isFinal(g) || g.past) return scoreNow(g) ? '<section class="analyzer" aria-label="Deep dive">' + safely("Live tracker", function () { return liveTracker(g, false); }) + "</section>" : "";
+    if (started(g)) return '<section class="analyzer" aria-label="Deep dive"><div class="analyzer-head"><h3>Deep dive</h3>' + sportTag(g.sport) + "</div>" + safely("Live tracker", function () { return liveTracker(g, false); }) + safely("Matchup breakdown", function () { return matchupBreakdown(g); }) + "</section>";
     var n = numbers(g), mw = g.model_weight || {}, zero = ["moneyline", "spread", "total"].every(function (k) { return mw[k] === 0; });
     var flags = watchFlags(g);
     return '<section class="analyzer" aria-label="Deep dive">' +
@@ -2642,6 +2661,8 @@
       (narrative(g) ? '<p class="story big">' + esc(narrative(g)) + "</p>" : "") +
       (zero ? '<p class="honest small">The published blend gives the model 0% weight for this game, so the best estimate follows the market. Model gaps are shown for comparison, not as proven edges.</p>' : "") +
       (flags.length ? '<div class="watch-flags">' + flags.map(function (b) { return '<span class="gtag watch">Price Watch: ' + esc(pickName(b)) + " " + american(b.price) + " · " + esc(b.book || "") + " · " + esc(b.status === "open" ? "open" : b.status) + "</span>"; }).join("") + "</div>" : "") +
+      safely("Matchup breakdown", function () { return matchupBreakdown(g); }) +
+      safely("Line movement", function () { return intradayChart(g); }) +
       safely("Line shopper", function () { return shopGrid(g); }) +
       ((g.scenarios || []).length ? '<div class="scenario-inline">' + scenarioBlock(g) + "</div>" : "") +
       safely("What-if", function () { return whatIf(g); }) +
@@ -2687,6 +2708,417 @@
       (high ? "<li>" + jumpBtn(high, "pulse-item", '<span class="pi-ico">🔥</span><span class="pi-main"><b>Highest total</b><small>' + esc(matchupName(high)) + " · line " + lineFmt(numbers(high).tline) + (num((high.proj || {}).total) ? " · model " + fixed(high.proj.total, 1) : "") + "</small></span>") + "</li>" : "") +
       "</ul></div>";
     return html + "</div></section>";
+  }
+
+
+  // ---------- Site upgrades: watchlist strip, best lines, intraday chart, matchup breakdown, live tracker ----------
+  // Every number below comes from the published snapshot, the published price history, the published team files,
+  // or the live score/odds pulls already wired above. Missing fields hide their row.
+
+  function etClock(t) {
+    var ms = typeof t === "number" ? t : Date.parse(t);
+    if (!isFinite(ms)) return "";
+    try { return new Intl.DateTimeFormat("en-US", { timeZone: "America/New_York", hour: "numeric", minute: "2-digit" }).format(new Date(ms)); } catch (e) { return ""; }
+  }
+  function historyStamp(t) { return /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(?::\d{2}(?:\.\d+)?)?$/.test(String(t)) ? t + "Z" : t; }
+  function dayShift(day, n) {
+    var d = new Date(day + "T12:00:00Z");
+    if (isNaN(d.getTime())) return "";
+    d.setUTCDate(d.getUTCDate() + n);
+    return d.toISOString().slice(0, 10);
+  }
+  function allKnownGames() {
+    var seen = {}, out = [];
+    games().concat(lateGames(), (state.data && state.data.recent) || []).forEach(function (g) {
+      if (!g || !g.away || !g.home) return;
+      var k = gameKey(g);
+      if (seen[k]) return;
+      seen[k] = 1; out.push(g);
+    });
+    return out;
+  }
+  function findKnown(id) { return allKnownGames().filter(function (g) { return gameKey(g) === id; })[0] || null; }
+
+  async function loadPrices() {
+    if (!state.automationUrl || !state.data) return;
+    var days = {};
+    games().concat(lateGames()).forEach(function (g) { var d = etDay(g.start_utc); if (d) { days[d] = 1; days[dayShift(d, -1)] = 1; } });
+    var changed = false;
+    await Promise.all(Object.keys(days).filter(Boolean).map(async function (day) {
+      var had = state.priceDays[day];
+      if (had && Date.now() - had.at < 4 * 60000) return;
+      try {
+        var x = await getJSON(state.automationUrl.replace("dashboard.json", "prices/" + day + ".json"));
+        if (x && typeof x === "object" && !Array.isArray(x)) { state.priceDays[day] = { at: Date.now(), data: x }; changed = true; }
+      } catch (e) { state.priceDays[day] = had || { at: Date.now(), data: null }; }
+    }));
+    if (changed && state.data && state.view === "slate") { if (editingField()) state.pendingLiveRender = true; else render(); }
+  }
+
+  function publishedHistory(g) {
+    var key = gameKey(g), out = [];
+    Object.keys(state.priceDays).forEach(function (day) {
+      var data = state.priceDays[day] && state.priceDays[day].data, row = data && data[key];
+      if (row && Array.isArray(row.history)) out = out.concat(row.history);
+    });
+    return out;
+  }
+
+  // Series of consensus lines: opening line (no timestamp is published for it), saved snapshots, current line, and this browser's newer odds pull.
+  function lineSeries(g, kind) {
+    var mv = g.movement || {}, n = numbers(g), pts = [], seen = {};
+    function add(t, v, src) {
+      var ms = Date.parse(t);
+      if (!isFinite(ms) || !num(v)) return;
+      var k = Math.round(ms / 1000);
+      if (seen[k]) return;
+      seen[k] = 1;
+      pts.push({ t: ms, v: v, src: src });
+    }
+    var pub = publishedHistory(g);
+    pub.forEach(function (h) { var f = h && h.fair && h.fair[kind]; if (f) add(h.t, f.line, "saved"); });
+    if (!pub.length) (g.line_history || []).forEach(function (h) { add(historyStamp(h.t), h[kind], "saved"); });
+    (state.sessionLines[gameKey(g)] || []).forEach(function (h) { add(h.t, h[kind], "live"); });
+    pts.sort(function (a, b) { return a.t - b.t; });
+    var now = kind === "spread" ? (num(n.line) ? n.line : mv.spread_now) : (num(n.tline) ? n.tline : mv.total_now);
+    var nowAt = num(g.pricedAt) ? g.pricedAt : Date.parse(g.snapshot_captured_at || (state.data.meta || {}).generated_at_et);
+    if (num(now)) {
+      if (!pts.length || pts[pts.length - 1].v !== now || (isFinite(nowAt) && nowAt - pts[pts.length - 1].t > 60000)) {
+        var t = isFinite(nowAt) ? nowAt : Date.now();
+        if (pts.length && t <= pts[pts.length - 1].t) t = pts[pts.length - 1].t + 1000;
+        pts.push({ t: t, v: now, src: num(g.pricedAt) ? "live" : "now" });
+      }
+    }
+    var open = kind === "spread" ? mv.spread_open : mv.total_open;
+    return { open: num(open) ? open : null, pts: pts, snapshots: pts.filter(function (p) { return p.src === "saved"; }).length };
+  }
+
+  function lineText(g, kind, v) {
+    if (!num(v)) return "—";
+    return kind === "spread" ? favLine(g, v) : lineFmt(v);
+  }
+
+  function intradayChart(g) {
+    var kind = state.lineKind[gameKey(g)] === "total" ? "total" : "spread";
+    var s = lineSeries(g, kind), pts = s.pts;
+    var toggle = '<div class="seg" role="group" aria-label="Line chart market">' + [["spread", "Spread"], ["total", "Total"]].map(function (x) {
+      return '<button type="button" data-act="line-kind" data-id="' + esc(gameKey(g)) + '" data-k="' + x[0] + '" aria-pressed="' + (kind === x[0]) + '">' + x[1] + "</button>";
+    }).join("") + "</div>";
+    var head = '<div class="analysis-heading"><h3>Line movement today</h3>' + toggle + "</div>";
+    if (!pts.length && s.open == null) return '<section class="analysis-card intraday">' + head + '<p class="muted small">No saved ' + kind + ' lines for this game yet.</p></section>';
+    var first = s.open != null ? s.open : pts.length ? pts[0].v : null;
+    var last = pts.length ? pts[pts.length - 1].v : s.open;
+    var delta = num(first) && num(last) ? last - first : null;
+    var tone = !num(delta) || Math.abs(delta) < 0.01 ? "flat" : "moved";
+    var deltaText = !num(delta) ? "" : Math.abs(delta) < 0.01 ? "No change " + (s.open != null ? "from open" : "since first snapshot") : "Moved from " + lineText(g, kind, first) + " to " + lineText(g, kind, last);
+    var pill = deltaText ? '<span class="delta-pill ' + tone + (num(delta) && Math.abs(delta) >= 0.01 ? (delta > 0 ? " rise" : " fall") : "") + '">' + esc(deltaText) + "</span>" : "";
+
+    var W = 340, H = 150, L = 14, R = 326, TOP = 16, BOT = 112;
+    var vals = pts.map(function (p) { return p.v; }).concat(s.open != null ? [s.open] : []);
+    var lo = Math.min.apply(null, vals), hi = Math.max.apply(null, vals);
+    if (hi - lo < 1) { lo -= 0.5; hi += 0.5; }
+    var pad = (hi - lo) * 0.15; lo -= pad; hi += pad;
+    var t0 = pts.length ? pts[0].t : 0, t1 = pts.length ? pts[pts.length - 1].t : 1;
+    var left = s.open != null ? L + 34 : L;
+    function X(t) { return t1 > t0 ? left + (R - left) * (t - t0) / (t1 - t0) : (left + R) / 2; }
+    function Y(v) { return TOP + (BOT - TOP) * (hi - v) / (hi - lo); }
+    var svg = "";
+    if (pts.length) {
+      var path = pts.map(function (p, i) { return (i ? "L" : "M") + X(p.t).toFixed(1) + " " + Y(p.v).toFixed(1); }).join(" ");
+      if (s.open != null) path = "M" + L.toFixed(1) + " " + Y(s.open).toFixed(1) + " L" + X(pts[0].t).toFixed(1) + " " + Y(pts[0].v).toFixed(1) + " " + path.replace(/^M/, "L");
+      var dots = pts.map(function (p) { return '<circle cx="' + X(p.t).toFixed(1) + '" cy="' + Y(p.v).toFixed(1) + '" r="' + (p.src === "saved" ? 2.6 : 3.6) + '" class="lp ' + p.src + '"/>'; }).join("");
+      var labels = "";
+      if (pts.length === 1) labels = '<text x="' + X(pts[0].t).toFixed(1) + '" y="136" text-anchor="middle" class="lt">' + esc(etClock(pts[0].t)) + "</text>";
+      else {
+        labels = '<text x="' + X(pts[0].t).toFixed(1) + '" y="136" text-anchor="start" class="lt">' + esc(etClock(pts[0].t)) + "</text>" +
+          '<text x="' + R + '" y="136" text-anchor="end" class="lt">' + esc(etClock(pts[pts.length - 1].t)) + "</text>";
+        var midT = (t0 + t1) / 2, mid = pts.reduce(function (b, p) { return Math.abs(p.t - midT) < Math.abs(b.t - midT) ? p : b; }, pts[0]);
+        var mx = X(mid.t);
+        if (mx - X(pts[0].t) > 62 && R - mx > 62) labels += '<text x="' + mx.toFixed(1) + '" y="136" text-anchor="middle" class="lt">' + esc(etClock(mid.t)) + "</text>";
+      }
+      svg = '<svg class="intraday-plot" viewBox="0 0 ' + W + " " + H + '" role="img" aria-label="' + esc((kind === "spread" ? "Spread" : "Total") + " from " + lineText(g, kind, first) + " to " + lineText(g, kind, last) + " across " + pts.length + " snapshots") + '">' +
+        '<line x1="' + L + '" x2="' + R + '" y1="' + BOT + '" y2="' + BOT + '" class="laxis"/>' +
+        (s.open != null ? '<line x1="' + L + '" x2="' + R + '" y1="' + Y(s.open).toFixed(1) + '" y2="' + Y(s.open).toFixed(1) + '" class="lopen"/>' : "") +
+        '<path d="' + path + '" class="lline"/>' + dots +
+        (s.open != null ? '<circle cx="' + L + '" cy="' + Y(s.open).toFixed(1) + '" r="3.6" class="lp open"/><text x="' + L + '" y="136" text-anchor="start" class="lt">Open</text>' : "") +
+        labels +
+        '<text x="' + R + '" y="' + Math.max(11, Y(last) - 7).toFixed(1) + '" text-anchor="end" class="lv">' + esc(lineText(g, kind, last)) + "</text></svg>";
+    }
+    var loaded = Object.keys(state.priceDays).some(function (d) { return state.priceDays[d] && state.priceDays[d].data; });
+    var caption;
+    if (s.snapshots >= 2) caption = s.snapshots + " saved snapshots of the consensus line" + (pts.some(function (p) { return p.src === "live"; }) ? ", plus this browser's latest odds pull" : "") + ". Times are ET.";
+    else if (s.open != null && pts.length) caption = "Only the opening line and the current line are available for this game" + (loaded ? "." : "; the saved intraday snapshots haven't loaded.");
+    else caption = "Only one line is available for this game so far.";
+    var ends = '<div class="movement-points"><div><span>' + (s.open != null ? "Open" : "First saved") + "</span><b>" + esc(lineText(g, kind, first)) + "</b></div><span aria-hidden=\"true\">→</span><div><span>Now</span><b>" + esc(lineText(g, kind, last)) + "</b>" + (pts.length ? "<small>" + esc(etClock(pts[pts.length - 1].t)) + " ET</small>" : "") + "</div></div>";
+    return '<section class="analysis-card intraday">' + head + '<div class="intraday-top">' + pill + "</div>" + ends + svg + '<p class="muted small">' + esc(caption) + "</p></section>";
+  }
+
+  function recordWins(rec) {
+    var p = String(rec || "").split("-").map(Number);
+    if (p.length < 2 || !isFinite(p[0]) || !isFinite(p[1])) return null;
+    var t = p[2] || 0, n = p[0] + p[1] + t;
+    return n ? (p[0] + t * 0.5) / n : null;
+  }
+  function teamLog(g, t) {
+    var file = state.teamFiles[g.sport], data = file && file.data, page = data && data.teams && data.teams[t.abbr];
+    if (!page || !Array.isArray(page.games)) return null;
+    var day = etDay(g.start_utc);
+    return page.games.filter(function (x) { return Array.isArray(x) && x[0] < day; });
+  }
+  function formText(list, n) {
+    if (!list || !list.length) return null;
+    var last = list.slice(-n), w = 0, l = 0, t = 0;
+    last.forEach(function (x) { if (x[3] > x[4]) w++; else if (x[3] < x[4]) l++; else t++; });
+    return { text: w + "-" + l + (t ? "-" + t : ""), v: (w + t * 0.5) / last.length, n: last.length };
+  }
+
+  function matchupBreakdown(g) {
+    var a = teamStats(g.sport, g.away.abbr), h = teamStats(g.sport, g.home.abbr);
+    var la = teamLog(g, g.away), lh = teamLog(g, g.home);
+    var rows = [];
+    function row(label, av, hv, at, ht, better, note) {
+      if (av == null && hv == null && !at && !ht) return;
+      rows.push({ label: label, av: av, hv: hv, at: at == null ? "—" : at, ht: ht == null ? "—" : ht, better: better || "high", note: note || "" });
+    }
+    if (a || h) {
+      row("Record", a && num(a.win_pct) ? a.win_pct : a ? recordWins(a.record) : null, h && num(h.win_pct) ? h.win_pct : h ? recordWins(h.record) : null, a && a.record, h && h.record, "high");
+      if (g.neutral) row("Win rate", a && recordWins(a.road), h && recordWins(h.road), a && a.road, h && h.road, "high", "road records, neutral site");
+      else row(g.away.abbr + " road · " + g.home.abbr + " home", a && recordWins(a.road), h && recordWins(h.home), a && a.road, h && h.home, "high");
+      if ((a && a.last10) || (h && h.last10)) row("Last 10", a && recordWins(a.last10), h && recordWins(h.last10), a && a.last10, h && h.last10, "high");
+      var fa = formText(la, 5), fh = formText(lh, 5);
+      if (fa || fh) row("Last 5 games", fa && fa.v, fh && fh.v, fa && fa.text, fh && fh.text, "high");
+      var low = g.sport === "nhl" || g.sport === "mlb" ? 2 : 1, unit = unitOf(g.sport);
+      row("Scored per game", a && a.scored, h && h.scored, a && num(a.scored) ? fixed(a.scored, low) : null, h && num(h.scored) ? fixed(h.scored, low) : null, "high");
+      row("Allowed per game", a && a.allowed, h && h.allowed, a && num(a.allowed) ? fixed(a.allowed, low) : null, h && num(h.allowed) ? fixed(h.allowed, low) : null, "low");
+      if (a && h && num(a.scored) && num(a.allowed) && num(h.scored) && num(h.allowed)) row("Scoring margin", a.scored - a.allowed, h.scored - h.allowed, (a.scored - a.allowed > 0 ? "+" : "") + fixed(a.scored - a.allowed, low), (h.scored - h.allowed > 0 ? "+" : "") + fixed(h.scored - h.allowed, low), "high", unit);
+      if ((a && num(a.rating)) || (h && num(h.rating))) row("Rating", a && a.rating, h && h.rating, a && num(a.rating) ? fixed(a.rating, 1) + (num(a.place) ? " · #" + a.place : "") : null, h && num(h.rating) ? fixed(h.rating, 1) + (num(h.place) ? " · #" + h.place : "") : null, "high");
+      if ((a && a.streak) || (h && h.streak)) row("Streak", null, null, a && a.streak, h && h.streak, "none");
+    }
+    function rest(list) {
+      if (!list || !list.length) return null;
+      var last = list[list.length - 1][0];
+      var d = Math.round((Date.parse(etDay(g.start_utc)) - Date.parse(last)) / 864e5);
+      return isFinite(d) ? d : null;
+    }
+    var ra = rest(la), rh = rest(lh);
+    if (ra != null || rh != null) row("Days since last game", ra, rh, ra == null ? null : String(ra), rh == null ? null : String(rh), "high");
+
+    var goalies = (g.drivers || []).map(function (d) { return typeof d === "string" ? /^G: ([A-Z0-9]{2,5}) (.+?) \((\w+)(?:, GSAx60=([+-]?\d+(?:\.\d+)?))?\)/.exec(d) : null; }).filter(Boolean);
+    var ga = goalies.filter(function (x) { return x[1] === g.away.abbr; })[0], gh = goalies.filter(function (x) { return x[1] === g.home.abbr; })[0];
+    if (ga || gh) {
+      var va = ga && ga[4] != null ? Number(ga[4]) : null, vh = gh && gh[4] != null ? Number(gh[4]) : null;
+      row("Goalie GSAx/60", va, vh, ga ? ga[2] + (va == null ? "" : " " + (va > 0 ? "+" : "") + fixed(va, 2)) : null, gh ? gh[2] + (vh == null ? "" : " " + (vh > 0 ? "+" : "") + fixed(vh, 2)) : null, "high", "expected goalies");
+    }
+    var weather = (g.context_chips || []).filter(function (c) { return c.kind === "weather"; })[0];
+
+    if (!rows.length && !weather) return "";
+    var body = rows.map(function (r) {
+      var adv = "", cls = "even";
+      if (r.better !== "none" && num(r.av) && num(r.hv)) {
+        var diff = r.hv - r.av;
+        if (Math.abs(diff) < 1e-9) adv = "Even";
+        else {
+          var homeBetter = r.better === "low" ? diff < 0 : diff > 0;
+          adv = (homeBetter ? g.home.abbr : g.away.abbr) + " edge";
+          cls = "edge";
+        }
+      }
+      var max = Math.max(Math.abs(num(r.av) ? r.av : 0), Math.abs(num(r.hv) ? r.hv : 0)) || 1;
+      var wa = num(r.av) ? Math.max(4, 100 * Math.abs(r.av) / max) : 0, wh = num(r.hv) ? Math.max(4, 100 * Math.abs(r.hv) / max) : 0;
+      if (r.label === "Record" || /road|Last/.test(r.label)) { wa = num(r.av) ? Math.max(4, 100 * r.av) : 0; wh = num(r.hv) ? Math.max(4, 100 * r.hv) : 0; }
+      return '<div class="h2h-row"><div class="h2h-val away"><b>' + esc(r.at) + '</b><span class="h2h-track"><i class="h2h-bar away" style="width:' + wa.toFixed(0) + '%"></i></span></div>' +
+        '<div class="h2h-mid"><span>' + esc(r.label) + "</span>" + (adv ? '<small class="h2h-adv ' + cls + '">' + esc(adv) + "</small>" : r.note ? '<small class="muted">' + esc(r.note) + "</small>" : "") + "</div>" +
+        '<div class="h2h-val home"><b>' + esc(r.ht) + '</b><span class="h2h-track"><i class="h2h-bar home" style="width:' + wh.toFixed(0) + '%"></i></span></div></div>';
+    }).join("");
+    var missing = [];
+    if (!la || !lh) missing.push("game logs");
+    if (!weather && (g.sport === "nfl" || g.sport === "ncaaf")) missing.push("weather");
+    return '<section class="analysis-card h2h"><div class="analysis-heading"><h3>Matchup breakdown</h3><span class="muted small">' + esc(g.away.abbr) + " vs " + esc(g.home.abbr) + "</span></div>" +
+      '<div class="h2h-head"><span>' + teamBadge(g.sport, g.away.abbr, true) + " <b>" + esc(g.away.abbr) + "</b></span><span><b>" + esc(g.home.abbr) + "</b> " + teamBadge(g.sport, g.home.abbr, true) + "</span></div>" +
+      body + (weather ? '<p class="small h2h-weather">Weather: ' + esc(weather.text) + "</p>" : "") +
+      '<p class="muted small">Season stats from the published team file' + (la && lh ? ", recent form and rest from each team's game log" : "") + "." + (missing.length ? " Not published for this game: " + missing.join(", ") + "." : "") + "</p></section>";
+  }
+
+  function scoreNow(g) {
+    if (isFinal(g)) return { a: g.result.away_score, h: g.result.home_score, text: "Final" + (/OT|SO/i.test(g.result.end_type || "") ? " " + g.result.end_type : ""), final: true };
+    if (g.now && num(g.now.a) && num(g.now.h)) return { a: g.now.a, h: g.now.h, text: String(g.now.text || "In progress").replace(" - ", " "), final: g.now.state === "post" };
+    return null;
+  }
+  // Share of regulation played, only when the clock text says so. Null when it can't be read.
+  function gameFraction(g, text, final) {
+    if (final) return 1;
+    var s = String(text || ""), sport = g.sport;
+    if (/halftime/i.test(s)) return 0.5;
+    var periods = sport === "nhl" ? 3 : sport === "ncaab" || sport === "cbb" ? 2 : 4;
+    var plen = sport === "nfl" || sport === "ncaaf" || sport === "cfb" ? 15 : sport === "nba" ? 12 : sport === "nhl" ? 20 : sport === "ncaab" || sport === "cbb" ? 20 : 0;
+    if (sport === "mlb") {
+      var inn = /(top|bot|bottom|mid|middle|end)\s*(\d+)/i.exec(s);
+      if (!inn) return null;
+      var half = /top/i.test(inn[1]) ? 0 : /end/i.test(inn[1]) ? 1 : 0.5;
+      return Math.min(1, (Number(inn[2]) - 1 + half) / 9);
+    }
+    if (!plen) return null;
+    if (/\bOT\b|overtime|shootout/i.test(s)) return 1;
+    var p = /(\d+)(?:st|nd|rd|th)/i.exec(s);
+    if (!p) return null;
+    var idx = Number(p[1]);
+    if (idx < 1 || idx > periods) return null;
+    var c = /(\d+):(\d\d)/.exec(s), left;
+    if (c) left = Number(c[1]) + Number(c[2]) / 60;
+    else if (/^end of/i.test(s.trim())) left = 0;
+    else return null;
+    return Math.max(0, Math.min(1, ((idx - 1) * plen + (plen - left)) / (periods * plen)));
+  }
+  function oneScore(sport) { return sport === "nfl" || sport === "ncaaf" || sport === "cfb" ? 8 : sport === "nhl" || sport === "mlb" ? 1 : 3; }
+
+  function trackPill(tone, text) { return '<span class="track-pill ' + tone + '">' + esc(text) + "</span>"; }
+
+  function liveTracker(g, compact) {
+    var sc = scoreNow(g);
+    if (!sc) return "";
+    var n = numbers(g), p = g.proj || {}, unit = unitOf(g.sport), tight = oneScore(g.sport);
+    var margin = sc.h - sc.a, total = sc.a + sc.h;
+    var frac = gameFraction(g, sc.text, sc.final);
+    var pills = [];
+    if (num(n.line)) {
+      var cover = margin + n.line; // > 0 home side of the market spread is covering
+      var who = cover > 0 ? g.home.abbr : g.away.abbr;
+      if (Math.abs(cover) < 0.001) pills.push(trackPill("tight", "Spread tied"));
+      else if (Math.abs(cover) <= tight) pills.push(trackPill("tight", who + " covering by " + lineFmt(Math.abs(cover)) + " · tight"));
+      else pills.push(trackPill("good", who + " covering by " + lineFmt(Math.abs(cover))));
+    }
+    if (num(n.margin)) {
+      var dm = margin - n.margin;
+      var leader = dm > 0 ? g.home.abbr : g.away.abbr;
+      if (Math.abs(dm) <= tight) pills.push(trackPill("tight", "Margin within " + lineFmt(Math.abs(dm)) + " of model"));
+      else pills.push(trackPill("flat", leader + " " + lineFmt(Math.abs(dm)) + " " + unit + " better than model margin"));
+    }
+    if (num(n.tline)) {
+      if (total > n.tline) pills.push(trackPill("good", "Over " + lineFmt(n.tline) + " already"));
+      else if (sc.final) pills.push(trackPill(n.tline - total <= tight ? "tight" : "bad", "Under " + lineFmt(n.tline) + " by " + lineFmt(n.tline - total)));
+      else if (frac != null && frac >= 0.08) {
+        var pace = total / frac, gap = pace - n.tline;
+        if (Math.abs(gap) <= tight) pills.push(trackPill("tight", "Pace " + fixed(pace, 1) + " · tight to " + lineFmt(n.tline)));
+        else if (gap > 0) pills.push(trackPill("good", "Pace " + fixed(pace, 1) + " · over pace"));
+        else pills.push(trackPill("bad", "Pace " + fixed(pace, 1) + " · behind pace"));
+      } else pills.push(trackPill("flat", total + " scored · line " + lineFmt(n.tline)));
+    }
+    var flags = watchFlags(g).filter(function (b) { return b.status === "open" || sc.final || b.status; });
+    var flagHtml = flags.slice(0, 2).map(function (b) {
+      var status = "", tone = "flat";
+      if (b.market === "total" && num(b.line)) {
+        var over = String(b.side).toLowerCase() === "over";
+        if (over) { status = total > b.line ? "already over" : sc.final ? "finished under" : "needs " + lineFmt(b.line - total + 0.01) + " more"; tone = total > b.line ? "good" : sc.final ? "bad" : "tight"; }
+        else { status = total > b.line ? (sc.final ? "finished over" : "already over the line") : sc.final ? "stayed under" : "still under"; tone = total > b.line ? "bad" : sc.final ? "good" : "tight"; }
+      } else if (b.market === "spread" && num(b.line)) {
+        var sideHome = b.side === g.home.abbr, m = sideHome ? margin : -margin, c = m + b.line;
+        status = Math.abs(c) < 0.001 ? "push so far" : (c > 0 ? "covering" : "behind") + " by " + lineFmt(Math.abs(c));
+        tone = Math.abs(c) < 0.001 || Math.abs(c) <= tight ? "tight" : c > 0 ? "good" : "bad";
+      } else if (b.market === "moneyline") {
+        var sideHome2 = b.side === g.home.abbr, m2 = sideHome2 ? margin : -margin;
+        status = m2 > 0 ? "ahead" : m2 < 0 ? "behind" : "tied";
+        tone = m2 > 0 ? "good" : m2 < 0 ? (Math.abs(m2) <= tight ? "tight" : "bad") : "tight";
+      }
+      return '<div class="track-flag"><span class="gtag watch">Price Watch</span><span>' + esc(pickName(b)) + " " + american(b.price) + " · " + esc(b.book || "") + "</span>" + (status ? trackPill(tone, status) : "") + "</div>";
+    }).join("");
+    var pa = num(p.away_score) ? p.away_score : num(p.margin_home) && num(p.total) ? (p.total - p.margin_home) / 2 : null;
+    var ph = num(p.home_score) ? p.home_score : num(p.margin_home) && num(p.total) ? (p.total + p.margin_home) / 2 : null;
+    var proj = num(pa) && num(ph) ? fixed(pa, 1) + " – " + fixed(ph, 1) : "—";
+    return '<div class="tracker' + (compact ? " compact" : "") + '"><div class="tracker-top"><span class="tracker-clock">' + esc(sc.final ? sc.text : "Live · " + sc.text) + '</span><span class="tracker-score"><b>' + esc(g.away.abbr) + " " + sc.a + "</b><span>–</span><b>" + sc.h + " " + esc(g.home.abbr) + '</b></span><span class="tracker-proj">Projected ' + esc(proj) + "</span></div>" +
+      (pills.length ? '<div class="track-pills">' + pills.join("") + "</div>" : "") + flagHtml + "</div>";
+  }
+
+  function watchlistStrip() {
+    var list = allKnownGames().filter(function (g) { return state.saved[gameKey(g)]; });
+    if (!list.length) return "";
+    list.sort(function (a, b) { return (Date.parse(a.start_utc) || 0) - (Date.parse(b.start_utc) || 0); });
+    return '<section class="watchstrip" aria-label="My watchlist"><div class="watchstrip-head"><h2>My Watchlist</h2><span class="muted small">' + list.length + (list.length === 1 ? " game" : " games") + '</span></div><div class="watchstrip-row">' +
+      list.map(function (g) {
+        var sc = scoreNow(g), n = numbers(g), live = !isFinal(g) && started(g);
+        var when = sc ? (sc.final ? "Final " : "") + sc.a + "–" + sc.h : live ? "Live" : when0(g);
+        var line = num(n.line) ? favLine(g, n.line) : num(n.tline) ? "O/U " + lineFmt(n.tline) : "";
+        return '<div class="watchchip">' + jumpBtn(g, "watchchip-main", '<span class="watchchip-logos">' + teamBadge(g.sport, g.away.abbr, true) + teamBadge(g.sport, g.home.abbr, true) + '</span><span class="watchchip-text"><b>' + esc(matchupName(g)) + "</b><small>" + esc(when) + (line ? " · " + esc(line) : "") + "</small></span>", "Open " + matchupName(g)) +
+          '<button type="button" class="watchchip-x" data-act="save" data-id="' + esc(gameKey(g)) + '" aria-label="Unpin ' + esc(matchupName(g)) + '">×</button></div>';
+      }).join("") + "</div></section>";
+  }
+  function when0(g) {
+    var t = etClock(g.start_utc);
+    var day = etDay(g.start_utc), today = etDay(Date.now());
+    if (day && today && day !== today) {
+      try { return new Intl.DateTimeFormat("en-US", { timeZone: "America/New_York", weekday: "short" }).format(new Date(g.start_utc)) + " " + t; } catch (e) { return t; }
+    }
+    return t ? t + " ET" : (g.start_time_et || "");
+  }
+
+  function sideQuoteLabel(g, m, k, q) {
+    var L = m.side_labels || {};
+    if (m.market === "moneyline") return (L[k] || "") + " " + american(q.price);
+    if (m.market === "spread") return (L[k] || "") + " " + spreadFmt(q.line) + " " + american(q.price);
+    return (k === "a" ? "Over " : "Under ") + lineFmt(q.line) + " " + american(q.price);
+  }
+  function quoteBetter(m, k, a, b) {
+    // positive if a is better for the bettor than b
+    if (m.market !== "moneyline" && num(a.line) && num(b.line) && a.line !== b.line) {
+      var aLineBetter = m.market === "total" && k === "a" ? a.line < b.line : a.line > b.line;
+      return aLineBetter ? 1 : -1;
+    }
+    return (americanToDecimal(a.price) || 0) - (americanToDecimal(b.price) || 0);
+  }
+  function bestLineRows() {
+    var market = state.shopMarket || "all", rows = [];
+    slateUpcoming().forEach(function (g) {
+      (g.markets || []).forEach(function (m) {
+        if (market !== "all" && m.market !== market) return;
+        if (m.market === "total" && !totalOrderKnown(m)) return;
+        var books = (m.books || []).filter(function (b) { return b && !b.stale && b.a && b.b && num(b.a.price) && num(b.b.price); });
+        if (m.market !== "moneyline") {
+          // Drop alternate lines that sit far from the consensus number; they are not the same bet.
+          var mid = num((m.consensus || {}).line) ? m.consensus.line : null;
+          if (mid == null) {
+            var lines = books.map(function (b) { return b.b.line; }).filter(num).sort(function (x, y) { return x - y; });
+            mid = lines.length ? lines[Math.floor(lines.length / 2)] : null;
+          }
+          var lim = g.sport === "nhl" || g.sport === "mlb" ? 1.5 : 3;
+          if (num(mid)) books = books.filter(function (b) { return num(b.b.line) && Math.abs(b.b.line - mid) <= lim && (m.market !== "spread" || !num(b.a.line) || Math.abs(b.a.line + b.b.line) < 0.01); });
+        }
+        if (books.length < 2) return;
+        ["a", "b"].forEach(function (k) {
+          var qs = books.filter(function (b) { return m.market === "moneyline" || num(b[k].line); }).map(function (b) { return { book: b.book, line: b[k].line, price: b[k].price }; });
+          if (qs.length < 2) return;
+          var sorted = qs.slice().sort(function (x, y) { return quoteBetter(m, k, y, x); });
+          var best = sorted[0], worst = sorted[sorted.length - 1];
+          var lineGap = m.market !== "moneyline" && num(best.line) && num(worst.line) ? Math.abs(best.line - worst.line) : 0;
+          var db = americanToDecimal(best.price), dw = americanToDecimal(worst.price);
+          var payGap = db && dw ? (db - dw) * 100 : 0; // extra dollars returned per $100 at the same line
+          if (lineGap < 0.01 && Math.abs(payGap) < 0.5 && best.price === worst.price) return;
+          var score = lineGap * 100 + Math.max(0, payGap);
+          var saved = lineGap >= 0.01 ? lineFmt(lineGap) + (Math.abs(lineGap) === 1 ? " pt" : " pts") + (m.market === "total" ? " on the total" : "") + (Math.abs(best.price - worst.price) >= 1 && best.line !== worst.line ? "" : "") : "$" + fixed(Math.max(0, payGap), 2) + " per $100";
+          rows.push({ g: g, m: m, k: k, best: best, worst: worst, score: score, saved: saved, n: qs.length });
+        });
+      });
+    });
+    return rows.sort(function (a, b) { return b.score - a.score; });
+  }
+  function bestLinesBlock() {
+    var rows = bestLineRows(), market = state.shopMarket || "all";
+    var filters = '<div class="seg" role="group" aria-label="Market">' + [["all", "All"], ["moneyline", "ML"], ["spread", "Spread"], ["total", "Total"]].map(function (x) {
+      return '<button type="button" data-act="shop-market" data-k="' + x[0] + '" aria-pressed="' + (market === x[0]) + '">' + x[1] + "</button>";
+    }).join("") + "</div>";
+    var body = rows.length ? '<ol class="shop-list">' + rows.slice(0, state.open.shopAll ? 40 : 8).map(function (r) {
+      var g = r.g;
+      return "<li>" + jumpBtn(g, "shop-row", '<span class="shop-game">' + sportTag(g.sport) + "<b>" + esc(matchupName(g)) + "</b><small>" + esc(marketLabel(r.m.market)) + " · " + esc(when0(g)) + "</small></span>" +
+        '<span class="shop-prices"><span class="shop-best-book"><b>' + esc(sideQuoteLabel(g, r.m, r.k, r.best)) + "</b><small>" + esc(r.best.book) + "</small></span>" +
+        '<span class="shop-worst"><b>' + esc(sideQuoteLabel(g, r.m, r.k, r.worst)) + "</b><small>" + esc(r.worst.book) + " · lowest of " + r.n + "</small></span></span>" +
+        '<span class="shop-gap">' + esc(r.saved) + "</span>", "Open " + matchupName(g)) + "</li>";
+    }).join("") + "</ol>" + (rows.length > 8 ? '<button type="button" class="btn" data-act="open" data-id="shopAll">' + (state.open.shopAll ? "Show fewer" : "Show all " + rows.length) + "</button>" : "") : '<p class="muted small">No book-to-book gaps on the upcoming games right now.</p>';
+    return '<section class="pulse bestlines" aria-label="Best lines"><div class="pulse-head"><div><p class="eyebrow">Line shopper</p><h2>Best Lines</h2></div>' + filters + "</div>" +
+      '<p class="muted small">Biggest gaps between sportsbooks on upcoming games. Best price in green, compared with the lowest price among the books shown.</p>' + body + "</section>";
+  }
+  function pulseToggle() {
+    var v = state.pulseView === "lines" ? "lines" : "story";
+    return '<div class="seg pulse-toggle" role="group" aria-label="Slate view">' + [["story", "Storylines"], ["lines", "Best Lines"]].map(function (x) {
+      return '<button type="button" data-act="pulse-view" data-k="' + x[0] + '" aria-pressed="' + (v === x[0]) + '">' + x[1] + "</button>";
+    }).join("") + "</div>";
   }
 
   if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", boot);

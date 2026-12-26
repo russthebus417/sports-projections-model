@@ -387,3 +387,79 @@ button.pulse-item:hover, button.pulse-item:focus-visible { background: color-mix
 .slip-stub.s1, .slip-stub.s2, .slip-stub.s3, .slip-stub.s4, .slip-stub.s5 { color: #fff; } .slip-stub[class*=" s"] small { color: rgba(255, 255, 255, .92); }
 .slip-stub em { font-style: normal; font-weight: 700; font-size: .8rem; margin-bottom: 7px; }
 .strength-key { display: flex; align-items: center; gap: 4px; margin: 0 0 12px; color: var(--muted); font-size: .82rem; } .strength-key i { width: 26px; height: 9px; border-radius: 2px; } .strength-key span:first-child { margin-right: 4px; } .strength-key span:last-child { margin-left: 4px; }
+
+/* Site upgrades: watchlist strip, best lines, intraday chart, matchup breakdown, live tracker */
+.seg { display: inline-flex; gap: 2px; padding: 3px; border-radius: 999px; background: var(--sunk); border: 1px solid var(--line); }
+.seg button { min-height: 32px; padding: 0 12px; border-radius: 999px; font-size: .82rem; font-weight: 650; color: var(--muted); }
+.seg button[aria-pressed="true"] { background: var(--paper); color: var(--ink); box-shadow: 0 1px 2px rgba(0,0,0,.12); }
+.pulse-toggle { margin: 2px 0 10px; }
+
+.watchstrip { margin: 0 0 12px; }
+.watchstrip-head { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; }
+.watchstrip-head h2 { margin: 0 0 8px; font-size: 1rem; }
+.watchstrip-row { display: flex; gap: 8px; overflow-x: auto; padding: 2px 2px 8px; scroll-snap-type: x proximity; -webkit-overflow-scrolling: touch; }
+.watchchip { flex: none; display: flex; align-items: stretch; border: 1px solid var(--line); border-radius: 12px; background: var(--paper); scroll-snap-align: start; max-width: 260px; }
+.watchchip-main { display: flex; align-items: center; gap: 8px; padding: 8px 4px 8px 10px; min-width: 0; }
+.watchchip-logos { display: flex; }
+.watchchip-logos .own-img + .own-img, .watchchip-logos .team-badge + .team-badge, .watchchip-logos > * + * { margin-left: -6px; }
+.watchchip-text { display: grid; min-width: 0; }
+.watchchip-text b { font-size: .86rem; white-space: nowrap; }
+.watchchip-text small { color: var(--muted); font-size: .74rem; white-space: nowrap; }
+.watchchip-x { width: 34px; font-size: 1.15rem; color: var(--muted); border-left: 1px solid var(--line); text-align: center; }
+
+.shop-list { display: grid; gap: 8px; margin-top: 10px; }
+.shop-row { width: 100%; display: grid; grid-template-columns: minmax(0, 1.1fr) minmax(0, 1.4fr) auto; gap: 8px; align-items: center; padding: 10px; border: 1px solid var(--line); border-radius: 12px; background: var(--paper); }
+.shop-game, .shop-prices, .shop-best-book, .shop-worst { display: grid; gap: 2px; min-width: 0; }
+.shop-game b, .shop-prices b { font-size: .9rem; }
+.shop-game small, .shop-prices small { color: var(--muted); font-size: .74rem; }
+.shop-prices { grid-template-columns: 1fr 1fr; gap: 8px; }
+.shop-best-book b { color: var(--good); }
+.shop-gap { font-size: .78rem; font-weight: 700; color: var(--ink); text-align: right; max-width: 92px; }
+@media (max-width: 520px) {
+  .shop-row { grid-template-columns: minmax(0, 1fr) auto; }
+  .shop-prices { grid-column: 1 / -1; }
+}
+
+.intraday-top { margin: 4px 0 6px; }
+.delta-pill { display: inline-flex; padding: 3px 9px; border-radius: 999px; font-size: .78rem; font-weight: 700; background: var(--sunk); color: var(--muted); }
+.delta-pill.rise { color: var(--good); background: var(--wash); }
+.delta-pill.fall { color: var(--bad); background: color-mix(in srgb, var(--bad) 12%, var(--paper)); }
+.intraday-plot { width: 100%; height: auto; display: block; margin-top: 6px; }
+.intraday-plot .lline { fill: none; stroke: var(--blue); stroke-width: 2.4; stroke-linecap: round; stroke-linejoin: round; }
+.intraday-plot .laxis { stroke: var(--line); }
+.intraday-plot .lopen { stroke: var(--line2); stroke-dasharray: 4 4; }
+.intraday-plot .lp { fill: var(--blue); }
+.intraday-plot .lp.open { fill: var(--paper); stroke: var(--blue); stroke-width: 2; }
+.intraday-plot .lp.live, .intraday-plot .lp.now { fill: var(--ink); }
+.intraday-plot .lt { fill: var(--muted); font-size: 11px; }
+.intraday-plot .lv { fill: var(--ink); font-size: 12px; font-weight: 700; }
+
+.h2h-head { display: flex; justify-content: space-between; align-items: center; margin: 6px 0 4px; font-size: .86rem; }
+.h2h-head span { display: inline-flex; align-items: center; gap: 6px; }
+.h2h-row { display: grid; grid-template-columns: minmax(0, 1fr) 108px minmax(0, 1fr); gap: 8px; align-items: center; padding: 7px 0; border-top: 1px solid var(--line); }
+.h2h-val { display: grid; gap: 4px; min-width: 0; }
+.h2h-val b { font-size: .84rem; overflow-wrap: anywhere; }
+.h2h-val.away { text-align: left; }
+.h2h-val.home { text-align: right; }
+.h2h-track { display: block; height: 6px; border-radius: 99px; background: var(--sunk); position: relative; overflow: hidden; }
+.h2h-bar { display: block; height: 100%; border-radius: 99px; }
+.h2h-val.away .h2h-bar { background: #3b6998; }
+.h2h-val.home .h2h-bar { margin-left: auto; background: #6d5ba8; }
+.h2h-mid { text-align: center; display: grid; gap: 1px; font-size: .74rem; color: var(--muted); }
+.h2h-adv.edge { color: var(--good); font-weight: 700; }
+.h2h-weather { margin-top: 8px; }
+
+.tracker { margin: 8px 12px 12px; padding: 10px; border: 1px solid var(--line); border-radius: 12px; background: var(--sunk); }
+.analyzer .tracker { margin: 8px 0 12px; }
+.tracker-top { display: flex; flex-wrap: wrap; align-items: baseline; gap: 6px 12px; }
+.tracker-clock { font-size: .76rem; font-weight: 750; letter-spacing: .03em; text-transform: uppercase; color: var(--muted); }
+.tracker-score { display: inline-flex; gap: 6px; font-size: 1rem; }
+.tracker-proj { margin-left: auto; font-size: .8rem; color: var(--muted); }
+.track-pills { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; }
+.track-pill { display: inline-flex; padding: 3px 8px; border-radius: 999px; font-size: .74rem; font-weight: 700; background: var(--paper); border: 1px solid var(--line); color: var(--muted); }
+.track-pill.good { color: var(--good); border-color: color-mix(in srgb, var(--good) 45%, var(--line)); }
+.track-pill.tight { color: var(--warn); border-color: color-mix(in srgb, var(--warn) 45%, var(--line)); background: var(--warn-wash); }
+.track-pill.bad { color: var(--bad); border-color: color-mix(in srgb, var(--bad) 45%, var(--line)); }
+.track-flag { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin-top: 8px; font-size: .8rem; }
+.shop-game .sport-tag { justify-self: start; width: max-content; }
+.shop-row { align-items: start; }
