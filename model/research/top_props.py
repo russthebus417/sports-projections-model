@@ -1,21 +1,15 @@
-import json, subprocess, time, re
-from datetime import datetime, timezone
-import props, team_stats
-subprocess.run("git fetch -q origin model-data && git show FETCH_HEAD:dashboard.json > /tmp/dash.json", shell=True, check=True)
-d = json.load(open("/tmp/dash.json")); print("PROP dash", d["meta"]["date"], len(d["slate"]))
-if not any(g["sport"] == "nhl" for g in d["slate"]):
-    from zoneinfo import ZoneInfo
-    for u in d["upcoming"]:
-        t = datetime.strptime(u["start_time_et"].replace(" ET", "") + " 2026", "%a %b %d %I:%M %p %Y").replace(tzinfo=ZoneInfo("America/New_York")); a, h = u["matchup"].split(" @ ")
-        d["slate"].append({**u, "start_utc": t.astimezone(timezone.utc).isoformat(), "away": {"abbr": a, "name": a}, "home": {"abbr": h, "name": h}, "result": None, "proj": {}, "markets": []})
-    json.dump(d, open("/tmp/dash.json", "w"))
-t = time.time(); props.main(["--dashboard", "/tmp/dash.json", "--out", "/tmp/props.json", "--results", "/tmp/res.json"]); print("PROP secs", round(time.time() - t))
-team_stats.main(["--out", "/tmp/teams.json"])
-p = json.load(open("/tmp/props.json"))
-for sp in ("nba", "nfl", "nhl"):
-    rows = [r for k, g in p["games"].items() if k.startswith(sp) for r in g.values()]
-    print("PROP", sp, "games", sum(k.startswith(sp) for k in p["games"]), "players", len(rows), "with last ten", sum(any(m.get("l10") for m in r["stats"].values()) for r in rows))
-print("PROP top", json.dumps(p["top"])[:3000])
-for name in ("props", "teams", "dash"):
-    s = open(f"/tmp/{name}.json").read(); s = json.dumps(json.loads(s), separators=(",", ":")); print("PROP size", name, len(s))
-    for i in range(0, len(s), 4000): print("BLOB", name, s[i:i + 4000].encode().hex())
+import json, requests
+O = {"Origin": "https://russthebus417.github.io", "Referer": "https://russthebus417.github.io/", "User-Agent": "Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.0 Mobile/15E148 Safari/604.1", "Accept": "*/*"}
+U = {"espn_score": "https://site.api.espn.com/apis/site/v2/sports/basketball/nba/scoreboard?dates=20261225", "espn_nfl": "https://site.api.espn.com/apis/site/v2/sports/football/nfl/scoreboard?dates=20261225",
+ "espn_inj": "https://site.api.espn.com/apis/site/v2/sports/basketball/nba/injuries",
+ "an_nba": "https://api.actionnetwork.com/web/v2/scoreboard/nba?bookIds=15,30,49,68,69,71,75&date=20261226&periods=event",
+ "an_props": "https://api.actionnetwork.com/web/v2/scoreboard/nba/markets?customPickTypes=core_bet_type_27_points&date=20261226",
+ "raw": "https://raw.githubusercontent.com/russthebus417/sports-projections-model/model-data/dashboard.json?v=1"}
+for k, u in U.items():
+    r = requests.get(u, headers=O, timeout=30); h = r.headers
+    print("PROP", k, r.status_code, len(r.content), {x: h.get(x) for x in ("access-control-allow-origin", "access-control-allow-credentials", "cache-control", "age", "vary", "x-cache")})
+s = requests.get(U["espn_score"], headers=O, timeout=30).json()["events"]
+for e in s: c = e["competitions"][0]; print("PROP ev", e["id"], json.dumps(c["status"])[:260], [(x["homeAway"], x["team"]["abbreviation"], x["score"]) for x in c["competitors"]])
+j = requests.get(U["an_nba"], headers=O, timeout=30).json(); g = j["games"][0]
+print("PROP an", list(g), json.dumps({k: g.get(k) for k in ("id", "status", "start_time", "away_team_id", "home_team_id")})); m = g.get("markets") or {}
+print("PROP anm", list(m), json.dumps(m)[:1800])
