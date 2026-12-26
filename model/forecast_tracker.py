@@ -71,7 +71,7 @@ def update(dashboard,ledger,now):
             r={"sport":g["sport"],"teams":list(teams(g)),"start_utc":g["start_utc"],"metrics":{}}
             records[k]=r
         for m,v in complete.items():
-            r["metrics"].setdefault(m,{**v,"captured_at":g["snapshot_captured_at"],"recorded_at":now.isoformat()})
+            r["metrics"].setdefault(m,{**v,"captured_at":g["snapshot_captured_at"],"recorded_at":now.isoformat(),"model_version":g.get("model_version") or "unrecorded"})
     # The official actual result may be corrected; forecasts are immutable.
     for g in (dashboard.get("slate") or [])+(dashboard.get("recent") or []):
         r=records.get(key(g)); actual=g.get("result") or {}
@@ -79,7 +79,7 @@ def update(dashboard,ledger,now):
         start=iso(g.get("start_utc")); h,a=actual.get("home_score"),actual.get("away_score")
         if start and now>=start and finite(h) and finite(a) and h>=0 and a>=0:
             r["result"]={"home":h,"away":a}
-    acc={}; pending={}; studies={}
+    acc={}; pending={}; studies={}; versions={}
     for r in records.values():
         sport=r["sport"]; result=r.get("result")
         if not result:
@@ -93,6 +93,13 @@ def update(dashboard,ledger,now):
             z["n"]+=1
             for k in ("model","market","calibrated"):
                 err=abs(v[k]-y); z[k]+=100*err**2 if metric=="win" else err
+            # Version is captured with the original metric; older ledger rows
+            # are deliberately not assigned a version retrospectively.
+            ver=v.get("model_version") or "unrecorded"
+            vz=versions.setdefault(sport,{}).setdefault(ver,{}).setdefault(metric,{"n":0,"model":0.,"market":0.,"experimental":0.,"calibrated":0.})
+            vz["n"]+=1
+            for name,pred in (("model",v["model"]),("market",v["market"]),("experimental",blend(v["model"],v["market"],EXPERIMENTAL_WEIGHT/100,metric=="win")),("calibrated",v["calibrated"])):
+                err=abs(pred-y); vz[name]+=100*err**2 if metric=="win" else err
             # The trial grid is fixed. Derive counterfactual forecasts solely from
             # the immutable pregame model/market pair, never from changed weights.
             t=studies.setdefault(sport,{}).setdefault(metric,{"n":0,"errors":{str(w):0. for w in TRIAL_WEIGHTS},
@@ -109,13 +116,17 @@ def update(dashboard,ledger,now):
     for metrics in acc.values():
         for z in metrics.values():
             for k in ("model","market","calibrated"): z[k]=round(z[k]/z["n"],4)
+    for sport_versions in versions.values():
+        for metrics in sport_versions.values():
+            for z in metrics.values():
+                for k in ("model","market","experimental","calibrated"): z[k]=round(z[k]/z["n"],4)
     for metrics in studies.values():
         for t in metrics.values():
             base=t["errors"]["0"]/t["n"]
             t["gain_vs_market"]={w:round(base-e/t["n"],4) for w,e in t["errors"].items()}
             t["errors"]={w:round(e/t["n"],4) for w,e in t["errors"].items()}
     ledger["updated_at"]=now.isoformat()
-    dashboard["forecast_tracker"]={"version":1,"updated_at":now.isoformat(),"sports":acc,"pending":pending,
+    dashboard["forecast_tracker"]={"version":1,"updated_at":now.isoformat(),"sports":acc,"by_model_version":versions,"pending":pending,
                                     "recorded_games":len(records),"weight_study":{"weights":list(TRIAL_WEIGHTS),"display_weight":EXPERIMENTAL_WEIGHT,
                                     "sports":studies,"method":"fixed counterfactual blends of immutable first pregame model and market forecasts; no play selection or automatic promotion"},
                                     "method":"first complete published pregame comparison per metric; no retrospective reconstruction"}

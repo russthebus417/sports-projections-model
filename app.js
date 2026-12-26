@@ -139,26 +139,31 @@
     var order = meta.total_probability_order ||
       (meta.schema_version === "v2.4" && (!meta.dashboard_revision || meta.dashboard_revision === "v2.5-wave2") ? "under_over" : "unknown");
     meta.client_total_order = order === "under_over" ? "corrected" : order === "over_under" ? "verified" : "unknown";
-    if (order === "under_over") {
-      function swap(obj, a, b) {
-        if (!obj) return;
-        var x = obj[a]; obj[a] = obj[b]; obj[b] = x;
-      }
-      data.slate.concat(data.recent || []).forEach(function (g) {
-        (g.markets || []).forEach(function (m) {
-          if (m.market !== "total") return;
+    function swap(obj, a, b) {
+      if (!obj) return;
+      var x = obj[a]; obj[a] = obj[b]; obj[b] = x;
+    }
+    data.slate.concat(data.recent || []).forEach(function (g) {
+      // College has always exported over/under. Older pro snapshots used under/over.
+      // Explicit game metadata wins, including on carried and historical cards.
+      var gameOrder = g.total_probability_order || (/^(ncaaf|ncaab)$/.test(g.sport) ? "over_under" : order);
+      (g.markets || []).forEach(function (m) {
+        if (m.market !== "total") return;
+        var sourceOrder = m.total_probability_order || gameOrder;
+        if (sourceOrder === "under_over") {
           swap(m.model, "prob_a", "prob_b");
           swap(m.consensus, "fair_prob_a", "fair_prob_b");
           swap(m.market_informed, "prob_a", "prob_b");
-        });
+        }
+        m.total_probability_order = sourceOrder === "under_over" || sourceOrder === "over_under" ? "over_under" : "unknown";
       });
-      meta.total_probability_order = "over_under";
-    }
+      g.total_probability_order = gameOrder === "under_over" || gameOrder === "over_under" ? "over_under" : "unknown";
+    });
     return data;
   }
 
   function totalOrderKnown(m) {
-    return m.market !== "total" || state.data.meta.client_total_order !== "unknown";
+    return m.market !== "total" || (m.total_probability_order ? m.total_probability_order === "over_under" : state.data.meta.client_total_order !== "unknown");
   }
   // ---------- Straight from the public feeds ----------
   // Refresh asks ESPN for scores and Action Network for odds and props, from this device. The published file still
@@ -1826,6 +1831,16 @@
       }).join("")+'</tbody></table></div><p class="muted small">Margin and total errors are in score units. Win chance error is squared probability error × 100. Cal. = calibrated.</p>':'<p class="muted small">Waiting for the first newly recorded pregame comparisons to finish. Earlier forecasts aren’t recreated with today’s weights.</p>')+
       (wait?'<p class="muted small">'+wait+' recorded '+(wait===1?"game":"games")+' awaiting results.</p>':'')+'</section>';
   }
+  function modelVersionBlock(sport) {
+    var versions=(state.data.forecast_tracker||{}).by_model_version||{}, selected=sport==="all"?SPORTS:[sport], rows=[];
+    selected.forEach(function(s){Object.keys(versions[s]||{}).sort().forEach(function(v){
+      [["margin","Spread"],["total","Total"],["win","Winner"]].forEach(function(m){var r=versions[s][v][m[0]];if(r&&r.n) rows.push([s,v,m[1],r]);});
+    });});
+    if (!rows.length) return "";
+    return '<section class="card"><details class="more"><summary>Accuracy by model version</summary><p class="section-note">Version recorded with the first pregame forecast for each market. Older records without a saved version remain unrecorded. Lower error is better.</p><div class="table-scroll"><table class="data"><thead><tr><th>Sport / version / market</th><th>Games</th><th>Model</th><th>15% blend</th><th>Market</th></tr></thead><tbody>'+rows.map(function(x){
+      var r=x[3];return '<tr><th scope="row">'+esc(sportLabel(x[0])+" · "+x[2])+'<small>'+esc(x[1]==="unrecorded"?"Version not recorded":x[1])+'</small></th><td>'+r.n+'</td><td>'+fixed(r.model,2)+'</td><td>'+fixed(r.experimental,2)+'</td><td>'+fixed(r.market,2)+'</td></tr>';
+    }).join("")+'</tbody></table></div><p class="muted small">Spread and total use score units; winner uses squared probability error × 100. Versions may have different game samples.</p></details></section>';
+  }
   function weightStudyBlock(sport) {
     var tr=state.data.forecast_tracker||{}, study=tr.weight_study||{}, sports=study.sports||{}, weights=study.weights||TRIAL_WEIGHTS, selected=(sport==="all"?SPORTS:[sport]).filter(function(s){return sports[s]&&Object.keys(sports[s]).length;});
     var metrics=[["margin","Margin"],["total","Total"],["win","Win %"]];
@@ -2420,6 +2435,7 @@
     var sport = state.resultSport, all = allFinals(), list = all.filter(function (g) { return sport === "all" || g.sport === sport; }), html = "<h1>Results</h1>" + '<div class="rc-results-sports">' + pagePills("result-sport", sport, true) + "</div>" + safely("Results dashboard", function () { return resultsDashboard(sport); }) + '<h2 class="rc-previous">Earlier records and detailed results</h2>' + (COLLEGE[sport] ? '<section class="card"><p>We don\'t make ' + COLLEGE[sport] + " plays yet, so there's no betting record. Below is how close our number came on every game.</p></section>" : safely("Our plays", function () { return proofBlock(sport); }));
     html += safely("Model tracker", function () { return forecastTrackerBlock(sport); });
     html += safely("Weight experiment", function () { return weightStudyBlock(sport); });
+    html += safely("Model version accuracy", function () { return modelVersionBlock(sport); });
     if (COLLEGE[sport]) html += collegeRosterResults(sport);
     if (list.length) {
       html += '<h2>Picking every game</h2><section class="card"><p class="section-note">How our number did on every game from the last ' + (sport === "ncaab" ? "5 days" : "10 days" + (sport === "all" ? " (5 for college basketball)" : "")) + ', including all the ones we wouldn\'t call a play.</p><div class="table-scroll"><table class="data"><thead><tr><th></th><th>Spread</th><th>Total</th><th>Winner</th></tr></thead><tbody>' + (sport === "all" ? SPORTS : [sport]).map(function (s) {
@@ -3110,7 +3126,7 @@
   function watchFlags(g) {
     var W = (state.data && state.data.price_watch) || {}, name = matchupName(g), day = etDay(g.start_utc);
     return (W.latest || []).concat((W.early || {}).latest || []).filter(function (b) {
-      return b && b.sport === g.sport && b.matchup === name && (!b.start_utc || etDay(b.start_utc) === day);
+      return b && (b.status !== "open" || mine(b.book)) && b.sport === g.sport && b.matchup === name && (!b.start_utc || etDay(b.start_utc) === day);
     });
   }
   function moveOf(g) {
@@ -3370,8 +3386,11 @@
     var close = list.filter(function (g) { return num(numbers(g).mwin); }).sort(function (a, b) { return Math.abs(numbers(a).mwin - 0.5) - Math.abs(numbers(b).mwin - 0.5); })[0];
     var high = list.filter(function (g) { return num(numbers(g).tline) && (g.sport === "nba" || g.sport === "ncaab" || g.sport === "cbb"); }).sort(function (a, b) { return numbers(b).tline - numbers(a).tline; })[0]
       || list.filter(function (g) { return num((g.proj || {}).total); }).sort(function (a, b) { return (b.proj.total / (numbers(b).tline || b.proj.total)) - (a.proj.total / (numbers(a).tline || a.proj.total)); })[0];
-    var W = state.data.price_watch || {}, openFlags = (W.latest || []).concat((W.early || {}).latest || []).filter(function (b) { return b && b.status === "open"; });
-    var rec = W.all || {};
+    var W = state.data.price_watch || {}, openFlags = (W.latest || []).concat((W.early || {}).latest || []).filter(function (b) {
+      return b && b.status === "open" && mine(b.book) && (state.sport === "all" || b.sport === state.sport) &&
+        list.some(function (g) { return g.sport === b.sport && matchupName(g) === b.matchup && (!b.start_utc || etDay(b.start_utc) === etDay(g.start_utc)); });
+    });
+    var rec = state.sport === "all" ? W.all || {} : (W.by_sport || {})[state.sport] || {};
     function findFlag(b) { return list.concat(games()).filter(function (g) { return g.sport === b.sport && matchupName(g) === b.matchup; })[0]; }
     var html = '<section class="pulse" aria-label="Slate pulse"><div class="pulse-head"><div><p class="eyebrow">Slate pulse</p><h2>Today\'s storylines</h2></div><div class="pulse-counts">' +
       '<span class="pc-total"><b>' + list.length + "</b> games</span>" + sportList().filter(function (s) { return bySport[s]; }).map(function (s) { return '<span class="sport-tag" style="--sport:' + sportStyle(s)[1] + '">' + esc(sportStyle(s)[0]) + " " + bySport[s] + "</span>"; }).join("") + "</div></div>";
@@ -3386,11 +3405,11 @@
       var txt = useSpread ? favLine(g, mv.spread_open) + " → " + favLine(g, n.line) : "Total " + lineFmt(mv.total_open) + " → " + lineFmt(n.tline);
       return "<li>" + jumpBtn(g, "pulse-item", sportTag(g.sport) + '<span class="pi-main"><b>' + matchupLinks(g) + "</b><small>" + esc(txt) + '</small></span><b class="pi-num">' + (d > 0 ? "▲" : "▼") + " " + lineFmt(Math.abs(d)) + "</b>") + "</li>";
     }).join("") + "</ul>" : '<p class="muted small">No lines have moved since they opened.</p>') + "</div>";
-    html += '<div class="pulse-card watch"><h3>Price Watch</h3><div class="pw-kpis"><div><b>' + (num(W.open) ? W.open : openFlags.length) + "</b><span>open flags</span></div><div><b>" + (num(rec.w) ? rec.w : 0) + "-" + (num(rec.l) ? rec.l : 0) + (rec.p ? "-" + rec.p : "") + "</b><span>graded record</span></div><div><b>" + (num(rec.roi) ? signedPct(rec.roi, 1) : "—") + "</b><span>return</span></div></div>" +
+    html += '<div class="pulse-card watch"><h3>Price Watch</h3><div class="pw-kpis"><div><b>' + openFlags.length + "</b><span>shown open flags</span></div><div><b>" + (num(rec.w) ? rec.w : 0) + "-" + (num(rec.l) ? rec.l : 0) + (rec.p ? "-" + rec.p : "") + "</b><span>graded record (all books)</span></div><div><b>" + (num(rec.roi) ? signedPct(rec.roi, 1) : "—") + "</b><span>return</span></div></div>" +
       (openFlags.length ? '<ul class="pulse-list">' + openFlags.slice(0, 3).map(function (b) {
         var g = findFlag(b), inner = sportTag(b.sport) + '<span class="pi-main"><b>' + (g ? matchupLinks(g) : esc(b.matchup)) + "</b><small>" + esc(pickName(b)) + " " + american(b.price) + " · " + esc(b.book || "") + "</small></span>";
         return "<li>" + (g ? jumpBtn(g, "pulse-item", inner) : '<span class="pulse-item">' + inner + "</span>") + "</li>";
-      }).join("") + "</ul>" : '<p class="muted small">No open Price Watch flags right now.</p>') + '<p class="muted small">Tracked results only; a small sample is not proof.</p></div>';
+      }).join("") + "</ul>" : '<p class="muted small">No open Price Watch flags for this selection.</p>') + '<p class="muted small">Tracked results only; a small sample is not proof.</p></div>';
     html += '<div class="pulse-card"><h3>Quick reads</h3><ul class="pulse-list">' +
       (close ? "<li>" + jumpBtn(close, "pulse-item", '<span class="pi-ico">⚖️</span><span class="pi-main"><b>Closest game</b><small>' + matchupLinks(close) + " · " + esc(favChance(close, numbers(close).mwin)) + "</small></span>") + "</li>" : "") +
       (high ? "<li>" + jumpBtn(high, "pulse-item", '<span class="pi-ico">🔥</span><span class="pi-main"><b>Highest total</b><small>' + matchupLinks(high) + " · line " + lineFmt(numbers(high).tline) + (num((high.proj || {}).total) ? " · model " + fixed(high.proj.total, 1) : "") + "</small></span>") + "</li>" : "") +

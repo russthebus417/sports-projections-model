@@ -7,6 +7,8 @@ on:
       - '.github/workflows/free-projections.yml'
       - 'model/forecast_tracker.py'
       - 'model/tests/test_forecast_tracker.py'
+      - 'model/publication_qc.py'
+      - 'model/tests/test_publication_qc.py'
   schedule:
     - cron: '7,22,37,52 15-23,0-5 * * *'  # every 15 minutes, about 10 AM to 1 AM Eastern
     - cron: '37 6-14 * * *'                # hourly overnight
@@ -78,6 +80,9 @@ jobs:
           python -m tests.test_college
           python -m tests.test_college_availability
           python -m tests.test_forecast_tracker
+          python -m tests.test_publication_qc
+      - name: Test mixed-sport UI probability and filter regressions
+        run: node tests/publication-qc.test.js
       - name: Get previous public dashboard for safe fallback
         shell: bash
         run: |
@@ -128,6 +133,7 @@ jobs:
           fi
           # Optional extra: a failure here must not block fresh projections or touch the saved record.
           (cd model && timeout 300 python college.py --dashboard "$RUNNER_TEMP/dashboard.json" --data-dir "$dest") || echo "::warning::College games did not update"
+          python model/publication_qc.py --dashboard "$RUNNER_TEMP/dashboard.json"
           python model/price_watch.py --dashboard "$RUNNER_TEMP/dashboard.json" --data-dir "$dest" --outbox "$RUNNER_TEMP/alerts.json" || echo "::warning::Price watch did not update"
           python model/forecast_tracker.py --dashboard "$RUNNER_TEMP/dashboard.json" --ledger "$dest/forecast_tracker.json" || echo "::warning::Forecast tracker did not update"
           cp "$RUNNER_TEMP/dashboard.json" "$dest/dashboard.json"

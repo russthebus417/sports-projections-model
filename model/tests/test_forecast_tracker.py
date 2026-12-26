@@ -47,6 +47,20 @@ class TrackerTest(unittest.TestCase):
         l["games"]["ncaaf:1"]["metrics"]["margin"].pop("experimental")
         d,_=update({"recent":[g]},l,self.time(23))
         self.assertEqual(d["forecast_tracker"]["weight_study"]["sports"]["ncaaf"]["margin"],t)
+    def test_model_version_is_frozen_and_unknown_not_backfilled(self):
+        g=self.g(); g["model_version"]="first"
+        _,ledger=update({"slate":[g]}, {},self.time(17))
+        g["model_version"]="second"
+        _,ledger=update({"slate":[g]}, ledger,self.time(18))
+        r=ledger["games"]["ncaaf:1"]["metrics"]
+        self.assertEqual(r["margin"]["model_version"],"first")
+        r["total"].pop("model_version")
+        g["result"]={"home_score":24,"away_score":20}
+        d,_=update({"recent":[g]},ledger,self.time(23))
+        versions=d["forecast_tracker"]["by_model_version"]["ncaaf"]
+        self.assertEqual(versions["first"]["margin"]["experimental"],2.61)
+        self.assertEqual(versions["unrecorded"]["total"]["n"],1)
+        self.assertNotIn("second",versions)
     def test_missing_and_blend(self):
         g=self.g();g["model_weight"].pop("moneyline")
         self.assertIsNone(comparison(g)["win"]["calibrated"])
