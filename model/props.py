@@ -1,7 +1,8 @@
-"""Player props for today's NBA and NFL games: fair lines, the best price at each book, and our NBA projection.
+"""Player props for today's NBA, NFL and NHL games: fair lines, every book's price, recent games and our NBA projection.
 
-Runs after the dashboard is built and writes props.json next to it on the model-data branch. It never picks bets:
-on past games our projections did not beat the books' lines (research/nba_props_market.py).
+Runs after the dashboard is built and writes props.json next to it on the model-data branch. On past NBA
+games our projections did not beat the books' lines overall (research/nba_props_market.py). The one selection rule that
+was positive in both periods tested, at the best price, is top_props(). It is unproven, so every pick is graded in public.
 
 It also keeps prop_results.json: each offered player's last pregame line and final stats, so the app can grade logged props.
 """
@@ -26,8 +27,10 @@ BOOKS = {68: "DraftKings", 69: "FanDuel", 75: "BetMGM", 49: "Caesars", 71: "BetR
 TYPES = {
     "nba": {"pts": "27_points", "reb": "23_rebounds", "ast": "26_assists", "fg3m": "21_3fgm", "pra": "85_points_rebounds_assists"},
     "nfl": {"pass_yds": "9_passing_yards", "pass_tds": "11_passing_tds", "rush_yds": "12_rushing_yards", "rec": "15_receptions", "rec_yds": "16_receiving_yards"},
+    "nhl": {"sog": "31_shots_on_goal", "hpts": "280_points", "hast": "279_assists"},
 }
-NORM = {"nba": config.norm_nba, "nfl": config.norm_nfl}
+NORM = {"nba": config.norm_nba, "nfl": config.norm_nfl, "nhl": lambda a: NHL_ABBR.get(a, a)}
+NHL_ABBR = {"TB": "TBL", "NJ": "NJD", "SJ": "SJS", "LA": "LAK", "UTAH": "UTA", "WAS": "WSH", "MON": "MTL", "VEG": "VGK", "CLB": "CBJ"}
 ALIASES = {"PHO": "PHX", "BRK": "BKN", "JAC": "JAX"}
 MAX_LOG_AGE_DAYS = 5
 
@@ -131,25 +134,83 @@ class NbaProjector:
             raise RuntimeError("no injury report")
 
     def game(self, away: str, home: str, start: datetime, names: dict[str, str]) -> dict[str, dict]:
-        """names: player name -> team. Returns {name: {minutes, stat: {proj, avg10}}}."""
+        """names: player name -> team. Returns {name: {minutes, sit, stat: {proj, l10}}}; l10 is this season's last ten games, oldest first."""
         day = start.astimezone(ET).date()
-        out: dict = {n: {"sit": 1.0} for n in names if self.miss.get(self.ids.get(norm_name(n)), 0.0) >= 0.95}
+        out: dict = {}
+        for n in names:
+            pid = self.ids.get(norm_name(n))
+            recent = [g for g in self.last10.get(pid, []) if g[0] == self.state.season][-10:]
+            out[n] = {s: {"l10": [int(g[k + 2]) for g in recent]} for k, s in enumerate(self.P.STATS)}
+            if self.miss.get(pid, 0.0) >= 0.95:
+                out[n]["sit"] = 1.0
         for team, opp in ((away, home), (home, away)):
             who = {self.ids[norm_name(n)]: n for n, t in names.items() if norm_name(n) in self.ids and t == team}
             b2b = self.state.last.get(team) == (day - timedelta(days=1)).isoformat()
             for pid, f in self.state.project(team, opp, list(who), self.miss, team == home, b2b).items():
-                if who[pid] in out:
+                r = out[who[pid]]
+                if r.get("sit") == 1.0:
                     continue
-                recent = [g for g in self.last10[pid] if g[0] == self.state.season][-10:]
-                r = {"minutes": round(f["minutes"], 1), "sit": round(self.miss.get(pid, 0.0), 2)}
-                for k, s in enumerate(self.P.STATS):
-                    r[s] = {"proj": round(self.P.mean(self.P.COEF[s], f["x"][s]), 1), "avg": round(sum(g[k + 2] for g in recent) / len(recent), 1)}
-                out[who[pid]] = r
+                r.update(minutes=round(f["minutes"], 1), sit=round(self.miss.get(pid, 0.0), 2))
+                for s in self.P.STATS:
+                    r[s]["proj"] = round(self.P.mean(self.P.COEF[s], f["x"][s]), 2)
         return out
 
 
-def build(dash: dict, now: datetime, get=fetch, projector=NbaProjector) -> dict:
-    out = {"generated_at": now.isoformat(timespec="seconds"), "games": {}, "missing": []}
+def recent_games(sport: str, today: str) -> dict:
+    """{(team, name): [stats per game, oldest first]} for this season, from public game logs."""
+    from data import advanced
+    d, out = date.fromisoformat(today), {}
+    if sport == "nfl":
+        t = advanced.nflverse_player_week(d.year - (d.month < 8)).sort_values("week")
+        cols = {"pass_yds": "passing_yards", "pass_tds": "passing_tds", "rush_yds": "rushing_yards", "rec": "receptions", "rec_yds": "receiving_yards"}
+        ids, names, teams = t["player_id"], t["player_display_name"], t["team"].map(lambda x: NORM["nfl"](str(x)))
+    else:
+        t = advanced.nhl_skater_boxscores(d.year + (d.month >= 9)).sort_values("game_date")
+        t = t[t["game_date"].astype(str) < today]
+        cols = {"sog": "shots_on_goal", "hpts": "points", "hast": "assists"}
+        ids, names, teams = t["player_id"], t["player_name"], t["team_abbrev"].map(lambda x: NORM["nhl"](str(x)))
+    logs, who = {}, {}
+    for pid, name, team, *v in zip(ids, names, teams, *(t[c].fillna(0) for c in cols.values())):
+        logs.setdefault(pid, []).append(dict(zip(cols, map(int, v))))
+        who[pid] = (team, norm_name(name))
+    for pid, key in who.items():
+        out[key] = None if key in out else logs[pid]      # two players who can't be told apart
+    return {k: v[-10:] for k, v in out.items() if v}
+
+
+def top_props(rows: dict) -> list[dict]:
+    """Up to three per game: our chance at least 3 points above the market's, at a best price within 1% of fair or better.
+
+    Fixed in research/nba_top_props.py. Best price among three or more books at the main line, odds -167 to +160,
+    ten games played, one per player.
+    """
+    from models.nba_props import ALPHA, prob_over
+    best = []
+    for name, r in rows.items():
+        if "minutes" not in r or r.get("sit", 0) >= 0.25:
+            continue
+        found = []
+        for stat, m in r["stats"].items():
+            at = [b for b in m["books"] if b["line"] == m["line"]]
+            if len(at) < 3 or "proj" not in m or len(m.get("l10") or []) < 10:
+                continue
+            ours = prob_over(m["proj"], ALPHA[stat], m["line"])
+            for side, sign in (("over", 1), ("under", -1)):
+                b = max(at, key=lambda q: dec(q[side]))
+                rest = logit_mean([(1 / dec(q["over"])) / (1 / dec(q["over"]) + 1 / dec(q["under"])) for q in at if q is not b])
+                chance = lambda p: p if sign > 0 else 1 - p
+                gap, o = chance(ours) - chance(m["p_over"]), dec(b[side])
+                if gap > 0.03 and 1.6 <= o <= 2.6 and chance(rest) * o - 1 > -0.01:
+                    found.append({"player": name, "team": r["team"], "stat": stat, "side": side, "line": m["line"], "price": b[side], "book": b["book"],
+                                  "market": round(chance(m["p_over"]), 3), "ours": round(chance(ours), 3), "proj": m["proj"], "gap": round(gap, 4)})
+        if found:
+            best.append(max(found, key=lambda x: x["gap"]))
+    return sorted(best, key=lambda x: -x["gap"])[:3]
+
+
+def build(dash: dict, now: datetime, get=fetch, projector=NbaProjector, history=recent_games) -> dict:
+    out = {"generated_at": now.isoformat(timespec="seconds"), "games": {}, "top": {}, "missing": []}
+    today = now.astimezone(ET).date().isoformat()
     for sport in TYPES:
         slate: dict = {}
         info = {}
@@ -161,7 +222,7 @@ def build(dash: dict, now: datetime, get=fetch, projector=NbaProjector) -> dict:
                 info[key] = (*pair, start)
         if not slate:
             continue
-        days = sorted({s.astimezone(ET).strftime("%Y%m%d") for v in info.values() for s in v[2:]}) if sport == "nba" else [None]
+        days = sorted({s.astimezone(ET).strftime("%Y%m%d") for v in info.values() for s in v[2:]}) if sport != "nfl" else [None]
         for stat in TYPES[sport]:
             for day in days:
                 try:
@@ -178,16 +239,28 @@ def build(dash: dict, now: datetime, get=fetch, projector=NbaProjector) -> dict:
             drop_leftovers(out["games"].get(key, {}))
         if sport == "nba" and any(k in out["games"] for k in info):
             try:
-                model = projector(now.astimezone(ET).date().isoformat())
+                model = projector(today)
                 for key, (away, home, start) in info.items():
                     rows = out["games"].get(key, {})
                     for name, f in model.game(away, home, start, {n: r["team"] for n, r in rows.items()}).items():
                         rows[name].update({k: f[k] for k in ("minutes", "sit") if k in f})
                         for stat, m in rows[name]["stats"].items():
                             m.update(f.get(stat, {}))
+                    out["top"][key] = top_props(rows)
             except Exception as e:
                 print(f"WARNING: NBA prop projections unavailable: {e!r}")
                 out["missing"].append("nba projections")
+        elif any(k in out["games"] for k in info):
+            try:
+                logs = history(sport, today)
+                for key in info:
+                    for name, r in out["games"].get(key, {}).items():
+                        games = logs.get(find_player(logs, name, r["team"])) or []
+                        for stat, m in r["stats"].items():
+                            m["l10"] = [g[stat] for g in games]
+            except Exception as e:
+                print(f"WARNING: {sport} game logs unavailable: {e!r}")
+                out["missing"].append(f"{sport} game logs")
     return out
 
 
@@ -214,6 +287,9 @@ def box_score(sport: str, s: dict) -> dict | None:
                         continue
                     r = {k: int(str(line[c]).split("-")[0]) for k, c in NBA_BOX.items()}
                     out[key] = {**r, "pra": r["pts"] + r["reb"] + r["ast"]}
+                elif sport == "nhl":
+                    if "S" in line and "G" in line and "A" in line:
+                        out[key] = {"sog": int(line["S"]), "hpts": int(line["G"]) + int(line["A"]), "hast": int(line["A"])}
                 else:      # anyone in the box score played, so a missing group means zero
                     r = out.setdefault(key, {k: 0 for k in TYPES["nfl"]})
                     r.update({k: int(line[c]) for c, k in NFL_BOX.get(g.get("name"), {}).items() if line})
@@ -232,8 +308,11 @@ def find_player(box: dict, name: str, team: str | None):
 def update_results(saved: dict, board: dict, dash: dict, now: datetime, summary) -> dict:
     games = saved.setdefault("games", {})
     starts = {f"{g['sport']}:{g['event_id']}": g.get("start_utc") for g in dash.get("slate") or []}
+    record = saved.setdefault("record", {"since": now.isoformat(timespec="seconds"), "w": 0, "l": 0, "p": 0, "units": 0.0})
     for key, rows in board["games"].items():
         g = games.setdefault(key, {"players": {}, "final": None})
+        if key in board.get("top", {}):
+            g["top"] = board["top"][key]      # the picks shown at the last update before the start are the ones graded
         g["start"] = starts.get(key) or g.get("start")
         for name, r in rows.items():
             p = g["players"].setdefault(name, {"team": r["team"], "close": {}})
@@ -257,6 +336,15 @@ def update_results(saved: dict, board: dict, dash: dict, now: datetime, summary)
                 k = find_player(box, name, p["team"])
                 if k:
                     g["final"][name] = box[k] or "dnp"
+            for t in g.get("top") or []:
+                r = g["final"].get(t["player"])
+                if not isinstance(r, dict):
+                    t["status"] = "V"
+                    continue
+                diff = (r[t["stat"]] - t["line"]) * (1 if t["side"] == "over" else -1)
+                t["status"], t["result"] = "W" if diff > 0 else "L" if diff < 0 else "P", r[t["stat"]]
+                record[t["status"].lower()] += 1
+                record["units"] = round(record["units"] + (dec(t["price"]) - 1 if diff > 0 else -1 if diff < 0 else 0), 4)
             print(f"Prop results {key}: {len(g['final'])} of {len(g['players'])} players found, not found {[n for n in g['players'] if n not in g['final']]}")
     saved["updated_at"] = now.isoformat(timespec="seconds")
     return saved

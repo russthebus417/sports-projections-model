@@ -633,7 +633,7 @@ def build_dashboard(date_str: str | None = None, sports: list[str] | None = None
     upcoming = []
     for g in con.execute("SELECT * FROM games ORDER BY start_utc").fetchall():
         gd = E.et_date(g["start_utc"])
-        if g["sport"] in sports and gd is not None and gd > d1 and len(upcoming) < 30:
+        if g["sport"] in sports and gd is not None and gd > d1 and sum(u["sport"] == g["sport"] for u in upcoming) < 16:
             upcoming.append({"sport": g["sport"], "event_id": g["event_id"],
                              "matchup": f"{g['away_abbr']} @ {g['home_abbr']}", "start_time_et": _fmt_start(g["start_utc"])})
 

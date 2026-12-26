@@ -468,5 +468,17 @@ main > .card { margin-bottom: 12px; } main > .card h3:first-child { margin-top: 
 .props .graded th:first-child { width: 38%; color: var(--text); }
 .graded td { font-weight: 650; } 
 .hit { color: #4ade80; } .miss { color: #f87171; }
-.my-bet { display: flex; justify-content: space-between; gap: 10px; margin: 10px 0 0; padding: 9px 11px; border-radius: 10px; background: rgba(56, 189, 248, .1); font-size: .86rem; }
 .upcoming > .grid { margin-top: 10px; }
+
+.odds .teamname b small { display: block; color: var(--muted); font-size: .74rem; font-weight: 500; }
+.matchup th:first-child { width: 48%; }
+.top-props { border-top: 1px solid var(--line); margin-top: 12px; padding-top: 10px; } .card.top-props { margin-top: 0; }
+.top-props h3 { margin: 0 0 2px; font-size: .92rem; }
+.top-props ul, .props-done { list-style: none; margin: 0; padding: 0; }
+.top-props li, .props-done li { display: flex; justify-content: space-between; align-items: center; gap: 10px; padding: 8px 0; font-size: .9rem; }
+.top-props li + li, .props-done li + li { border-top: 1px solid var(--line); }
+.top-props small, .props-done small { color: var(--muted); font-size: .79rem; font-weight: 400; } .top-props li > span > b + small { display: block; }
+.top-price { text-align: right; flex: none; } .top-price b { color: var(--accent); font-size: 1rem; }
+.l10 { width: 100%; height: auto; margin-top: 4px; } .l10 text { fill: #c4d1e2; font-size: 11px; text-anchor: middle; } .l10 .over { fill: #34d399; } .l10 .under { fill: #475a78; } .l10 line { stroke: #fbbf24; stroke-width: 1.5; stroke-dasharray: 5 4; }
+.teams td, .teams th { text-align: center; white-space: nowrap; padding-inline: 8px; } .teams td:first-child, .teams th:first-child { position: sticky; left: 0; background: var(--card, #121f33); text-align: left; padding-left: 0; }
+.teams th button { background: none; border: 0; color: inherit; font: inherit; padding: 8px 0; cursor: pointer; }

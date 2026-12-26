@@ -76,7 +76,14 @@ SDV_NBA_CURRENT_IMPACT = "https://github.com/sportsdataverse/sportsdataverse-dat
 SDV_NBA_INJURY_REPORT = "https://github.com/sportsdataverse/sportsdataverse-data/releases/download/nba_stats_injury_report/injury_report_{season_year}.csv"
 SDV_NBA_TEAM_LOGS = "https://github.com/sportsdataverse/sportsdataverse-data/releases/download/nba_stats_team_game_logs/team_game_logs_{season_year}.csv"
 SDV_NBA_PLAYER_LOGS = "https://github.com/sportsdataverse/sportsdataverse-data/releases/download/nba_stats_player_game_logs/player_game_logs_{season_year}.csv"
+SDV_NHL_SKATER_BOX = "https://github.com/sportsdataverse/sportsdataverse-data/releases/download/nhl_skater_boxscores/skater_box_{season_year}.csv"
 SDV_NHL_GOALIE_BOX = "https://github.com/sportsdataverse/sportsdataverse-data/releases/download/nhl_goalie_boxscores/goalie_box_{season_year}.csv"
+
+
+def nhl_skater_boxscores(season_year: int) -> pd.DataFrame:
+    """sportsdataverse NHL skater lines per game: shots on goal, goals, assists, points, time on ice."""
+    raw = http.get(SDV_NHL_SKATER_BOX.format(season_year=season_year), as_json=False, cache_seconds=3600, timeout=60, stale_seconds=MAX_STALE)
+    return pd.read_csv(io.BytesIO(raw), low_memory=False)
 
 
 def nflverse_player_week(season: int) -> pd.DataFrame:

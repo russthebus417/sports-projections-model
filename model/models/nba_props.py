@@ -33,6 +33,8 @@ COEF = {
     "pra": (0.0171, 0.8424, 0.6333, 0.5124, 0.3089, 1.1899, 0.0201, -0.0136, 0.1603),
 }
 
+ALPHA = {"pts": 0.1455, "reb": 0.0833, "ast": 0.0686, "fg3m": 0.1114, "pra": 0.0991}      # spread of results, for prob_over
+
 
 @dataclass
 class Player:
