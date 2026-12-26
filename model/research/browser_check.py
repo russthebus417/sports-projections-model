@@ -1,16 +1,10 @@
-import re, time
-from playwright.sync_api import sync_playwright
-with sync_playwright() as p:
-    b = p.chromium.launch(channel="chrome"); c = b.new_page(viewport={"width": 390, "height": 844}); err, req = [], []
-    c.on("pageerror", lambda e: err.append(str(e)[:200])); c.on("console", lambda m: m.type == "error" and err.append(m.text[:200]))
-    c.on("response", lambda r: re.search("espn|actionnetwork", r.url) and req.append((r.status, r.url.split("?")[0][-45:])))
-    sizes = []; c.on("requestfinished", lambda r: re.search("espn|actionnetwork", r.url) and sizes.append(r.sizes()["responseBodySize"]))
-    c.goto("https://russthebus417.github.io/sports-projections-model/"); c.wait_for_timeout(12000)
-    st = lambda: c.inner_text("#updated")
-    print("PROP version", re.findall(r"app\.js\?v=[\w-]+", c.content()), "|", st(), "| feeds", len(req), {s for s, _ in req}, "bytes", sum(sizes), "| errors", err[:4])
-    print("PROP headings", [x.strip() for x in c.locator("h2").all_inner_texts()], "notice:", c.inner_text("#snapshotNotice")[:200])
-    for k in c.locator(".game-card").all()[:40]:
-        t = k.inner_text().replace("\n", " ")
-        if "Live" in t[:30] or "Started" in t[:30]: print("PROP live card", t[:330])
-    c.wait_for_timeout(6000); n = len(req); t = time.time(); c.click("#refreshBtn"); c.wait_for_function("document.querySelector('#refreshBtn').textContent==='Refresh'", timeout=60000)
-    print("PROP refresh secs", round(time.time() - t, 1), "new requests", len(req) - n, "|", st(), "| errors", err[:4])
+import json, os, requests, pandas as pd, config
+q = "research/data/props_nfl.csv.gz"
+print("PROP nfl file", os.path.exists(q))
+if os.path.exists(q):
+    d = pd.read_csv(q); print("PROP", d.shape, list(d.columns), d.start.min(), d.start.max()); print("PROP", d.groupby([d.start.str[:7], "stat"]).size().unstack().to_dict("index")); print("PROP books", d.book.value_counts().to_dict(), d.head(2).to_dict("records"))
+H = {"User-Agent": config.USER_AGENT, "Accept": "application/json"}
+for t in ("31_shots_on_goal", "280_points", "279_assists"):
+    for day in ("20261222", "20261220", "20261210", "20261115", "20260410", "20260115", "20251115", "20250315", "20241115", "20240315"):
+        j = requests.get("https://api.actionnetwork.com/web/v2/scoreboard/nhl/markets", params={"customPickTypes": "core_bet_type_" + t, "date": day}, headers=H, timeout=30).json()
+        print("PROP nhl", t, day, len(j.get("games") or []), {b: len((m.get("event") or {}).get("core_bet_type_" + t) or []) for b, m in (j.get("markets") or {}).items()})
