@@ -732,3 +732,38 @@ td.opp-cell { cursor: pointer; text-decoration: underline dotted; text-decoratio
   .ufc-fname { flex-direction: row; align-items: baseline; gap: 6px; }
   .ufc-cell small { font-size: .74rem; }
 }
+
+
+/* ---------- Soccer fixture cards, 3-way bars, league filter, and club crests ---------- */
+.sc-league-strip { margin: 6px 0 8px; }
+.sc-meta-line { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; font-size: .74rem; color: var(--muted); padding: 6px 12px 0; }
+.sc-lg-pill { display: inline-flex; align-items: center; padding: 1px 7px; border-radius: 999px; background: color-mix(in srgb, #335c81 14%, var(--sunk)); color: var(--ink); font-weight: 700; font-size: .68rem; letter-spacing: .02em; white-space: nowrap; }
+.club-crest { width: 22px; height: 22px; flex: 0 0 22px; border-radius: 6px; display: inline-flex; align-items: center; justify-content: center; position: relative; overflow: hidden; }
+.club-crest.lg { width: 52px; height: 52px; flex: 0 0 52px; border-radius: 12px; }
+.club-crest .club-fallback { position: absolute; inset: 0; display: inline-flex; align-items: center; justify-content: center; }
+.club-crest img.own-img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: contain; z-index: 1; }
+.club-fallback { background: color-mix(in srgb, #335c81 18%, var(--sunk)); color: var(--ink); font-size: .62rem; font-weight: 800; letter-spacing: .02em; }
+.club-crest.lg.club-fallback { font-size: .9rem; }
+.sc-tname { display: flex; flex-direction: column; min-width: 0; line-height: 1.2; }
+.sc-tname b { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.sc-rec { font-size: .7rem; font-weight: 500; color: var(--muted); font-variant-numeric: tabular-nums; white-space: nowrap; }
+.sc-cell { display: flex; flex-direction: column; align-items: flex-end; text-align: right; min-width: 0; overflow: hidden; }
+.sc-cell b { font-size: .88rem; line-height: 1.15; white-space: nowrap; font-variant-numeric: tabular-nums; }
+.sc-cell small { font-size: .68rem; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 100%; }
+.sc-row .row-main { grid-template-columns: 60px minmax(0, 1fr) 74px 72px; gap: 6px; align-items: center; }
+.sc-prob-bar { display: grid; gap: 5px; margin-top: 4px; width: 100%; }
+.sc-prob-labels { display: flex; justify-content: space-between; align-items: baseline; gap: 6px; font-size: .76rem; flex-wrap: wrap; }
+.sc-prob-track { height: 8px; border-radius: 999px; overflow: hidden; display: flex; background: var(--sunk); }
+.sc-prob-away { background: #5b7c99; height: 100%; }
+.sc-prob-draw { background: #94a3b8; height: 100%; }
+.sc-prob-home { background: #335c81; height: 100%; }
+.sc-odds-line { font-size: .72rem; font-variant-numeric: tabular-nums; }
+.sc-3way-card { margin: 10px 0; padding: 10px 12px; border-radius: 10px; background: var(--sunk); border: 1px solid var(--line); }
+.sc-3way-head { display: flex; justify-content: space-between; align-items: baseline; gap: 8px; flex-wrap: wrap; margin-bottom: 6px; }
+.sc-3way-head h4 { margin: 0; font-size: .86rem; }
+.sc-3way-table th, .sc-3way-table td { padding: 6px 8px; font-size: .8rem; }
+@media (min-width: 680px) {
+  .sc-row .row-main { grid-template-columns: 88px minmax(0, 1fr) 115px 110px; gap: 10px; }
+  .sc-tname { flex-direction: row; align-items: baseline; gap: 6px; }
+  .sc-cell small { font-size: .74rem; }
+}
