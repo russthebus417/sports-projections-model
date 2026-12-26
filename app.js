@@ -187,7 +187,7 @@
     var list = games().concat(lateGames()).filter(function (g) { return FEED[g.sport] && !isFinal(g) && Date.parse(g.start_utc) <= Date.now() + 6e5; }), jobs = {};
     list.forEach(function (g) { jobs[g.sport + "|" + etDate(g.start_utc)] = 1; });
     await each(jobs, async function (p) {
-      var j = await feed("https://site.api.espn.com/apis/site/v2/sports/" + FEED[p[0]][0] + "/scoreboard?dates=" + p[1] + "&limit=100");
+      var j = await feed("https://site.web.api.espn.com/apis/site/v2/sports/" + FEED[p[0]][0] + "/scoreboard?dates=" + p[1] + "&limit=100");
       (j.events || []).forEach(function (e) {
         var c = (e.competitions || [])[0] || {}, t = (c.status || {}).type || {}, by = {};
         (c.competitors || []).forEach(function (x) { by[x.homeAway] = x; });
