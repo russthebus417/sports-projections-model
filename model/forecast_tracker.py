@@ -91,6 +91,8 @@ def update(dashboard,ledger,now):
         if sport=="ufc":
             tr_val=result.get("total_rounds")
             actual={"margin":None,"total":tr_val if finite(tr_val) else None,"win":float(h>a) if h!=a else None}
+        elif sport=="soccer":
+            actual={"margin":h-a,"total":h+a,"win":float(h>a)}
         else:
             actual={"margin":h-a,"total":h+a,"win":float(h>a) if h!=a else None}
         for metric,v in r["metrics"].items():

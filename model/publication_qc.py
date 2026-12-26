@@ -38,14 +38,15 @@ def validate(dash):
             errors.append(f"{label}: invalid home win probability")
         for market in card.get("markets") or []:
             kind = market.get("market")
-            for field, ka, kb in (("model", "prob_a", "prob_b"),
-                                  ("consensus", "fair_prob_a", "fair_prob_b"),
-                                  ("market_informed", "prob_a", "prob_b")):
+            for field, ka, kb, kd in (("model", "prob_a", "prob_b", "prob_draw"),
+                                      ("consensus", "fair_prob_a", "fair_prob_b", "fair_prob_draw"),
+                                      ("market_informed", "prob_a", "prob_b", "prob_draw")):
                 source = market.get(field) or {}
-                pa, pb = source.get(ka), source.get(kb)
-                if any(x is not None and (not finite(x) or not 0 <= x <= 1) for x in (pa, pb)):
+                pa, pb, pd = source.get(ka), source.get(kb), source.get(kd)
+                vals = (pa, pb) if pd is None else (pa, pb, pd)
+                if any(x is not None and (not finite(x) or not 0 <= x <= 1) for x in vals):
                     errors.append(f"{label} {kind} {field}: invalid probability")
-                elif pa is not None and pb is not None and abs(pa + pb - 1) > .002:
+                elif pa is not None and pb is not None and abs(pa + pb + (pd if pd is not None else 0.0) - 1) > .002:
                     errors.append(f"{label} {kind} {field}: probabilities do not sum to one")
             if kind != "total":
                 continue
