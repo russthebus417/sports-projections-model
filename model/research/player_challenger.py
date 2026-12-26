@@ -23,8 +23,10 @@ def attempts(x):
     m=re.fullmatch(r"\s*\d+\s*[/–-]\s*(\d+)\s*",str(x))
     return float(m[1]) if m else np.nan
 def canonical(frame):
-    return frame.rename(columns={c:re.sub(r"(?<=[a-z0-9])(?=[A-Z])","_",str(c)).lower()
-                                 for c in frame if re.sub(r"(?<=[a-z0-9])(?=[A-Z])","_",str(c)).lower() not in frame})
+    def normalized(c):
+        snake=re.sub(r"(?<=[a-z0-9])(?=[A-Z])","_",str(c)).lower()
+        return re.sub(r"[^a-z0-9]+","_",snake).strip("_")
+    return frame.rename(columns={c:normalized(c) for c in frame if normalized(c)!=c and normalized(c) not in frame})
 
 def player_rows(sport,frame):
     """Reduce source to validated (game, team, player, opportunities, production) rows."""
@@ -32,10 +34,21 @@ def player_rows(sport,frame):
     required={"game_id","team_id","athlete_id"}
     if not required<=set(frame): raise ValueError("missing player ID columns "+str(required-set(frame)))
     if sport=="ncaaf":
-        cols={"category","completions_passing_attempts","passing_yards","passing_touchdowns","interceptions"}
-        if not cols<=set(frame): raise ValueError("missing football passing stats "+str(cols-set(frame)))
+        cols={"category","passing_yards","passing_touchdowns","interceptions"}
+        if not cols<=set(frame): raise ValueError("missing football passing stats "+str(cols-set(frame))+"; columns="+str(list(frame)))
         frame=frame[frame.category.astype(str).str.lower().eq("passing")].copy()
-        use=frame.completions_passing_attempts.map(attempts); points=num(frame.passing_yards)
+        # The documented raw archive key is "completions/passingAttempts";
+        # some releases expose separate passingAttempts or completionAttempts instead.
+        use=pd.Series(np.nan,index=frame.index,dtype=float)
+        candidates=("completions_passing_attempts","completion_attempts","completions_attempts","passing_attempts","pass_attempts")
+        if not any(k in frame for k in candidates): raise ValueError("missing pass attempt column; columns="+str(list(frame)))
+        for k in candidates:
+            if k in frame:
+                parsed=frame[k].map(attempts)
+                if k in ("passing_attempts","pass_attempts"): parsed=parsed.fillna(num(frame[k]))
+                use=use.fillna(parsed)
+        use=use.where((use>0)&(use<=85)&(use%1==0))
+        points=num(frame.passing_yards)
         value=points+20*num(frame.passing_touchdowns)-45*num(frame.interceptions)
     else:
         cols={"minutes","points","assists","offensive_rebounds","defensive_rebounds","steals","blocks","turnovers","field_goals_attempted","field_goals_made"}

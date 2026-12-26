@@ -42,6 +42,14 @@ class PlayerTests(unittest.TestCase):
         raw=pd.DataFrame([dict(game_id=1,team_id=2,athlete_id=3,category="passing",completions_passing_attempts="15-30",passing_yards=180,passing_touchdowns=2,interceptions=1)])
         b=P.player_rows("ncaaf",raw)
         self.assertEqual(b[("1","2")],[("3",30.,175.,180.)])
+    def test_actual_espn_slash_column(self):
+        raw=pd.DataFrame([{"game_id":1,"team_id":2,"athlete_id":3,"category":"passing",
+                           "completions/passingAttempts":"15/30","passingYards":"180",
+                           "passingTouchdowns":"2","interceptions":"1"}])
+        self.assertEqual(P.player_rows("ncaaf",raw)[("1","2")],[("3",30.,175.,180.)])
+        raw=raw.rename(columns={"completions/passingAttempts":"passingAttempts"})
+        raw["passingAttempts"]=30
+        self.assertEqual(P.player_rows("ncaaf",raw)[("1","2")],[("3",30.,175.,180.)])
     def test_player_ablation_and_fpi_weights_fixed(self):
         rng=np.random.default_rng(2);n=360; x=rng.normal(size=n)
         d=pd.DataFrame(dict(gid=np.arange(n).astype(str),season=np.repeat([2024,2025,2026],120),
