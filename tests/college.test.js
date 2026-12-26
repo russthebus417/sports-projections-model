@@ -68,7 +68,7 @@ function college(sport, n, o = {}) {
   assert(!/data-id="s:ncaa/.test(h), "no college plays");
   slate[1].injury_report = [{team: "H1", player: "Al Q", position: "QB", status: "Out", detail: "Knee injury", starting_qb: true}, {team: "TA&M", player: "Bo W", position: "WR", status: "In portal", detail: "Not confirmed"}];
   const o = await launch(snap(slate, []), {}, "", [], files); await o.wait(); o.click({"data-act": "toggle", "data-id": "ncaaf:c1"});
-  assert(o.html().includes("Home 1 without Al Q") && o.html().includes("Player availability") && o.html().includes("1 listed out") && o.html().includes("In portal"));
+  assert(o.html().includes("Home 1 without Al Q") && o.html().includes("Our number allows for it") && o.html().includes("Player availability") && o.html().includes("1 listed out") && o.html().includes("In portal"));
   a.click({"data-act": "game-filter", "data-sport": "ncaaf", "data-scope": "all"}); h = a.html();
   assert(h.includes("<h1>College football</h1>") && h.includes("H1 −9.5"), "live line is matched by the odds feed's id, whatever its abbreviations");
   a.click({"data-act": "game-filter", "data-sport": "ncaab", "data-scope": "all"}); await a.wait(); h = a.html();
