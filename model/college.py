@@ -19,6 +19,8 @@ from zoneinfo import ZoneInfo
 import pandas as pd
 
 import config
+import college_outs as absences
+import college_rosters as rosters
 import dashboard
 from data import espn, http, multibook_free
 from data.types import MarketLine
@@ -28,7 +30,7 @@ from price_watch import logit_mean, rows as two_sided, when, write
 ET = ZoneInfo(config.LOCAL_TZ)
 SPORTS = {"ncaaf": {"path": "football/college-football", "groups": 80, "sd": (16.0, 16.0), "days": 10},
           "ncaab": {"path": "basketball/mens-college-basketball", "groups": 50, "sd": (11.7, 17.0), "days": 5}}
-VERSION = "college_rating_v1"
+VERSION = "college_rating_v2"
 DEAD = ("CANCEL", "POSTPON", "SUSPEND", "FORFEIT")
 MAX_AGE = 30.0          # minutes before a quote counts as old
 MIN_GAMES = 4
@@ -93,22 +95,6 @@ def odds(sport: str, day: date) -> list[dict]:
     return multibook_free.parse_games(data, sport=sport) if data else []
 
 
-OUTS = Path(__file__).resolve().parent.parent / "data" / "college_outs.json"
-
-
-def outs(path: Path = OUTS) -> dict[str, list[dict]]:
-    """Checked absences by ESPN game id. An empty list means someone looked and found nobody. A bad file is ignored."""
-    try:
-        games = json.loads(path.read_text())["games"]
-    except (OSError, ValueError, KeyError, TypeError):
-        return {}
-    good = {}
-    for gid, g in games.items():
-        good[gid] = [{**{k: str(x[k]) for k in ("team", "player", "position", "status", "detail")}, "date": str(g["checked_at"]), "source": "news", **({"starting_qb": True} if x.get("starting_qb") else {})}
-                     for x in g.get("players") or [] if all(x.get(k) for k in ("team", "player", "position", "status", "detail")) and len(set(x.get("sources") or [])) >= 2]
-    return good
-
-
 # ---------- Cards ----------
 def quantiles(mean: float, sd: float) -> dict:
     return {k: round(mean + z * sd, 1) for k, z in (("q05", -1.645), ("q25", -.674), ("q50", 0), ("q75", .674), ("q95", 1.645))}
@@ -136,23 +122,41 @@ def markets(lines: list[MarketLine], abbr: tuple[str, str], pm: float, pt: float
     return out
 
 
-def drivers(sport: str, g: dict, r: ratings.CollegeRating, missing: list[dict] | None) -> list[str]:
+def drivers(sport: str, g: dict, r: ratings.CollegeRating, missing: list[dict] | None, moved: tuple[float, float]) -> list[str]:
     a, h = (r.m.get(g[x]["id"], r.m[ratings.OTHER]) for x in ("away", "home")); d = h - a; best, other = (g["home"], g["away"]) if d >= 0 else (g["away"], g["home"])
     out = [f"{best['short']} rates {abs(d):.1f} points better than {other['short']} this season, after schedule strength.",
            "Neutral site, so neither team gets a home edge." if g["neutral"] else f"{g['home']['short']} gets {r.set['home']:.1f} points for playing at home."]
-    out_now = [x for x in missing or [] if x["status"] == "Out"]
-    if out_now:
-        qb = [x["player"] for x in out_now if x.get("starting_qb")]
-        out.append(f"Our number doesn't adjust for the {len(out_now)} players listed out" + (f", including quarterback {' and '.join(qb)}." if qb else "."))
+    if missing:
+        d, t = moved; gain, lose = (g["home"], g["away"]) if d >= 0 else (g["away"], g["home"]); names = [x["player"] for x in missing if x.get("starting_qb") and absences.WEIGHT[x["status"]]]
+        bits = ([f"{abs(d):.1f} points toward {gain['short']}"] if abs(d) >= .05 else []) + ([f"{abs(t):.1f} points {'lower' if t < 0 else 'higher'} on the total"] if abs(t) >= .05 else [])
+        out.append((f"Missing players move our number {' and '.join(bits)}." if bits else "The players listed out don't change our number.") + (f" The biggest is quarterback {' and '.join(names)}." if names else ""))
+        out.append(f"Player news: {', '.join(sorted({n for x in missing for n in x['source'].split(', ')}))}. At least two of them named each player.")
     elif sport == "ncaaf" and g["note"]:
-        out.append(f"{g['note']}. Players who opt out or transfer before a bowl aren't in our number.")
+        out.append(f"{g['note']}. " + ("No absences that two sources agree on." if missing is not None else "We couldn't check who is sitting out."))
     else:
         out.append("Injuries aren't in our college numbers yet.")
     return out
 
 
-def build(sport: str, g: dict, lines: list[MarketLine], odds_id, r: ratings.CollegeRating, old: dict | None, now: datetime, missing: list[dict] | None = None) -> dict:
-    pm, pt = r.predict(g["home"]["id"], g["away"]["id"], g["neutral"]); sd = SPORTS[sport]["sd"]; stamp = now.isoformat(timespec="seconds")
+def absent(g: dict, news: dict | None) -> tuple[list[dict] | None, tuple[float, float]]:
+    """Players missing from this game and the points they move. None means we have no news to go on."""
+    if not news: return None, (0.0, 0.0)
+    side = {s: [dict(x) for x in news["players"].get(g[s]["abbr"], [])] for s in ("away", "home")}
+    cost = {s: absences.cost(side[s], news["usage"].get(g[s]["id"])) for s in side}
+    return side["away"] + side["home"], absences.shift(cost["home"], cost["away"])
+
+
+def bowl_news(state: dict, sport: str, games: list[dict], today: date, raw: pd.DataFrame, g: pd.DataFrame, now: datetime) -> dict | None:
+    """Only for football's postseason. The pages we read are kept in college.json so they aren't fetched every few minutes."""
+    if sport != "ncaaf" or today.month not in (12, 1) or not any(x["note"] and x["start"] > now for x in games): return None
+    season = ratings.season_for(sport, today); info = team_info(sport, raw, ratings.read("ncaab", ratings.season_for("ncaab", today))); listed = set(ratings.load_state()["ncaaf"]["m"])
+    state["news"] = absences.refresh(state.get("news") or {}, season, [v for k, v in info.items() if k in listed], now.timestamp())
+    if len(state["news"]) < 2: return None
+    return {"players": absences.agree(state["news"]), "usage": absences.usage(absences.read_box(season), dict(zip(g["gid"], g["day"])))}
+
+
+def build(sport: str, g: dict, lines: list[MarketLine], odds_id, r: ratings.CollegeRating, old: dict | None, now: datetime, news: dict | None = None) -> dict:
+    pm, pt = r.predict(g["home"]["id"], g["away"]["id"], g["neutral"]); missing, moved = absent(g, news); pm, pt = pm + moved[0], pt + moved[1]; sd = SPORTS[sport]["sd"]; stamp = now.isoformat(timespec="seconds")
     few = [x["short"] for x in (g["away"], g["home"]) if r.games.get(x["id"], 0) < MIN_GAMES]
     med = lambda name: (lambda v: statistics.median(v) if v else None)([getattr(x, name) for x in lines if getattr(x, name) is not None])
     ms = markets(lines, (g["away"]["abbr"], g["home"]["abbr"]), pm, pt, sd, now); by = {m["market"]: m["consensus"] for m in ms}
@@ -163,7 +167,7 @@ def build(sport: str, g: dict, lines: list[MarketLine], odds_id, r: ratings.Coll
     return {"sport": sport, "event_id": g["id"], "odds_id": odds_id, "model_version": VERSION, "away": side(g["away"]), "home": side(g["home"]), "neutral": g["neutral"], "note": g["note"],
             "start_time_et": dashboard._fmt_start(g["start"].isoformat()), "start_utc": g["start"].isoformat(), "status": g["status"], "result": None,
             "data_quality_badge": "missing_odds" if not lines else "degraded" if few else "good", "data_quality_reasons": [f"only a few games to judge {' and '.join(few)} by"] if few else [],
-            "top_tier": "none", "markets": ms, "alerts": [], "suspects": [], "scenarios": [], "context_chips": [], "drivers": drivers(sport, g, r, missing), "injury_report": missing,
+            "top_tier": "none", "markets": ms, "alerts": [], "suspects": [], "scenarios": [], "context_chips": [], "drivers": drivers(sport, g, r, missing, moved), "injury_report": missing,
             "uncertainty": {"source": "sigma_prior", "margin_home": quantiles(pm, sd[0]), "total": quantiles(pt, sd[1]), "home_win_prob_ci80": None},
             "movement": {"spread_open": med("open_spread_home"), "spread_now": by["spread"]["line"], "total_open": med("open_total"), "total_now": by["total"]["line"]},
             "snapshot_captured_at": stamp, "model_weight": {"moneyline": 0, "spread": 0, "total": 0}, "line_history": history,
@@ -185,7 +189,7 @@ def trim(card: dict) -> dict:
             "markets": [{"market": m["market"], "side_labels": m["side_labels"], "consensus": {k: m["consensus"].get(k) for k in ("line", "fair_prob_a", "fair_prob_b")}} for m in card.get("markets") or []]}
 
 
-def update(sport: str, saved: dict, games: list[dict], events: list[dict], r: ratings.CollegeRating | None, today: date, now: datetime, missing: dict | None = None) -> dict:
+def update(sport: str, saved: dict, games: list[dict], events: list[dict], r: ratings.CollegeRating | None, today: date, now: datetime, news: dict | None = None) -> dict:
     """saved: {"date", "cards", "recent"}. Pregame cards are rebuilt; started games keep their last pregame card."""
     old = {c["event_id"]: c for c in saved.get("cards") or []}; recent = {c["event_id"]: c for c in saved.get("recent") or []}
     if saved.get("date") != today.isoformat():
@@ -201,7 +205,7 @@ def update(sport: str, saved: dict, games: list[dict], events: list[dict], r: ra
             lines, oid = match(g, events)
             if lines or sport == "ncaaf" or c:
                 if not lines and c: c = {**c, "start_utc": g["start"].isoformat(), "status": g["status"]}        # prices missing for a moment: keep the last card, with its own time stamp
-                else: c = build(sport, g, lines, oid, r, c, now, (missing or {}).get(g["id"]))
+                else: c = build(sport, g, lines, oid, r, c, now, news)
             else: c = None
         if c is None: continue
         settle(c, g); cards.append(c)
@@ -290,7 +294,12 @@ def main(argv=None) -> None:
         season = ratings.season_for(sport, today); errors = 0; r = None
         try:
             raw = ratings.read(sport, season); g = ratings.tidy(sport, raw)
-            r = ratings.CollegeRating(sport, g, today.isoformat(), prior[sport] if prior[sport]["season"] == season - 1 else None)
+            begin = None
+            if sport == "ncaab":
+                try: begin = rosters.current(season)
+                except Exception as e: print(f"WARNING: basketball rosters not read, using last season's ratings: {e!r}")
+            r = ratings.CollegeRating(sport, g, today.isoformat(), prior[sport] if prior[sport]["season"] == season - 1 else None, begin)
+            if begin: print(f"Basketball rosters: {len(begin)} teams")
         except Exception as e:
             print(f"WARNING: no {sport} ratings: {e!r}"); errors += 1
         if a.teams:
@@ -309,7 +318,11 @@ def main(argv=None) -> None:
             continue
         try:
             games = scoreboard(sport, today); events = odds(sport, today) if any(x["start"] > now for x in games) else []
-            state[sport] = update(sport, state.get(sport) or {}, games, events, r, today, now, outs())
+            news = None
+            try: news = bowl_news(state, sport, games, today, raw, g, now)
+            except Exception as e: print(f"WARNING: no player news: {e!r}")
+            if news: print(f"Bowl news: {', '.join(state['news'])}; {sum(map(len, news['players'].values()))} players two sites agree on")
+            state[sport] = update(sport, state.get(sport) or {}, games, events, r, today, now, news)
             waiting = {when(c["start_utc"]).astimezone(ET).date() for c in state[sport]["recent"] if not c.get("result")}
             for day in sorted(waiting):
                 done = {x["id"]: x for x in scoreboard(sport, day)}

@@ -89,17 +89,45 @@ def test_teams():
     lines = C.saved_lines(t["cards"]); assert lines[("A104", "2026-12-26", 0)][0] == 4.5 and lines[("A101", "2026-12-26", 1)][0] == -4.5
 
 
+PAGES = {"Sports Betting Dime": """<h3>Test Bowl (Dec. 26)</h3><h4 class="x">School 101</h4><ul><li><strong>Al Quinn, QB</strong> (out, hand injury). Coach said so.</li><li><strong>Ed Safe, S</strong> (plans to play).</li>
+  <li><strong>Half Suspended, DL</strong> (suspended for first half).</li><li><strong>Only Here, WR</strong> (opted out).</li></ul><h4>School 104</h4><ul><li><strong>Bo Runner Jr., RB</strong> (opted out).</li><li><strong>Cy Port, WR</strong> (transfer portal).</li></ul>""",
+ "Sportsbook Review": """<h3>Test Bowl: School 101 vs. School 104</h3><table><tr><td>School 101</td><td>Al Quinn</td><td>QB</td><td>Injury (Questionable &mdash; missed finale)</td></tr><tr><td>School 101</td><td>Boss Man</td><td>OC</td><td>Fired in Nov.</td></tr>
+  <tr><td>School 104</td><td>Cy Port</td><td>WR/KR</td><td>Transfer portal</td></tr><tr><td>School 101</td><td>Ed Safe</td><td>S</td><td>Injury (Questionable)</td></tr><tr><td>School 104</td><td>Dee Line</td><td>DT</td><td>Injury (Out &mdash; season-ending)</td></tr></table>""",
+ "Covers": """<h3><b><img></b>School 101 opt-outs, injuries &amp; transfers</h3><table><tr><td><small>Al Quinn, QB</small></td><td>Injured</td><td>512</td><td>Hasn't played since Week 12</td></tr></table>
+  <h3>School 104 opt-outs, injuries &amp; transfers</h3><table><tr><td>Bo Runner, RB</td><td>Transfer portal</td><td>15</td><td>17 yards</td></tr><tr><td>Dee Line, DT</td><td>Injured</td><td>9</td><td>Out (3 tackles)</td></tr></table>"""}
+
+
 def test_outs():
-    real = C.outs(); raw = json.loads(C.OUTS.read_text())["games"]
-    assert {k: len(v) for k, v in real.items()} == {k: len(v["players"]) for k, v in raw.items()}      # every entry in the live file is complete and has two sources
-    assert all(x["status"] in ("Out", "Doubtful", "Questionable", "In portal") for v in real.values() for x in v)
-    with tempfile.TemporaryDirectory() as d:
-        f = Path(d) / "o.json"; x = {"team": "A101", "player": "Al Q", "position": "QB", "status": "Out", "detail": "Knee", "starting_qb": True, "sources": ["a", "b"]}
-        f.write_text(json.dumps({"games": {"1": {"checked_at": "2026-12-26T12:00:00+00:00", "players": [x, {**x, "sources": ["a", "a"]}]}, "2": {"checked_at": "z", "players": []}}})); got = C.outs(f); assert len(got["1"]) == 1 and got["2"] == []
-        f.write_text("{"); assert C.outs(f) == {} and C.outs(Path(d) / "none") == {}
-    r, _ = test_rating(); soon = NOW + timedelta(hours=3); games = C.parse_scoreboard({"events": [event(1, "101", "104", soon), event(2, "105", "106", soon)]})
-    a, b = C.update("ncaaf", {}, games, [], r, TODAY, NOW, got)["cards"]; assert a["injury_report"][0]["player"] == "Al Q" and "including quarterback Al Q" in a["drivers"][2] and b["injury_report"] == [] and "aren't in our number" in b["drivers"][2]
+    import college_outs as A
+    teams = [{"abbr": "A" + i, "name": f"School {i} Bears", "short": f"School {i}"} for i in IDS] + [{"abbr": "UVA", "name": "Virginia Cavaliers", "short": "Virginia"}, {"abbr": "VT", "name": "Virginia Tech Hokies", "short": "Virginia Tech"}, {"abbr": "PITT", "name": "Pittsburgh Panthers", "short": "Pitt"}, {"abbr": "CMU", "name": "Central Michigan Chippewas", "short": "C Michigan"}]
+    find = A.team_finder(teams); assert [find(x) for x in ("Virginia", "Virginia Tech", "Pittsburgh", "Pitt", "Central Michigan", "School", "Alamo Bowl (Dec. 29)")] == ["UVA", "VT", "PITT", "PITT", "CMU", None, None]
+    pages = {k: {"at": 0, "rows": A.parse(k, v, find)} for k, v in PAGES.items()}; got = A.agree(pages); who = {x["player"]: x for v in got.values() for x in v}
+    assert {k: v["status"] for k, v in who.items()} == {"Al Quinn": "Out", "Bo Runner Jr.": "Out", "Dee Line": "Out", "Cy Port": "In portal"}, who      # one source alone, coaches, players who will play and half-game bans are left out
+    assert who["Al Quinn"]["detail"] == "Injured" and got["A101"][0]["position"] == "QB"
+    # pages: read rarely, keep the last good copy, then give up
+    n = []; bad = lambda u: n.append(u) or ""; full = {k: {"at": 1e6, "rows": [1] * 6} for k in A.SITES}
+    assert A.refresh(full, 2026, teams, 1e6 + 60, bad) == full and not n; assert set(A.refresh(full, 2026, teams, 1e6 + 5 * 3600, bad)) == set(full) and len(n) == 3; assert A.refresh(full, 2026, teams, 1e6 + 40 * 3600, bad) == {}
+    # what they're worth
+    box = pd.DataFrame([dict(game_id=i, team_id=t, athlete_id=p, athlete_name=nm, **{"completions/passingAttempts": a, "rushingYards": y, "receivingYards": None}) for i in range(1, 6) for t, p, nm, a, y in
+                        ((101, 1, "Al Quinn", "20/30", 40), (101, 2, "Zed Back", None, 100), (104, 3, "Bo Runner", None, 50), (104, 4, "Other Guy", "10/20", 0), (104, 5, "Wide Out", None, 50))])
+    use = A.usage(box, {str(i): f"2026-09-0{i}" for i in range(1, 6)}); assert dict((u[0], round(u[2], 2)) for u in use["104"]) == {"Bo Runner": .5, "Other Guy": 0, "Wide Out": .5}
+    r, _ = test_rating(); soon = NOW + timedelta(hours=3); games = C.parse_scoreboard({"events": [event(1, "101", "104", soon), event(2, "105", "106", soon)]}); plain = C.update("ncaaf", {}, games, [], r, TODAY, NOW)["cards"]
+    a, b = C.update("ncaaf", {}, games, [], r, TODAY, NOW, {"players": got, "usage": use})["cards"]
+    assert abs(a["proj"]["margin_home"] - plain[0]["proj"]["margin_home"] - (-3.85 + 8 * .5)) < .02 and a["proj"]["total"] < plain[0]["proj"]["total"] - 4 and b["proj"] == plain[1]["proj"]
+    assert next(x for x in a["injury_report"] if x["position"] == "QB")["starting_qb"] and "quarterback Al Quinn" in a["drivers"][2] and b["injury_report"] == [] and "couldn't check" in plain[0]["drivers"][2] and json.dumps([a, b], allow_nan=False)
+
+
+def test_rosters():
+    import college_rosters as B
+    row = lambda gid, p, t, m, v: {"gid": gid, "p": p, "t": t, "min": m, "v": v}
+    last = B.players(pd.DataFrame([row("1", "a", "X", 1000, 700), row("1", "b", "Y", 1000, 300), row("1", "c", "Y", 50, 90)]), {"X": 10., "Y": -5., "0": -30.})
+    assert set(last) == {"a", "b"} and last["a"][1] > 0 > last["b"][1] and last["a"][2] == 10
+    q = B.shares(pd.DataFrame([row("9", "a", "Y", 30, 0), row("9", "b", "Y", 30, 0), row("9", "new", "Y", 40, 0)]), last)      # a moved from X to Y
+    assert abs(q.loc["Y", "tran"] - .3) < 1e-9 and abs(q.loc["Y", "new"] - .4) < 1e-9 and abs(q.loc["Y", "lvl"] - (.3 * 10 - .3 * 5)) < 1e-9
+    s = B.state(); assert len(s["players"]) > 3000 and len(s["coef"]) == 6 and s["season"] == R.load_state()["ncaab"]["season"]
+    good = B.start(q, {"m": {"Y": -5.}}, s["coef"])["Y"]; q["lvl"] += 5; assert B.start(q, {"m": {"Y": -5.}}, s["coef"])["Y"] > good      # better players, better start
+    g, _ = season(); a, b = R.CollegeRating("ncaab", g, "2026-10-01"), R.CollegeRating("ncaab", g, "2026-10-01", None, {"101": 30.}); assert b.m["101"] > a.m["101"]
 
 
 if __name__ == "__main__":
-    test_teams(); test_outs(); print("college tests passed")
+    test_teams(); test_outs(); test_rosters(); print("college tests passed")
