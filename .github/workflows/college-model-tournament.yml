@@ -4,7 +4,9 @@ on:
   push:
     paths:
       - 'model/research/college_tournament.py'
+      - 'model/research/ensemble.py'
       - 'model/tests/test_college_tournament.py'
+      - 'model/tests/test_ensemble.py'
       - '.github/workflows/college-model-tournament.yml'
 permissions:
   contents: read
@@ -33,10 +35,11 @@ jobs:
         with:
           python-version: '3.12'
       - run: pip install -r requirements.txt
-      - run: python -m unittest discover -s tests -p test_college_tournament.py
+      - run: python -m unittest discover -s tests -p 'test_college_tournament.py'
+      - run: python -m unittest discover -s tests -p 'test_ensemble.py'
       - name: Run historical tournament
         run: python -m research.college_tournament --sport ${{ matrix.sport }} --last ${{ matrix.last }} --market --output research/output/college-${{ matrix.sport }}.json
       - uses: actions/upload-artifact@v4
         with:
           name: college-tournament-${{ matrix.sport }}
-          path: model/research/output/college-${{ matrix.sport }}.json
+          path: model/research/output/college-${{ matrix.sport }}*
