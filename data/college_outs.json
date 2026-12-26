@@ -1,0 +1,463 @@
+{
+ "about": "Players out of bowl games, by ESPN game id. Checked by hand or by the daily check. Each needs two sources. 'Out' only when the player won't play: entering the portal alone is 'In portal'.",
+ "games": {
+  "401874417": {
+   "checked_at": "2026-12-26T15:32:00+00:00",
+   "players": [
+    {
+     "team": "NU",
+     "player": "Aidan Chiles",
+     "position": "QB",
+     "status": "Out",
+     "detail": "Injured, hasn't played since October 31",
+     "starting_qb": true,
+     "sources": [
+      "https://www.sportsbettingdime.com/news/college-football/2026-bowl-opt-out-tracker-players-injuries/",
+      "https://www.cbssports.com/betting/news/northwestern-vs-virginia-picks-odds-prediction-start-time-2026-pinstripe-bowl-betting-preview/"
+     ]
+    },
+    {
+     "team": "NU",
+     "player": "Robert Fitzgerald",
+     "position": "S",
+     "status": "Out",
+     "detail": "Injured",
+     "sources": [
+      "https://www.sportsbettingdime.com/news/college-football/2026-bowl-opt-out-tracker-players-injuries/",
+      "https://www.covers.com/ncaaf/virginia-vs-northwestern-computer-picks-ai-score-prediction-dec-26-2026"
+     ]
+    },
+    {
+     "team": "UVA",
+     "player": "Peyton Lewis",
+     "position": "RB",
+     "status": "Out",
+     "detail": "Opted out",
+     "sources": [
+      "https://www.sportsbettingdime.com/news/college-football/2026-bowl-opt-out-tracker-players-injuries/",
+      "https://www.thespread.com/ncaaf-articles/virginia-vs-northwestern-odds-preview-december-26-2026/"
+     ]
+    },
+    {
+     "team": "UVA",
+     "player": "Noah Vaughn",
+     "position": "RB",
+     "status": "Out",
+     "detail": "Opted out",
+     "sources": [
+      "https://www.sportsbettingdime.com/news/college-football/2026-bowl-opt-out-tracker-players-injuries/",
+      "https://www.thespread.com/ncaaf-articles/virginia-vs-northwestern-odds-preview-december-26-2026/"
+     ]
+    },
+    {
+     "team": "UVA",
+     "player": "Keke Adams",
+     "position": "S",
+     "status": "Out",
+     "detail": "Opted out",
+     "sources": [
+      "https://www.sportsbettingdime.com/news/college-football/2026-bowl-opt-out-tracker-players-injuries/",
+      "https://www.thespread.com/ncaaf-articles/virginia-vs-northwestern-odds-preview-december-26-2026/"
+     ]
+    },
+    {
+     "team": "UVA",
+     "player": "Jam Jackson",
+     "position": "CB",
+     "status": "Out",
+     "detail": "Opted out",
+     "sources": [
+      "https://www.sportsbettingdime.com/news/college-football/2026-bowl-opt-out-tracker-players-injuries/",
+      "https://www.thespread.com/ncaaf-articles/virginia-vs-northwestern-odds-preview-december-26-2026/"
+     ]
+    },
+    {
+     "team": "UVA",
+     "player": "Jalen McNair",
+     "position": "DB",
+     "status": "Out",
+     "detail": "Opted out",
+     "sources": [
+      "https://www.sportsbettingdime.com/news/college-football/2026-bowl-opt-out-tracker-players-injuries/",
+      "https://www.thespread.com/ncaaf-articles/virginia-vs-northwestern-odds-preview-december-26-2026/"
+     ]
+    },
+    {
+     "team": "UVA",
+     "player": "Ja'Maric Morris",
+     "position": "DB",
+     "status": "Out",
+     "detail": "Opted out",
+     "sources": [
+      "https://www.sportsbettingdime.com/news/college-football/2026-bowl-opt-out-tracker-players-injuries/",
+      "https://www.thespread.com/ncaaf-articles/virginia-vs-northwestern-odds-preview-december-26-2026/"
+     ]
+    },
+    {
+     "team": "UVA",
+     "player": "Myles Brown",
+     "position": "LB",
+     "status": "Out",
+     "detail": "Knee surgery",
+     "sources": [
+      "https://www.sportsbettingdime.com/news/college-football/2026-bowl-opt-out-tracker-players-injuries/",
+      "https://www.covers.com/ncaaf/virginia-vs-northwestern-computer-picks-ai-score-prediction-dec-26-2026"
+     ]
+    },
+    {
+     "team": "UVA",
+     "player": "Rico Flores Jr.",
+     "position": "WR",
+     "status": "Out",
+     "detail": "Injured, out for the season",
+     "sources": [
+      "https://www.sportsbookreview.com/picks/college-football/opt-out-tracker-injuries-transfers-coaching-changes-bowl-games-2026-27/",
+      "https://www.sportsbettingdime.com/news/college-football/2026-bowl-opt-out-tracker-players-injuries/"
+     ]
+    },
+    {
+     "team": "UVA",
+     "player": "Omillio Agard",
+     "position": "CB",
+     "status": "Out",
+     "detail": "Injured, out for the season",
+     "sources": [
+      "https://www.sportsbookreview.com/picks/college-football/opt-out-tracker-injuries-transfers-coaching-changes-bowl-games-2026-27/",
+      "https://www.sportsbettingdime.com/news/college-football/2026-bowl-opt-out-tracker-players-injuries/"
+     ]
+    },
+    {
+     "team": "UVA",
+     "player": "Maddox Marcellus",
+     "position": "LB",
+     "status": "Out",
+     "detail": "Injured, out for the season",
+     "sources": [
+      "https://www.sportsbookreview.com/picks/college-football/opt-out-tracker-injuries-transfers-coaching-changes-bowl-games-2026-27/",
+      "https://www.sportsbettingdime.com/news/college-football/2026-bowl-opt-out-tracker-players-injuries/"
+     ]
+    },
+    {
+     "team": "UVA",
+     "player": "Landon Danley",
+     "position": "LB",
+     "status": "Out",
+     "detail": "Injured, out for the season",
+     "sources": [
+      "https://www.sportsbookreview.com/picks/college-football/opt-out-tracker-injuries-transfers-coaching-changes-bowl-games-2026-27/",
+      "https://www.sportsbettingdime.com/news/college-football/2026-bowl-opt-out-tracker-players-injuries/"
+     ]
+    }
+   ]
+  },
+  "401874418": {
+   "checked_at": "2026-12-26T15:32:00+00:00",
+   "players": [
+    {
+     "team": "PITT",
+     "player": "Mason Heintschel",
+     "position": "QB",
+     "status": "Out",
+     "detail": "Knee injury, hasn't played since early October",
+     "starting_qb": true,
+     "sources": [
+      "https://www.sportsbettingdime.com/news/college-football/2026-bowl-opt-out-tracker-players-injuries/",
+      "https://sports.yahoo.com/betting/articles/james-madison-vs-pitt-prediction-113001805.html"
+     ]
+    },
+    {
+     "team": "JMU",
+     "player": "DJ Fox",
+     "position": "LT",
+     "status": "Out",
+     "detail": "Injured, out for the season",
+     "sources": [
+      "https://www.sportsbookreview.com/picks/college-football/opt-out-tracker-injuries-transfers-coaching-changes-bowl-games-2026-27/",
+      "https://www.actionnetwork.com/ncaaf/2026-college-football-bowl-news-tracker-opt-outs-transfer-portal-injuries-coaching-changes-updates"
+     ]
+    },
+    {
+     "team": "JMU",
+     "player": "Michael Scott",
+     "position": "WR",
+     "status": "In portal",
+     "detail": "Not confirmed either way for the bowl",
+     "sources": [
+      "https://www.sportsbookreview.com/picks/college-football/opt-out-tracker-injuries-transfers-coaching-changes-bowl-games-2026-27/",
+      "https://www.covers.com/ncaaf/bowl-game-opt-out-tracker"
+     ]
+    },
+    {
+     "team": "JMU",
+     "player": "Gannon Weathersby",
+     "position": "LB",
+     "status": "In portal",
+     "detail": "Not confirmed either way for the bowl",
+     "sources": [
+      "https://www.sportsbookreview.com/picks/college-football/opt-out-tracker-injuries-transfers-coaching-changes-bowl-games-2026-27/",
+      "https://www.covers.com/ncaaf/bowl-game-opt-out-tracker"
+     ]
+    }
+   ]
+  },
+  "401874419": {
+   "checked_at": "2026-12-26T15:32:00+00:00",
+   "players": [
+    {
+     "team": "ILL",
+     "player": "Katin Houser",
+     "position": "QB",
+     "status": "Out",
+     "detail": "Broken hand",
+     "starting_qb": true,
+     "sources": [
+      "https://www.sportsbettingdime.com/news/college-football/2026-bowl-opt-out-tracker-players-injuries/",
+      "https://www.theticket.com/2026/12/24/changes-abound-for-north-carolina-illinois-ahead-of-dukes-mayo-bowl/"
+     ]
+    },
+    {
+     "team": "ILL",
+     "player": "Michael Clayton II",
+     "position": "QB",
+     "status": "Out",
+     "detail": "Entering transfer portal",
+     "sources": [
+      "https://www.sportsbettingdime.com/news/college-football/2026-bowl-opt-out-tracker-players-injuries/",
+      "https://www.theticket.com/2026/12/24/changes-abound-for-north-carolina-illinois-ahead-of-dukes-mayo-bowl/"
+     ]
+    },
+    {
+     "team": "ILL",
+     "player": "Collin Dixon",
+     "position": "WR",
+     "status": "Out",
+     "detail": "Opted out for the NFL Draft",
+     "sources": [
+      "https://www.sportsbettingdime.com/news/college-football/2026-bowl-opt-out-tracker-players-injuries/",
+      "https://www.thespread.com/ncaaf-articles/illinois-vs-north-carolina-odds-preview-december-26-2026/"
+     ]
+    },
+    {
+     "team": "ILL",
+     "player": "Hudson Clement",
+     "position": "WR",
+     "status": "Out",
+     "detail": "Injured, out for the season",
+     "sources": [
+      "https://www.sportsbettingdime.com/news/college-football/2026-bowl-opt-out-tracker-players-injuries/",
+      "https://www.actionnetwork.com/ncaaf/2026-college-football-bowl-news-tracker-opt-outs-transfer-portal-injuries-coaching-changes-updates"
+     ]
+    },
+    {
+     "team": "ILL",
+     "player": "Kaden Feagin",
+     "position": "TE",
+     "status": "Out",
+     "detail": "Surgery",
+     "sources": [
+      "https://www.sportsbettingdime.com/news/college-football/2026-bowl-opt-out-tracker-players-injuries/",
+      "https://www.actionnetwork.com/ncaaf/2026-college-football-bowl-news-tracker-opt-outs-transfer-portal-injuries-coaching-changes-updates"
+     ]
+    },
+    {
+     "team": "ILL",
+     "player": "Brandon Hansen",
+     "position": "OL",
+     "status": "Out",
+     "detail": "Entering transfer portal",
+     "sources": [
+      "https://www.sportsbettingdime.com/news/college-football/2026-bowl-opt-out-tracker-players-injuries/",
+      "https://www.actionnetwork.com/ncaaf/2026-college-football-bowl-news-tracker-opt-outs-transfer-portal-injuries-coaching-changes-updates"
+     ]
+    },
+    {
+     "team": "ILL",
+     "player": "Matthew Bailey",
+     "position": "S",
+     "status": "Out",
+     "detail": "Opted out",
+     "sources": [
+      "https://www.sportsbettingdime.com/news/college-football/2026-bowl-opt-out-tracker-players-injuries/",
+      "https://www.actionnetwork.com/ncaaf/2026-college-football-bowl-news-tracker-opt-outs-transfer-portal-injuries-coaching-changes-updates"
+     ]
+    },
+    {
+     "team": "ILL",
+     "player": "Xavier Scott",
+     "position": "CB",
+     "status": "Out",
+     "detail": "Opted out",
+     "sources": [
+      "https://www.sportsbettingdime.com/news/college-football/2026-bowl-opt-out-tracker-players-injuries/",
+      "https://www.actionnetwork.com/ncaaf/2026-college-football-bowl-news-tracker-opt-outs-transfer-portal-injuries-coaching-changes-updates"
+     ]
+    },
+    {
+     "team": "ILL",
+     "player": "Will Holmes",
+     "position": "DL",
+     "status": "Out",
+     "detail": "Entering transfer portal",
+     "sources": [
+      "https://www.sportsbettingdime.com/news/college-football/2026-bowl-opt-out-tracker-players-injuries/",
+      "https://www.actionnetwork.com/ncaaf/2026-college-football-bowl-news-tracker-opt-outs-transfer-portal-injuries-coaching-changes-updates"
+     ]
+    }
+   ]
+  },
+  "401874420": {
+   "checked_at": "2026-12-26T15:32:00+00:00",
+   "players": [
+    {
+     "team": "CMU",
+     "player": "Jadyn Glasser",
+     "position": "QB",
+     "status": "Out",
+     "detail": "Entering transfer portal",
+     "starting_qb": true,
+     "sources": [
+      "https://www.sportsbettingdime.com/news/college-football/2026-bowl-opt-out-tracker-players-injuries/",
+      "https://www.cbssports.com/college-football/news/marshall-central-michigan-set-for-ground-battle-in-68-ventures-bowl/"
+     ]
+    },
+    {
+     "team": "CMU",
+     "player": "Angel Flores",
+     "position": "QB",
+     "status": "Doubtful",
+     "detail": "Ankle. Reports differ: out, or emergency only",
+     "sources": [
+      "https://www.sportsbettingdime.com/news/college-football/2026-bowl-opt-out-tracker-players-injuries/",
+      "https://www.actionnetwork.com/ncaaf/2026-college-football-bowl-news-tracker-opt-outs-transfer-portal-injuries-coaching-changes-updates"
+     ]
+    },
+    {
+     "team": "CMU",
+     "player": "Nasir Williams",
+     "position": "WR",
+     "status": "Out",
+     "detail": "Entering transfer portal",
+     "sources": [
+      "https://www.sportsbookreview.com/picks/college-football/opt-out-tracker-injuries-transfers-coaching-changes-bowl-games-2026-27/",
+      "https://www.actionnetwork.com/ncaaf/2026-college-football-bowl-news-tracker-opt-outs-transfer-portal-injuries-coaching-changes-updates"
+     ]
+    },
+    {
+     "team": "CMU",
+     "player": "Vaughn Blue",
+     "position": "RB",
+     "status": "Out",
+     "detail": "Entering transfer portal",
+     "sources": [
+      "https://www.sportsbookreview.com/picks/college-football/opt-out-tracker-injuries-transfers-coaching-changes-bowl-games-2026-27/",
+      "https://www.actionnetwork.com/ncaaf/2026-college-football-bowl-news-tracker-opt-outs-transfer-portal-injuries-coaching-changes-updates"
+     ]
+    }
+   ]
+  },
+  "401874422": {
+   "checked_at": "2026-12-26T15:32:00+00:00",
+   "players": [
+    {
+     "team": "MINN",
+     "player": "Drake Lindsey",
+     "position": "QB",
+     "status": "Out",
+     "detail": "Entering transfer portal",
+     "starting_qb": true,
+     "sources": [
+      "https://www.covers.com/ncaaf/minnesota-vs-ucf-prediction-picks-odds-dec-26-2026",
+      "https://www.clickorlando.com/sports/2026/12/26/ucf-knights-goes-for-strong-finish-in-cactus-bowl/"
+     ]
+    },
+    {
+     "team": "MINN",
+     "player": "Greg Johnson",
+     "position": "OL",
+     "status": "Out",
+     "detail": "Opted out for the NFL Draft",
+     "sources": [
+      "https://www.covers.com/ncaaf/minnesota-vs-ucf-prediction-picks-odds-dec-26-2026",
+      "https://sports.yahoo.com/general/videos/minnesota-vs-ucf-bowl-prediction-170018436.html"
+     ]
+    },
+    {
+     "team": "MINN",
+     "player": "Ashton Beers",
+     "position": "OL",
+     "status": "Out",
+     "detail": "Leg injury",
+     "sources": [
+      "https://www.covers.com/ncaaf/minnesota-vs-ucf-prediction-picks-odds-dec-26-2026",
+      "https://bluechipanalytics.com/college-football/opt-outs/"
+     ]
+    },
+    {
+     "team": "UCF",
+     "player": "Antione Jackson",
+     "position": "CB",
+     "status": "Out",
+     "detail": "Entering transfer portal",
+     "sources": [
+      "https://www.sportsbettingdime.com/news/college-football/2026-bowl-opt-out-tracker-players-injuries/",
+      "https://www.clickorlando.com/sports/2026/12/26/ucf-knights-goes-for-strong-finish-in-cactus-bowl/"
+     ]
+    },
+    {
+     "team": "UCF",
+     "player": "Owen Spell",
+     "position": "OL",
+     "status": "Out",
+     "detail": "Foot injury",
+     "sources": [
+      "https://www.sportsbookreview.com/picks/college-football/opt-out-tracker-injuries-transfers-coaching-changes-bowl-games-2026-27/",
+      "https://www.sportsbettingdime.com/news/college-football/2026-bowl-opt-out-tracker-players-injuries/"
+     ]
+    }
+   ]
+  },
+  "401874423": {
+   "checked_at": "2026-12-26T15:32:00+00:00",
+   "players": [
+    {
+     "team": "VT",
+     "player": "Kemari Copeland",
+     "position": "DT",
+     "status": "Out",
+     "detail": "Opted out for the NFL Draft",
+     "sources": [
+      "https://www.sportsbookreview.com/picks/college-football/opt-out-tracker-injuries-transfers-coaching-changes-bowl-games-2026-27/",
+      "https://www.sportsbettingdime.com/news/college-football/2026-bowl-opt-out-tracker-players-injuries/"
+     ]
+    }
+   ]
+  },
+  "401915453": {
+   "checked_at": "2026-12-26T15:32:00+00:00",
+   "players": [
+    {
+     "team": "DUKE",
+     "player": "Luke Mergott",
+     "position": "LB",
+     "status": "Out",
+     "detail": "Injured, out for the season",
+     "sources": [
+      "https://www.sportsbookreview.com/picks/college-football/opt-out-tracker-injuries-transfers-coaching-changes-bowl-games-2026-27/",
+      "https://www.sportsbettingdime.com/news/college-football/2026-bowl-opt-out-tracker-players-injuries/"
+     ]
+    },
+    {
+     "team": "ARIZ",
+     "player": "Daylen Austin",
+     "position": "S",
+     "status": "Out",
+     "detail": "Injured, out for the season",
+     "sources": [
+      "https://www.sportsbookreview.com/picks/college-football/opt-out-tracker-injuries-transfers-coaching-changes-bowl-games-2026-27/",
+      "https://www.sportsbettingdime.com/news/college-football/2026-bowl-opt-out-tracker-players-injuries/"
+     ]
+    }
+   ]
+  }
+ }
+}

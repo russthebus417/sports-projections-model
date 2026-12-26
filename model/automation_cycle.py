@@ -116,6 +116,8 @@ def cycle(output: Path, previous: Path | None, grade: bool = True):
     began = datetime.now(timezone.utc)
     today = began.astimezone(ET).date()
     prev = json.loads(previous.read_text()) if previous and previous.exists() else None
+    if prev:      # college.py adds and keeps its own cards
+        prev["slate"] = [g for g in prev.get("slate") or [] if g.get("sport") in SPORTS]
     con = db.connect()
     try:
         downgrade = run._active_drift_sports(con)

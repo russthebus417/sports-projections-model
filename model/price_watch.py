@@ -21,6 +21,7 @@ from zoneinfo import ZoneInfo
 # The edge was gone by the close, so a book must still offer the opening number, or up to a point better, at -115 or better.
 EARLY_GAP, EARLY_BETTER, EARLY_PRICE = 3.65, 1.0, -115
 MIN_EV, MAX_EV, MAX_DEC, MIN_OTHERS = 0.01, 0.05, 3.0, 2
+COLLEGE = ("ncaaf", "ncaab")   # no price plays here: on past closing prices the rule was too rare and unproven (research/college_prices.py)
 VOID_AFTER_DAYS = 9          # results are published for 10 days
 ET = ZoneInfo("America/New_York")
 
@@ -65,6 +66,8 @@ def pregame(game, now):
 
 def find(game):
     out = []
+    if game.get("sport") in COLLEGE:
+        return out
     for m in game.get("markets") or []:
         rs, best = rows(m), None
         for r in rs:
@@ -333,7 +336,7 @@ def save_prices(dash, folder, now):
     days = {}
     for g in dash.get("slate") or []:
         markets = {m["market"]: m["books"] for m in g.get("markets") or [] if m.get("books")}
-        if pregame(g, now) and markets:
+        if g["sport"] != "ncaab" and pregame(g, now) and markets:      # over a hundred basketball games a day would bloat the history
             days.setdefault(when(g["start_utc"]).astimezone(ET).date().isoformat(), {})[f"{g['sport']}:{g['event_id']}"] = {
                 "away": g["away"]["abbr"], "home": g["home"]["abbr"], "start_utc": g["start_utc"],
                 "captured_at": now.isoformat(timespec="seconds"), "markets": markets, "now": moment(g, now)}

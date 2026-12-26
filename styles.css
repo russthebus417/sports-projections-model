@@ -254,6 +254,10 @@ table { width: 100%; border-collapse: collapse; } th { font-weight: 500; color: 
 .log-row { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 8px 12px; padding: 12px 16px; } .log-row + .log-row { border-top: 1px solid var(--line); } .log-row > div small { display: block; color: var(--muted); } .log-row strong { font-size: 1.15rem; } .log-row strong.small { font-size: .84rem; color: var(--muted); }
 .log-row dl { grid-column: 1 / -1; display: flex; flex-wrap: wrap; gap: 4px 22px; } .log-row dt { color: var(--muted); font-size: .76rem; } .log-row dd { font-weight: 600; font-size: .92rem; } .log-row dd small { font-weight: 400; color: var(--muted); }
 
+/* College lists */
+.rank { font-style: normal; font-size: .74rem; font-weight: 650; color: var(--muted); font-variant-numeric: tabular-nums; }
+.more-games { margin: 12px 0 0; }
+
 /* Calibration audit: keep the raw forecast and research candidate distinct. */
 .calibration-report .data th small {display:block;color:var(--muted);font-size:.7rem;font-weight:400;overflow-wrap:anywhere;max-width:18ch;}
 .calibration-report .data {font-variant-numeric:tabular-nums;}
