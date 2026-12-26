@@ -234,6 +234,14 @@ const finished = (h, a) => game({start_utc: new Date(Date.now() - 4 * HOUR).toIS
   const order = (await launch(snap([finished(24, 20), game({event_id: "9"})], []))).html();
   assert.ok(order.indexOf('data-game="nfl:9"') < order.indexOf('data-game="nfl:1"')); assert.ok(order.indexOf(">Games<") < order.indexOf(">Final<"));
 
+  // Best lines: one box per game with both sides of every market, using this person's books.
+  const q = (a, b, la, lb) => ({a: {line: la, price: a}, b: {line: lb, price: b}, stale: false}), two = game();
+  two.markets[0].books = [{book: "DraftKings", ...q(150, -170, null, null)}, {book: "FanDuel", ...q(155, -165, null, null)}];
+  two.markets[2].books = [{book: "DraftKings", ...q(-110, -110, 45, 45)}, {book: "FanDuel", ...q(-110, -110, 45, 45)}, {book: "BetMGM", ...q(-105, -115, 45.5, 45.5)}];
+  const bl = await launch(snap([two, game({event_id: "2", away: {abbr: "KC", name: "Chiefs"}, home: {abbr: "LV", name: "Raiders"}})], [])); bl.click({"data-act": "pulse-view", "data-k": "lines"});
+  const box = bl.html().match(/class="bl-card"[\s\S]*?<\/button>/g); assert.equal(box.length, 2);
+  const flat = box[0].replace(/<[^>]+>/g, "|").replace(/\|+/g, "|"); assert.match(flat, /Packers\|\+3\.5\|-105\|BetMGM\|O 45\|-110\|DK, FD\|\+155\|FanDuel/); assert.match(flat, /Bears\|−3\.5\|-105\|FanDuel\|U 45\.5\|-115\|BetMGM\|-165\|FanDuel/);
+
   console.log("Page tests passed: cards, results, sport tabs, badges, line comparison, changes, price watch, breaks, no bet logging.");
 })().catch(e => { console.error(e); process.exitCode = 1; });
 

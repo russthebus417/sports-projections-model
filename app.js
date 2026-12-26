@@ -43,8 +43,7 @@
     priceDays: {},
     sessionLines: {},
     lineKind: {},
-    pulseView: "story",
-    shopMarket: "all"
+    pulseView: "story"
   };
 
 
@@ -2302,7 +2301,6 @@
     if (act === "sport") { state.sport = t.getAttribute("data-sport"); render(); }
     else if (act === "scope") { state.scope = t.getAttribute("data-scope"); render(); }
     else if (act === "pulse-view") { state.pulseView = t.getAttribute("data-k") === "lines" ? "lines" : "story"; render(); }
-    else if (act === "shop-market") { state.shopMarket = t.getAttribute("data-k") || "all"; render(); }
     else if (act === "line-kind") { state.lineKind[t.getAttribute("data-id")] = t.getAttribute("data-k") === "total" ? "total" : "spread"; render(); }
     else if (act === "save") { var key = t.getAttribute("data-id"); if (state.saved[key]) delete state.saved[key]; else state.saved[key] = true; saveSaved(); render(); }
     else if (act === "toggle") {
@@ -3069,12 +3067,6 @@
     return t ? t + " ET" : (g.start_time_et || "");
   }
 
-  function sideQuoteLabel(g, m, k, q) {
-    var L = m.side_labels || {};
-    if (m.market === "moneyline") return (L[k] || "") + " " + american(q.price);
-    if (m.market === "spread") return (L[k] || "") + " " + spreadFmt(q.line) + " " + american(q.price);
-    return (k === "a" ? "Over " : "Under ") + lineFmt(q.line) + " " + american(q.price);
-  }
   function quoteBetter(m, k, a, b) {
     // positive if a is better for the bettor than b
     if (m.market !== "moneyline" && num(a.line) && num(b.line) && a.line !== b.line) {
@@ -3083,55 +3075,43 @@
     }
     return (americanToDecimal(a.price) || 0) - (americanToDecimal(b.price) || 0);
   }
-  function bestLineRows() {
-    var market = state.shopMarket || "all", rows = [];
-    slateUpcoming().forEach(function (g) {
-      (g.markets || []).forEach(function (m) {
-        if (market !== "all" && m.market !== market) return;
-        if (m.market === "total" && !totalOrderKnown(m)) return;
-        var books = (m.books || []).filter(function (b) { return b && !b.stale && b.a && b.b && num(b.a.price) && num(b.b.price); });
-        if (m.market !== "moneyline") {
-          // Drop alternate lines that sit far from the consensus number; they are not the same bet.
-          var mid = num((m.consensus || {}).line) ? m.consensus.line : null;
-          if (mid == null) {
-            var lines = books.map(function (b) { return b.b.line; }).filter(num).sort(function (x, y) { return x - y; });
-            mid = lines.length ? lines[Math.floor(lines.length / 2)] : null;
-          }
-          var lim = g.sport === "nhl" || g.sport === "mlb" ? 1.5 : 3;
-          if (num(mid)) books = books.filter(function (b) { return num(b.b.line) && Math.abs(b.b.line - mid) <= lim && (m.market !== "spread" || !num(b.a.line) || Math.abs(b.a.line + b.b.line) < 0.01); });
-        }
-        if (books.length < 2) return;
-        ["a", "b"].forEach(function (k) {
-          var qs = books.filter(function (b) { return m.market === "moneyline" || num(b[k].line); }).map(function (b) { return { book: b.book, line: b[k].line, price: b[k].price }; });
-          if (qs.length < 2) return;
-          var sorted = qs.slice().sort(function (x, y) { return quoteBetter(m, k, y, x); });
-          var best = sorted[0], worst = sorted[sorted.length - 1];
-          var lineGap = m.market !== "moneyline" && num(best.line) && num(worst.line) ? Math.abs(best.line - worst.line) : 0;
-          var db = americanToDecimal(best.price), dw = americanToDecimal(worst.price);
-          var payGap = db && dw ? (db - dw) * 100 : 0; // extra dollars returned per $100 at the same line
-          if (lineGap < 0.01 && Math.abs(payGap) < 0.5 && best.price === worst.price) return;
-          var score = lineGap * 100 + Math.max(0, payGap);
-          var saved = lineGap >= 0.01 ? lineFmt(lineGap) + (Math.abs(lineGap) === 1 ? " pt" : " pts") + (m.market === "total" ? " on the total" : "") + (Math.abs(best.price - worst.price) >= 1 && best.line !== worst.line ? "" : "") : "$" + fixed(Math.max(0, payGap), 2) + " per $100";
-          rows.push({ g: g, m: m, k: k, best: best, worst: worst, score: score, saved: saved, n: qs.length });
-        });
+  // Every best price for one game: the better number first, then the better odds, among this person's books.
+  function bestLinesFor(g) {
+    var out = {}, any = false;
+    (g.markets || []).forEach(function (m) {
+      if (m.market === "total" && !totalOrderKnown(m)) return;
+      var books = (m.books || []).filter(function (b) { return b && !b.stale && mine(b.book) && b.a && b.b && num(b.a.price) && num(b.b.price); });
+      if (m.market !== "moneyline") {
+        // Drop alternate lines that sit far from the consensus number; they are not the same bet.
+        var lines = books.map(function (b) { return b.b.line; }).filter(num).sort(function (x, y) { return x - y; }), mid = num((m.consensus || {}).line) ? m.consensus.line : lines[Math.floor(lines.length / 2)];
+        var lim = g.sport === "nhl" || g.sport === "mlb" ? 1.5 : 3;
+        books = books.filter(function (b) { return num(b.b.line) && num(b.a.line) && (!num(mid) || Math.abs(b.b.line - mid) <= lim) && (m.market !== "spread" || Math.abs(b.a.line + b.b.line) < 0.01); });
+      }
+      if (!books.length) return;
+      any = true; out[m.market] = {};
+      ["a", "b"].forEach(function (k) {
+        var qs = books.map(function (b) { return { book: b.book, line: b[k].line, price: b[k].price }; }).sort(function (x, y) { return quoteBetter(m, k, y, x); }), top = qs[0];
+        top.same = qs.filter(function (q) { return quoteBetter(m, k, top, q) === 0; }).map(function (q) { return q.book; });
+        top.every = qs.length > 2 && top.same.length === qs.length;
+        out[m.market][k] = top;
       });
     });
-    return rows.sort(function (a, b) { return b.score - a.score; });
+    return any ? out : null;
+  }
+  var SHORT_BOOK = { DraftKings: "DK", FanDuel: "FD", BetMGM: "MGM", Caesars: "CZR", BetRivers: "BR" };
+  function bestLinesCard(g, lines) {
+    function cell(market, k) {
+      var q = (lines[market] || {})[k]; if (!q) return '<span class="bl-cell"><b>—</b></span>';
+      var label = market === "moneyline" ? american(q.price) : (market === "spread" ? spreadFmt(q.line) : (k === "a" ? "O " : "U ") + lineFmt(q.line));
+      return '<span class="bl-cell"><b>' + esc(label) + "</b>" + (market === "moneyline" ? "" : "<span>" + american(q.price) + "</span>") + "<small>" + esc(q.every ? "Every book" : q.same.length > 1 ? q.same.map(function (b) { return SHORT_BOOK[b] || b; }).join(", ") : q.book) + "</small></span>";
+    }
+    function team(t, k) { return '<span class="bl-row"><span class="bl-team">' + teamBadge(g.sport, t.abbr, true) + (/\S{11}/.test(nick(g.sport, t)) ? '<b class="tight">' : "<b>") + esc(nick(g.sport, t)).replace(/\S{11,}/g, function (w) { return w.replace(/^(North|South|East|West|Middle)|(?=(?:town|ville|burg|field|bama|sippi)$)/, "$1&shy;"); }) + "</b></span>" + cell("spread", k) + cell("total", k) + cell("moneyline", k) + "</span>"; }
+    return jumpBtn(g, "bl-card", '<span class="bl-head">' + sportTag(g.sport) + "<span>" + esc(when0(g)) + '</span></span><span class="bl-row bl-cols" aria-hidden="true"><span></span><span>' + (g.sport === "nhl" ? "Puck line" : g.sport === "mlb" ? "Run line" : "Spread") + "</span><span>Total</span><span>To win</span></span>" + team(g.away, "a") + team(g.home, "b"), "Open " + matchupName(g));
   }
   function bestLinesBlock() {
-    var rows = bestLineRows(), market = state.shopMarket || "all";
-    var filters = '<div class="seg" role="group" aria-label="Market">' + [["all", "All"], ["moneyline", "ML"], ["spread", "Spread"], ["total", "Total"]].map(function (x) {
-      return '<button type="button" data-act="shop-market" data-k="' + x[0] + '" aria-pressed="' + (market === x[0]) + '">' + x[1] + "</button>";
-    }).join("") + "</div>";
-    var body = rows.length ? '<ol class="shop-list">' + rows.slice(0, state.open.shopAll ? 40 : 8).map(function (r) {
-      var g = r.g;
-      return "<li>" + jumpBtn(g, "shop-row", '<span class="shop-game">' + sportTag(g.sport) + "<b>" + esc(matchupName(g)) + "</b><small>" + esc(marketLabel(r.m.market)) + " · " + esc(when0(g)) + "</small></span>" +
-        '<span class="shop-prices"><span class="shop-best-book"><b>' + esc(sideQuoteLabel(g, r.m, r.k, r.best)) + "</b><small>" + esc(r.best.book) + "</small></span>" +
-        '<span class="shop-worst"><b>' + esc(sideQuoteLabel(g, r.m, r.k, r.worst)) + "</b><small>" + esc(r.worst.book) + " · lowest of " + r.n + "</small></span></span>" +
-        '<span class="shop-gap">' + esc(r.saved) + "</span>", "Open " + matchupName(g)) + "</li>";
-    }).join("") + "</ol>" + (rows.length > 8 ? '<button type="button" class="btn" data-act="open" data-id="shopAll">' + (state.open.shopAll ? "Show fewer" : "Show all " + rows.length) + "</button>" : "") : '<p class="muted small">No book-to-book gaps on the upcoming games right now.</p>';
-    return '<section class="pulse bestlines" aria-label="Best lines"><div class="pulse-head"><div><p class="eyebrow">Line shopper</p><h2>Best Lines</h2></div>' + filters + "</div>" +
-      '<p class="muted small">Biggest gaps between sportsbooks on upcoming games. Best price in green, compared with the lowest price among the books shown.</p>' + body + "</section>";
+    var list = slateUpcoming().map(function (g) { return [g, bestLinesFor(g)]; }).filter(function (x) { return x[1]; }).sort(function (a, b) { return (Date.parse(a[0].start_utc) || 9e15) - (Date.parse(b[0].start_utc) || 9e15); }), all = !!state.open.shopAll;
+    return '<section class="bestlines" aria-label="Best lines"><h2>Best lines</h2><p class="section-note">The best number for each side' + (state.books ? " at your sportsbooks" : "") + ", and who has it. Tap a game for every price.</p>" +
+      (list.length ? '<div class="bl-list">' + list.slice(0, all ? 200 : 12).map(function (x) { return bestLinesCard(x[0], x[1]); }).join("") + "</div>" + (list.length > 12 ? '<button type="button" class="btn" data-act="open" data-id="shopAll">' + (all ? "Show fewer" : "Show all " + list.length + " games") + "</button>" : "") : '<div class="empty">No prices on upcoming games right now.</div>') + "</section>";
   }
   function pulseToggle() {
     var v = state.pulseView === "lines" ? "lines" : "story";

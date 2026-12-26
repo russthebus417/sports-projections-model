@@ -407,19 +407,6 @@ button.pulse-item:hover, button.pulse-item:focus-visible { background: color-mix
 .watchchip-text small { color: var(--muted); font-size: .74rem; white-space: nowrap; }
 .watchchip-x { width: 34px; font-size: 1.15rem; color: var(--muted); border-left: 1px solid var(--line); text-align: center; }
 
-.shop-list { display: grid; gap: 8px; margin-top: 10px; }
-.shop-row { width: 100%; display: grid; grid-template-columns: minmax(0, 1.1fr) minmax(0, 1.4fr) auto; gap: 8px; align-items: center; padding: 10px; border: 1px solid var(--line); border-radius: 12px; background: var(--paper); }
-.shop-game, .shop-prices, .shop-best-book, .shop-worst { display: grid; gap: 2px; min-width: 0; }
-.shop-game b, .shop-prices b { font-size: .9rem; }
-.shop-game small, .shop-prices small { color: var(--muted); font-size: .74rem; }
-.shop-prices { grid-template-columns: 1fr 1fr; gap: 8px; }
-.shop-best-book b { color: var(--good); }
-.shop-gap { font-size: .78rem; font-weight: 700; color: var(--ink); text-align: right; max-width: 92px; }
-@media (max-width: 520px) {
-  .shop-row { grid-template-columns: minmax(0, 1fr) auto; }
-  .shop-prices { grid-column: 1 / -1; }
-}
-
 .intraday-top { margin: 4px 0 6px; }
 .delta-pill { display: inline-flex; padding: 3px 9px; border-radius: 999px; font-size: .78rem; font-weight: 700; background: var(--sunk); color: var(--muted); }
 .delta-pill.rise { color: var(--good); background: var(--wash); }
@@ -461,7 +448,15 @@ button.pulse-item:hover, button.pulse-item:focus-visible { background: color-mix
 .track-pill.tight { color: var(--warn); border-color: color-mix(in srgb, var(--warn) 45%, var(--line)); background: var(--warn-wash); }
 .track-pill.bad { color: var(--bad); border-color: color-mix(in srgb, var(--bad) 45%, var(--line)); }
 .track-flag { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin-top: 8px; font-size: .8rem; }
-.shop-game .sport-tag { justify-self: start; width: max-content; }
-.shop-row { align-items: start; }
 .strength-name { display: inline-flex; align-items: center; gap: 8px; white-space: nowrap; } .strength-name i { width: 12px; height: 12px; border-radius: 3px; flex: none; } .strength-dot { display: inline-block; width: 10px; height: 10px; border-radius: 3px; margin-right: 7px; }
 @media (max-width: 400px) { .strengths th, .strengths td { padding-inline: 4px; } }
+
+/* Best lines: one box per game */
+.bestlines { margin-bottom: 26px; } .bestlines h2 { margin-top: 14px; } .bl-list { display: grid; gap: 10px; }
+.bl-card { width: 100%; display: grid; background: var(--paper); border: 1px solid var(--line); border-radius: 10px; padding: 12px 12px 4px; text-align: left; }
+.bl-head { display: flex; align-items: center; gap: 9px; color: var(--muted); font-size: .84rem; }
+.bl-row { display: grid; grid-template-columns: minmax(0, 1.5fr) repeat(3, minmax(0, 1fr)); gap: 4px; align-items: center; padding: 10px 0; } .bl-row + .bl-row { border-top: 1px solid var(--line); }
+.bl-cols { color: var(--muted); font-size: .78rem; text-align: center; padding: 8px 0 6px; }
+.bl-team { display: flex; align-items: center; gap: 7px; min-width: 0; } .bl-team b { font-size: .93rem; font-weight: 650; font-stretch: 78%; line-height: 1.15; min-width: 0; overflow-wrap: break-word; } .bl-team b.tight { font-size: .86rem; font-stretch: 70%; }
+.bl-cell { display: grid; justify-items: center; gap: 1px; line-height: 1.25; min-width: 0; } .bl-cell b { font-size: 1.02rem; font-weight: 700; } .bl-cell span { font-size: .84rem; } .bl-cell small { color: var(--muted); font-size: .74rem; font-stretch: 85%; }
+@media (min-width: 760px) { .bl-list { grid-template-columns: 1fr 1fr; } }
