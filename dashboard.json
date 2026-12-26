@@ -2,7 +2,7 @@
   "meta": {
     "schema_version": "v2.4",
     "dashboard_revision": "v2.5-wave2",
-    "generated_at_et": "2026-12-25T21:29:52-05:00",
+    "generated_at_et": "2026-12-25T21:31:07-05:00",
     "date": "2026-12-25",
     "date_to": "2026-12-25",
     "sports": [
@@ -8030,7 +8030,7 @@
     {
       "sport": "nba",
       "event_id": "401909101",
-      "snapshot_id": "nba_401909101_e796a204be",
+      "snapshot_id": "nba_401909101_e85f3b7f13",
       "model_version": "nba_netrtg_v2+elo_v22",
       "away": {
         "abbr": "DEN",
@@ -8057,9 +8057,9 @@
           },
           "model": {
             "line": null,
-            "prob_a": 0.6245,
-            "prob_b": 0.3755,
-            "proj_value": 0.3755
+            "prob_a": 0.5911,
+            "prob_b": 0.4089,
+            "proj_value": 0.4089
           },
           "market_informed": null,
           "consensus": {
@@ -8157,10 +8157,10 @@
             "b": "GS"
           },
           "model": {
-            "line": 4.73,
-            "prob_a": 0.5431,
-            "prob_b": 0.4569,
-            "proj_value": -4.73
+            "line": 3.45,
+            "prob_a": 0.51,
+            "prob_b": 0.49,
+            "proj_value": -3.45
           },
           "market_informed": null,
           "consensus": {
@@ -8245,10 +8245,10 @@
             "b": "under"
           },
           "model": {
-            "line": 229.47,
-            "prob_a": 0.6406,
-            "prob_b": 0.3594,
-            "proj_value": 229.47
+            "line": 230.2,
+            "prob_a": 0.6304,
+            "prob_b": 0.3696,
+            "proj_value": 230.2
           },
           "market_informed": null,
           "consensus": {
@@ -8345,53 +8345,29 @@
       "uncertainty": {
         "source": "v2_3_simulation",
         "margin_home": {
-          "q05": -29.0,
-          "q25": -15.0,
-          "q50": -5.0,
-          "q75": 6.0,
-          "q95": 20.0
+          "q05": -28.0,
+          "q25": -14.0,
+          "q50": -4.0,
+          "q75": 7.0,
+          "q95": 21.0
         },
         "total": {
           "q05": 198.0,
-          "q25": 216.0,
+          "q25": 217.0,
           "q50": 230.0,
           "q75": 243.0,
-          "q95": 261.0
+          "q95": 262.0
         },
         "home_win_prob_ci80": [
-          0.3149,
-          0.4361
+          0.3866,
+          0.4312
         ]
       },
-      "scenarios": [
-        {
-          "player": "Stephen Curry",
-          "team": "GS",
-          "status": "Day-To-Day",
-          "plays": {
-            "proj_margin_home": -2.95,
-            "proj_total": 229.75,
-            "home_win_prob": 0.4222,
-            "best_edge": null
-          },
-          "out": {
-            "proj_margin_home": -6.5,
-            "proj_total": 229.19,
-            "home_win_prob": 0.3289,
-            "best_edge": null
-          },
-          "p_out": 0.5
-        }
-      ],
+      "scenarios": [],
       "context_chips": [
         {
           "kind": "injury",
-          "text": "GS Stephen Curry (Day-To-Day)",
-          "tone": "warn"
-        },
-        {
-          "kind": "injury",
-          "text": "9 listed Out/IR",
+          "text": "8 listed Out/IR",
           "tone": "neutral"
         },
         {
@@ -8406,8 +8382,7 @@
         }
       ],
       "drivers": [
-        "Q: GS Stephen Curry (Day-To-Day, -2.0pts)",
-        "OUT: GS De'Anthony Melton (-1.2pts)"
+        "OUT: GS De'Anthony Melton (-0.9pts)"
       ],
       "movement": {
         "spread_open": 2.5,
@@ -8415,7 +8390,7 @@
         "total_open": 237.0,
         "total_now": 236.5
       },
-      "snapshot_captured_at": "2026-12-26T02:29:52+00:00",
+      "snapshot_captured_at": "2026-12-26T02:31:07+00:00",
       "model_weight": {
         "moneyline": 0,
         "spread": 0,
@@ -8423,11 +8398,6 @@
       },
       "data_quality_reasons": [],
       "line_history": [
-        {
-          "t": "2026-12-26T00:18",
-          "spread": 4.5,
-          "total": 235.5
-        },
         {
           "t": "2026-12-26T00:25",
           "spread": 4.5,
@@ -8482,14 +8452,19 @@
           "t": "2026-12-26T02:29",
           "spread": 3.5,
           "total": 236.5
+        },
+        {
+          "t": "2026-12-26T02:31",
+          "spread": 3.5,
+          "total": 236.5
         }
       ],
       "proj": {
-        "margin_home": -4.73,
-        "total": 229.47,
-        "home_win_prob": 0.3755,
-        "home_score": 112.37,
-        "away_score": 117.1
+        "margin_home": -3.45,
+        "total": 230.2,
+        "home_win_prob": 0.4089,
+        "home_score": 113.37,
+        "away_score": 116.82
       }
     }
   ],
@@ -8883,6 +8858,13 @@
   "recent": [],
   "archive": [
     {
+      "snapshot_id": "nba_401909101_e85f3b7f13",
+      "sport": "nba",
+      "event_id": "401909101",
+      "model_version": "nba_netrtg_v2+elo_v22",
+      "captured_at": "2026-12-26T02:31:07+00:00"
+    },
+    {
       "snapshot_id": "nba_401909101_e796a204be",
       "sport": "nba",
       "event_id": "401909101",
@@ -9223,13 +9205,6 @@
       "sport": "nfl",
       "event_id": "401873143",
       "model_version": "nfl_epa_v2+elo_v22",
-      "captured_at": "2026-12-25T22:36:29+00:00"
-    },
-    {
-      "snapshot_id": "nba_401909100_8d32985696",
-      "sport": "nba",
-      "event_id": "401909100",
-      "model_version": "nba_netrtg_v2+elo_v22",
       "captured_at": "2026-12-25T22:36:29+00:00"
     }
   ],
