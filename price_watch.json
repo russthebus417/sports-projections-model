@@ -61,11 +61,32 @@
    "status": "open",
    "close": {
     "line": null,
-    "p": 0.5126
+    "p": 0.5234
+   }
+  },
+  {
+   "game": "nba:401910189",
+   "sport": "nba",
+   "matchup": "IND @ UTAH",
+   "start_utc": "2026-12-26T22:00:00+00:00",
+   "flagged_at": "2026-12-26T05:26:01+00:00",
+   "market": "spread",
+   "side": "UTAH",
+   "k": "b",
+   "price": -104,
+   "ev": 0.0127,
+   "line": 3.5,
+   "book": "FanDuel",
+   "p": 0.5163,
+   "others": 2,
+   "status": "open",
+   "close": {
+    "line": 3.5,
+    "p": 0.5059
    }
   }
  ],
- "updated_at": "2026-12-26T05:19:50+00:00",
+ "updated_at": "2026-12-26T05:26:01+00:00",
  "started_at": "2026-12-25T16:53:44+00:00",
  "alerts_on": false
 }
