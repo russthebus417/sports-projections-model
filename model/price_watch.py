@@ -17,6 +17,9 @@ from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from zoneinfo import ZoneInfo
 
+# Early NBA totals (research/early_lines.py): our total at least this far from the opening total, bet at the opening number.
+# The edge was gone by the close, so a book must still offer the opening number, or up to a point better, at -115 or better.
+EARLY_GAP, EARLY_BETTER, EARLY_PRICE = 3.65, 1.0, -115
 MIN_EV, MAX_EV, MAX_DEC, MIN_OTHERS = 0.01, 0.05, 3.0, 2
 VOID_AFTER_DAYS = 9          # results are published for 10 days
 ET = ZoneInfo("America/New_York")
@@ -80,6 +83,25 @@ def find(game):
     return out
 
 
+def find_early(game):
+    """At most one early total for an NBA game. Same rule as earlyTotal() in app.js."""
+    opened, ours = (game.get("movement") or {}).get("total_open"), (game.get("proj") or {}).get("total")
+    if game["sport"] != "nba" or not finite(opened) or not finite(ours) or abs(ours - opened) < EARLY_GAP or game.get("data_quality_badge") != "good":
+        return None
+    k, sign = ("a", -1) if ours > opened else ("b", 1)
+    m = next((x for x in game.get("markets") or [] if x["market"] == "total"), None)
+    found = []
+    for r in rows(m) if m else []:
+        q = r[3][k]
+        if finite(q.get("line")) and 0 <= sign * (q["line"] - opened) <= EARLY_BETTER and dec(q["price"]) >= dec(EARLY_PRICE):
+            found.append((sign * q["line"], dec(q["price"]), r[0], q))
+    if not found:
+        return None
+    _, _, book, q = max(found, key=lambda x: x[:2])
+    return {"kind": "early_total", "market": "total", "side": "over" if k == "a" else "under", "k": k, "price": q["price"], "line": q["line"],
+            "book": book, "open": opened, "ours": round(ours, 1)}
+
+
 def latest_fair(game, bet):
     """Current fair number for the bet's side: at the bet's own line if two books still offer it, else at the most common line."""
     m = next((x for x in game.get("markets") or [] if x["market"] == bet["market"]), None)
@@ -133,7 +155,14 @@ def update(ledger, dash, now):
             bets.append({"game": key(g), "sport": g["sport"], "matchup": f"{g['away']['abbr']} @ {g['home']['abbr']}",
                          "start_utc": g["start_utc"], "flagged_at": now.isoformat(timespec="seconds"),
                          **{**f, "ev": round(f["ev"], 4), "p": round(f["p"], 4)}, "status": "open", "close": None})
-    for b in bets:
+    early = ledger.setdefault("early", [])       # kept apart, so each kind of play has its own record
+    taken = {b["game"] for b in early}
+    for g in slate:
+        f = find_early(g) if pregame(g, now) and key(g) not in taken else None
+        if f:
+            early.append({"game": key(g), "sport": g["sport"], "matchup": f"{g['away']['abbr']} @ {g['home']['abbr']}", "start_utc": g["start_utc"],
+                          "flagged_at": now.isoformat(timespec="seconds"), **f, "status": "open", "close": None})
+    for b in [*bets, *early]:
         if b["status"] != "open":
             continue
         g, start = games.get(b["game"]), when(b["start_utc"])
@@ -272,10 +301,13 @@ def performance(ledger):
 
 def summary(ledger):
     bets = ledger["bets"]
+    early = ledger.get("early") or []
     public = ("sport", "matchup", "start_utc", "market", "side", "line", "price", "book", "ev", "status", "score")
     return {"started_at": ledger.setdefault("started_at", ledger["updated_at"]), "open": sum(b["status"] == "open" for b in bets),
             "all": stats(bets), "by_sport": {s: stats([b for b in bets if b["sport"] == s]) for s in sorted({b["sport"] for b in bets})},
-            "latest": [{**{k: b.get(k) for k in public}, "beat_close": beat_close(b) if b["status"] != "open" else None} for b in reversed(bets[-30:])]}
+            "latest": [{**{k: b.get(k) for k in public}, "beat_close": beat_close(b) if b["status"] != "open" else None} for b in reversed(bets[-30:])],
+            "early": {**stats(early), "open": sum(b["status"] == "open" for b in early),
+                      "latest": [{**{k: b.get(k) for k in public if k != "ev"}, "open": b["open"], "ours": b["ours"], "beat_close": beat_close(b) if b["status"] != "open" else None} for b in reversed(early[-30:])]}}
 
 
 def moment(game, now):
@@ -334,7 +366,7 @@ def main(argv=None):
     dash = json.loads(args.dashboard.read_text())
     path = args.data_dir / "price_watch.json"
     ledger = json.loads(path.read_text()) if path.exists() else {"bets": []}   # a damaged ledger stops here, never overwritten
-    before = len(ledger["bets"])
+    before, early_before = len(ledger["bets"]), len(ledger.get("early") or [])
     dash["price_watch"] = summary(update(ledger, dash, now))
     ledger.setdefault("performance_since", now.isoformat(timespec="seconds"))
     update_games(ledger, dash, now)
@@ -346,7 +378,7 @@ def main(argv=None):
     write(path, ledger)
     write(args.dashboard, dash, indent=2)
     if args.outbox:   # written last, so an alert is only sent for a flag that was saved
-        write(args.outbox, {"flags": ledger["bets"][before:], "welcome": welcome})
+        write(args.outbox, {"flags": ledger["bets"][before:] + ledger["early"][early_before:], "welcome": welcome})
     s = dash["price_watch"]
     print(f"Price watch: {s['open']} open, {s['all']['graded']} graded")
 

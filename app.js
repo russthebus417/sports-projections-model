@@ -662,6 +662,11 @@
           us: num(t.chance) ? t.chance : null, need: 1 / d, why: num(t.chance) ? "" : high ? "We project " + fixed(t.proj, 1) + ", but the odds pay enough for the " + t.side + "." : "We project " + fixed(t.proj, 1) + " against a line of " + lineFmt(t.line) + "." });
       });
     });
+    games().forEach(function (g) {
+      var t = sport === "all" || sport === "nba" ? earlyTotal(g) : null;
+      if (t) out.push({ id: gameKey(g) + ":early", g: g, kind: "early", title: nick(g.sport, g.away) + " at " + nick(g.sport, g.home), pick: titleCase(t.side) + " " + lineFmt(t.line), price: t.price, book: t.book, floor: americanToDecimal(EARLY.price), us: null, need: 1 / americanToDecimal(t.price),
+        why: "We project " + fixed(g.proj.total, 1) + ". It opened at " + lineFmt(t.open) + "." });
+    });
     priceWatch().forEach(function (x) {
       if (sport !== "all" && x.sport !== sport) return;
       var g = gameFor(gameKey(x)), t = g && (x.side === g.home.abbr ? g.home : x.side === g.away.abbr ? g.away : null);
@@ -670,12 +675,31 @@
     });
     return out.sort(function (a, b) { return Date.parse(a.g.start_utc) - Date.parse(b.g.start_utc) || (b.us || 0) * americanToDecimal(b.price) - (a.us || 0) * americanToDecimal(a.price); });
   }
+  // Early NBA totals. Must match find_early() in model/price_watch.py: a big gap to the opening total, and a book still offering it.
+  var EARLY = { gap: 3.65, better: 1, price: -115 };
+  function earlyTotal(g) {
+    var opened = (g.movement || {}).total_open, ours = (g.proj || {}).total, m = marketOf(g, "total"), age = g.pricedAt ? (Date.now() - g.pricedAt) / 6e4 : snapshotAge();
+    if (g.sport !== "nba" || started(g) || isFinal(g) || g.carried_snapshot || !num(opened) || !num(ours) || Math.abs(ours - opened) < EARLY.gap || g.data_quality_badge !== "good" || age == null || age > WATCH.age || !totalOrderKnown(m)) return null;
+    var over = ours > opened, best = null;
+    (m.books || []).forEach(function (q) {
+      var x = q[over ? "a" : "b"], a = q.a && americanToDecimal(q.a.price), b = q.b && americanToDecimal(q.b.price), fee = a && b ? 1 / a + 1 / b : 0;
+      if (q.stale || fee < 1 || fee > 1.12 || !num(x.line)) return;
+      var gain = over ? opened - x.line : x.line - opened, d = americanToDecimal(x.price);
+      if (gain < 0 || gain > EARLY.better || d < americanToDecimal(EARLY.price)) return;
+      if (!best || gain > best.gain || (gain === best.gain && d > best.d)) best = { gain: gain, d: d, side: over ? "over" : "under", line: x.line, price: x.price, book: q.book, open: opened };
+    });
+    return best;
+  }
   function when(g) {
     if (!isFinite(Date.parse(g.start_utc))) return "Time TBA";
     var t = clock(g.start_utc);
     return etDay(g.start_utc) === etDay(Date.now()) ? t : dayName(g.start_utc).slice(0, 3) + " " + t;
   }
   function kindNote(k) {
+    if (k === "early") {
+      var e = (state.data.price_watch || {}).early;
+      return "New and unproven. Our total is far from the opening total, and this book still has the opening number. Once the line moves our way, the play is gone. In testing, a simpler version of our model returned +4% on the newest 270 bets like this, with a likely range from −5% to +14%, and broke even on 700 older ones." + (e && e.graded ? " Since we started grading: " + recordText(e) + "." : "");
+    }
     if (k === "gap") {
       var a = (state.data.price_watch || {}).all;
       return "This book pays more than the others say is fair. On 1,015 past bets like this the return was +2%, with a likely range from −3% to +8%." + (a && a.graded ? " Since we started grading: " + recordText(a) + "." : "");
@@ -737,7 +761,8 @@
     var r = state.propResults && state.propResults.games[gameKey(g)], done = (r && r.top || []).map(function (x) {
       return [topLine(x), x.price, x.book, x.status, num(x.result) ? "He finished with " + x.result : x.status === "V" ? "He didn't play" : ""];
     });
-    ((state.data.price_watch || {}).latest || []).forEach(function (b) {
+    var W = state.data.price_watch || {};
+    (W.latest || []).concat((W.early || {}).latest || []).forEach(function (b) {
       if (b.sport === g.sport && b.matchup === g.away.abbr + " @ " + g.home.abbr && etDay(b.start_utc) === etDay(g.start_utc)) done.push([pickName(b), b.price, b.book, b.status, ""]);
     });
     return done.length ? "<h3>Our plays</h3><ul class=\"lines\">" + done.map(function (x) {
@@ -1244,7 +1269,7 @@
   }
   function glossary() {
     return '<details class="more"' + (state.open["m:help"] ? " open" : "") + '><summary data-act="more" data-id="help">How to read this</summary><dl>' +
-      [["Plays", "Bets that fit a rule we tested on past games: NBA and NHL props, and prices that beat the other sportsbooks. A play disappears if its line moves or the price drops too far."],
+      [["Plays", "Bets that fit a rule we tested on past games: NBA and NHL props, early NBA totals, and prices that beat the other sportsbooks. A play disappears if its line moves or the price drops too far."],
         ["−130 or better", "The worst odds still worth taking. −125 or +100 would be better than −130, and −140 would be worse. If your sportsbook pays less, pass."],
         ["Us", "Our own projection. It has been less accurate than the final line, so a gap isn't a reason to bet by itself."],
         ["✓ and ✗", "On finished games, whether our side won the spread, the total and the game. If we said Bears by 6 and the line was Bears by 3.5, our side was the Bears −3.5."],
@@ -1368,11 +1393,12 @@
   function picksRecord(sport) {
     var R = state.propResults, by = R && R.record && R.record.by_sport || {}, w = state.data.price_watch || {}, rows = [], done = [];
     ["nba", "nhl"].forEach(function (k) { if (sport === "all" || sport === k) rows.push([sportLabel(k) + " props", by[k] || { w: 0, l: 0, p: 0, units: 0 }]); });
+    if (sport === "all" || sport === "nba") rows.push(["Early NBA totals", w.early || { w: 0, l: 0, p: 0, units: 0 }]);
     var a = sport === "all" ? w.all : (w.by_sport || {})[sport];
     if (a || sport === "all") rows.push(["Better prices", a || { w: 0, l: 0, p: 0, units: 0 }]);
     if (!rows.length) return "";
     if (R) { var archived = Object.assign({}, R.games, R.graded_picks || {}); Object.keys(archived).forEach(function (k) { if (sport === "all" || k.split(":")[0] === sport) (archived[k].top || []).forEach(function (t) { if (t.status) done.push([archived[k].start, topLine(t), t.price, num(t.result) ? "He finished with " + t.result : "He didn't play", t.status]); }); }); }
-    (w.latest || []).forEach(function (b) { if (/^[WLP]$/.test(b.status) && (sport === "all" || b.sport === sport)) done.push([b.start_utc, pickName(b), b.price, b.score || "", b.status]); });
+    (w.latest || []).concat((w.early || {}).latest || []).forEach(function (b) { if (/^[WLP]$/.test(b.status) && (sport === "all" || b.sport === sport)) done.push([b.start_utc, pickName(b), b.price, b.score || "", b.status]); });
     done.sort(function (x, y) { return String(y[0]).localeCompare(String(x[0])); });
     var total = rows.reduce(function (t, x) { return t + x[1].w + x[1].l + x[1].p; }, 0);
     return '<h2>How our plays are doing</h2><section class="card"><table class="data record"><thead><tr><th></th><th>Record</th><th>Return</th></tr></thead><tbody>' + rows.map(function (x) {

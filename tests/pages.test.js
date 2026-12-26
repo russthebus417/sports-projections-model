@@ -123,6 +123,15 @@ const finished = (h, a) => game({start_utc: new Date(Date.now() - 4 * HOUR).toIS
   assert.match(bd, /score second"><b>20<\/b><b>27<\/b>/); assert.equal(bd.match(/class="mark hit"/g).length, 2); assert.equal(bd.match(/class="mark miss"/g).length, 1);
   assert.match((await launch(snap([game()], []))).html(), /No plays right now/);
 
+  // Early NBA totals: only while a book still has the opening number at a fair price.
+  const nba = (o = {}) => { const p = Object.assign({ours: 228, open: 233.5, line: 233.5, price: -110}, o), q = (book, line, a, b) => ({book, a: {line, price: a}, b: {line, price: b}, stale: false});
+    return game(Object.assign({sport: "nba", event_id: "9", data_quality_badge: "good", movement: {total_open: p.open}, proj: {margin_home: 1, total: p.ours, home_win_prob: .5}, markets: [{market: "total", side_labels: {a: "over", b: "under"}, model: {}, best: [], consensus: {line: p.line}, books: [q("X", p.line, -110, p.price), q("Y", p.line - 1, -110, -120)]}]}, p.g || {})); };
+  const el = (await launch(snap([nba()], []))).html();
+  assert.match(el, /class="slip".*<span class="slip-pick">Under 233\.5<\/span>.*We project 228\.0\. It opened at 233\.5\..*<b>-110<\/b><span>X<\/span><small>-115 or better/);
+  assert.match((await launch(snap([nba({ours: 239})], []))).html(), /<span class="slip-pick">Over 232\.5<|<span class="slip-pick">Over 233\.5</);
+  for (const bad of [{ours: 230}, {line: 233}, {line: 235}, {price: -118}, {g: {sport: "nhl"}}, {g: {data_quality_badge: "degraded"}}, {open: null}, {g: {start_utc: new Date(Date.now() - HOUR).toISOString()}}])
+    assert.doesNotMatch((await launch(snap([nba(bad)], []))).html(), /class="slip"/, JSON.stringify(bad));
+
   // Team pages: opened from the standings, with trends, splits, players and games.
   const wk = i => new Date(Date.UTC(2026, 9, 1 + 7 * i)).toISOString().slice(0, 10);
   const nfl = {season: 2026, players_through: "Week 12", teams: {CHI: {

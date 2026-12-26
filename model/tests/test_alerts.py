@@ -32,7 +32,7 @@ class AlertTests(unittest.TestCase):
     def test_grouping_quiet_hours_and_started_games(self):
         self.assertEqual(len(alerts.messages([flag()] * 3, False, NOON)), 3)
         many = alerts.messages([flag()] * 5, True, NOON)
-        self.assertEqual([m["title"] for m in many], ["Alerts are on", "5 prices to watch"])
+        self.assertEqual([m["title"] for m in many], ["Alerts are on", "5 plays to look at"])
         night = NOON.replace(hour=5)
         self.assertEqual((alerts.messages([flag()], False, night)[0]["priority"], alerts.messages([flag()], False, NOON)[0]["priority"]), (2, 4))
         self.assertEqual(alerts.messages([flag(start_utc=NOON.isoformat())], False, NOON), [])

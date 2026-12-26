@@ -41,15 +41,17 @@ def messages(flags, welcome, now):
     if welcome:
         out.append({"title": "Alerts are on", "message": "You'll get one when a sportsbook's price is out of line with the others.", "priority": 3})
     live = [b for b in flags if when(b["start_utc"]) and when(b["start_utc"]) - now > timedelta(minutes=2)]
-    live.sort(key=lambda b: -b["ev"])
+    live.sort(key=lambda b: -b.get("ev", 0))
+    gain = lambda b: f", +{b['ev'] * 100:.1f}%" if "ev" in b else ", early total"
+    why = lambda b: f"Pays {b['ev'] * 100:.1f}% more than {b['others']} other books say is fair." if "ev" in b else f"We project {b['ours']:g} and it opened at {b['open']:g}. Early total: skip it if the line has moved."
     if len(live) > MAX_SEPARATE:
-        out.append({"title": f"{len(live)} prices to watch", "priority": priority,
-                    "message": "\n".join(f"{pick(b)} at {b['book']}, +{b['ev'] * 100:.1f}%" for b in live[:8]) + "\nUnproven, so track on paper. Check prices first."})
+        out.append({"title": f"{len(live)} plays to look at", "priority": priority,
+                    "message": "\n".join(f"{pick(b)} at {b['book']}{gain(b)}" for b in live[:8]) + "\nUnproven, so track on paper. Check prices first."})
     else:
         for b in live:
             start = when(b["start_utc"]).astimezone(ET).strftime("%a %-I:%M %p ET")
             out.append({"title": f"{pick(b)} at {b['book']}", "priority": priority,
-                        "message": f"{b['matchup']}, {start}. Pays {b['ev'] * 100:.1f}% more than {b['others']} other books say is fair. Unproven, so track on paper. Check the price first."})
+                        "message": f"{b['matchup']}, {start}. {why(b)} Unproven, so track on paper. Check the price first."})
     return [{**m, "click": SITE} for m in out]
 
 
