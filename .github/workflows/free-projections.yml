@@ -65,6 +65,7 @@ jobs:
           python -m tests.test_alerts
           python -m tests.test_props
           python -m tests.test_team_stats
+          python -m tests.test_skill_props
           python -m tests.test_calibration
           python -m tests.test_nba_lineup
       - name: Get previous public dashboard for safe fallback

@@ -141,6 +141,7 @@ class PropTests(unittest.TestCase):
         for _ in range(2):
             r = go(r, {"games": {}, "top": {}}, START + timedelta(hours=3))
         self.assertEqual([x["status"] for x in r["games"]["nba:9"]["top"]], ["W", "P", "V"])
+        self.assertEqual(r["record"]["by_sport"]["nba"]["w"], 1)
         self.assertEqual({k: r["record"][k] for k in ("w", "l", "p", "units")}, {"w": 1, "l": 0, "p": 1, "units": 1.5})
 
     def test_nhl_uses_game_logs_and_shots(self):
@@ -151,6 +152,36 @@ class PropTests(unittest.TestCase):
         self.assertEqual(props.box_score("nhl", s), {("TBL", "anthony cirelli"): {"sog": 4, "hpts": 3, "hast": 2}})
         logs = {("TBL", "a cirelli"): 1, ("FLA", "a cirelli"): 2}
         self.assertEqual(props.find_player(logs, "Anthony Cirelli", "TBL"), ("TBL", "a cirelli"))
+
+    def test_top_shots_need_a_worthwhile_price(self):
+        books = lambda o, u: [{"book": "A", "line": 2.5, "over": o, "under": u}]
+        row = lambda proj, o=-110, u=-110: {"team": "TBL", "stats": {"sog": {"line": 2.5, "p_over": 0.5, "proj": proj, "books": books(o, u)}}}
+        t = props.top_shots({"Quiet": row(1.6), "Fair": row(2.6)})
+        self.assertEqual([(x["player"], x["side"]) for x in t], [("Quiet", "under")])
+        self.assertEqual(props.top_shots({"Costly": row(1.6, u=-160)}), [])
+        self.assertEqual(len(props.top_shots({str(i): row(1.2) for i in range(5)})), 3)
+        self.assertEqual(props.top_shots({"None": {"team": "TBL", "stats": {"hpts": {}}}}), [])
+
+    def test_nhl_board_gets_projections_and_survives_without_them(self):
+        dash = {"slate": [{"sport": "nhl", "event_id": "4", "start_utc": START.isoformat(), "away": {"abbr": "TB"}, "home": {"abbr": "FLA"}}]}
+        def get(sport, stat, params):
+            j = feed("pts", quotes=((68, 2.5, -110, -110), (69, 2.5, -112, -108)))
+            j["games"][0].update(away_team={"id": 10, "abbr": "TB"}, home_team={"id": 20, "abbr": "FLA"})
+            for m in j["markets"].values():
+                m["event"] = {"core_bet_type_" + props.TYPES["nhl"][stat]: m["event"].popitem()[1]}
+            return j
+        class Model:
+            def __init__(self, *a): pass
+            def game(self, *a): return {"Star Player": {"sit": 0.0, "proj": {"sog": 1.5}}}
+        class Down:
+            def __init__(self, *a): raise RuntimeError("no logs")
+        logs = lambda *a: {("TBL", "s player"): [{"sog": 1, "hpts": 0, "hast": 0}]}
+        out = quiet(dash, NOW, get, None, logs, Model)
+        m = out["games"]["nhl:4"]["Star Player"]["stats"]["sog"]
+        self.assertEqual((m["proj"], m["l10"], out["top"]["nhl:4"][0]["side"], out["missing"]), (1.5, [1], "under", []))
+        out = quiet(dash, NOW, get, None, logs, Down)
+        self.assertEqual((out["missing"], out["top"]), (["nhl projections"], {}))
+        self.assertEqual(out["games"]["nhl:4"]["Star Player"]["stats"]["sog"]["l10"], [1])
 
     def test_prob_over_matches_simulation_basics(self):
         self.assertGreater(P.prob_over(28, 0.14, 24.5), 0.5)

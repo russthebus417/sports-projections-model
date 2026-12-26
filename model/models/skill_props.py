@@ -216,3 +216,12 @@ def over_from_table(table: dict, mu: float, line: float) -> float:
     j = min(max(bisect_right(c, mu) - 1, 0), len(c) - 2)
     w = min(max((math.log(mu) - math.log(c[j])) / (math.log(c[j + 1]) - math.log(c[j])), 0.0), 1.0)
     return min(max(1 - ((1 - w) * under(q[j]) + w * under(q[j + 1])), 0.02), 0.98)
+
+
+def middle(table: dict, mu: float) -> float:
+    """The result he is as likely to beat as miss."""
+    lo, hi = 0.0, 3 * mu
+    for _ in range(40):
+        x = (lo + hi) / 2
+        lo, hi = (x, hi) if over_from_table(table, mu, x) > 0.5 else (lo, x)
+    return lo

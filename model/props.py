@@ -10,6 +10,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import math
 import time
 from collections import Counter
 from datetime import date, datetime, timedelta, timezone
@@ -33,6 +34,8 @@ NORM = {"nba": config.norm_nba, "nfl": config.norm_nfl, "nhl": lambda a: NHL_ABB
 NHL_ABBR = {"TB": "TBL", "NJ": "NJD", "SJ": "SJS", "LA": "LAK", "UTAH": "UTA", "WAS": "WSH", "MON": "MTL", "VEG": "VGK", "CLB": "CBJ"}
 ALIASES = {"PHO": "PHX", "BRK": "BKN", "JAC": "JAX"}
 MAX_LOG_AGE_DAYS = 5
+PARAMS = Path(__file__).parent / "models" / "skill_props_params.json"
+SOG_MIX = (-0.02955, 0.72633, 0.29817)      # intercept, price, our projection; fitted before 2026-03-16
 
 
 def fetch(sport: str, stat: str, params: dict) -> dict:
@@ -208,7 +211,97 @@ def top_props(rows: dict) -> list[dict]:
     return sorted(best, key=lambda x: -x["gap"])[:3]
 
 
-def build(dash: dict, now: datetime, get=fetch, projector=NbaProjector, history=recent_games) -> dict:
+class SkillProjector:
+    """NFL and NHL projections. Same code and fitted numbers as research/skill_props_study.py."""
+
+    def __init__(self, sport: str, today: str, dash: dict) -> None:
+        from data import advanced, espn
+        from models import skill_props
+        from models.adjustments import injury_miss_prob
+        self.sport, self.K, d, old = sport, skill_props, date.fromisoformat(today), 30 * 86400
+        self.params = json.loads(PARAMS.read_text())[sport]
+        self.lines, self.miss = {}, {}
+        if sport == "nfl":
+            season, self.state = d.year - (d.month < 8), skill_props.NflState()
+            ys = (season - 2, season - 1, season)
+            stats = pd.concat([advanced.nflverse_player_week(y, 3600 if y == season else old) for y in ys])
+            snaps = pd.concat([advanced.nflverse_snap_counts(y, 3600 if y == season else old) for y in ys])
+            weeks = skill_props.nfl_weeks(stats, snaps)
+            for s, _, games in weeks:
+                self.state.add_week(s, games)
+            if not weeks or weeks[-1][0] != season:
+                raise RuntimeError("no NFL stats this season")
+            for abbr, items in espn.league_injuries("nfl").items():
+                for i in items:
+                    pid = self.state.names.get((NORM["nfl"](abbr), norm_name(i.get("player"))))
+                    if pid:
+                        self.miss[pid] = injury_miss_prob(i.get("status"))
+            for g in dash.get("slate") or []:
+                if g["sport"] == "nfl":
+                    by = {m["market"]: (m.get("consensus") or {}).get("line") for m in g.get("markets") or []}
+                    self.lines[f"nfl:{g['event_id']}"] = (by.get("spread"), by.get("total"))
+        else:
+            season, self.state = d.year + (d.month >= 9), skill_props.NhlState()
+            box = pd.concat([advanced.nhl_skater_boxscores(y, 3600 if y == season else old) for y in (season - 2, season - 1, season)])
+            for s, day, _, teams, _ in skill_props.nhl_games(box, NORM["nhl"]):
+                if day < today:
+                    self.state.add_game(s, day, teams)
+            latest = max(self.state.last_day.values(), default="")
+            if not latest or (d - date.fromisoformat(latest)).days > 10:
+                raise RuntimeError(f"NHL logs stop at {latest}")
+
+    def game(self, key: str, away: str, home: str, start: datetime, rows: dict) -> dict:
+        """{player name: {stat: projection}}, plus his chance of sitting where an injury report lists him."""
+        out: dict = {}
+        day = start.astimezone(ET).date()
+        for team, opp in ((away, home), (home, away)):
+            who = {}
+            for name, r in rows.items():
+                k = find_player(self.state.names, name, team) if r["team"] == team else None
+                if k:
+                    who[self.state.names[k]] = name
+            if self.sport == "nfl":
+                spread, total = self.lines.get(key, (None, None))
+                side = None if spread is None else spread if team == home else -spread
+                found = self.state.project(team, opp, list(who), self.miss, total, side, team == home)
+            else:
+                found = self.state.project(team, opp, list(who), team == home, self.state.last_day.get(team) == (day - timedelta(days=1)).isoformat())
+            for pid, x in found.items():
+                r = out[who[pid]] = {"proj": {}, "sit": round(self.miss.get(pid, 0.0), 2)}
+                for s, v in x.items():
+                    p = self.params[s]
+                    mu = self.K.mean(p["coef"], v)
+                    # Yardage is lopsided: a few huge games pull the average up. Show the middle result, which is what a line is set against.
+                    r["proj"][s] = round(self.K.middle(p["table"], mu) if "table" in p else mu, 2)
+        return out
+
+
+def top_shots(rows: dict) -> list[dict]:
+    """Up to three NHL shots-on-goal props per game: our chance and the price's chance combined, worth at least 2% at the best price.
+
+    Fixed and tested in research/skill_props_market.py. It broke even on the seasons it was fitted to and returned +6.3% on
+    666 later picks (90% interval -0.4% to +13.3%), so it is unproven. Nearly every pick is an under.
+    """
+    from models.nba_props import prob_over
+    logit = lambda p: math.log(p / (1 - p))
+    p, best = json.loads(PARAMS.read_text())["nhl"]["sog"], []
+    for name, r in rows.items():
+        m = r["stats"].get("sog")
+        if not m or "proj" not in m or not 0 < m["p_over"] < 1:
+            continue
+        ours = min(max(prob_over(m["proj"], p["alpha"], m["line"]), 0.01), 0.99)
+        z = SOG_MIX[0] + SOG_MIX[1] * logit(min(max(m["p_over"], 0.01), 0.99)) + SOG_MIX[2] * logit(ours)
+        over, at = 1 / (1 + math.exp(-z)), [b for b in m["books"] if b["line"] == m["line"]]
+        for side, chance, market_p, our_p in (("over", over, m["p_over"], ours), ("under", 1 - over, 1 - m["p_over"], 1 - ours)):
+            b = max(at, key=lambda q: dec(q[side]))
+            ev = chance * dec(b[side]) - 1
+            if ev > 0.02 and dec(b[side]) <= 4:
+                best.append({"player": name, "team": r["team"], "stat": "sog", "side": side, "line": m["line"], "price": b[side], "book": b["book"],
+                             "market": round(market_p, 3), "ours": round(our_p, 3), "proj": m["proj"], "gap": round(ev, 4)})
+    return sorted(best, key=lambda x: -x["gap"])[:3]
+
+
+def build(dash: dict, now: datetime, get=fetch, projector=NbaProjector, history=recent_games, skill=SkillProjector) -> dict:
     out = {"generated_at": now.isoformat(timespec="seconds"), "games": {}, "top": {}, "missing": []}
     today = now.astimezone(ET).date().isoformat()
     for sport in TYPES:
@@ -261,6 +354,21 @@ def build(dash: dict, now: datetime, get=fetch, projector=NbaProjector, history=
             except Exception as e:
                 print(f"WARNING: {sport} game logs unavailable: {e!r}")
                 out["missing"].append(f"{sport} game logs")
+            try:
+                model = skill(sport, today, dash)
+                for key, (away, home, start) in info.items():
+                    rows = out["games"].get(key, {})
+                    for name, f in model.game(key, away, home, start, rows).items():
+                        if f["sit"]:
+                            rows[name]["sit"] = f["sit"]
+                        for stat, v in f["proj"].items():
+                            if stat in rows[name]["stats"]:
+                                rows[name]["stats"][stat]["proj"] = v
+                    if sport == "nhl":
+                        out["top"][key] = top_shots(rows)
+            except Exception as e:
+                print(f"WARNING: {sport} prop projections unavailable: {e!r}")
+                out["missing"].append(f"{sport} projections")
     return out
 
 
@@ -343,8 +451,9 @@ def update_results(saved: dict, board: dict, dash: dict, now: datetime, summary)
                     continue
                 diff = (r[t["stat"]] - t["line"]) * (1 if t["side"] == "over" else -1)
                 t["status"], t["result"] = "W" if diff > 0 else "L" if diff < 0 else "P", r[t["stat"]]
-                record[t["status"].lower()] += 1
-                record["units"] = round(record["units"] + (dec(t["price"]) - 1 if diff > 0 else -1 if diff < 0 else 0), 4)
+                for x in (record, record.setdefault("by_sport", {}).setdefault(sport, {"w": 0, "l": 0, "p": 0, "units": 0.0})):
+                    x[t["status"].lower()] += 1
+                    x["units"] = round(x["units"] + (dec(t["price"]) - 1 if diff > 0 else -1 if diff < 0 else 0), 4)
             print(f"Prop results {key}: {len(g['final'])} of {len(g['players'])} players found, not found {[n for n in g['players'] if n not in g['final']]}")
     saved["updated_at"] = now.isoformat(timespec="seconds")
     return saved
