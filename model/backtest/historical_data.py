@@ -387,7 +387,7 @@ def load_nfl_historical(seasons: tuple[int, ...] = (2025, 2026)) -> dict[str, An
     }
 
 
-def load_nba_historical(seasons: tuple[int, ...] = (2026,)) -> pd.DataFrame:
+def load_nba_historical(seasons: tuple[int, ...] = (2026,), *, neutral: bool = False) -> pd.DataFrame:
     """Load NBA regular-season paired games from sportsdataverse team_game_logs.
 
     Season key is ending year (2026 = 2025-26, 2027 = 2026-27).
@@ -416,11 +416,16 @@ def load_nba_historical(seasons: tuple[int, ...] = (2026,)) -> pd.DataFrame:
     raw["abbr"] = raw["team_abbreviation"].astype(str).map(lambda a: norm_team("nba", a))
     raw["game_date"] = raw["game_date"].astype(str).str.slice(0, 10)
 
+    raw["neutral"] = False
+    if neutral:   # the league marks both teams "@" at a neutral site, so without this those games are skipped
+        lone = ~raw["game_id"].isin(raw.loc[raw["is_home"], "game_id"])
+        raw.loc[lone, "neutral"] = True
+        raw.loc[lone & ~raw.duplicated("game_id"), "is_home"] = True
     home = raw[raw["is_home"]].copy()
     away = raw[~raw["is_home"]].copy()
     merged = home.merge(
         away,
-        on=["game_id", "game_date", "season_end"],
+        on=["game_id", "game_date", "season_end", "neutral"],
         suffixes=("_home", "_away"),
         how="inner",
     )

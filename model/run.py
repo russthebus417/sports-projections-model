@@ -111,10 +111,10 @@ def _get_live_elo(sport: str, as_of_day: date):
         elif sport == "nba":
             from backtest.historical_data import load_nba_historical
             sy = as_of_day.year + 1 if as_of_day.month >= 9 else as_of_day.year
-            df = load_nba_historical((sy - 1, sy))
+            df = load_nba_historical((sy - 1, sy), neutral=True)
             df = df[df["game_date"] < iso].sort_values("game_date")
             for _, r in df.iterrows():
-                elo.update(str(r["abbr_home"]), str(r["abbr_away"]), float(r["pts_home"]), float(r["pts_away"]))
+                elo.update(str(r["abbr_home"]), str(r["abbr_away"]), float(r["pts_home"]), float(r["pts_away"]), neutral=bool(r["neutral"]))
         elif sport == "nhl":
             from backtest.historical_data import load_nhl_historical
             sy = as_of_day.year + 1 if as_of_day.month >= 9 else as_of_day.year
