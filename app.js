@@ -707,6 +707,12 @@
       }).join("")+'</ul></details>':'<p class="muted small">'+esc(noData)+'</p>')+
       '<p class="muted small">'+(g.snapshot_captured_at&&isFinite(Date.parse(g.snapshot_captured_at))?'Model snapshot: '+esc(formatET(g.snapshot_captured_at))+'. ':'')+'Status is not a confirmed starting lineup. Check for changes before tipoff or kickoff.</p></section>';
   }
+  function calibratedForecastBlock(g) {
+    var rows = !g.carried_snapshot && Array.isArray(g.calibrated_forecasts) ? g.calibrated_forecasts.filter(function(r){return r && r.status==="validated_research" && num(r.raw_probability) && num(r.adjusted_probability);}) : [];
+    if (!rows.length) return "";
+    function market(r) { return r.market==="moneyline" ? r.side+" to win" : r.market==="spread" ? r.side+" "+spreadFmt(r.line) : r.market==="total" ? "Over "+lineFmt(r.line) : ""; }
+    return '<section class="calibrated-card"><h4>Calibrated research forecast</h4><div class="table-scroll"><table class="data"><thead><tr><th>Outcome</th><th>Original</th><th>Adjusted</th></tr></thead><tbody>'+rows.map(function(r){return '<tr><th scope="row">'+esc(market(r))+'</th><td>'+pct(r.raw_probability,1)+'</td><td><b>'+pct(r.adjusted_probability,1)+'</b></td></tr>';}).join("")+'</tbody></table></div><p class="muted small">A correction passed a later-game holdout. Probabilities exclude ties or pushes; this experimental forecast does not change posted plays.</p></section>';
+  }
   function projectionExplanation(g) {
     var n=numbers(g), p=g.proj||{}, unit=g.sport==="nhl"?"goals":g.sport==="mlb"?"runs":"points";
     if(!num(n.margin)&&!num(n.total)&&!num(n.win)) return "";
@@ -730,7 +736,7 @@
       (rows.length?'<div class="explain-comparison"><div class="explain-cols"><span>Market</span><span>Our model</span></div>'+rows.map(function(r){return '<div class="explain-row"><b>'+esc(r[0])+'</b><div class="explain-values"><span>'+esc(r[1])+'</span><strong>'+esc(r[2])+'</strong></div><small>'+esc(r[3])+'</small></div>';}).join("")+'</div>':'<p class="muted small">Market comparison unavailable.</p>')+
       (drivers.length?'<div class="driver-preview"><b>Model notes</b><ul>'+drivers.slice(0,2).map(function(d){return '<li>'+esc(d)+'</li>';}).join('')+'</ul></div><details class="explain-drivers"' + (state.open["m:drivers:"+gameKey(g)]?" open":"") + '><summary data-act="more" data-id="drivers:'+esc(gameKey(g))+'">All inputs noted by the model ('+drivers.length+')</summary><ul>'+drivers.map(function(d){return '<li>'+esc(d)+'</li>';}).join("")+'</ul></details>':'<p class="muted small">This snapshot does not include individual factor contributions.</p>')+
       (q&&q!=="good"?'<p class="warn-text small">Incomplete inputs: '+esc(dqText(g)||"the forecast is less reliable.")+'</p>':'')+
-      '<p class="muted small">Differences are forecast comparisons, not proven edges. The background facts below are separate from model adjustments.</p></section>';
+      calibratedForecastBlock(g) + '<p class="muted small">Differences are forecast comparisons, not proven edges. The background facts below are separate from model adjustments.</p></section>';
   }
 
   // ---------- Plays: the only things in the app that ask for a decision ----------
@@ -1655,6 +1661,22 @@
     }
   }
 
+  function calibrationProgress(sport) {
+    var c=state.data.model_calibration, names={moneyline:"Winner",spread:"Spread",total:"Total"};
+    if (!c || c.status==="unavailable") return '<h2>Model calibration</h2><section class="card calibration-report"><p class="muted small">'+(c?"The latest calibration check did not finish.":"Waiting for the first automatic calibration check.")+' Original forecasts remain unchanged.</p></section>';
+    var groups=(Array.isArray(c.groups)?c.groups:[]).filter(function(r){return r && (sport==="all" || r.sport===sport);});
+    var results=(Array.isArray(c.forward_results)?c.forward_results:[]).filter(function(r){return r && (sport==="all" || r.sport===sport);});
+    var min=(c.min_train||100)+(c.min_holdout||60);
+    function err(v){return num(v)?fixed(v*100,2):"—";}
+    return '<h2>Model calibration</h2><section class="card calibration-report"><p class="section-note">Each week we test whether adjusting our probabilities makes forecasts more accurate on games excluded from fitting. No change unless it improves both accuracy measures.</p>'+
+      (groups.length?'<div class="table-scroll"><table class="data calibration-table"><thead><tr><th>Sport / market</th><th>Graded</th><th>Test games</th><th>Decision</th></tr></thead><tbody>'+groups.map(function(r){
+        return '<tr><th scope="row">'+esc(sportLabel(r.sport)+" · "+(names[r.market]||r.market))+'<small>'+esc(r.model_version||"")+' · '+esc(r.parameter_revision||"")+'</small></th><td>'+fixed(r.available_now,0)+'</td><td>'+fixed(r.test_n,0)+'</td><td>'+esc(r.status==="validated"?"Validated":r.status==="unchanged"?"Keep original":r.status==="paused"?"Paused":"Collecting")+'</td></tr>';
+      }).join("")+'</tbody></table></div>':'<p class="muted">Still collecting verified pregame predictions. No correction has been approved.</p>')+
+      '<p class="muted small">At least '+min+' clean graded forecasts per model version and market are required, plus games on separate dates. Tests are refreshed weekly; a validated research forecast is shown separately from the original.</p>'+
+      (groups.some(function(r){return r.holdout_raw && r.holdout_candidate;})?'<h3>Later-game test</h3><div class="table-scroll"><table class="data"><thead><tr><th>Sport / market</th><th>Original error</th><th>Candidate error</th></tr></thead><tbody>'+groups.filter(function(r){return r.holdout_raw && r.holdout_candidate;}).map(function(r){return '<tr><th scope="row">'+esc(sportLabel(r.sport)+" · "+(names[r.market]||r.market))+'</th><td>'+err(r.holdout_raw.brier)+'</td><td>'+err(r.holdout_candidate.brier)+'</td></tr>';}).join("")+'</tbody></table></div><p class="muted small">Squared probability error × 100; lower is better. This is a historical test, not live results.</p>':'')+
+      (results.length?'<h3>After publication</h3><div class="table-scroll"><table class="data"><thead><tr><th>Sport / market</th><th>Games</th><th>Original error</th><th>Adjusted error</th></tr></thead><tbody>'+results.map(function(r){return '<tr><th scope="row">'+esc(sportLabel(r.sport)+" · "+(names[r.market]||r.market))+'</th><td>'+fixed(r.n,0)+'</td><td>'+err(r.raw_brier)+'</td><td>'+err(r.adjusted_brier)+'</td></tr>';}).join("")+'</tbody></table></div>':'<p class="muted small">No calibrated forecasts have been graded after publication yet.</p>')+
+      '</section>';
+  }
   function renderResults() {
     var sport = state.resultSport, all = allFinals(), list = all.filter(function (g) { return sport === "all" || g.sport === sport; }), html = "<h1>Results</h1>" + pagePills("result-sport", sport, true) + safely("Our plays", function () { return proofBlock(sport); });
     if (list.length) {
@@ -1675,7 +1697,7 @@
       var id = "day" + d[0], open = state.open["m:" + id] == null ? i === 0 : state.open["m:" + id];
       html += '<details class="more day"' + (open ? " open" : "") + '><summary data-act="day" data-id="' + id + '" data-k="' + (open ? "" : "1") + '">' + esc(dayTitle(d[1][0].start_utc)) + " (" + d[1].length + (d[1].length === 1 ? " game" : " games") + ")</summary>" + (open ? board("", d[1], "Final") : "") + "</details>";
     });
-    return html + safely("Accuracy", function () { return accuracyBlock(sport); }) + safely("Updates", updatesBlock) + '<p><button class="btn" type="button" data-act="view" data-v="audit">How the model did on past seasons</button></p>';
+    return html + safely("Accuracy", function () { return accuracyBlock(sport); }) + safely("Calibration", function () { return calibrationProgress(sport); }) + safely("Updates", updatesBlock) + '<p><button class="btn" type="button" data-act="view" data-v="audit">How the model did on past seasons</button></p>';
   }
   function dayTitle(t) { try { return new Intl.DateTimeFormat("en-US", { timeZone: "America/New_York", weekday: "long", month: "short", day: "numeric" }).format(new Date(t)); } catch (e) { return String(t).slice(0, 10); } }
   // ----- Proof: every play we posted, at the first price we showed -----

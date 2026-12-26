@@ -17,6 +17,7 @@ import config
 import dashboard
 import run
 import evaluate
+import auto_calibration
 from data import espn
 from models.pipeline import finalize_slate
 from storage import db
@@ -167,6 +168,19 @@ def cycle(output: Path, previous: Path | None, grade: bool = True):
             raise RuntimeError("Empty replacement slate")
         dash = preserve_previous(dash, prev, datetime.now(timezone.utc))
         dash = remove_started_signals(dash, datetime.now(timezone.utc))
+        # Optional research layer; a failure cannot block the normal slate or mutate raw grades.
+        con.execute("SAVEPOINT calibration_export")
+        try:
+            auto_calibration.attach_report(con, dash, datetime.now(timezone.utc))
+            con.execute("RELEASE calibration_export")
+            con.commit()
+        except Exception as exc:
+            con.execute("ROLLBACK TO calibration_export")
+            con.execute("RELEASE calibration_export")
+            for card in dash.get("slate", []):
+                card.pop("calibrated_forecasts", None)
+            dash["model_calibration"] = {"status": "unavailable", "note": "Calibration checks did not finish; current forecasts unchanged."}
+            print(f"WARNING: Calibration export skipped: {type(exc).__name__}")
         dash["meta"]["automation"] = {"mode":"free_scheduled","provider_key_enabled":False,
                                         "grading":grade_status,"feeds":feed_status,
                                         "history":"new prospective history; historical DB was not imported"}
