@@ -578,7 +578,9 @@ def _recent_finals(con, sports: list[str], d0: date, reg: dict, results: dict) -
         if g["sport"] not in sports or gd is None or not first <= gd < d0:
             continue
         if not res or res.get("result_state") != "final":
-            continue
+            start = datetime.fromisoformat(str(g["start_utc"]).replace("Z", "+00:00"))
+            if not timedelta(0) <= datetime.now(timezone.utc) - start < timedelta(hours=8):
+                continue      # keep a late game that is still being played after midnight
         champ = reg.get(g["sport"], {}).get("champion")
         snap = _latest_snapshot(con, g["sport"], g["event_id"], g["start_utc"], champ)
         card = build_card(con, dict(g), snap, False, results)
