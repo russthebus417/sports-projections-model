@@ -1,0 +1,317 @@
+"""College football and men's college basketball: today's games, prices, our projection, results and team pages.
+
+Runs as its own step after the main projections, so a problem here never touches the other sports. It adds college cards to
+the dashboard in the same shape as the others and keeps its own small file (college.json) of today's cards and recent results.
+Basketball is limited to games the sportsbooks have lines for. No plays are made from these sports: see README.
+"""
+from __future__ import annotations
+
+import argparse
+import json
+import math
+import re
+import statistics
+from dataclasses import replace
+from datetime import date, datetime, timedelta, timezone
+from pathlib import Path
+from zoneinfo import ZoneInfo
+
+import pandas as pd
+
+import config
+import dashboard
+from data import espn, http, multibook_free
+from data.types import MarketLine
+from models import college_rating as ratings
+from price_watch import logit_mean, rows as two_sided, when, write
+
+ET = ZoneInfo(config.LOCAL_TZ)
+SPORTS = {"ncaaf": {"path": "football/college-football", "groups": 80, "sd": (16.0, 16.0), "days": 10},
+          "ncaab": {"path": "basketball/mens-college-basketball", "groups": 50, "sd": (11.7, 17.0), "days": 5}}
+VERSION = "college_rating_v1"
+DEAD = ("CANCEL", "POSTPON", "SUSPEND", "FORFEIT")
+MAX_AGE = 30.0          # minutes before a quote counts as old
+MIN_GAMES = 4
+key = lambda g: f"{g['sport']}:{g['event_id']}"
+squash = lambda s: re.sub(r"[^a-z0-9]", "", str(s or "").lower())
+phi = lambda z: 0.5 * (1 + math.erf(z / math.sqrt(2)))
+
+
+# ---------- Feeds ----------
+def scoreboard(sport: str, day: date) -> list[dict]:
+    s = SPORTS[sport]
+    j = http.get(f"{espn.SITE}/{s['path']}/scoreboard", params={"dates": f"{day:%Y%m%d}", "groups": s["groups"], "limit": 500})
+    return parse_scoreboard(j)
+
+
+def parse_scoreboard(j: dict) -> list[dict]:
+    out = []
+    for e in j.get("events") or []:
+        try:
+            c = e["competitions"][0]; sides = {t["homeAway"]: t for t in c["competitors"]}; st = (c.get("status") or e.get("status") or {}).get("type") or {}
+            g = {"id": str(e["id"]), "start": datetime.fromisoformat(e["date"].replace("Z", "+00:00")).astimezone(timezone.utc), "status": st.get("name", ""),
+                 "neutral": bool(c.get("neutralSite")), "note": next((n.get("headline") for n in c.get("notes") or [] if n.get("headline")), None),
+                 "final": bool(st.get("completed")) and "FINAL" in str(st.get("name")), "detail": st.get("shortDetail") or ""}
+            for side in ("away", "home"):
+                t, x = sides[side]["team"], sides[side]; r = (x.get("curatedRank") or {}).get("current")
+                g[side] = {"id": str(t["id"]), "abbr": t.get("abbreviation") or "?", "name": t.get("displayName") or "?", "short": t.get("shortDisplayName") or t.get("location"),
+                           "record": next((q.get("summary") for q in x.get("records") or [] if q.get("summary")), None), "rank": r if isinstance(r, int) and 1 <= r <= 25 else None,
+                           "colors": [str(t.get(k) or "").upper() for k in ("color", "alternateColor") if re.fullmatch(r"[0-9a-fA-F]{6}", str(t.get(k) or ""))]}
+                g[side]["score"] = int(x["score"]) if str(x.get("score") or "").isdigit() else None
+        except (KeyError, IndexError, ValueError, TypeError):
+            continue
+        if int(g["home"]["id"]) > 0 and int(g["away"]["id"]) > 0:       # skip bracket placeholders
+            out.append(g)
+    return out
+
+
+def flip(ln: MarketLine) -> MarketLine:
+    """The same quote with home and away swapped, for neutral-site games the two feeds list the other way round."""
+    neg = lambda x: None if x is None else -x
+    return replace(ln, spread_home=neg(ln.spread_home), spread_home_price=ln.spread_away_price, spread_away_price=ln.spread_home_price, ml_home=ln.ml_away, ml_away=ln.ml_home,
+                   open_spread_home=neg(ln.open_spread_home), open_ml_home=ln.open_ml_away, open_ml_away=ln.open_ml_home)
+
+
+def match(g: dict, events: list[dict]) -> tuple[list[MarketLine], int | None]:
+    """Prices for this game. One team's name is enough, since a team plays once a day. Returns the odds feed's id unless sides are swapped."""
+    h, a = squash(g["home"]["name"]), squash(g["away"]["name"])
+    for e in events:
+        if abs((e["commence_time"] - g["start"]).total_seconds()) > 12 * 3600:
+            continue
+        eh, ea = squash(e["home_team"]), squash(e["away_team"])
+        if eh == h or ea == a:
+            return e["lines"], e["id"]
+        if eh == a or ea == h:
+            return [flip(x) for x in e["lines"]], None
+    return [], None
+
+
+def odds(sport: str, day: date) -> list[dict]:
+    """Football lists the whole week, and all the bowls, on one page."""
+    url = f"{multibook_free.BASE}/{sport}?bookIds={multibook_free.REQUEST_IDS}&period=game" + ("" if sport == "ncaaf" else f"&division=D1&date={day:%Y%m%d}")
+    data = multibook_free._get(url, fresh=True, ttl=0)
+    return multibook_free.parse_games(data, sport=sport) if data else []
+
+
+# ---------- Cards ----------
+def quantiles(mean: float, sd: float) -> dict:
+    return {k: round(mean + z * sd, 1) for k, z in (("q05", -1.645), ("q25", -.674), ("q50", 0), ("q75", .674), ("q95", 1.645))}
+
+
+def markets(lines: list[MarketLine], abbr: tuple[str, str], pm: float, pt: float, sd: tuple[float, float], now: datetime) -> list[dict]:
+    away, home = abbr; out = []
+    for m in ("moneyline", "spread", "total"):
+        labels = {"a": "over", "b": "under"} if m == "total" else {"a": away, "b": home}
+        books = dashboard._book_quotes(lines, m, home, now, MAX_AGE); rs = two_sided({"market": m, "books": books}); line = fair = None
+        if rs:
+            at = [r[1] for r in rs]; mid = statistics.median(at); line = min(set(at), key=lambda x: (-at.count(x), abs(x - mid), x))
+            fair = logit_mean([r[2] for r in rs if r[1] == line])
+        if m == "moneyline":
+            pa, value, ours = 1 - phi(pm / sd[0]), phi(pm / sd[0]), None
+        else:
+            mean, s = (-pm, sd[0]) if m == "spread" else (pt, sd[1]); value, ours = (pm, -pm) if m == "spread" else (pt, pt); pa = None
+            if line is not None:       # chance the a side wins, leaving pushes out
+                hi, lo = 1 - phi((line + (.5 if line == int(line) else 0) - mean) / s), phi((line - (.5 if line == int(line) else 0) - mean) / s)
+                pa = hi / (hi + lo)
+        out.append({"market": m, "side_labels": labels, "model": {"line": None if ours is None else round(ours, 2), "prob_a": None if pa is None else round(pa, 4), "prob_b": None if pa is None else round(1 - pa, 4), "proj_value": round(value, 4)},
+                    "market_informed": None, "consensus": {"line": None if m == "moneyline" else line, "fair_prob_a": None if fair is None else round(fair, 4), "fair_prob_b": None if fair is None else round(1 - fair, 4),
+                                                           "n_books": len(rs), "books": [r[0] for r in rs]},
+                    "best": dashboard._best_quotes(lines, m, labels["a"], labels["b"], home, away, now, MAX_AGE), "books": books})
+    return out
+
+
+def drivers(sport: str, g: dict, r: ratings.CollegeRating) -> list[str]:
+    a, h = (r.m.get(g[x]["id"], r.m[ratings.OTHER]) for x in ("away", "home")); d = h - a; best, other = (g["home"], g["away"]) if d >= 0 else (g["away"], g["home"])
+    out = [f"{best['short']} rates {abs(d):.1f} points better than {other['short']} this season, after schedule strength.",
+           "Neutral site, so neither team gets a home edge." if g["neutral"] else f"{g['home']['short']} gets {r.set['home']:.1f} points for playing at home."]
+    if sport == "ncaaf" and g["note"]:
+        out.append(f"{g['note']}. Players who opt out or transfer before a bowl aren't in our number.")
+    else:
+        out.append("Injuries aren't in our college numbers yet.")
+    return out
+
+
+def build(sport: str, g: dict, lines: list[MarketLine], odds_id, r: ratings.CollegeRating, old: dict | None, now: datetime) -> dict:
+    pm, pt = r.predict(g["home"]["id"], g["away"]["id"], g["neutral"]); sd = SPORTS[sport]["sd"]; stamp = now.isoformat(timespec="seconds")
+    few = [x["short"] for x in (g["away"], g["home"]) if r.games.get(x["id"], 0) < MIN_GAMES]
+    med = lambda name: (lambda v: statistics.median(v) if v else None)([getattr(x, name) for x in lines if getattr(x, name) is not None])
+    ms = markets(lines, (g["away"]["abbr"], g["home"]["abbr"]), pm, pt, sd, now); by = {m["market"]: m["consensus"] for m in ms}
+    history = list((old or {}).get("line_history") or [])
+    if by["spread"]["line"] is not None and by["total"]["line"] is not None and (not history or (history[-1]["spread"], history[-1]["total"]) != (by["spread"]["line"], by["total"]["line"])):
+        history = (history + [{"t": stamp[:16], "spread": by["spread"]["line"], "total": by["total"]["line"]}])[-12:]
+    side = lambda x: {k: x[k] for k in ("abbr", "name", "short", "record", "rank", "colors")}
+    return {"sport": sport, "event_id": g["id"], "odds_id": odds_id, "model_version": VERSION, "away": side(g["away"]), "home": side(g["home"]), "neutral": g["neutral"], "note": g["note"],
+            "start_time_et": dashboard._fmt_start(g["start"].isoformat()), "start_utc": g["start"].isoformat(), "status": g["status"], "result": None,
+            "data_quality_badge": "missing_odds" if not lines else "degraded" if few else "good", "data_quality_reasons": [f"only a few games to judge {' and '.join(few)} by"] if few else [],
+            "top_tier": "none", "markets": ms, "alerts": [], "suspects": [], "scenarios": [], "context_chips": [], "drivers": drivers(sport, g, r), "injury_report": None,
+            "uncertainty": {"source": "sigma_prior", "margin_home": quantiles(pm, sd[0]), "total": quantiles(pt, sd[1]), "home_win_prob_ci80": None},
+            "movement": {"spread_open": med("open_spread_home"), "spread_now": by["spread"]["line"], "total_open": med("open_total"), "total_now": by["total"]["line"]},
+            "snapshot_captured_at": stamp, "model_weight": {"moneyline": 0, "spread": 0, "total": 0}, "line_history": history,
+            "proj": {"margin_home": round(pm, 2), "total": round(pt, 2), "home_win_prob": round(phi(pm / sd[0]), 4), "home_score": round((pt + pm) / 2, 2), "away_score": round((pt - pm) / 2, 2)}}
+
+
+def settle(card: dict, g: dict) -> None:
+    """Put the real status and score on a card without touching the pregame numbers."""
+    card["status"] = g["status"]
+    if g["final"] and g["home"]["score"] is not None and g["away"]["score"] is not None:
+        card["result"] = {"home_score": g["home"]["score"], "away_score": g["away"]["score"], "end_type": "OT" if "OT" in g["detail"] else "REG"}
+
+
+def trim(card: dict) -> dict:
+    """What finished games need, in the same shape as the other sports."""
+    return {**{k: card.get(k) for k in ("sport", "event_id", "start_utc", "status", "result", "snapshot_captured_at")},
+            **{s: {k: card[s].get(k) for k in ("abbr", "name", "short", "rank", "colors")} for s in ("away", "home")},
+            "proj": {k: (card.get("proj") or {}).get(k) for k in ("margin_home", "total", "home_win_prob")},
+            "markets": [{"market": m["market"], "side_labels": m["side_labels"], "consensus": {k: m["consensus"].get(k) for k in ("line", "fair_prob_a", "fair_prob_b")}} for m in card.get("markets") or []]}
+
+
+def update(sport: str, saved: dict, games: list[dict], events: list[dict], r: ratings.CollegeRating | None, today: date, now: datetime) -> dict:
+    """saved: {"date", "cards", "recent"}. Pregame cards are rebuilt; started games keep their last pregame card."""
+    old = {c["event_id"]: c for c in saved.get("cards") or []}; recent = {c["event_id"]: c for c in saved.get("recent") or []}
+    if saved.get("date") != today.isoformat():
+        for c in old.values():
+            if (c.get("proj") or {}).get("total") is not None: recent[c["event_id"]] = trim(c)
+        old = {}
+    cards = []
+    for g in games:
+        c = old.get(g["id"])
+        if g["start"].astimezone(ET).date() != today or any(x in g["status"].upper() for x in DEAD):
+            continue
+        if g["start"] > now and r is not None:
+            lines, oid = match(g, events)
+            if lines or sport == "ncaaf" or c:
+                if not lines and c: c = {**c, "start_utc": g["start"].isoformat(), "status": g["status"]}        # prices missing for a moment: keep the last card, with its own time stamp
+                else: c = build(sport, g, lines, oid, r, c, now)
+            else: c = None
+        if c is None: continue
+        settle(c, g); cards.append(c)
+    first = today - timedelta(days=SPORTS[sport]["days"])
+    keep = [c for c in recent.values() if first <= when(c["start_utc"]).astimezone(ET).date() < today and (c.get("result") or now - when(c["start_utc"]) < timedelta(days=2))]
+    return {"date": today.isoformat(), "cards": sorted(cards, key=lambda c: (c["start_utc"], c["event_id"])), "recent": sorted(keep, key=lambda c: (c["start_utc"], c["event_id"]))}
+
+
+# ---------- Team list and pages ----------
+def wl(rows: list[tuple]) -> str:
+    return f"{sum(x > y for x, y in rows)}-{sum(x < y for x, y in rows)}"
+
+
+def team_tables(sport: str, season: int, g: pd.DataFrame, r: ratings.CollegeRating, info: dict, lines: dict, saved: dict) -> tuple[list[dict], dict]:
+    """The standings list, by our rating, and each team's games. Lines are only known from the day we started saving them."""
+    logs: dict[str, list] = {}
+    for x in g.itertuples():
+        logs.setdefault(x.h, []).append((x.day, x.a, 1, int(x.hs), int(x.as_), bool(x.neutral)))
+        logs.setdefault(x.a, []).append((x.day, x.h, 0, int(x.as_), int(x.hs), bool(x.neutral)))
+    listed = [t for t in r.m if t != ratings.OTHER and t in info and len(logs.get(t, [])) >= ratings.SET[sport]["few"]]
+    avg = statistics.mean(r.m[t] for t in listed); teams, pages = [], {}
+    kept = {(a, q[0], q[1]): q[5:8] for a, p in ((saved.get("teams") or {}) if saved.get("season") == season else {}).items() for q in p["games"] if q[6] is not None}
+    for t in sorted(listed, key=lambda t: -r.m[t]):
+        i, log = info[t], sorted(logs[t]); run = 0
+        for q in reversed(log):
+            s = 1 if q[3] > q[4] else -1
+            if run and (s > 0) != (run > 0): break
+            run += s
+        pts = lambda k: round(statistics.mean(q[k] for q in log), 2)
+        teams.append({"abbr": i["abbr"], "name": i["name"], "short": i["short"], "colors": i["colors"], "record": wl([(q[3], q[4]) for q in log]), "win_pct": round(sum(q[3] > q[4] for q in log) / len(log), 4),
+                      "home": wl([(q[3], q[4]) for q in log if q[2] and not q[5]]), "road": wl([(q[3], q[4]) for q in log if not q[2] and not q[5]]), "last10": wl([(q[3], q[4]) for q in log[-10:]]) if sport == "ncaab" else None,
+                      "streak": ("W" if run > 0 else "L") + str(abs(run)), "scored": pts(3), "allowed": pts(4), "played": len(log), "rating": round(r.m[t] - avg, 1), "place": len(teams) + 1})
+        rows = []
+        for q in log:
+            opp = (info.get(q[1]) or {}).get("short") or "Other"
+            rows.append([q[0], opp, q[2], q[3], q[4], *(lines.get((i["abbr"], q[0], q[2])) or kept.get((i["abbr"], q[0], opp)) or (None, None, None))])
+        pages[i["abbr"]] = {"games": rows, "players": []}
+    return teams, {"season": season, "players_through": None, "teams": pages}
+
+
+def team_info(sport: str, raw: pd.DataFrame, names: pd.DataFrame) -> dict:
+    """ESPN team id -> names and colours. Schools share one id across sports, so basketball's file names both."""
+    out = {}
+    for d, full in ((names, "display_name"), (raw, "team" if sport == "ncaaf" else "display_name")):
+        for s in ("home", "away"):
+            col = lambda c: d[f"{s}_{c}"] if f"{s}_{c}" in d else [None] * len(d)
+            for i, ab, n, sh, c1, c2 in zip(d[f"{s}_id"], d[f"{s}_abbreviation"], d[f"{s}_{full}"], col("short_display_name"), col("color"), col("alternate_color")):
+                if pd.isna(i) or int(i) <= 0 or pd.isna(n) or pd.isna(ab): continue
+                x = out.setdefault(str(int(i)), {"colors": [], "short": None}); x["name"], x["abbr"] = str(n), str(ab)
+                if isinstance(sh, str): x["short"] = sh
+                got = [str(c).upper().split(".")[0].zfill(6) for c in (c1, c2) if c is not None and not pd.isna(c)]
+                if got and all(re.fullmatch("[0-9A-F]{6}", c) for c in got): x["colors"] = got
+    for x in out.values(): x["short"] = x["short"] or x["name"]
+    return out
+
+
+def saved_lines(cards: list[dict]) -> dict:
+    """(team, day, home) -> [spread for that team, total, moneyline] from our last pregame look at each finished game."""
+    out = {}
+    for c in cards:
+        by = {m["market"]: m["consensus"] for m in c.get("markets") or []}; s, t = (by.get("spread") or {}).get("line"), (by.get("total") or {}).get("line")
+        if t is None: continue
+        day = when(c["start_utc"]).astimezone(ET).date().isoformat()
+        out[(c["away"]["abbr"], day, 0)] = [None if s is None else -s, t, None]; out[(c["home"]["abbr"], day, 1)] = [s, t, None]
+    return out
+
+
+# ---------- Run ----------
+def merge(dash: dict, state: dict, upcoming: list[dict], today: str) -> None:
+    for sport in SPORTS:
+        s = state.get(sport) or {}
+        for name, rows in (("slate", s.get("cards") if s.get("date") == today else []), ("recent", s.get("recent"))):
+            dash[name] = sorted([g for g in dash.get(name) or [] if g["sport"] != sport] + list(rows or []), key=lambda g: g.get("start_utc") or "")
+    dash["upcoming"] = [u for u in dash.get("upcoming") or [] if u["sport"] not in SPORTS] + upcoming
+    dash["meta"]["sports"] = [s for s in dash["meta"].get("sports") or [] if s not in SPORTS] + list(SPORTS)
+
+
+def main(argv=None) -> None:
+    ap = argparse.ArgumentParser()
+    ap.add_argument("--dashboard", type=Path, required=True); ap.add_argument("--data-dir", type=Path, required=True)
+    ap.add_argument("--teams", action="store_true", help="write the team list and pages instead of today's games")
+    a = ap.parse_args(argv); dash = json.loads(a.dashboard.read_text()); path = a.data_dir / "college.json"
+    state = json.loads(path.read_text()) if path.exists() else {}
+    now = datetime.now(timezone.utc); today = date.fromisoformat(dash["meta"]["date"]); prior = ratings.load_state(); upcoming = []; feeds = []
+    for sport in SPORTS:
+        season = ratings.season_for(sport, today); errors = 0; r = None
+        try:
+            raw = ratings.read(sport, season); g = ratings.tidy(sport, raw)
+            r = ratings.CollegeRating(sport, g, today.isoformat(), prior[sport] if prior[sport]["season"] == season - 1 else None)
+        except Exception as e:
+            print(f"WARNING: no {sport} ratings: {e!r}"); errors += 1
+        if a.teams:
+            try:
+                names = ratings.read("ncaab", ratings.season_for("ncaab", today)); f = a.data_dir / "teams" / f"{sport}.json"; tf = a.data_dir / "teams.json"
+                saved = json.loads(f.read_text()) if f.exists() else {}; s = state.get(sport) or {}
+                teams, page = team_tables(sport, season, g[g["day"] < today.isoformat()], r, team_info(sport, raw, names), saved_lines((s.get("recent") or []) + (s.get("cards") or [])), saved)
+                if len(teams) < 100: raise RuntimeError(f"only {len(teams)} teams")
+                if {k: v for k, v in saved.items() if k != "generated_at"} != json.loads(json.dumps(page)): write(f, {"generated_at": now.isoformat(timespec="seconds"), **page}, indent=None)
+                every = json.loads(tf.read_text()) if tf.exists() else {"sports": {}}
+                if (every["sports"].get(sport) or {}).get("teams") != teams:
+                    every["sports"][sport] = {"updated_at": now.isoformat(timespec="seconds"), "teams": teams}; write(tf, every, indent=None)
+                print(f"College teams {sport}: {len(teams)}")
+            except Exception as e:
+                print(f"WARNING: no {sport} team pages: {e!r}")
+            continue
+        try:
+            games = scoreboard(sport, today); events = odds(sport, today) if any(x["start"] > now for x in games) else []
+            state[sport] = update(sport, state.get(sport) or {}, games, events, r, today, now)
+            waiting = {when(c["start_utc"]).astimezone(ET).date() for c in state[sport]["recent"] if not c.get("result")}
+            for day in sorted(waiting):
+                done = {x["id"]: x for x in scoreboard(sport, day)}
+                for c in state[sport]["recent"]:
+                    if not c.get("result") and c["event_id"] in done: settle(c, done[c["event_id"]])
+            print(f"College {sport}: {len(games)} games listed, {len(state[sport]['cards'])} shown, {sum(bool(c['markets'][1]['books']) for c in state[sport]['cards'])} with spreads, {len(state[sport]['recent'])} recent")
+        except Exception as e:     # the last good cards for today stay up
+            print(f"WARNING: {sport} not updated: {e!r}"); errors += 1
+        try:
+            for ahead in range(1, 8):
+                nxt = scoreboard(sport, today + timedelta(days=ahead))
+                if sport == "ncaab": nxt = sorted((x for x in nxt if x["home"]["rank"] or x["away"]["rank"]), key=lambda x: min(x[s]["rank"] or 99 for s in ("home", "away"))) or nxt
+                upcoming += [{"sport": sport, "event_id": x["id"], "matchup": f"{x['away']['abbr']} @ {x['home']['abbr']}", "start_time_et": dashboard._fmt_start(x["start"].isoformat())} for x in sorted(nxt[:10], key=lambda x: x["start"])]
+                if nxt: break
+        except Exception as e:
+            print(f"WARNING: no upcoming {sport}: {e!r}"); errors += 1
+        feeds.append({"sport": sport, "provider": "actionnetwork", "errors": errors})
+    if a.teams: return
+    merge(dash, state, upcoming, today.isoformat())
+    dash["meta"].setdefault("automation", {}).setdefault("feeds", []).extend(feeds)
+    write(path, state, indent=None); write(a.dashboard, dash)
+
+
+if __name__ == "__main__":
+    main()
