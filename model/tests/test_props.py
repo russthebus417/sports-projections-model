@@ -116,6 +116,42 @@ class PropTests(unittest.TestCase):
         go(r, empty, late, never)                                      # graded once
         self.assertEqual(go(r, empty, START + timedelta(days=15), never)["games"], {})
 
+    def test_top_props_follow_the_tested_rule(self):
+        quote = lambda b, o, u, ln=25.5: {"book": b, "line": ln, "over": o, "under": u}
+        fair = [quote("A", 100, -120), quote("B", -110, -110), quote("C", -112, -108)]
+        def row(proj=30.0, books=fair, n=10, **k):
+            return {"team": "GSW", "minutes": 34, "sit": 0, "stats": {"pts": {"line": 25.5, "p_over": 0.49, "books": books, "proj": proj, "l10": [20] * n}}, **k}
+        t = props.top_props({"Up": row()})
+        self.assertEqual([(x["player"], x["side"], x["price"], x["book"]) for x in t], [("Up", "over", 100, "A")])
+        self.assertEqual(props.top_props({"Down": row(proj=20.0)})[0]["side"], "under")
+        for bad in (row(proj=26.8), row(n=9), row(books=fair[:2]), row(sit=0.5), row(books=[quote(b, -135, -105) for b in "ABC"]),
+                    {k: v for k, v in row().items() if k != "minutes"}):
+            self.assertEqual(props.top_props({"X": bad}), [], bad)
+        self.assertEqual(len(props.top_props({str(i): row(proj=29 + i) for i in range(5)})), 3)
+
+    def test_top_props_are_graded_once_at_the_last_price_shown(self):
+        pick = lambda player, side, line, price: {"player": player, "stat": "pts", "side": side, "line": line, "price": price}
+        row = {"team": "GSW", "stats": {"pts": {"line": 10.5, "p_over": 0.5}}}
+        rows = {"Nic Claxton": row, "Bench Guy": row}
+        def go(saved, board, now):
+            with contextlib.redirect_stdout(io.StringIO()):
+                return props.update_results(saved, board, DASH, now, self.summary)
+        r = go({}, {"games": {"nba:9": rows}, "top": {"nba:9": [pick("Bench Guy", "over", 1.5, 100)]}}, NOW)
+        r = go(r, {"games": {"nba:9": rows}, "top": {"nba:9": [pick("Nic Claxton", "over", 10.5, 150), pick("Nic Claxton", "under", 11, -110), pick("Bench Guy", "over", 1.5, 100)]}}, NOW)
+        for _ in range(2):
+            r = go(r, {"games": {}, "top": {}}, START + timedelta(hours=3))
+        self.assertEqual([x["status"] for x in r["games"]["nba:9"]["top"]], ["W", "P", "V"])
+        self.assertEqual({k: r["record"][k] for k in ("w", "l", "p", "units")}, {"w": 1, "l": 0, "p": 1, "units": 1.5})
+
+    def test_nhl_uses_game_logs_and_shots(self):
+        head = {"competitions": [{"status": {"type": {"name": "STATUS_FINAL", "completed": True}}}]}
+        s = {"header": head, "boxscore": {"players": [{"team": {"abbreviation": "TB"}, "statistics": [
+            {"name": "forwards", "labels": ["G", "A", "S", "SOG"], "athletes": [{"athlete": {"displayName": "Anthony Cirelli"}, "stats": ["1", "2", "4", "0"]}]},
+            {"name": "goalies", "labels": ["GA", "SA"], "athletes": [{"athlete": {"displayName": "Goalie One"}, "stats": ["1", "20"]}]}]}]}}
+        self.assertEqual(props.box_score("nhl", s), {("TBL", "anthony cirelli"): {"sog": 4, "hpts": 3, "hast": 2}})
+        logs = {("TBL", "a cirelli"): 1, ("FLA", "a cirelli"): 2}
+        self.assertEqual(props.find_player(logs, "Anthony Cirelli", "TBL"), ("TBL", "a cirelli"))
+
     def test_prob_over_matches_simulation_basics(self):
         self.assertGreater(P.prob_over(28, 0.14, 24.5), 0.5)
         self.assertLess(P.prob_over(20, 0.14, 24.5), 0.4)
