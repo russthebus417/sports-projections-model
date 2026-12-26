@@ -481,3 +481,12 @@ button.pulse-item:hover, button.pulse-item:focus-visible { background: color-mix
 .forecast-tracker h2 { margin:0 0 8px; }
 .tracker-table th small { display:block; font-size:.75rem; color:var(--muted); }
 @media(max-width:360px) { .forecast-overview { padding:8px; } .forecast-table {font-size:.75rem;} .forecast-mini {gap:3px;} .forecast-mini small {font-size:.68rem;} }
+
+/* Experimental blend uses a blue-tinted comparison row, never play-strength colors. */
+.forecast-table .experimental-emphasis, .forecast-mini .experimental-emphasis, .weight-table .experimental-emphasis { background: color-mix(in srgb,var(--blue) 10%,var(--paper)); }
+.forecast-table .experimental-emphasis th, .forecast-table .experimental-emphasis td, .forecast-mini .experimental-emphasis b { font-weight: 750; }
+.weight-study h2 { margin:0 0 8px; }
+.weight-table th small { display:block; color:var(--muted); font-size:.7rem; font-weight:500; line-height:1.15; }
+.weight-table th, .weight-table td { white-space:nowrap; font-variant-numeric:tabular-nums; }
+.weight-sport { margin-top:8px; }
+.weight-study .muted.small { margin-top:8px; }

@@ -594,30 +594,36 @@
     return { margin: num(p.margin_home) ? p.margin_home : null, total: num(p.total) ? p.total : null, win: num(mod) ? mod : num(p.home_win_prob) ? p.home_win_prob : null,
       line: num((sp.consensus || {}).line) ? sp.consensus.line : null, tline: num((tot.consensus || {}).line) ? tot.consensus.line : null, mwin: num((ml.consensus || {}).fair_prob_b) ? ml.consensus.fair_prob_b : null };
   }
+  var DISPLAY_BLEND_WEIGHT=0.15, TRIAL_WEIGHTS=[0,5,10,15,25,50,100];
+  function forecastBlend(raw,market,weight,prob) {
+    if(!num(raw)||!num(market)||!num(weight)||weight<0||weight>1) return null;
+    if(prob&&(raw<0||raw>1||market<0||market>1)) return null;
+    if(weight===0) return market; if(weight===1) return raw;
+    if(!prob) return weight*raw+(1-weight)*market;
+    function logit(v){v=Math.max(.000001,Math.min(.999999,v));return Math.log(v/(1-v));}
+    return 1/(1+Math.exp(-(weight*logit(raw)+(1-weight)*logit(market))));
+  }
   function forecastValues(g) {
-    if (g.forecast_comparison && !g.pricedAt) return g.forecast_comparison;
     var n=numbers(g), w=g.model_weight||{}, specs={margin:[n.margin,num(n.line)?-n.line:null,w.spread],total:[n.total,n.tline,w.total],win:[n.win,n.mwin,w.moneyline]}, out={};
     Object.keys(specs).forEach(function(k){
-      var a=specs[k], weight=num(a[2])&&a[2]>=0&&a[2]<=1?a[2]:null, value=null;
-      if(num(a[0])&&num(a[1])&&weight!==null) {
-        if(weight===0) value=a[1]; else if(weight===1) value=a[0];
-        else if(k==="win") {var logit=function(v){v=Math.max(.000001,Math.min(.999999,v));return Math.log(v/(1-v));};value=1/(1+Math.exp(-(weight*logit(a[0])+(1-weight)*logit(a[1]))));}
-        else value=weight*a[0]+(1-weight)*a[1];
-      }
-      out[k]={model:a[0],market:a[1],calibrated:value,model_weight:weight};
+      var a=specs[k], published=!g.pricedAt&&g.forecast_comparison&&g.forecast_comparison[k], weight=num(a[2])&&a[2]>=0&&a[2]<=1?a[2]:null;
+      var raw=published?published.model:a[0], market=published?published.market:a[1];
+      out[k]={model:raw,market:market,calibrated:published?published.calibrated:forecastBlend(raw,market,weight,k==="win"),model_weight:published?published.model_weight:weight,
+        experimental:forecastBlend(raw,market,DISPLAY_BLEND_WEIGHT,k==="win"),experimental_weight:DISPLAY_BLEND_WEIGHT};
     }); return out;
   }
   function forecastComparison(g,compact) {
-    var f=forecastValues(g), keys=["model","market","calibrated"], names=["Our model","Market","Calibrated"], any=keys.some(function(k){return ["margin","total","win"].some(function(m){return f[m]&&num(f[m][k]);});});
+    var f=forecastValues(g), keys=["model","experimental","market","calibrated"], names=["Our model","15% blend","Market","Calibrated"], any=keys.some(function(k){return ["margin","total","win"].some(function(m){return f[m]&&num(f[m][k]);});});
     if(!any) return "";
     function val(m,k) {return f[m]&&f[m][k];}
-    if(compact) return '<div class="forecast-mini" aria-label="Win chance comparison">'+keys.map(function(k,i){return '<div class="'+(i===0?'model-emphasis':'')+'"><small>'+names[i]+'</small><b>'+esc(favChance(g,val("win",k)))+'</b></div>';}).join("")+'</div>';
+    function win(k){var p=val("win",k);return num(p)?(p>=.5?g.home:g.away).abbr+" "+pct(Math.max(p,1-p),k==="experimental"?1:0):"—";}
+    if(compact) return '<div class="forecast-mini" aria-label="Win chance comparison">'+keys.slice(0,3).map(function(k,i){return '<div class="'+(i===0?'model-emphasis':i===1?'experimental-emphasis':'')+'"><small>'+names[i]+'</small><b>'+esc(win(k))+'</b></div>';}).join("")+'</div>';
     var weights=["win","margin","total"].map(function(m){return f[m]&&f[m].model_weight;}), same=weights.every(function(v){return num(v)&&v===weights[0];});
     var wt=same ? pct(weights[0],0)+" model / "+pct(1-weights[0],0)+" market" : ["Winner","Spread","Total"].map(function(label,i){return label+" "+(num(weights[i])?pct(weights[i],0):"—");}).join(" · ")+" model weight";
     return '<section class="forecast-overview" aria-label="Forecast comparison"><h3>Our model projection</h3>'+scoreHero(g,true)+
       '<table class="forecast-table"><thead><tr><th scope="col">Forecast</th><th scope="col">Winner</th><th scope="col">Margin</th><th scope="col">Total</th></tr></thead><tbody>'+keys.map(function(k,i){
-        return '<tr class="'+(i===0?'model-emphasis':'')+'"><th scope="row">'+names[i]+'</th><td>'+esc(favChance(g,val("win",k)))+'</td><td>'+esc(num(val("margin",k))?marginLabel(g,val("margin",k),1):"—")+'</td><td>'+fixed(val("total",k),1)+'</td></tr>';
-      }).join("")+'</tbody></table><p class="forecast-weight"><b>Calibrated:</b> '+esc(wt)+(same&&weights[0]===0?". It matches the market until our model proves added accuracy.":". Uses published base weights.")+'</p><p class="muted small">Our model and the market are tracked separately. A difference is not a proven edge.</p></section>';
+        return '<tr class="'+(i===0?'model-emphasis':i===1?'experimental-emphasis':'')+'"><th scope="row">'+names[i]+'</th><td>'+esc(win(k))+'</td><td>'+esc(num(val("margin",k))?marginLabel(g,val("margin",k),1):"—")+'</td><td>'+fixed(val("total",k),1)+'</td></tr>';
+      }).join("")+'</tbody></table><p class="forecast-weight"><b>15% blend:</b> experimental forecast, 15% model and 85% market. Does not affect plays.</p><p class="forecast-weight"><b>Calibrated:</b> '+esc(wt)+(same&&weights[0]===0?". Matches the market for now.":". Uses published base weights.")+'</p><p class="muted small">A difference is not a proven edge.</p></section>';
   }
   function isFinal(g) { return !!g.result && num(g.result.away_score) && num(g.result.home_score); }
 
@@ -1800,9 +1806,22 @@
       }).join("")+'</tbody></table></div><p class="muted small">Margin and total errors are in score units. Win chance error is squared probability error × 100. Cal. = calibrated.</p>':'<p class="muted small">Waiting for the first newly recorded pregame comparisons to finish. Earlier forecasts aren’t recreated with today’s weights.</p>')+
       (wait?'<p class="muted small">'+wait+' recorded '+(wait===1?"game":"games")+' awaiting results.</p>':'')+'</section>';
   }
+  function weightStudyBlock(sport) {
+    var tr=state.data.forecast_tracker||{}, study=tr.weight_study||{}, sports=study.sports||{}, weights=study.weights||TRIAL_WEIGHTS, selected=(sport==="all"?SPORTS:[sport]).filter(function(s){return sports[s]&&Object.keys(sports[s]).length;});
+    var metrics=[["margin","Margin"],["total","Total"],["win","Win %"]];
+    function table(s){
+      var stats=sports[s]; 
+      function cell(m,w){var r=stats[m], values=r&&r.errors;if(!values||!num(values[w]))return '<td>—</td>';var min=Math.min.apply(null,weights.map(function(k){return values[k];}).filter(num));return '<td class="'+(values[w]===min?'best':'')+'">'+fixed(values[w],2)+'</td>';}
+      return '<div class="table-scroll"><table class="data weight-table"><thead><tr><th>Model weight</th>'+metrics.map(function(m){return '<th>'+m[1]+'<small>'+((stats[m[0]]||{}).n||0)+' games</small></th>';}).join("")+'</tr></thead><tbody>'+weights.map(function(w){return '<tr class="'+(w===15?'experimental-emphasis':'')+'"><th scope="row">'+w+'%'+(w===15?' <small>test</small>':w===0?' <small>market</small>':w===100?' <small>model</small>':'')+'</th>'+metrics.map(function(m){return cell(m[0],w);}).join("")+'</tr>';}).join("")+'</tbody></table></div>';
+    }
+    return '<section class="card weight-study"><h2>Weight experiment</h2><p class="section-note">Seven fixed blends, calculated from the same saved pregame forecasts. Lower error is better. The 15% blend is for study only.</p>'+
+      (selected.length?selected.map(function(s,i){return sport==="all"?'<details class="more weight-sport"'+(i===0?' open':'')+'><summary>'+esc(sportLabel(s))+'</summary>'+table(s)+'</details>':table(s);}).join(""):'<p class="muted small">Waiting for saved pregame forecasts to finish. Every weight will be graded on the same games.</p>')+
+      '<p class="muted small">Margin and total are average score-unit misses. Win % is squared probability error × 100. Lower is better; small samples can mislead. No weight changes automatically, and these are not posted plays.</p></section>';
+  }
   function renderResults() {
     var sport = state.resultSport, all = allFinals(), list = all.filter(function (g) { return sport === "all" || g.sport === sport; }), html = "<h1>Results</h1>" + pagePills("result-sport", sport, true) + (COLLEGE[sport] ? '<section class="card"><p>We don\'t make ' + COLLEGE[sport] + " plays yet, so there's no betting record. Below is how close our number came on every game.</p></section>" : safely("Our plays", function () { return proofBlock(sport); }));
     html += safely("Model tracker", function () { return forecastTrackerBlock(sport); });
+    html += safely("Weight experiment", function () { return weightStudyBlock(sport); });
     if (COLLEGE[sport]) html += collegeRosterResults(sport);
     if (list.length) {
       html += '<h2>Picking every game</h2><section class="card"><p class="section-note">How our number did on every game from the last ' + (sport === "ncaab" ? "5 days" : "10 days" + (sport === "all" ? " (5 for college basketball)" : "")) + ', including all the ones we wouldn\'t call a play.</p><div class="table-scroll"><table class="data"><thead><tr><th></th><th>Spread</th><th>Total</th><th>Winner</th></tr></thead><tbody>' + (sport === "all" ? SPORTS : [sport]).map(function (s) {

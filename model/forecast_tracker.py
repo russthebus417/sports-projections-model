@@ -8,6 +8,8 @@ import json, math
 from pathlib import Path
 
 METRICS={"margin":"spread","total":"total","win":"moneyline"}
+TRIAL_WEIGHTS=(0,5,10,15,25,50,100)
+EXPERIMENTAL_WEIGHT=15
 
 def finite(v): return isinstance(v,(int,float)) and not isinstance(v,bool) and math.isfinite(v)
 def probability(v): return finite(v) and 0<=v<=1
@@ -42,7 +44,8 @@ def comparison(game):
         raw=raw if check(raw) else None; market=market if check(market) else None
         weight=w.get(METRICS[metric]); weight=weight if finite(weight) and 0<=weight<=1 else None
         value=blend(raw,market,weight,metric=="win")
-        out[metric]={"model":raw,"market":market,"calibrated":value,"model_weight":weight}
+        out[metric]={"model":raw,"market":market,"calibrated":value,"model_weight":weight,
+                     "experimental":blend(raw,market,EXPERIMENTAL_WEIGHT/100,metric=="win"),"experimental_weight":EXPERIMENTAL_WEIGHT/100}
     return out
 
 def key(g):
@@ -76,7 +79,7 @@ def update(dashboard,ledger,now):
         start=iso(g.get("start_utc")); h,a=actual.get("home_score"),actual.get("away_score")
         if start and now>=start and finite(h) and finite(a) and h>=0 and a>=0:
             r["result"]={"home":h,"away":a}
-    acc={}; pending={}
+    acc={}; pending={}; studies={}
     for r in records.values():
         sport=r["sport"]; result=r.get("result")
         if not result:
@@ -90,12 +93,32 @@ def update(dashboard,ledger,now):
             z["n"]+=1
             for k in ("model","market","calibrated"):
                 err=abs(v[k]-y); z[k]+=100*err**2 if metric=="win" else err
+            # The trial grid is fixed. Derive counterfactual forecasts solely from
+            # the immutable pregame model/market pair, never from changed weights.
+            t=studies.setdefault(sport,{}).setdefault(metric,{"n":0,"errors":{str(w):0. for w in TRIAL_WEIGHTS},
+                                                           "closer_than_market":{str(w):0 for w in TRIAL_WEIGHTS}})
+            t["n"]+=1
+            def loss(pred):
+                err=abs(pred-y); return 100*err**2 if metric=="win" else err
+            market_error=loss(v["market"])
+            for w in TRIAL_WEIGHTS:
+                e=loss(blend(v["model"],v["market"],w/100,metric=="win"))
+                t["errors"][str(w)]+=e
+                t["closer_than_market"][str(w)]+=int(e<market_error-1e-10)
+
     for metrics in acc.values():
         for z in metrics.values():
             for k in ("model","market","calibrated"): z[k]=round(z[k]/z["n"],4)
+    for metrics in studies.values():
+        for t in metrics.values():
+            base=t["errors"]["0"]/t["n"]
+            t["gain_vs_market"]={w:round(base-e/t["n"],4) for w,e in t["errors"].items()}
+            t["errors"]={w:round(e/t["n"],4) for w,e in t["errors"].items()}
     ledger["updated_at"]=now.isoformat()
     dashboard["forecast_tracker"]={"version":1,"updated_at":now.isoformat(),"sports":acc,"pending":pending,
-                                    "recorded_games":len(records),"method":"first complete published pregame comparison per metric; no retrospective reconstruction"}
+                                    "recorded_games":len(records),"weight_study":{"weights":list(TRIAL_WEIGHTS),"display_weight":EXPERIMENTAL_WEIGHT,
+                                    "sports":studies,"method":"fixed counterfactual blends of immutable first pregame model and market forecasts; no play selection or automatic promotion"},
+                                    "method":"first complete published pregame comparison per metric; no retrospective reconstruction"}
     return dashboard,ledger
 
 def write(path,obj):
