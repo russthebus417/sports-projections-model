@@ -116,7 +116,7 @@ def test_outs():
     r, _ = test_rating(); soon = NOW + timedelta(hours=3); games = C.parse_scoreboard({"events": [event(1, "101", "104", soon), event(2, "105", "106", soon)]}); plain = C.update("ncaaf", {}, games, [], r, TODAY, NOW)["cards"]
     a, b = C.update("ncaaf", {}, games, [], r, TODAY, NOW, {"players": got, "usage": use})["cards"]
     assert abs(a["proj"]["margin_home"] - plain[0]["proj"]["margin_home"] - (-3.85 + 8 * .5)) < .02 and a["proj"]["total"] < plain[0]["proj"]["total"] - 4 and b["proj"] == plain[1]["proj"]
-    assert next(x for x in a["injury_report"] if x["position"] == "QB")["starting_qb"] and "quarterback Al Quinn" in a["drivers"][2] and b["injury_report"] == [] and "couldn't check" in plain[0]["drivers"][2] and json.dumps([a, b], allow_nan=False)
+    assert next(x for x in a["injury_report"] if x["position"] == "QB")["starting_qb"] and "quarterback Al Quinn" in a["drivers"][0] and b["injury_report"] == [] and "couldn't check" in plain[0]["drivers"][2] and json.dumps([a, b], allow_nan=False)
 
 
 def test_rosters():

@@ -129,7 +129,7 @@ def drivers(sport: str, g: dict, r: ratings.CollegeRating, missing: list[dict] |
     if missing:
         d, t = moved; gain, lose = (g["home"], g["away"]) if d >= 0 else (g["away"], g["home"]); names = [x["player"] for x in missing if x.get("starting_qb") and absences.WEIGHT[x["status"]]]
         bits = ([f"{abs(d):.1f} points toward {gain['short']}"] if abs(d) >= .05 else []) + ([f"{abs(t):.1f} points {'lower' if t < 0 else 'higher'} on the total"] if abs(t) >= .05 else [])
-        out.append((f"Missing players move our number {' and '.join(bits)}." if bits else "The players listed out don't change our number.") + (f" The biggest is quarterback {' and '.join(names)}." if names else ""))
+        out.insert(0, (f"Missing players move our number {' and '.join(bits)}." if bits else "The players listed out don't change our number.") + (f" The biggest is quarterback {' and '.join(names)}." if names else ""))
         out.append(f"Player news: {', '.join(sorted({n for x in missing for n in x['source'].split(', ')}))}. At least two of them named each player.")
     elif sport == "ncaaf" and g["note"]:
         out.append(f"{g['note']}. " + ("No absences that two sources agree on." if missing is not None else "We couldn't check who is sitting out."))
