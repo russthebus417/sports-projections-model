@@ -2,7 +2,7 @@
   "meta": {
     "schema_version": "v2.4",
     "dashboard_revision": "v2.5-wave2",
-    "generated_at_et": "2026-12-26T09:13:25-05:00",
+    "generated_at_et": "2026-12-26T09:27:19-05:00",
     "date": "2026-12-26",
     "date_to": "2026-12-26",
     "sports": [
@@ -75,7 +75,7 @@
   },
   "performance": {
     "since": "2026-12-26T06:40:56+00:00",
-    "updated_at": "2026-12-26T14:13:35+00:00",
+    "updated_at": "2026-12-26T14:27:29+00:00",
     "sports": {
       "nba": {
         "first": {
@@ -275,7 +275,7 @@
     {
       "sport": "nba",
       "event_id": "401910187",
-      "snapshot_id": "nba_401910187_c57822946d",
+      "snapshot_id": "nba_401910187_7d52665cde",
       "model_version": "nba_netrtg_v2+elo_v22",
       "away": {
         "abbr": "POR",
@@ -309,9 +309,9 @@
           "market_informed": null,
           "consensus": {
             "line": null,
-            "fair_prob_a": 0.6762,
-            "fair_prob_b": 0.3238,
-            "fair_value": 0.324,
+            "fair_prob_a": 0.6748,
+            "fair_prob_b": 0.3252,
+            "fair_value": 0.325,
             "n_books": 3,
             "books": [
               "DraftKings",
@@ -328,7 +328,7 @@
               "price": -224,
               "ev": null,
               "edge": null,
-              "quote_age_min": 0.4,
+              "quote_age_min": 0.3,
               "stale": false
             },
             {
@@ -336,10 +336,10 @@
               "book": "fanduel",
               "book_display": "FanDuel",
               "line": null,
-              "price": 190,
+              "price": 188,
               "ev": null,
               "edge": null,
-              "quote_age_min": 0.4,
+              "quote_age_min": 0.3,
               "stale": false
             }
           ],
@@ -372,11 +372,11 @@
               "book": "FanDuel",
               "a": {
                 "line": null,
-                "price": -230
+                "price": -225
               },
               "b": {
                 "line": null,
-                "price": 190
+                "price": 188
               },
               "stale": false
             }
@@ -390,16 +390,16 @@
           },
           "model": {
             "line": 7.6,
-            "prob_a": 0.5673,
-            "prob_b": 0.4327,
+            "prob_a": 0.5537,
+            "prob_b": 0.4463,
             "proj_value": -7.6
           },
           "market_informed": null,
           "consensus": {
-            "line": 5.5,
-            "fair_prob_a": 0.509,
-            "fair_prob_b": 0.491,
-            "fair_value": -5.491,
+            "line": 6.0,
+            "fair_prob_a": 0.4993,
+            "fair_prob_b": 0.5007,
+            "fair_value": -5.654,
             "n_books": 3,
             "books": [
               "DraftKings",
@@ -410,24 +410,24 @@
           "best": [
             {
               "side": "POR",
-              "book": "draftkings",
-              "book_display": "DraftKings",
+              "book": "fanduel",
+              "book_display": "FanDuel",
               "line": -5.5,
-              "price": -112,
+              "price": -118,
               "ev": null,
               "edge": null,
-              "quote_age_min": 0.4,
+              "quote_age_min": 0.3,
               "stale": false
             },
             {
               "side": "WSH",
-              "book": "fanduel",
-              "book_display": "FanDuel",
-              "line": 5.5,
-              "price": -104,
+              "book": "draftkings",
+              "book_display": "DraftKings",
+              "line": 6.5,
+              "price": -117,
               "ev": null,
               "edge": null,
-              "quote_age_min": 0.4,
+              "quote_age_min": 0.3,
               "stale": false
             }
           ],
@@ -435,24 +435,24 @@
             {
               "book": "Caesars",
               "a": {
-                "line": -5.5,
-                "price": -112
+                "line": -6.5,
+                "price": -102
               },
               "b": {
-                "line": 5.5,
-                "price": -108
+                "line": 6.5,
+                "price": -118
               },
               "stale": false
             },
             {
               "book": "DraftKings",
               "a": {
-                "line": -5.5,
-                "price": -112
+                "line": -6.5,
+                "price": -104
               },
               "b": {
-                "line": 5.5,
-                "price": -108
+                "line": 6.5,
+                "price": -117
               },
               "stale": false
             },
@@ -478,16 +478,16 @@
           },
           "model": {
             "line": 220.54,
-            "prob_a": 0.5515,
-            "prob_b": 0.4485,
+            "prob_a": 0.5397,
+            "prob_b": 0.4603,
             "proj_value": 220.54
           },
           "market_informed": null,
           "consensus": {
-            "line": 223.0,
-            "fair_prob_a": 0.5002,
-            "fair_prob_b": 0.4998,
-            "fair_value": 222.989,
+            "line": 222.5,
+            "fair_prob_a": 0.4906,
+            "fair_prob_b": 0.5094,
+            "fair_value": 222.96,
             "n_books": 4,
             "books": [
               "DraftKings",
@@ -499,13 +499,13 @@
           "best": [
             {
               "side": "over",
-              "book": "williamhill_us",
-              "book_display": "Caesars",
+              "book": "fanduel",
+              "book_display": "FanDuel",
               "line": 223.5,
-              "price": -107,
+              "price": -106,
               "ev": null,
               "edge": null,
-              "quote_age_min": 0.4,
+              "quote_age_min": 0.3,
               "stale": false
             },
             {
@@ -513,10 +513,10 @@
               "book": "fanduel",
               "book_display": "FanDuel",
               "line": 223.5,
-              "price": -112,
+              "price": -114,
               "ev": null,
               "edge": null,
-              "quote_age_min": 0.4,
+              "quote_age_min": 0.3,
               "stale": false
             }
           ],
@@ -525,23 +525,23 @@
               "book": "BetMGM",
               "a": {
                 "line": 222.5,
-                "price": -110
+                "price": -112
               },
               "b": {
                 "line": 222.5,
-                "price": -108
+                "price": -105
               },
               "stale": false
             },
             {
               "book": "Caesars",
               "a": {
-                "line": 223.5,
-                "price": -107
+                "line": 222.5,
+                "price": -115
               },
               "b": {
-                "line": 223.5,
-                "price": -113
+                "line": 222.5,
+                "price": -105
               },
               "stale": false
             },
@@ -561,11 +561,11 @@
               "book": "FanDuel",
               "a": {
                 "line": 223.5,
-                "price": -108
+                "price": -106
               },
               "b": {
                 "line": 223.5,
-                "price": -112
+                "price": -114
               },
               "stale": false
             }
@@ -633,7 +633,7 @@
         },
         {
           "kind": "line_move",
-          "text": "total moved +0.5 from open",
+          "text": "spread moved +0.5 from open",
           "tone": "neutral"
         }
       ],
@@ -719,11 +719,11 @@
       ],
       "movement": {
         "spread_open": 5.5,
-        "spread_now": 5.5,
+        "spread_now": 6.0,
         "total_open": 222.5,
-        "total_now": 223.0
+        "total_now": 222.5
       },
-      "snapshot_captured_at": "2026-12-26T14:13:25+00:00",
+      "snapshot_captured_at": "2026-12-26T14:27:19+00:00",
       "model_weight": {
         "moneyline": 0,
         "spread": 0,
@@ -731,11 +731,6 @@
       },
       "data_quality_reasons": [],
       "line_history": [
-        {
-          "t": "2026-12-26T08:25",
-          "spread": 5.5,
-          "total": 223.5
-        },
         {
           "t": "2026-12-26T09:07",
           "spread": 5.5,
@@ -790,6 +785,11 @@
           "t": "2026-12-26T14:13",
           "spread": 5.5,
           "total": 223.0
+        },
+        {
+          "t": "2026-12-26T14:27",
+          "spread": 6.0,
+          "total": 222.5
         }
       ],
       "proj": {
@@ -803,7 +803,7 @@
     {
       "sport": "nba",
       "event_id": "401910188",
-      "snapshot_id": "nba_401910188_a9ccb1f5ef",
+      "snapshot_id": "nba_401910188_06fb9ca6c5",
       "model_version": "nba_netrtg_v2+elo_v22",
       "away": {
         "abbr": "CHA",
@@ -856,7 +856,7 @@
               "price": 179,
               "ev": null,
               "edge": null,
-              "quote_age_min": 0.4,
+              "quote_age_min": 0.3,
               "stale": false
             },
             {
@@ -867,7 +867,7 @@
               "price": -205,
               "ev": null,
               "edge": null,
-              "quote_age_min": 0.4,
+              "quote_age_min": 0.3,
               "stale": false
             }
           ],
@@ -925,9 +925,9 @@
           "market_informed": null,
           "consensus": {
             "line": -5.5,
-            "fair_prob_a": 0.5116,
-            "fair_prob_b": 0.4884,
-            "fair_value": 4.737,
+            "fair_prob_a": 0.5055,
+            "fair_prob_b": 0.4945,
+            "fair_value": 4.961,
             "n_books": 3,
             "books": [
               "DraftKings",
@@ -938,24 +938,24 @@
           "best": [
             {
               "side": "CHA",
-              "book": "williamhill_us",
-              "book_display": "Caesars",
+              "book": "draftkings",
+              "book_display": "DraftKings",
               "line": 5.5,
-              "price": -113,
+              "price": -110,
               "ev": null,
               "edge": null,
-              "quote_age_min": 0.4,
+              "quote_age_min": 0.3,
               "stale": false
             },
             {
               "side": "ATL",
-              "book": "draftkings",
-              "book_display": "DraftKings",
+              "book": "fanduel",
+              "book_display": "FanDuel",
               "line": -5.5,
-              "price": -103,
+              "price": -106,
               "ev": null,
               "edge": null,
-              "quote_age_min": 0.4,
+              "quote_age_min": 0.3,
               "stale": false
             }
           ],
@@ -976,11 +976,11 @@
               "book": "DraftKings",
               "a": {
                 "line": 5.5,
-                "price": -117
+                "price": -110
               },
               "b": {
                 "line": -5.5,
-                "price": -103
+                "price": -110
               },
               "stale": false
             },
@@ -1033,7 +1033,7 @@
               "price": -110,
               "ev": null,
               "edge": null,
-              "quote_age_min": 0.4,
+              "quote_age_min": 0.3,
               "stale": false
             },
             {
@@ -1044,7 +1044,7 @@
               "price": -106,
               "ev": null,
               "edge": null,
-              "quote_age_min": 0.4,
+              "quote_age_min": 0.3,
               "stale": false
             }
           ],
@@ -1248,7 +1248,7 @@
         "total_open": 215.5,
         "total_now": 214.5
       },
-      "snapshot_captured_at": "2026-12-26T14:13:25+00:00",
+      "snapshot_captured_at": "2026-12-26T14:27:19+00:00",
       "model_weight": {
         "moneyline": 0,
         "spread": 0,
@@ -1256,11 +1256,6 @@
       },
       "data_quality_reasons": [],
       "line_history": [
-        {
-          "t": "2026-12-26T08:25",
-          "spread": -5.5,
-          "total": 215.5
-        },
         {
           "t": "2026-12-26T09:07",
           "spread": -5.5,
@@ -1315,6 +1310,11 @@
           "t": "2026-12-26T14:13",
           "spread": -5.5,
           "total": 214.5
+        },
+        {
+          "t": "2026-12-26T14:27",
+          "spread": -5.5,
+          "total": 214.5
         }
       ],
       "proj": {
@@ -1328,7 +1328,7 @@
     {
       "sport": "nfl",
       "event_id": "401873145",
-      "snapshot_id": "nfl_401873145_d4be4ce0c1",
+      "snapshot_id": "nfl_401873145_076b33c886",
       "model_version": "nfl_epa_v2+elo_v22",
       "away": {
         "abbr": "CIN",
@@ -1362,8 +1362,8 @@
           "market_informed": null,
           "consensus": {
             "line": null,
-            "fair_prob_a": 0.8115,
-            "fair_prob_b": 0.1885,
+            "fair_prob_a": 0.811,
+            "fair_prob_b": 0.189,
             "fair_value": 0.189,
             "n_books": 4,
             "books": [
@@ -1382,7 +1382,7 @@
               "price": -420,
               "ev": null,
               "edge": null,
-              "quote_age_min": 0.6,
+              "quote_age_min": 0.4,
               "stale": false
             },
             {
@@ -1390,10 +1390,10 @@
               "book": "fanduel",
               "book_display": "FanDuel",
               "line": null,
-              "price": 400,
+              "price": 390,
               "ev": null,
               "edge": null,
-              "quote_age_min": 0.6,
+              "quote_age_min": 0.4,
               "stale": false
             }
           ],
@@ -1426,11 +1426,11 @@
               "book": "DraftKings",
               "a": {
                 "line": null,
-                "price": -456
+                "price": -461
               },
               "b": {
                 "line": null,
-                "price": 354
+                "price": 358
               },
               "stale": false
             },
@@ -1438,11 +1438,11 @@
               "book": "FanDuel",
               "a": {
                 "line": null,
-                "price": -520
+                "price": -510
               },
               "b": {
                 "line": null,
-                "price": 400
+                "price": 390
               },
               "stale": false
             }
@@ -1463,9 +1463,9 @@
           "market_informed": null,
           "consensus": {
             "line": 9.5,
-            "fair_prob_a": 0.4926,
-            "fair_prob_b": 0.5074,
-            "fair_value": -9.623,
+            "fair_prob_a": 0.4935,
+            "fair_prob_b": 0.5065,
+            "fair_value": -9.653,
             "n_books": 4,
             "books": [
               "DraftKings",
@@ -1477,24 +1477,24 @@
           "best": [
             {
               "side": "CIN",
-              "book": "fanduel",
-              "book_display": "FanDuel",
-              "line": -8.5,
-              "price": -115,
+              "book": "betmgm",
+              "book_display": "BetMGM",
+              "line": -9.0,
+              "price": -110,
               "ev": null,
               "edge": null,
-              "quote_age_min": 0.6,
+              "quote_age_min": 0.4,
               "stale": false
             },
             {
               "side": "IND",
-              "book": "betmgm",
-              "book_display": "BetMGM",
+              "book": "draftkings",
+              "book_display": "DraftKings",
               "line": 9.5,
-              "price": -110,
+              "price": -112,
               "ev": null,
               "edge": null,
-              "quote_age_min": 0.6,
+              "quote_age_min": 0.4,
               "stale": false
             }
           ],
@@ -1502,12 +1502,12 @@
             {
               "book": "BetMGM",
               "a": {
-                "line": -9.5,
+                "line": -9.0,
                 "price": -110
               },
               "b": {
-                "line": 9.5,
-                "price": -110
+                "line": 9.0,
+                "price": -108
               },
               "stale": false
             },
@@ -1538,12 +1538,12 @@
             {
               "book": "FanDuel",
               "a": {
-                "line": -8.5,
-                "price": -115
+                "line": -9.5,
+                "price": -108
               },
               "b": {
-                "line": 8.5,
-                "price": -105
+                "line": 9.5,
+                "price": -112
               },
               "stale": false
             }
@@ -1557,16 +1557,16 @@
           },
           "model": {
             "line": 48.05,
-            "prob_a": 0.6772,
-            "prob_b": 0.3228,
+            "prob_a": 0.6856,
+            "prob_b": 0.3144,
             "proj_value": 48.05
           },
           "market_informed": null,
           "consensus": {
-            "line": 54.0,
-            "fair_prob_a": 0.4985,
-            "fair_prob_b": 0.5015,
-            "fair_value": 54.05,
+            "line": 54.25,
+            "fair_prob_a": 0.5126,
+            "fair_prob_b": 0.4874,
+            "fair_value": 54.071,
             "n_books": 4,
             "books": [
               "DraftKings",
@@ -1578,13 +1578,13 @@
           "best": [
             {
               "side": "over",
-              "book": "draftkings",
-              "book_display": "DraftKings",
+              "book": "williamhill_us",
+              "book_display": "Caesars",
               "line": 54.5,
-              "price": -106,
+              "price": -105,
               "ev": null,
               "edge": null,
-              "quote_age_min": 0.6,
+              "quote_age_min": 0.4,
               "stale": false
             },
             {
@@ -1595,7 +1595,7 @@
               "price": -113,
               "ev": null,
               "edge": null,
-              "quote_age_min": 0.6,
+              "quote_age_min": 0.4,
               "stale": false
             }
           ],
@@ -1615,12 +1615,12 @@
             {
               "book": "Caesars",
               "a": {
-                "line": 54.0,
-                "price": -110
+                "line": 54.5,
+                "price": -105
               },
               "b": {
-                "line": 54.0,
-                "price": -110
+                "line": 54.5,
+                "price": -115
               },
               "stale": false
             },
@@ -1708,7 +1708,7 @@
         },
         {
           "kind": "line_move",
-          "text": "total moved +1.5 from open",
+          "text": "total moved +1.75 from open",
           "tone": "neutral"
         }
       ],
@@ -2136,9 +2136,9 @@
         "spread_open": 1.5,
         "spread_now": 9.5,
         "total_open": 52.5,
-        "total_now": 54.0
+        "total_now": 54.25
       },
-      "snapshot_captured_at": "2026-12-26T14:13:25+00:00",
+      "snapshot_captured_at": "2026-12-26T14:27:19+00:00",
       "model_weight": {
         "moneyline": 0,
         "spread": 0,
@@ -2146,11 +2146,6 @@
       },
       "data_quality_reasons": [],
       "line_history": [
-        {
-          "t": "2026-12-26T08:25",
-          "spread": 8.5,
-          "total": 53.5
-        },
         {
           "t": "2026-12-26T09:07",
           "spread": 8.5,
@@ -2205,6 +2200,11 @@
           "t": "2026-12-26T14:13",
           "spread": 9.5,
           "total": 54.0
+        },
+        {
+          "t": "2026-12-26T14:27",
+          "spread": 9.5,
+          "total": 54.25
         }
       ],
       "proj": {
@@ -2218,7 +2218,7 @@
     {
       "sport": "nba",
       "event_id": "401910189",
-      "snapshot_id": "nba_401910189_0d1f00eea4",
+      "snapshot_id": "nba_401910189_c8b2dcbe1c",
       "model_version": "nba_netrtg_v2+elo_v22",
       "away": {
         "abbr": "IND",
@@ -2252,9 +2252,9 @@
           "market_informed": null,
           "consensus": {
             "line": null,
-            "fair_prob_a": 0.5798,
-            "fair_prob_b": 0.4202,
-            "fair_value": 0.42,
+            "fair_prob_a": 0.578,
+            "fair_prob_b": 0.422,
+            "fair_value": 0.422,
             "n_books": 3,
             "books": [
               "DraftKings",
@@ -2271,18 +2271,18 @@
               "price": -148,
               "ev": null,
               "edge": null,
-              "quote_age_min": 0.4,
+              "quote_age_min": 0.3,
               "stale": false
             },
             {
               "side": "UTAH",
-              "book": "williamhill_us",
-              "book_display": "Caesars",
+              "book": "fanduel",
+              "book_display": "FanDuel",
               "line": null,
-              "price": 129,
+              "price": 126,
               "ev": null,
               "edge": null,
-              "quote_age_min": 0.4,
+              "quote_age_min": 0.3,
               "stale": false
             }
           ],
@@ -2291,11 +2291,11 @@
               "book": "Caesars",
               "a": {
                 "line": null,
-                "price": -152
+                "price": -148
               },
               "b": {
                 "line": null,
-                "price": 129
+                "price": 125
               },
               "stale": false
             },
@@ -2340,50 +2340,63 @@
           "market_informed": null,
           "consensus": {
             "line": 2.5,
-            "fair_prob_a": 0.513,
-            "fair_prob_b": 0.487,
-            "fair_value": -2.535,
-            "n_books": 3,
+            "fair_prob_a": 0.5127,
+            "fair_prob_b": 0.4873,
+            "fair_value": -2.526,
+            "n_books": 4,
             "books": [
               "DraftKings",
               "FanDuel",
+              "BetMGM",
               "Caesars"
             ]
           },
           "best": [
             {
               "side": "IND",
-              "book": "draftkings",
-              "book_display": "DraftKings",
+              "book": "williamhill_us",
+              "book_display": "Caesars",
               "line": -2.5,
-              "price": -118,
+              "price": -115,
               "ev": null,
               "edge": null,
-              "quote_age_min": 0.4,
+              "quote_age_min": 0.3,
               "stale": false
             },
             {
               "side": "UTAH",
-              "book": "williamhill_us",
-              "book_display": "Caesars",
-              "line": 3.0,
-              "price": -115,
+              "book": "betmgm",
+              "book_display": "BetMGM",
+              "line": 3.5,
+              "price": -130,
               "ev": null,
               "edge": null,
-              "quote_age_min": 0.4,
+              "quote_age_min": 0.3,
               "stale": false
             }
           ],
           "books": [
             {
-              "book": "Caesars",
+              "book": "BetMGM",
               "a": {
-                "line": -3.0,
-                "price": -104
+                "line": -3.5,
+                "price": -105
               },
               "b": {
-                "line": 3.0,
+                "line": 3.5,
+                "price": -130
+              },
+              "stale": false
+            },
+            {
+              "book": "Caesars",
+              "a": {
+                "line": -2.5,
                 "price": -115
+              },
+              "b": {
+                "line": 2.5,
+                "price": -104
               },
               "stale": false
             },
@@ -2428,9 +2441,9 @@
           "market_informed": null,
           "consensus": {
             "line": 232.75,
-            "fair_prob_a": 0.4909,
-            "fair_prob_b": 0.5091,
-            "fair_value": 232.947,
+            "fair_prob_a": 0.4897,
+            "fair_prob_b": 0.5103,
+            "fair_value": 233.004,
             "n_books": 4,
             "books": [
               "DraftKings",
@@ -2445,10 +2458,10 @@
               "book": "betmgm",
               "book_display": "BetMGM",
               "line": 233.5,
-              "price": -105,
+              "price": -108,
               "ev": null,
               "edge": null,
-              "quote_age_min": 0.4,
+              "quote_age_min": 0.3,
               "stale": false
             },
             {
@@ -2456,10 +2469,10 @@
               "book": "betmgm",
               "book_display": "BetMGM",
               "line": 233.5,
-              "price": -112,
+              "price": -110,
               "ev": null,
               "edge": null,
-              "quote_age_min": 0.4,
+              "quote_age_min": 0.3,
               "stale": false
             }
           ],
@@ -2468,11 +2481,11 @@
               "book": "BetMGM",
               "a": {
                 "line": 233.5,
-                "price": -105
+                "price": -108
               },
               "b": {
                 "line": 233.5,
-                "price": -112
+                "price": -110
               },
               "stale": false
             },
@@ -2661,7 +2674,7 @@
         "total_open": 233.5,
         "total_now": 232.75
       },
-      "snapshot_captured_at": "2026-12-26T14:13:25+00:00",
+      "snapshot_captured_at": "2026-12-26T14:27:19+00:00",
       "model_weight": {
         "moneyline": 0,
         "spread": 0,
@@ -2669,11 +2682,6 @@
       },
       "data_quality_reasons": [],
       "line_history": [
-        {
-          "t": "2026-12-26T08:25",
-          "spread": 3.5,
-          "total": 232.5
-        },
         {
           "t": "2026-12-26T09:07",
           "spread": 3.5,
@@ -2728,6 +2736,11 @@
           "t": "2026-12-26T14:13",
           "spread": 2.5,
           "total": 232.75
+        },
+        {
+          "t": "2026-12-26T14:27",
+          "spread": 2.5,
+          "total": 232.75
         }
       ],
       "proj": {
@@ -2741,7 +2754,7 @@
     {
       "sport": "nba",
       "event_id": "401910190",
-      "snapshot_id": "nba_401910190_965b6bdd39",
+      "snapshot_id": "nba_401910190_dae4e4d007",
       "model_version": "nba_netrtg_v2+elo_v22",
       "away": {
         "abbr": "NO",
@@ -2794,7 +2807,7 @@
               "price": 114,
               "ev": null,
               "edge": null,
-              "quote_age_min": 0.4,
+              "quote_age_min": 0.3,
               "stale": false
             },
             {
@@ -2805,7 +2818,7 @@
               "price": -130,
               "ev": null,
               "edge": null,
-              "quote_age_min": 0.4,
+              "quote_age_min": 0.3,
               "stale": false
             }
           ],
@@ -2862,64 +2875,51 @@
           },
           "market_informed": null,
           "consensus": {
-            "line": -2.25,
-            "fair_prob_a": 0.5102,
-            "fair_prob_b": 0.4898,
-            "fair_value": 1.687,
-            "n_books": 4,
+            "line": -2.5,
+            "fair_prob_a": 0.5109,
+            "fair_prob_b": 0.4891,
+            "fair_value": 1.664,
+            "n_books": 3,
             "books": [
               "DraftKings",
               "FanDuel",
-              "BetMGM",
               "Caesars"
             ]
           },
           "best": [
             {
               "side": "NO",
-              "book": "draftkings",
-              "book_display": "DraftKings",
+              "book": "williamhill_us",
+              "book_display": "Caesars",
               "line": 2.5,
-              "price": -115,
+              "price": -114,
               "ev": null,
               "edge": null,
-              "quote_age_min": 0.4,
+              "quote_age_min": 0.3,
               "stale": false
             },
             {
               "side": "BKN",
-              "book": "betmgm",
-              "book_display": "BetMGM",
-              "line": -1.5,
-              "price": -118,
+              "book": "fanduel",
+              "book_display": "FanDuel",
+              "line": -2.5,
+              "price": -105,
               "ev": null,
               "edge": null,
-              "quote_age_min": 0.4,
+              "quote_age_min": 0.3,
               "stale": false
             }
           ],
           "books": [
             {
-              "book": "BetMGM",
-              "a": {
-                "line": 1.5,
-                "price": -102
-              },
-              "b": {
-                "line": -1.5,
-                "price": -118
-              },
-              "stale": false
-            },
-            {
               "book": "Caesars",
               "a": {
-                "line": 2.0,
-                "price": -107
+                "line": 2.5,
+                "price": -114
               },
               "b": {
-                "line": -2.0,
-                "price": -112
+                "line": -2.5,
+                "price": -105
               },
               "stale": false
             },
@@ -2984,7 +2984,7 @@
               "price": -106,
               "ev": null,
               "edge": null,
-              "quote_age_min": 0.4,
+              "quote_age_min": 0.3,
               "stale": false
             },
             {
@@ -2995,7 +2995,7 @@
               "price": -110,
               "ev": null,
               "edge": null,
-              "quote_age_min": 0.4,
+              "quote_age_min": 0.3,
               "stale": false
             }
           ],
@@ -3114,11 +3114,11 @@
       ],
       "movement": {
         "spread_open": -2.5,
-        "spread_now": -2.25,
+        "spread_now": -2.5,
         "total_open": 225.5,
         "total_now": 225.5
       },
-      "snapshot_captured_at": "2026-12-26T14:13:25+00:00",
+      "snapshot_captured_at": "2026-12-26T14:27:19+00:00",
       "model_weight": {
         "moneyline": 0,
         "spread": 0,
@@ -3126,11 +3126,6 @@
       },
       "data_quality_reasons": [],
       "line_history": [
-        {
-          "t": "2026-12-26T08:25",
-          "spread": -2.5,
-          "total": 225.5
-        },
         {
           "t": "2026-12-26T09:07",
           "spread": -2.5,
@@ -3185,6 +3180,11 @@
           "t": "2026-12-26T14:13",
           "spread": -2.25,
           "total": 225.5
+        },
+        {
+          "t": "2026-12-26T14:27",
+          "spread": -2.5,
+          "total": 225.5
         }
       ],
       "proj": {
@@ -3198,7 +3198,7 @@
     {
       "sport": "nhl",
       "event_id": "401892994",
-      "snapshot_id": "nhl_401892994_95b7dc1bb2",
+      "snapshot_id": "nhl_401892994_a2673d93e2",
       "model_version": "nhl_xg_gsax_v1+elo_v22",
       "away": {
         "abbr": "TB",
@@ -3232,9 +3232,9 @@
           "market_informed": null,
           "consensus": {
             "line": null,
-            "fair_prob_a": 0.4706,
-            "fair_prob_b": 0.5294,
-            "fair_value": 0.529,
+            "fair_prob_a": 0.4799,
+            "fair_prob_b": 0.5201,
+            "fair_value": 0.52,
             "n_books": 4,
             "books": [
               "DraftKings",
@@ -3260,7 +3260,7 @@
               "book": "betmgm",
               "book_display": "BetMGM",
               "line": null,
-              "price": -120,
+              "price": 100,
               "ev": null,
               "edge": null,
               "quote_age_min": 0.1,
@@ -3272,11 +3272,11 @@
               "book": "BetMGM",
               "a": {
                 "line": null,
-                "price": 100
+                "price": -120
               },
               "b": {
                 "line": null,
-                "price": -120
+                "price": 100
               },
               "stale": false
             },
@@ -3605,7 +3605,7 @@
         "total_open": 5.5,
         "total_now": 5.75
       },
-      "snapshot_captured_at": "2026-12-26T14:13:25+00:00",
+      "snapshot_captured_at": "2026-12-26T14:27:19+00:00",
       "model_weight": {
         "moneyline": 0,
         "spread": 0,
@@ -3613,11 +3613,6 @@
       },
       "data_quality_reasons": [],
       "line_history": [
-        {
-          "t": "2026-12-26T08:25",
-          "spread": -1.5,
-          "total": 5.75
-        },
         {
           "t": "2026-12-26T09:07",
           "spread": -1.5,
@@ -3672,6 +3667,11 @@
           "t": "2026-12-26T14:13",
           "spread": -1.5,
           "total": 5.75
+        },
+        {
+          "t": "2026-12-26T14:27",
+          "spread": -1.5,
+          "total": 5.75
         }
       ],
       "proj": {
@@ -3685,7 +3685,7 @@
     {
       "sport": "nba",
       "event_id": "401910191",
-      "snapshot_id": "nba_401910191_d051d1b89f",
+      "snapshot_id": "nba_401910191_bcd45199b1",
       "model_version": "nba_netrtg_v2+elo_v22",
       "away": {
         "abbr": "TOR",
@@ -3738,7 +3738,7 @@
               "price": 140,
               "ev": null,
               "edge": null,
-              "quote_age_min": 0.4,
+              "quote_age_min": 0.3,
               "stale": false
             },
             {
@@ -3749,7 +3749,7 @@
               "price": -158,
               "ev": null,
               "edge": null,
-              "quote_age_min": 0.4,
+              "quote_age_min": 0.3,
               "stale": false
             }
           ],
@@ -3807,9 +3807,9 @@
           "market_informed": null,
           "consensus": {
             "line": -3.5,
-            "fair_prob_a": 0.4962,
-            "fair_prob_b": 0.5038,
-            "fair_value": 3.232,
+            "fair_prob_a": 0.4927,
+            "fair_prob_b": 0.5073,
+            "fair_value": 3.362,
             "n_books": 3,
             "books": [
               "DraftKings",
@@ -3820,24 +3820,24 @@
           "best": [
             {
               "side": "TOR",
-              "book": "draftkings",
-              "book_display": "DraftKings",
-              "line": 3.5,
-              "price": -105,
+              "book": "williamhill_us",
+              "book_display": "Caesars",
+              "line": 4.0,
+              "price": -110,
               "ev": null,
               "edge": null,
-              "quote_age_min": 0.4,
+              "quote_age_min": 0.3,
               "stale": false
             },
             {
               "side": "ORL",
-              "book": "williamhill_us",
-              "book_display": "Caesars",
+              "book": "fanduel",
+              "book_display": "FanDuel",
               "line": -3.5,
-              "price": -108,
+              "price": -110,
               "ev": null,
               "edge": null,
-              "quote_age_min": 0.4,
+              "quote_age_min": 0.3,
               "stale": false
             }
           ],
@@ -3845,11 +3845,11 @@
             {
               "book": "Caesars",
               "a": {
-                "line": 3.5,
+                "line": 4.0,
                 "price": -110
               },
               "b": {
-                "line": -3.5,
+                "line": -4.0,
                 "price": -108
               },
               "stale": false
@@ -3895,9 +3895,9 @@
           "market_informed": null,
           "consensus": {
             "line": 215.5,
-            "fair_prob_a": 0.4948,
-            "fair_prob_b": 0.5052,
-            "fair_value": 215.755,
+            "fair_prob_a": 0.4941,
+            "fair_prob_b": 0.5059,
+            "fair_value": 215.79,
             "n_books": 4,
             "books": [
               "DraftKings",
@@ -3915,7 +3915,7 @@
               "price": -107,
               "ev": null,
               "edge": null,
-              "quote_age_min": 0.4,
+              "quote_age_min": 0.3,
               "stale": false
             },
             {
@@ -3926,7 +3926,7 @@
               "price": -113,
               "ev": null,
               "edge": null,
-              "quote_age_min": 0.4,
+              "quote_age_min": 0.3,
               "stale": false
             }
           ],
@@ -3939,7 +3939,7 @@
               },
               "b": {
                 "line": 215.5,
-                "price": -108
+                "price": -105
               },
               "stale": false
             },
@@ -4146,7 +4146,7 @@
         "total_open": 215.5,
         "total_now": 215.5
       },
-      "snapshot_captured_at": "2026-12-26T14:13:25+00:00",
+      "snapshot_captured_at": "2026-12-26T14:27:19+00:00",
       "model_weight": {
         "moneyline": 0,
         "spread": 0,
@@ -4154,11 +4154,6 @@
       },
       "data_quality_reasons": [],
       "line_history": [
-        {
-          "t": "2026-12-26T08:25",
-          "spread": -3.5,
-          "total": 215.5
-        },
         {
           "t": "2026-12-26T09:07",
           "spread": -3.5,
@@ -4213,6 +4208,11 @@
           "t": "2026-12-26T14:13",
           "spread": -3.5,
           "total": 215.5
+        },
+        {
+          "t": "2026-12-26T14:27",
+          "spread": -3.5,
+          "total": 215.5
         }
       ],
       "proj": {
@@ -4226,7 +4226,7 @@
     {
       "sport": "nhl",
       "event_id": "401892995",
-      "snapshot_id": "nhl_401892995_06cc250c68",
+      "snapshot_id": "nhl_401892995_a8f80eef4d",
       "model_version": "nhl_xg_gsax_v1+elo_v22",
       "away": {
         "abbr": "NYI",
@@ -4260,14 +4260,13 @@
           "market_informed": null,
           "consensus": {
             "line": null,
-            "fair_prob_a": 0.4515,
-            "fair_prob_b": 0.5485,
+            "fair_prob_a": 0.452,
+            "fair_prob_b": 0.548,
             "fair_value": 0.548,
-            "n_books": 4,
+            "n_books": 3,
             "books": [
               "DraftKings",
               "FanDuel",
-              "BetMGM",
               "Caesars"
             ]
           },
@@ -4296,18 +4295,6 @@
             }
           ],
           "books": [
-            {
-              "book": "BetMGM",
-              "a": {
-                "line": null,
-                "price": 110
-              },
-              "b": {
-                "line": null,
-                "price": -135
-              },
-              "stale": false
-            },
             {
               "book": "Caesars",
               "a": {
@@ -4707,7 +4694,7 @@
         "total_open": 6.5,
         "total_now": 6.25
       },
-      "snapshot_captured_at": "2026-12-26T14:13:25+00:00",
+      "snapshot_captured_at": "2026-12-26T14:27:19+00:00",
       "model_weight": {
         "moneyline": 0,
         "spread": 0,
@@ -4715,11 +4702,6 @@
       },
       "data_quality_reasons": [],
       "line_history": [
-        {
-          "t": "2026-12-26T08:25",
-          "spread": -1.5,
-          "total": 6.25
-        },
         {
           "t": "2026-12-26T09:07",
           "spread": -1.5,
@@ -4774,6 +4756,11 @@
           "t": "2026-12-26T14:13",
           "spread": -1.5,
           "total": 6.25
+        },
+        {
+          "t": "2026-12-26T14:27",
+          "spread": -1.5,
+          "total": 6.25
         }
       ],
       "proj": {
@@ -4787,7 +4774,7 @@
     {
       "sport": "nhl",
       "event_id": "401892996",
-      "snapshot_id": "nhl_401892996_68f578039c",
+      "snapshot_id": "nhl_401892996_852d20dac2",
       "model_version": "nhl_xg_gsax_v1+elo_v22",
       "away": {
         "abbr": "NJ",
@@ -4821,14 +4808,13 @@
           "market_informed": null,
           "consensus": {
             "line": null,
-            "fair_prob_a": 0.5654,
-            "fair_prob_b": 0.4346,
+            "fair_prob_a": 0.5647,
+            "fair_prob_b": 0.4353,
             "fair_value": 0.435,
-            "n_books": 4,
+            "n_books": 3,
             "books": [
               "DraftKings",
               "FanDuel",
-              "BetMGM",
               "Caesars"
             ]
           },
@@ -4857,18 +4843,6 @@
             }
           ],
           "books": [
-            {
-              "book": "BetMGM",
-              "a": {
-                "line": null,
-                "price": -145
-              },
-              "b": {
-                "line": null,
-                "price": 118
-              },
-              "stale": false
-            },
             {
               "book": "Caesars",
               "a": {
@@ -4922,14 +4896,13 @@
           "market_informed": null,
           "consensus": {
             "line": 1.5,
-            "fair_prob_a": 0.3444,
-            "fair_prob_b": 0.6556,
-            "fair_value": -0.232,
-            "n_books": 3,
+            "fair_prob_a": 0.345,
+            "fair_prob_b": 0.655,
+            "fair_value": -0.236,
+            "n_books": 2,
             "books": [
               "DraftKings",
-              "FanDuel",
-              "BetMGM"
+              "FanDuel"
             ]
           },
           "best": [
@@ -4957,18 +4930,6 @@
             }
           ],
           "books": [
-            {
-              "book": "BetMGM",
-              "a": {
-                "line": -1.5,
-                "price": 170
-              },
-              "b": {
-                "line": 1.5,
-                "price": -210
-              },
-              "stale": false
-            },
             {
               "book": "DraftKings",
               "a": {
@@ -5259,7 +5220,7 @@
         "total_open": 6.5,
         "total_now": 6.5
       },
-      "snapshot_captured_at": "2026-12-26T14:13:25+00:00",
+      "snapshot_captured_at": "2026-12-26T14:27:19+00:00",
       "model_weight": {
         "moneyline": 0,
         "spread": 0,
@@ -5267,11 +5228,6 @@
       },
       "data_quality_reasons": [],
       "line_history": [
-        {
-          "t": "2026-12-26T08:25",
-          "spread": 1.5,
-          "total": 6.5
-        },
         {
           "t": "2026-12-26T09:07",
           "spread": 1.5,
@@ -5326,6 +5282,11 @@
           "t": "2026-12-26T14:13",
           "spread": 1.5,
           "total": 6.5
+        },
+        {
+          "t": "2026-12-26T14:27",
+          "spread": 1.5,
+          "total": 6.5
         }
       ],
       "proj": {
@@ -5339,7 +5300,7 @@
     {
       "sport": "nhl",
       "event_id": "401892997",
-      "snapshot_id": "nhl_401892997_c7fe1e6e59",
+      "snapshot_id": "nhl_401892997_533701a137",
       "model_version": "nhl_xg_gsax_v1+elo_v22",
       "away": {
         "abbr": "TOR",
@@ -5373,14 +5334,13 @@
           "market_informed": null,
           "consensus": {
             "line": null,
-            "fair_prob_a": 0.3739,
-            "fair_prob_b": 0.6261,
-            "fair_value": 0.626,
-            "n_books": 4,
+            "fair_prob_a": 0.3677,
+            "fair_prob_b": 0.6323,
+            "fair_value": 0.632,
+            "n_books": 3,
             "books": [
               "DraftKings",
               "FanDuel",
-              "BetMGM",
               "Caesars"
             ]
           },
@@ -5398,10 +5358,10 @@
             },
             {
               "side": "MTL",
-              "book": "betmgm",
-              "book_display": "BetMGM",
+              "book": "draftkings",
+              "book_display": "DraftKings",
               "line": null,
-              "price": -165,
+              "price": -185,
               "ev": null,
               "edge": null,
               "quote_age_min": 0.1,
@@ -5409,18 +5369,6 @@
             }
           ],
           "books": [
-            {
-              "book": "BetMGM",
-              "a": {
-                "line": null,
-                "price": 135
-              },
-              "b": {
-                "line": null,
-                "price": -165
-              },
-              "stale": false
-            },
             {
               "book": "Caesars",
               "a": {
@@ -5474,14 +5422,13 @@
           "market_informed": null,
           "consensus": {
             "line": -1.5,
-            "fair_prob_a": 0.6047,
-            "fair_prob_b": 0.3953,
-            "fair_value": 0.633,
-            "n_books": 3,
+            "fair_prob_a": 0.6033,
+            "fair_prob_b": 0.3967,
+            "fair_value": 0.642,
+            "n_books": 2,
             "books": [
               "DraftKings",
-              "FanDuel",
-              "BetMGM"
+              "FanDuel"
             ]
           },
           "best": [
@@ -5498,10 +5445,10 @@
             },
             {
               "side": "MTL",
-              "book": "betmgm",
-              "book_display": "BetMGM",
+              "book": "fanduel",
+              "book_display": "FanDuel",
               "line": -1.5,
-              "price": 140,
+              "price": 138,
               "ev": null,
               "edge": null,
               "quote_age_min": 0.1,
@@ -5509,18 +5456,6 @@
             }
           ],
           "books": [
-            {
-              "book": "BetMGM",
-              "a": {
-                "line": 1.5,
-                "price": -170
-              },
-              "b": {
-                "line": -1.5,
-                "price": 140
-              },
-              "stale": false
-            },
             {
               "book": "DraftKings",
               "a": {
@@ -5769,7 +5704,7 @@
         "total_open": 6.5,
         "total_now": 6.25
       },
-      "snapshot_captured_at": "2026-12-26T14:13:25+00:00",
+      "snapshot_captured_at": "2026-12-26T14:27:19+00:00",
       "model_weight": {
         "moneyline": 0,
         "spread": 0,
@@ -5777,11 +5712,6 @@
       },
       "data_quality_reasons": [],
       "line_history": [
-        {
-          "t": "2026-12-26T08:25",
-          "spread": -1.5,
-          "total": 6.25
-        },
         {
           "t": "2026-12-26T09:07",
           "spread": -1.5,
@@ -5836,6 +5766,11 @@
           "t": "2026-12-26T14:13",
           "spread": -1.5,
           "total": 6.25
+        },
+        {
+          "t": "2026-12-26T14:27",
+          "spread": -1.5,
+          "total": 6.25
         }
       ],
       "proj": {
@@ -5849,7 +5784,7 @@
     {
       "sport": "nhl",
       "event_id": "401892999",
-      "snapshot_id": "nhl_401892999_64d04e2f06",
+      "snapshot_id": "nhl_401892999_840d85084a",
       "model_version": "nhl_xg_gsax_v1+elo_v22",
       "away": {
         "abbr": "PIT",
@@ -5883,14 +5818,13 @@
           "market_informed": null,
           "consensus": {
             "line": null,
-            "fair_prob_a": 0.2376,
-            "fair_prob_b": 0.7624,
+            "fair_prob_a": 0.2377,
+            "fair_prob_b": 0.7623,
             "fair_value": 0.762,
-            "n_books": 4,
+            "n_books": 3,
             "books": [
               "DraftKings",
               "FanDuel",
-              "BetMGM",
               "Caesars"
             ]
           },
@@ -5919,18 +5853,6 @@
             }
           ],
           "books": [
-            {
-              "book": "BetMGM",
-              "a": {
-                "line": null,
-                "price": 280
-              },
-              "b": {
-                "line": null,
-                "price": -350
-              },
-              "stale": false
-            },
             {
               "book": "Caesars",
               "a": {
@@ -5984,14 +5906,13 @@
           "market_informed": null,
           "consensus": {
             "line": -1.5,
-            "fair_prob_a": 0.4512,
-            "fair_prob_b": 0.5488,
-            "fair_value": 1.613,
-            "n_books": 3,
+            "fair_prob_a": 0.4501,
+            "fair_prob_b": 0.5499,
+            "fair_value": 1.62,
+            "n_books": 2,
             "books": [
               "DraftKings",
-              "FanDuel",
-              "BetMGM"
+              "FanDuel"
             ]
           },
           "best": [
@@ -6008,10 +5929,10 @@
             },
             {
               "side": "CAR",
-              "book": "betmgm",
-              "book_display": "BetMGM",
+              "book": "fanduel",
+              "book_display": "FanDuel",
               "line": -1.5,
-              "price": -130,
+              "price": -132,
               "ev": null,
               "edge": null,
               "quote_age_min": 0.1,
@@ -6019,18 +5940,6 @@
             }
           ],
           "books": [
-            {
-              "book": "BetMGM",
-              "a": {
-                "line": 1.5,
-                "price": 110
-              },
-              "b": {
-                "line": -1.5,
-                "price": -130
-              },
-              "stale": false
-            },
             {
               "book": "DraftKings",
               "a": {
@@ -6303,7 +6212,7 @@
         "total_open": 6.5,
         "total_now": 6.5
       },
-      "snapshot_captured_at": "2026-12-26T14:13:25+00:00",
+      "snapshot_captured_at": "2026-12-26T14:27:19+00:00",
       "model_weight": {
         "moneyline": 0,
         "spread": 0,
@@ -6311,11 +6220,6 @@
       },
       "data_quality_reasons": [],
       "line_history": [
-        {
-          "t": "2026-12-26T08:25",
-          "spread": -1.5,
-          "total": 6.5
-        },
         {
           "t": "2026-12-26T09:07",
           "spread": -1.5,
@@ -6370,6 +6274,11 @@
           "t": "2026-12-26T14:13",
           "spread": -1.5,
           "total": 6.5
+        },
+        {
+          "t": "2026-12-26T14:27",
+          "spread": -1.5,
+          "total": 6.5
         }
       ],
       "proj": {
@@ -6383,7 +6292,7 @@
     {
       "sport": "nhl",
       "event_id": "401893000",
-      "snapshot_id": "nhl_401893000_55e1e64d90",
+      "snapshot_id": "nhl_401893000_0a06061147",
       "model_version": "nhl_xg_gsax_v1+elo_v22",
       "away": {
         "abbr": "DET",
@@ -6417,9 +6326,9 @@
           "market_informed": null,
           "consensus": {
             "line": null,
-            "fair_prob_a": 0.4347,
-            "fair_prob_b": 0.5653,
-            "fair_value": 0.565,
+            "fair_prob_a": 0.4326,
+            "fair_prob_b": 0.5674,
+            "fair_value": 0.567,
             "n_books": 4,
             "books": [
               "DraftKings",
@@ -6442,10 +6351,10 @@
             },
             {
               "side": "NSH",
-              "book": "fanduel",
-              "book_display": "FanDuel",
+              "book": "draftkings",
+              "book_display": "DraftKings",
               "line": null,
-              "price": -138,
+              "price": -142,
               "ev": null,
               "edge": null,
               "quote_age_min": 0.1,
@@ -6493,11 +6402,11 @@
               "book": "FanDuel",
               "a": {
                 "line": null,
-                "price": 115
+                "price": 118
               },
               "b": {
                 "line": null,
-                "price": -138
+                "price": -142
               },
               "stale": false
             }
@@ -6606,9 +6515,9 @@
           "market_informed": null,
           "consensus": {
             "line": 5.75,
-            "fair_prob_a": 0.4494,
-            "fair_prob_b": 0.5506,
-            "fair_value": 5.827,
+            "fair_prob_a": 0.4469,
+            "fair_prob_b": 0.5531,
+            "fair_value": 5.842,
             "n_books": 4,
             "books": [
               "DraftKings",
@@ -6682,11 +6591,11 @@
               "book": "FanDuel",
               "a": {
                 "line": 5.5,
-                "price": -130
+                "price": -134
               },
               "b": {
                 "line": 5.5,
-                "price": 106
+                "price": 110
               },
               "stale": false
             }
@@ -6768,7 +6677,7 @@
         "total_open": 5.5,
         "total_now": 5.75
       },
-      "snapshot_captured_at": "2026-12-26T14:13:25+00:00",
+      "snapshot_captured_at": "2026-12-26T14:27:19+00:00",
       "model_weight": {
         "moneyline": 0,
         "spread": 0,
@@ -6776,11 +6685,6 @@
       },
       "data_quality_reasons": [],
       "line_history": [
-        {
-          "t": "2026-12-26T08:25",
-          "spread": -1.5,
-          "total": 5.75
-        },
         {
           "t": "2026-12-26T09:07",
           "spread": -1.5,
@@ -6835,6 +6739,11 @@
           "t": "2026-12-26T14:13",
           "spread": -1.5,
           "total": 5.75
+        },
+        {
+          "t": "2026-12-26T14:27",
+          "spread": -1.5,
+          "total": 5.75
         }
       ],
       "proj": {
@@ -6848,7 +6757,7 @@
     {
       "sport": "nhl",
       "event_id": "401893001",
-      "snapshot_id": "nhl_401893001_1773f08416",
+      "snapshot_id": "nhl_401893001_9e4ef08165",
       "model_version": "nhl_xg_gsax_v1+elo_v22",
       "away": {
         "abbr": "WPG",
@@ -6882,14 +6791,13 @@
           "market_informed": null,
           "consensus": {
             "line": null,
-            "fair_prob_a": 0.3424,
-            "fair_prob_b": 0.6576,
+            "fair_prob_a": 0.3423,
+            "fair_prob_b": 0.6577,
             "fair_value": 0.658,
-            "n_books": 4,
+            "n_books": 3,
             "books": [
               "DraftKings",
               "FanDuel",
-              "BetMGM",
               "Caesars"
             ]
           },
@@ -6918,18 +6826,6 @@
             }
           ],
           "books": [
-            {
-              "book": "BetMGM",
-              "a": {
-                "line": null,
-                "price": 170
-              },
-              "b": {
-                "line": null,
-                "price": -210
-              },
-              "stale": false
-            },
             {
               "book": "Caesars",
               "a": {
@@ -6983,14 +6879,13 @@
           "market_informed": null,
           "consensus": {
             "line": -1.5,
-            "fair_prob_a": 0.5768,
-            "fair_prob_b": 0.4232,
-            "fair_value": 0.798,
-            "n_books": 3,
+            "fair_prob_a": 0.5759,
+            "fair_prob_b": 0.4241,
+            "fair_value": 0.803,
+            "n_books": 2,
             "books": [
               "DraftKings",
-              "FanDuel",
-              "BetMGM"
+              "FanDuel"
             ]
           },
           "best": [
@@ -7018,18 +6913,6 @@
             }
           ],
           "books": [
-            {
-              "book": "BetMGM",
-              "a": {
-                "line": 1.5,
-                "price": -150
-              },
-              "b": {
-                "line": -1.5,
-                "price": 125
-              },
-              "stale": false
-            },
             {
               "book": "DraftKings",
               "a": {
@@ -7260,7 +7143,7 @@
         "total_open": 6.5,
         "total_now": 6.25
       },
-      "snapshot_captured_at": "2026-12-26T14:13:25+00:00",
+      "snapshot_captured_at": "2026-12-26T14:27:19+00:00",
       "model_weight": {
         "moneyline": 0,
         "spread": 0,
@@ -7268,11 +7151,6 @@
       },
       "data_quality_reasons": [],
       "line_history": [
-        {
-          "t": "2026-12-26T08:25",
-          "spread": -1.5,
-          "total": 6.25
-        },
         {
           "t": "2026-12-26T09:07",
           "spread": -1.5,
@@ -7327,6 +7205,11 @@
           "t": "2026-12-26T14:13",
           "spread": -1.5,
           "total": 6.25
+        },
+        {
+          "t": "2026-12-26T14:27",
+          "spread": -1.5,
+          "total": 6.25
         }
       ],
       "proj": {
@@ -7340,7 +7223,7 @@
     {
       "sport": "nfl",
       "event_id": "401873147",
-      "snapshot_id": "nfl_401873147_19a1a6a727",
+      "snapshot_id": "nfl_401873147_58047d7301",
       "model_version": "nfl_epa_v2+elo_v22",
       "away": {
         "abbr": "WSH",
@@ -7394,7 +7277,7 @@
               "price": 280,
               "ev": null,
               "edge": null,
-              "quote_age_min": 0.6,
+              "quote_age_min": 0.4,
               "stale": false
             },
             {
@@ -7405,7 +7288,7 @@
               "price": -325,
               "ev": null,
               "edge": null,
-              "quote_age_min": 0.6,
+              "quote_age_min": 0.4,
               "stale": false
             }
           ],
@@ -7495,7 +7378,7 @@
               "price": -105,
               "ev": null,
               "edge": null,
-              "quote_age_min": 0.6,
+              "quote_age_min": 0.4,
               "stale": false
             },
             {
@@ -7506,7 +7389,7 @@
               "price": -108,
               "ev": null,
               "edge": null,
-              "quote_age_min": 0.6,
+              "quote_age_min": 0.4,
               "stale": false
             }
           ],
@@ -7596,7 +7479,7 @@
               "price": -105,
               "ev": null,
               "edge": null,
-              "quote_age_min": 0.6,
+              "quote_age_min": 0.4,
               "stale": false
             },
             {
@@ -7607,7 +7490,7 @@
               "price": -110,
               "ev": null,
               "edge": null,
-              "quote_age_min": 0.6,
+              "quote_age_min": 0.4,
               "stale": false
             }
           ],
@@ -8136,7 +8019,7 @@
         "total_open": 46.5,
         "total_now": 42.75
       },
-      "snapshot_captured_at": "2026-12-26T14:13:25+00:00",
+      "snapshot_captured_at": "2026-12-26T14:27:19+00:00",
       "model_weight": {
         "moneyline": 0,
         "spread": 0,
@@ -8144,11 +8027,6 @@
       },
       "data_quality_reasons": [],
       "line_history": [
-        {
-          "t": "2026-12-26T08:25",
-          "spread": -7.0,
-          "total": 42.75
-        },
         {
           "t": "2026-12-26T09:07",
           "spread": -7.0,
@@ -8203,6 +8081,11 @@
           "t": "2026-12-26T14:13",
           "spread": -7.0,
           "total": 42.75
+        },
+        {
+          "t": "2026-12-26T14:27",
+          "spread": -7.0,
+          "total": 42.75
         }
       ],
       "proj": {
@@ -8216,7 +8099,7 @@
     {
       "sport": "nba",
       "event_id": "401910192",
-      "snapshot_id": "nba_401910192_94f6889c5b",
+      "snapshot_id": "nba_401910192_ce20310cf3",
       "model_version": "nba_netrtg_v2+elo_v22",
       "away": {
         "abbr": "DET",
@@ -8269,7 +8152,7 @@
               "price": -164,
               "ev": null,
               "edge": null,
-              "quote_age_min": 0.4,
+              "quote_age_min": 0.3,
               "stale": false
             },
             {
@@ -8280,7 +8163,7 @@
               "price": 140,
               "ev": null,
               "edge": null,
-              "quote_age_min": 0.4,
+              "quote_age_min": 0.3,
               "stale": false
             }
           ],
@@ -8357,7 +8240,7 @@
               "price": -110,
               "ev": null,
               "edge": null,
-              "quote_age_min": 0.4,
+              "quote_age_min": 0.3,
               "stale": false
             },
             {
@@ -8368,7 +8251,7 @@
               "price": -105,
               "ev": null,
               "edge": null,
-              "quote_age_min": 0.4,
+              "quote_age_min": 0.3,
               "stale": false
             }
           ],
@@ -8446,7 +8329,7 @@
               "price": -110,
               "ev": null,
               "edge": null,
-              "quote_age_min": 0.4,
+              "quote_age_min": 0.3,
               "stale": false
             },
             {
@@ -8457,7 +8340,7 @@
               "price": -110,
               "ev": null,
               "edge": null,
-              "quote_age_min": 0.4,
+              "quote_age_min": 0.3,
               "stale": false
             }
           ],
@@ -8635,7 +8518,7 @@
         "total_open": 226.5,
         "total_now": 225.5
       },
-      "snapshot_captured_at": "2026-12-26T14:13:25+00:00",
+      "snapshot_captured_at": "2026-12-26T14:27:19+00:00",
       "model_weight": {
         "moneyline": 0,
         "spread": 0,
@@ -8643,11 +8526,6 @@
       },
       "data_quality_reasons": [],
       "line_history": [
-        {
-          "t": "2026-12-26T08:25",
-          "spread": 3.5,
-          "total": 226.5
-        },
         {
           "t": "2026-12-26T09:07",
           "spread": 3.5,
@@ -8702,6 +8580,11 @@
           "t": "2026-12-26T14:13",
           "spread": 3.5,
           "total": 225.5
+        },
+        {
+          "t": "2026-12-26T14:27",
+          "spread": 3.5,
+          "total": 225.5
         }
       ],
       "proj": {
@@ -8715,7 +8598,7 @@
     {
       "sport": "nba",
       "event_id": "401910193",
-      "snapshot_id": "nba_401910193_0e9a126224",
+      "snapshot_id": "nba_401910193_167a89fff1",
       "model_version": "nba_netrtg_v2+elo_v22",
       "away": {
         "abbr": "PHX",
@@ -8768,7 +8651,7 @@
               "price": 133,
               "ev": null,
               "edge": null,
-              "quote_age_min": 0.4,
+              "quote_age_min": 0.3,
               "stale": false
             },
             {
@@ -8779,7 +8662,7 @@
               "price": -154,
               "ev": null,
               "edge": null,
-              "quote_age_min": 0.4,
+              "quote_age_min": 0.3,
               "stale": false
             }
           ],
@@ -8837,9 +8720,9 @@
           "market_informed": null,
           "consensus": {
             "line": -3.5,
-            "fair_prob_a": 0.5079,
-            "fair_prob_b": 0.4921,
-            "fair_value": 2.804,
+            "fair_prob_a": 0.5096,
+            "fair_prob_b": 0.4904,
+            "fair_value": 2.742,
             "n_books": 3,
             "books": [
               "DraftKings",
@@ -8856,7 +8739,7 @@
               "price": -112,
               "ev": null,
               "edge": null,
-              "quote_age_min": 0.4,
+              "quote_age_min": 0.3,
               "stale": false
             },
             {
@@ -8864,10 +8747,10 @@
               "book": "williamhill_us",
               "book_display": "Caesars",
               "line": -3.0,
-              "price": -113,
+              "price": -109,
               "ev": null,
               "edge": null,
-              "quote_age_min": 0.4,
+              "quote_age_min": 0.3,
               "stale": false
             }
           ],
@@ -8876,11 +8759,11 @@
               "book": "Caesars",
               "a": {
                 "line": 3.0,
-                "price": -107
+                "price": -109
               },
               "b": {
                 "line": -3.0,
-                "price": -113
+                "price": -109
               },
               "stale": false
             },
@@ -8945,7 +8828,7 @@
               "price": -108,
               "ev": null,
               "edge": null,
-              "quote_age_min": 0.4,
+              "quote_age_min": 0.3,
               "stale": false
             },
             {
@@ -8956,7 +8839,7 @@
               "price": -107,
               "ev": null,
               "edge": null,
-              "quote_age_min": 0.4,
+              "quote_age_min": 0.3,
               "stale": false
             }
           ],
@@ -9176,7 +9059,7 @@
         "total_open": 223.5,
         "total_now": 221.5
       },
-      "snapshot_captured_at": "2026-12-26T14:13:25+00:00",
+      "snapshot_captured_at": "2026-12-26T14:27:19+00:00",
       "model_weight": {
         "moneyline": 0,
         "spread": 0,
@@ -9184,11 +9067,6 @@
       },
       "data_quality_reasons": [],
       "line_history": [
-        {
-          "t": "2026-12-26T08:25",
-          "spread": -3.5,
-          "total": 221.5
-        },
         {
           "t": "2026-12-26T09:07",
           "spread": -3.5,
@@ -9243,6 +9121,11 @@
           "t": "2026-12-26T14:13",
           "spread": -3.5,
           "total": 221.5
+        },
+        {
+          "t": "2026-12-26T14:27",
+          "spread": -3.5,
+          "total": 221.5
         }
       ],
       "proj": {
@@ -9256,7 +9139,7 @@
     {
       "sport": "nhl",
       "event_id": "401892998",
-      "snapshot_id": "nhl_401892998_0c8df07505",
+      "snapshot_id": "nhl_401892998_7591ffd130",
       "model_version": "nhl_xg_gsax_v1+elo_v22",
       "away": {
         "abbr": "CBJ",
@@ -9674,7 +9557,7 @@
         "total_open": 6.5,
         "total_now": 6.25
       },
-      "snapshot_captured_at": "2026-12-26T14:13:25+00:00",
+      "snapshot_captured_at": "2026-12-26T14:27:19+00:00",
       "model_weight": {
         "moneyline": 0,
         "spread": 0,
@@ -9682,11 +9565,6 @@
       },
       "data_quality_reasons": [],
       "line_history": [
-        {
-          "t": "2026-12-26T08:25",
-          "spread": -1.5,
-          "total": 6.25
-        },
         {
           "t": "2026-12-26T09:07",
           "spread": -1.5,
@@ -9741,6 +9619,11 @@
           "t": "2026-12-26T14:13",
           "spread": -1.5,
           "total": 6.25
+        },
+        {
+          "t": "2026-12-26T14:27",
+          "spread": -1.5,
+          "total": 6.25
         }
       ],
       "proj": {
@@ -9754,7 +9637,7 @@
     {
       "sport": "nhl",
       "event_id": "401893002",
-      "snapshot_id": "nhl_401893002_ec58738db1",
+      "snapshot_id": "nhl_401893002_fe981af9be",
       "model_version": "nhl_xg_gsax_v1+elo_v22",
       "away": {
         "abbr": "VAN",
@@ -10202,7 +10085,7 @@
         "total_open": 6.5,
         "total_now": 6.5
       },
-      "snapshot_captured_at": "2026-12-26T14:13:25+00:00",
+      "snapshot_captured_at": "2026-12-26T14:27:19+00:00",
       "model_weight": {
         "moneyline": 0,
         "spread": 0,
@@ -10210,11 +10093,6 @@
       },
       "data_quality_reasons": [],
       "line_history": [
-        {
-          "t": "2026-12-26T08:25",
-          "spread": -1.5,
-          "total": 6.5
-        },
         {
           "t": "2026-12-26T09:07",
           "spread": -1.5,
@@ -10269,6 +10147,11 @@
           "t": "2026-12-26T14:13",
           "spread": -1.5,
           "total": 6.5
+        },
+        {
+          "t": "2026-12-26T14:27",
+          "spread": -1.5,
+          "total": 6.5
         }
       ],
       "proj": {
@@ -10282,7 +10165,7 @@
     {
       "sport": "nhl",
       "event_id": "401893003",
-      "snapshot_id": "nhl_401893003_6edd298dff",
+      "snapshot_id": "nhl_401893003_a238c3f17e",
       "model_version": "nhl_xg_gsax_v1+elo_v22",
       "away": {
         "abbr": "UTA",
@@ -10681,7 +10564,7 @@
         "total_open": 6.5,
         "total_now": 6.25
       },
-      "snapshot_captured_at": "2026-12-26T14:13:25+00:00",
+      "snapshot_captured_at": "2026-12-26T14:27:19+00:00",
       "model_weight": {
         "moneyline": 0,
         "spread": 0,
@@ -10689,11 +10572,6 @@
       },
       "data_quality_reasons": [],
       "line_history": [
-        {
-          "t": "2026-12-26T08:25",
-          "spread": 1.5,
-          "total": 6.25
-        },
         {
           "t": "2026-12-26T09:07",
           "spread": 1.5,
@@ -10748,6 +10626,11 @@
           "t": "2026-12-26T14:13",
           "spread": 1.5,
           "total": 6.25
+        },
+        {
+          "t": "2026-12-26T14:27",
+          "spread": 1.5,
+          "total": 6.25
         }
       ],
       "proj": {
@@ -10761,7 +10644,7 @@
     {
       "sport": "nhl",
       "event_id": "401893004",
-      "snapshot_id": "nhl_401893004_58c73dd795",
+      "snapshot_id": "nhl_401893004_333ceb163e",
       "model_version": "nhl_xg_gsax_v1+elo_v22",
       "away": {
         "abbr": "VGK",
@@ -11225,7 +11108,7 @@
         "total_open": 6.5,
         "total_now": 6.5
       },
-      "snapshot_captured_at": "2026-12-26T14:13:25+00:00",
+      "snapshot_captured_at": "2026-12-26T14:27:19+00:00",
       "model_weight": {
         "moneyline": 0,
         "spread": 0,
@@ -11233,11 +11116,6 @@
       },
       "data_quality_reasons": [],
       "line_history": [
-        {
-          "t": "2026-12-26T08:25",
-          "spread": 1.5,
-          "total": 6.5
-        },
         {
           "t": "2026-12-26T09:07",
           "spread": 1.5,
@@ -11292,6 +11170,11 @@
           "t": "2026-12-26T14:13",
           "spread": 1.5,
           "total": 6.5
+        },
+        {
+          "t": "2026-12-26T14:27",
+          "spread": 1.5,
+          "total": 6.5
         }
       ],
       "proj": {
@@ -11305,7 +11188,7 @@
     {
       "sport": "nba",
       "event_id": "401910194",
-      "snapshot_id": "nba_401910194_e036048f57",
+      "snapshot_id": "nba_401910194_63ab56c80d",
       "model_version": "nba_netrtg_v2+elo_v22",
       "away": {
         "abbr": "MEM",
@@ -11339,9 +11222,9 @@
           "market_informed": null,
           "consensus": {
             "line": null,
-            "fair_prob_a": 0.7605,
-            "fair_prob_b": 0.2395,
-            "fair_value": 0.24,
+            "fair_prob_a": 0.7594,
+            "fair_prob_b": 0.2406,
+            "fair_value": 0.241,
             "n_books": 3,
             "books": [
               "DraftKings",
@@ -11358,7 +11241,7 @@
               "price": -335,
               "ev": null,
               "edge": null,
-              "quote_age_min": 0.4,
+              "quote_age_min": 0.3,
               "stale": false
             },
             {
@@ -11366,10 +11249,10 @@
               "book": "fanduel",
               "book_display": "FanDuel",
               "line": null,
-              "price": 285,
+              "price": 280,
               "ev": null,
               "edge": null,
-              "quote_age_min": 0.4,
+              "quote_age_min": 0.3,
               "stale": false
             }
           ],
@@ -11402,11 +11285,11 @@
               "book": "FanDuel",
               "a": {
                 "line": null,
-                "price": -355
+                "price": -350
               },
               "b": {
                 "line": null,
-                "price": 285
+                "price": 280
               },
               "stale": false
             }
@@ -11446,7 +11329,7 @@
               "price": -110,
               "ev": null,
               "edge": null,
-              "quote_age_min": 0.4,
+              "quote_age_min": 0.3,
               "stale": false
             },
             {
@@ -11457,7 +11340,7 @@
               "price": -105,
               "ev": null,
               "edge": null,
-              "quote_age_min": 0.4,
+              "quote_age_min": 0.3,
               "stale": false
             }
           ],
@@ -11515,9 +11398,9 @@
           "market_informed": null,
           "consensus": {
             "line": 219.5,
-            "fair_prob_a": 0.4892,
-            "fair_prob_b": 0.5108,
-            "fair_value": 220.028,
+            "fair_prob_a": 0.4975,
+            "fair_prob_b": 0.5025,
+            "fair_value": 219.625,
             "n_books": 4,
             "books": [
               "DraftKings",
@@ -11529,24 +11412,24 @@
           "best": [
             {
               "side": "over",
-              "book": "fanduel",
-              "book_display": "FanDuel",
-              "line": 220.5,
-              "price": -110,
+              "book": "betmgm",
+              "book_display": "BetMGM",
+              "line": 219.5,
+              "price": -108,
               "ev": null,
               "edge": null,
-              "quote_age_min": 0.4,
+              "quote_age_min": 0.3,
               "stale": false
             },
             {
               "side": "under",
-              "book": "fanduel",
-              "book_display": "FanDuel",
-              "line": 220.5,
-              "price": -110,
+              "book": "draftkings",
+              "book_display": "DraftKings",
+              "line": 219.5,
+              "price": -107,
               "ev": null,
               "edge": null,
-              "quote_age_min": 0.4,
+              "quote_age_min": 0.3,
               "stale": false
             }
           ],
@@ -11555,11 +11438,11 @@
               "book": "BetMGM",
               "a": {
                 "line": 219.5,
-                "price": -112
+                "price": -108
               },
               "b": {
                 "line": 219.5,
-                "price": -105
+                "price": -110
               },
               "stale": false
             },
@@ -11590,11 +11473,11 @@
             {
               "book": "FanDuel",
               "a": {
-                "line": 220.5,
+                "line": 219.5,
                 "price": -110
               },
               "b": {
-                "line": 220.5,
+                "line": 219.5,
                 "price": -110
               },
               "stale": false
@@ -11740,7 +11623,7 @@
         "total_open": 219.5,
         "total_now": 219.5
       },
-      "snapshot_captured_at": "2026-12-26T14:13:25+00:00",
+      "snapshot_captured_at": "2026-12-26T14:27:19+00:00",
       "model_weight": {
         "moneyline": 0,
         "spread": 0,
@@ -11748,11 +11631,6 @@
       },
       "data_quality_reasons": [],
       "line_history": [
-        {
-          "t": "2026-12-26T08:25",
-          "spread": 8.5,
-          "total": 220.5
-        },
         {
           "t": "2026-12-26T09:07",
           "spread": 8.5,
@@ -11805,6 +11683,11 @@
         },
         {
           "t": "2026-12-26T14:13",
+          "spread": 8.5,
+          "total": 219.5
+        },
+        {
+          "t": "2026-12-26T14:27",
           "spread": 8.5,
           "total": 219.5
         }
@@ -12747,6 +12630,153 @@
   ],
   "archive": [
     {
+      "snapshot_id": "nfl_401873145_076b33c886",
+      "sport": "nfl",
+      "event_id": "401873145",
+      "model_version": "nfl_epa_v2+elo_v22",
+      "captured_at": "2026-12-26T14:27:19+00:00"
+    },
+    {
+      "snapshot_id": "nfl_401873147_58047d7301",
+      "sport": "nfl",
+      "event_id": "401873147",
+      "model_version": "nfl_epa_v2+elo_v22",
+      "captured_at": "2026-12-26T14:27:19+00:00"
+    },
+    {
+      "snapshot_id": "nba_401910187_7d52665cde",
+      "sport": "nba",
+      "event_id": "401910187",
+      "model_version": "nba_netrtg_v2+elo_v22",
+      "captured_at": "2026-12-26T14:27:19+00:00"
+    },
+    {
+      "snapshot_id": "nba_401910188_06fb9ca6c5",
+      "sport": "nba",
+      "event_id": "401910188",
+      "model_version": "nba_netrtg_v2+elo_v22",
+      "captured_at": "2026-12-26T14:27:19+00:00"
+    },
+    {
+      "snapshot_id": "nba_401910189_c8b2dcbe1c",
+      "sport": "nba",
+      "event_id": "401910189",
+      "model_version": "nba_netrtg_v2+elo_v22",
+      "captured_at": "2026-12-26T14:27:19+00:00"
+    },
+    {
+      "snapshot_id": "nba_401910190_dae4e4d007",
+      "sport": "nba",
+      "event_id": "401910190",
+      "model_version": "nba_netrtg_v2+elo_v22",
+      "captured_at": "2026-12-26T14:27:19+00:00"
+    },
+    {
+      "snapshot_id": "nba_401910191_bcd45199b1",
+      "sport": "nba",
+      "event_id": "401910191",
+      "model_version": "nba_netrtg_v2+elo_v22",
+      "captured_at": "2026-12-26T14:27:19+00:00"
+    },
+    {
+      "snapshot_id": "nba_401910192_ce20310cf3",
+      "sport": "nba",
+      "event_id": "401910192",
+      "model_version": "nba_netrtg_v2+elo_v22",
+      "captured_at": "2026-12-26T14:27:19+00:00"
+    },
+    {
+      "snapshot_id": "nba_401910193_167a89fff1",
+      "sport": "nba",
+      "event_id": "401910193",
+      "model_version": "nba_netrtg_v2+elo_v22",
+      "captured_at": "2026-12-26T14:27:19+00:00"
+    },
+    {
+      "snapshot_id": "nba_401910194_63ab56c80d",
+      "sport": "nba",
+      "event_id": "401910194",
+      "model_version": "nba_netrtg_v2+elo_v22",
+      "captured_at": "2026-12-26T14:27:19+00:00"
+    },
+    {
+      "snapshot_id": "nhl_401892994_a2673d93e2",
+      "sport": "nhl",
+      "event_id": "401892994",
+      "model_version": "nhl_xg_gsax_v1+elo_v22",
+      "captured_at": "2026-12-26T14:27:19+00:00"
+    },
+    {
+      "snapshot_id": "nhl_401892995_a8f80eef4d",
+      "sport": "nhl",
+      "event_id": "401892995",
+      "model_version": "nhl_xg_gsax_v1+elo_v22",
+      "captured_at": "2026-12-26T14:27:19+00:00"
+    },
+    {
+      "snapshot_id": "nhl_401892996_852d20dac2",
+      "sport": "nhl",
+      "event_id": "401892996",
+      "model_version": "nhl_xg_gsax_v1+elo_v22",
+      "captured_at": "2026-12-26T14:27:19+00:00"
+    },
+    {
+      "snapshot_id": "nhl_401892997_533701a137",
+      "sport": "nhl",
+      "event_id": "401892997",
+      "model_version": "nhl_xg_gsax_v1+elo_v22",
+      "captured_at": "2026-12-26T14:27:19+00:00"
+    },
+    {
+      "snapshot_id": "nhl_401892999_840d85084a",
+      "sport": "nhl",
+      "event_id": "401892999",
+      "model_version": "nhl_xg_gsax_v1+elo_v22",
+      "captured_at": "2026-12-26T14:27:19+00:00"
+    },
+    {
+      "snapshot_id": "nhl_401893000_0a06061147",
+      "sport": "nhl",
+      "event_id": "401893000",
+      "model_version": "nhl_xg_gsax_v1+elo_v22",
+      "captured_at": "2026-12-26T14:27:19+00:00"
+    },
+    {
+      "snapshot_id": "nhl_401893001_9e4ef08165",
+      "sport": "nhl",
+      "event_id": "401893001",
+      "model_version": "nhl_xg_gsax_v1+elo_v22",
+      "captured_at": "2026-12-26T14:27:19+00:00"
+    },
+    {
+      "snapshot_id": "nhl_401892998_7591ffd130",
+      "sport": "nhl",
+      "event_id": "401892998",
+      "model_version": "nhl_xg_gsax_v1+elo_v22",
+      "captured_at": "2026-12-26T14:27:19+00:00"
+    },
+    {
+      "snapshot_id": "nhl_401893002_fe981af9be",
+      "sport": "nhl",
+      "event_id": "401893002",
+      "model_version": "nhl_xg_gsax_v1+elo_v22",
+      "captured_at": "2026-12-26T14:27:19+00:00"
+    },
+    {
+      "snapshot_id": "nhl_401893003_a238c3f17e",
+      "sport": "nhl",
+      "event_id": "401893003",
+      "model_version": "nhl_xg_gsax_v1+elo_v22",
+      "captured_at": "2026-12-26T14:27:19+00:00"
+    },
+    {
+      "snapshot_id": "nhl_401893004_333ceb163e",
+      "sport": "nhl",
+      "event_id": "401893004",
+      "model_version": "nhl_xg_gsax_v1+elo_v22",
+      "captured_at": "2026-12-26T14:27:19+00:00"
+    },
+    {
       "snapshot_id": "nfl_401873145_d4be4ce0c1",
       "sport": "nfl",
       "event_id": "401873145",
@@ -12948,153 +12978,6 @@
       "event_id": "401910192",
       "model_version": "nba_netrtg_v2+elo_v22",
       "captured_at": "2026-12-26T13:26:24+00:00"
-    },
-    {
-      "snapshot_id": "nba_401910193_8f95b0d478",
-      "sport": "nba",
-      "event_id": "401910193",
-      "model_version": "nba_netrtg_v2+elo_v22",
-      "captured_at": "2026-12-26T13:26:24+00:00"
-    },
-    {
-      "snapshot_id": "nba_401910194_4b4a3a75d8",
-      "sport": "nba",
-      "event_id": "401910194",
-      "model_version": "nba_netrtg_v2+elo_v22",
-      "captured_at": "2026-12-26T13:26:24+00:00"
-    },
-    {
-      "snapshot_id": "nhl_401892994_23851320c1",
-      "sport": "nhl",
-      "event_id": "401892994",
-      "model_version": "nhl_xg_gsax_v1+elo_v22",
-      "captured_at": "2026-12-26T13:26:24+00:00"
-    },
-    {
-      "snapshot_id": "nhl_401892995_6ec7677307",
-      "sport": "nhl",
-      "event_id": "401892995",
-      "model_version": "nhl_xg_gsax_v1+elo_v22",
-      "captured_at": "2026-12-26T13:26:24+00:00"
-    },
-    {
-      "snapshot_id": "nhl_401892996_76278e24c6",
-      "sport": "nhl",
-      "event_id": "401892996",
-      "model_version": "nhl_xg_gsax_v1+elo_v22",
-      "captured_at": "2026-12-26T13:26:24+00:00"
-    },
-    {
-      "snapshot_id": "nhl_401892997_cafda75d0e",
-      "sport": "nhl",
-      "event_id": "401892997",
-      "model_version": "nhl_xg_gsax_v1+elo_v22",
-      "captured_at": "2026-12-26T13:26:24+00:00"
-    },
-    {
-      "snapshot_id": "nhl_401892999_46b9a545e9",
-      "sport": "nhl",
-      "event_id": "401892999",
-      "model_version": "nhl_xg_gsax_v1+elo_v22",
-      "captured_at": "2026-12-26T13:26:24+00:00"
-    },
-    {
-      "snapshot_id": "nhl_401893000_a2a3f0e790",
-      "sport": "nhl",
-      "event_id": "401893000",
-      "model_version": "nhl_xg_gsax_v1+elo_v22",
-      "captured_at": "2026-12-26T13:26:24+00:00"
-    },
-    {
-      "snapshot_id": "nhl_401893001_1bef9d7a12",
-      "sport": "nhl",
-      "event_id": "401893001",
-      "model_version": "nhl_xg_gsax_v1+elo_v22",
-      "captured_at": "2026-12-26T13:26:24+00:00"
-    },
-    {
-      "snapshot_id": "nhl_401892998_201e11b2ba",
-      "sport": "nhl",
-      "event_id": "401892998",
-      "model_version": "nhl_xg_gsax_v1+elo_v22",
-      "captured_at": "2026-12-26T13:26:24+00:00"
-    },
-    {
-      "snapshot_id": "nhl_401893002_a4a659f393",
-      "sport": "nhl",
-      "event_id": "401893002",
-      "model_version": "nhl_xg_gsax_v1+elo_v22",
-      "captured_at": "2026-12-26T13:26:24+00:00"
-    },
-    {
-      "snapshot_id": "nhl_401893003_064be8b835",
-      "sport": "nhl",
-      "event_id": "401893003",
-      "model_version": "nhl_xg_gsax_v1+elo_v22",
-      "captured_at": "2026-12-26T13:26:24+00:00"
-    },
-    {
-      "snapshot_id": "nhl_401893004_33cdd96312",
-      "sport": "nhl",
-      "event_id": "401893004",
-      "model_version": "nhl_xg_gsax_v1+elo_v22",
-      "captured_at": "2026-12-26T13:26:24+00:00"
-    },
-    {
-      "snapshot_id": "nfl_401873145_f38897ba81",
-      "sport": "nfl",
-      "event_id": "401873145",
-      "model_version": "nfl_epa_v2+elo_v22",
-      "captured_at": "2026-12-26T13:05:51+00:00"
-    },
-    {
-      "snapshot_id": "nfl_401873147_d42a158144",
-      "sport": "nfl",
-      "event_id": "401873147",
-      "model_version": "nfl_epa_v2+elo_v22",
-      "captured_at": "2026-12-26T13:05:51+00:00"
-    },
-    {
-      "snapshot_id": "nba_401910187_9d7b354575",
-      "sport": "nba",
-      "event_id": "401910187",
-      "model_version": "nba_netrtg_v2+elo_v22",
-      "captured_at": "2026-12-26T13:05:51+00:00"
-    },
-    {
-      "snapshot_id": "nba_401910188_04e07c1376",
-      "sport": "nba",
-      "event_id": "401910188",
-      "model_version": "nba_netrtg_v2+elo_v22",
-      "captured_at": "2026-12-26T13:05:51+00:00"
-    },
-    {
-      "snapshot_id": "nba_401910189_8d98614ebf",
-      "sport": "nba",
-      "event_id": "401910189",
-      "model_version": "nba_netrtg_v2+elo_v22",
-      "captured_at": "2026-12-26T13:05:51+00:00"
-    },
-    {
-      "snapshot_id": "nba_401910190_43317a0bcf",
-      "sport": "nba",
-      "event_id": "401910190",
-      "model_version": "nba_netrtg_v2+elo_v22",
-      "captured_at": "2026-12-26T13:05:51+00:00"
-    },
-    {
-      "snapshot_id": "nba_401910191_f082035de9",
-      "sport": "nba",
-      "event_id": "401910191",
-      "model_version": "nba_netrtg_v2+elo_v22",
-      "captured_at": "2026-12-26T13:05:51+00:00"
-    },
-    {
-      "snapshot_id": "nba_401910192_5a436fefb8",
-      "sport": "nba",
-      "event_id": "401910192",
-      "model_version": "nba_netrtg_v2+elo_v22",
-      "captured_at": "2026-12-26T13:05:51+00:00"
     }
   ],
   "price_watch": {
@@ -13150,7 +13033,7 @@
           "line": -1.5,
           "p": 0.34,
           "books": 3,
-          "captured_at": "2026-12-26T14:13:25+00:00"
+          "captured_at": "2026-12-26T14:27:19+00:00"
         },
         "beat_close": null
       },
@@ -13169,9 +13052,9 @@
         "flagged_at": "2026-12-26T05:26:01+00:00",
         "close": {
           "line": 2.5,
-          "p": 0.4844,
-          "books": 2,
-          "captured_at": "2026-12-26T14:13:25+00:00"
+          "p": 0.4856,
+          "books": 3,
+          "captured_at": "2026-12-26T14:27:19+00:00"
         },
         "beat_close": null
       },
@@ -13192,7 +13075,7 @@
           "line": null,
           "p": 0.5332,
           "books": 4,
-          "captured_at": "2026-12-26T14:13:25+00:00"
+          "captured_at": "2026-12-26T14:27:19+00:00"
         },
         "beat_close": null
       },
@@ -13262,7 +13145,7 @@
             "line": 232.5,
             "p": 0.4924,
             "books": 2,
-            "captured_at": "2026-12-26T14:13:25+00:00"
+            "captured_at": "2026-12-26T14:27:19+00:00"
           },
           "open": 233.5,
           "ours": 228.1,
