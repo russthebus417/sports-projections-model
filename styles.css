@@ -64,7 +64,7 @@ h3 { font-size: 0.98rem; margin: 12px 0 6px; }
 
 .tabs {
   position: fixed; left: 0; right: 0; bottom: 0; z-index: 30;
-  display: grid; grid-template-columns: repeat(4, 1fr);
+  display: grid; grid-template-columns: repeat(5, 1fr);
   background: rgba(12, 20, 36, 0.97);
   border-top: 1px solid var(--line);
   padding: 4px 4px calc(4px + env(safe-area-inset-bottom));
@@ -482,3 +482,5 @@ main > .card { margin-bottom: 12px; } main > .card h3:first-child { margin-top: 
 .l10 { width: 100%; height: auto; margin-top: 4px; } .l10 text { fill: #c4d1e2; font-size: 11px; text-anchor: middle; } .l10 .over { fill: #34d399; } .l10 .under { fill: #475a78; } .l10 line { stroke: #fbbf24; stroke-width: 1.5; stroke-dasharray: 5 4; }
 .teams td, .teams th { text-align: center; white-space: nowrap; padding-inline: 8px; } .teams td:first-child, .teams th:first-child { position: sticky; left: 0; background: var(--card, #121f33); text-align: left; padding-left: 0; }
 .teams th button { background: none; border: 0; color: inherit; font: inherit; padding: 8px 0; cursor: pointer; }
+.odds td { white-space: nowrap; letter-spacing: -.01em; }
+.teams th { vertical-align: middle; } .teams td { vertical-align: middle; }

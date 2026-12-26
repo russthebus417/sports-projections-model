@@ -57,7 +57,7 @@ async function launch(data, storage = {}) {
   assert.match(a.app.innerHTML,/Over 47\.75<\/td><td>55%/);
   assert.match(a.app.innerHTML,/CHI −3\.75<\/td><td>56%/);
   assert.match(a.app.innerHTML,/GB \+3\.75<\/td><td>44%/);
-  a.action({"data-act":"scope","data-scope":"signals"});
+  a.action({"data-act":"game-filter","data-sport":"nfl","data-scope":"all"});
   assert.match(a.app.innerHTML,/data-game="nfl:123"/);
   assert.doesNotMatch(a.app.innerHTML,/data-game="nba:123"/);
   a.action({"data-act":"save","data-id":"nfl:123"});
@@ -73,7 +73,7 @@ async function launch(data, storage = {}) {
   assert.match(a.app.innerHTML,/data-game="nfl:123"/);
   a.succeed();await a.reload();
   assert.doesNotMatch(a.app.innerHTML,/Refresh failed/);
-  for(const view of ["signals","calc","perf","audit","slate"]){
+  for(const view of ["props","results","stats","calc","audit","slate"]){
     a.action({"data-view":view},true);
     assert.ok(a.app.innerHTML.length>100,view);
     assert.doesNotMatch(a.app.innerHTML,/Could not load projections/);

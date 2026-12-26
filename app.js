@@ -28,7 +28,8 @@
     props: null,
     propResults: null,
     propStat: {},
-    propView: { stat: "", sort: "hit", query: "" },
+    propView: { sport: "", stat: "", sort: "line", query: "" },
+    resultSport: "all",
     teams: null,
     teamSport: "",
     teamSort: "win_pct"
@@ -782,16 +783,15 @@
   var TOP_NOTE = "NBA only. These are the props where our projection differs most from the line and the best price is close to fair. In testing this returned +3% on the newest 1,109 props, but the likely range runs from −2% to +8%, so it isn't proven.";
   function recordText(x) { return x.w + "-" + x.l + (x.p ? "-" + x.p : ""); }
   function renderProps() {
-    var P = state.props, v = state.propView, rows = [], sports = {}, stats = {};
+    var P = state.props, v = state.propView, rows = [], stats = {}, has = {};
+    if (P) games().forEach(function (g) { if (propsFor(g)) has[g.sport] = 1; });
+    var sport = v.sport || ["nba", "nfl", "nhl"].filter(function (x) { return has[x]; })[0] || "nba";
     if (P) games().forEach(function (g) {
-      var all = propsFor(g);
-      if (!all) return;
-      sports[g.sport] = 1;
-      if (state.sport !== "all" && g.sport !== state.sport) return;
-      Object.keys(all).forEach(function (n) { Object.keys(all[n].stats).forEach(function (k) { stats[k] = 1; rows.push([g, n, all[n], k]); }); });
+      var all = g.sport === sport && propsFor(g);
+      if (all) Object.keys(all).forEach(function (n) { Object.keys(all[n].stats).forEach(function (k) { stats[k] = 1; rows.push([g, n, all[n], k]); }); });
     });
-    var html = "<h2>Player props</h2>" + sportTabs("sport", state.sport) + propsAge();
-    if (!rows.length) return html + '<div class="empty">' + (!P ? "Player lines are loading, or haven't been posted yet." : (state.sport === "all" ? "No" : "No " + sportLabel(state.sport)) + " player lines right now. Books usually post them the day of the game. NBA, NFL and NHL are covered.") + "</div>";
+    var html = "<h2>Player props</h2>" + pills(["nba", "nfl", "nhl"].map(function (x) { return [sportLabel(x), 'data-act="pv-sport" data-k="' + x + '"', x === sport]; })) + propsAge();
+    if (!rows.length) return html + '<div class="empty">' + (!P ? "Player lines are loading, or haven't been posted yet." : "No " + sportLabel(sport) + " player lines right now. Books usually post them the day of the game.") + "</div>";
     var top = [];
     rows.forEach(function (x) { ((P.top || {})[gameKey(x[0])] || []).forEach(function (t) { if (t.player === x[1] && t.stat === x[3]) top.push([t, x]); }); });
     top.sort(function (a, b) { return b[0].gap - a[0].gap; });
@@ -804,7 +804,7 @@
     rows = rows.filter(function (x) { return x[3] === k && (!q || (x[1] + " " + x[0].away.name + " " + x[0].home.name + " " + x[2].team).toLowerCase().indexOf(q) !== -1); });
     rows.sort(function (a, b) { return (v.sort === "hit" ? ten(b) - ten(a) : v.sort === "gap" ? gap(b) - gap(a) : 0) || b[2].stats[k].line - a[2].stats[k].line; });
     html += "<h3>All players</h3>" + statTabs(list, k, "pv-stat", "") + '<div class="toolbar"><div class="field search"><label for="pq">Find a player or team</label><input id="pq" type="search" value="' + esc(v.query) + '" data-act="prop-query"></div><div class="field"><label for="psort">Sort by</label><select id="psort" data-act="prop-sort">' +
-      [["hit", "Last 10 streaks"], ["gap", "Our number vs line"], ["line", "Highest line"]].map(function (x) { return '<option value="' + x[0] + '"' + (v.sort === x[0] ? " selected" : "") + ">" + x[1] + "</option>"; }).join("") + "</select></div></div>" +
+      [["line", "Highest line"], ["gap", "Our number vs line"], ["hit", "Last 10 streaks"]].map(function (x) { return '<option value="' + x[0] + '"' + (v.sort === x[0] ? " selected" : "") + ">" + x[1] + "</option>"; }).join("") + "</select></div></div>" +
       (v.sort === "hit" ? '<p class="section-note">Streaks are interesting, not predictive. In testing, following them lost money on the newest games.</p>' : "");
     return html + (rows.length ? '<section class="card">' + rows.slice(0, state.open.pvall ? 400 : 25).map(function (x) { return propRow(x[0], x[1], x[2], k); }).join("") + "</section>" + (rows.length > 25 ? '<button class="btn" type="button" data-act="open" data-id="pvall">' + (state.open.pvall ? "Show fewer" : "Show all " + rows.length) + "</button>" : "") : '<div class="empty">No match.</div>');
   }
@@ -857,6 +857,8 @@
     else if (act === "prop-stat") state.propStat[id] = k;
     else if (act === "pv-stat") state.propView.stat = k;
     else if (act === "team-sport") state.teamSport = k;
+    else if (act === "pv-sport") { state.propView.sport = k; state.open.pvall = false; }
+    else if (act === "result-sport") state.resultSport = k;
     else if (act === "day") { state.open["m:" + id] = !!k; }
     else if (act === "team-sort") state.teamSort = k;
     else if (act === "changes-clear") state.changes = [];
@@ -969,13 +971,14 @@
   }
 
   var SPORTS = ["nfl", "nba", "nhl", "mlb"];
-  function sportTabs(act, cur, saved) {
-    var tabs = [["all", "all", "All"]].concat(SPORTS.map(function (s) { return [s, "all", sportLabel(s)]; }));
-    if (saved) tabs.push(["all", "saved", "★ Saved"]);
+  // Each page keeps its own sport, so a choice on one never hides games on another.
+  function pills(tabs) {
     return '<div class="toolbar"><div class="pills" role="group" aria-label="Sport">' + tabs.map(function (t) {
-      var on = cur === t[0] && (!saved && state.view !== "slate" || state.scope === t[1]);
-      return '<button type="button" class="pill' + (on ? " active" : "") + '" data-act="game-filter" data-sport="' + t[0] + '" data-scope="' + t[1] + '" aria-pressed="' + on + '">' + t[2] + "</button>";
+      return '<button type="button" class="pill' + (t[2] ? " active" : "") + '" ' + t[1] + ' aria-pressed="' + !!t[2] + '">' + t[0] + "</button>";
     }).join("") + "</div></div>";
+  }
+  function pagePills(act, cur, all) {
+    return pills((all ? ["all"] : []).concat(SPORTS).map(function (x) { return [x === "all" ? "All" : sportLabel(x), 'data-act="' + act + '" data-k="' + x + '"', x === cur]; }));
   }
   function watchBlock() {
     var list = priceWatch().filter(function (x) { return state.sport === "all" || x.sport === state.sport; });
@@ -995,7 +998,9 @@
     shown.forEach(function (g) { groups[isFinal(g) ? 2 : started(g) ? 1 : 0][1].push(g); });
     groups.forEach(function (x, i) { x[1].sort(function (a, b) { return ((Date.parse(a.start_utc) || 9e15) - (Date.parse(b.start_utc) || 9e15)) * (i === 2 ? -1 : 1); }); });
     var plain = state.scope === "all" && !state.query.trim(), last = plain ? lastFinals().filter(function (g) { return state.sport === "all" || g.sport === state.sport; }) : [];
-    var html = sportTabs("game", state.sport, all.some(function (g) { return state.saved[gameKey(g)]; }) || state.scope === "saved");
+    var tabs = ["all"].concat(SPORTS).map(function (x) { return [x, "all", x === "all" ? "All" : sportLabel(x)]; });
+    if (state.scope === "saved" || all.some(function (g) { return state.saved[gameKey(g)]; })) tabs.push(["all", "saved", "★ Saved"]);
+    var html = pills(tabs.map(function (t) { return [t[2], 'data-act="game-filter" data-sport="' + t[0] + '" data-scope="' + t[1] + '"', state.sport === t[0] && state.scope === t[1]]; }));
     if (all.length > 10) html += '<div class="toolbar"><div class="field search"><label for="q">Find a team</label><input id="q" type="search" value="' + esc(state.query) + '" data-act="query"></div></div>';
     if (plain) html += watchBlock();
     if (!shown.length) html += plain && state.sport !== "all" ? noGames(state.sport) : '<div class="empty">' + (plain ? "No games today." : "No games match.") + "</div>";
@@ -1035,9 +1040,9 @@
     return list.filter(function (g) { var k = gameKey(g); return seen[k] ? false : (seen[k] = true); }).sort(function (a, b) { return String(b.start_utc).localeCompare(String(a.start_utc)); });
   }
   function renderResults() {
-    var all = allFinals(), list = all.filter(function (g) { return state.sport === "all" || g.sport === state.sport; }), html = "<h2>Results</h2>" + sportTabs("results", state.sport);
+    var sport = state.resultSport, all = allFinals(), list = all.filter(function (g) { return sport === "all" || g.sport === sport; }), html = "<h2>Results</h2>" + pagePills("result-sport", sport, true);
     if (list.length) {
-      html += '<section class="card"><h3>Our numbers against the line</h3><p class="section-note">Every finished game we still have, up to 10 days back.</p><div class="table-scroll"><table class="data"><thead><tr><th></th><th>Spread</th><th>Total</th><th>Winner</th></tr></thead><tbody>' + (state.sport === "all" ? SPORTS : [state.sport]).map(function (s) {
+      html += '<section class="card"><h3>Our numbers against the line</h3><p class="section-note">Every finished game we still have, up to 10 days back.</p><div class="table-scroll"><table class="data"><thead><tr><th></th><th>Spread</th><th>Total</th><th>Winner</th></tr></thead><tbody>' + (sport === "all" ? SPORTS : [sport]).map(function (s) {
         var x = list.filter(function (g) { return g.sport === s; }), c = tally(x);
         return x.length ? "<tr><td><b>" + sportLabel(s) + "</b></td><td>" + c.spread.join("-") + "</td><td>" + c.total.join("-") + "</td><td>" + c.win.join("-") + "</td></tr>" : "";
       }).join("") + "</tbody></table></div>";
@@ -1047,9 +1052,9 @@
         return "<tr><td>" + x[0] + '</td><td class="' + (a < b ? "best" : "") + '">' + fixed(a, 1) + '</td><td class="' + (b < a ? "best" : "") + '">' + fixed(b, 1) + "</td></tr>";
       }).join("") + '</tbody></table><p class="muted small">Closer to the real score is better, and it\'s highlighted.' + (list.length < 100 ? " " + list.length + (list.length === 1 ? " game is" : " games is") + " too few to judge." : "") + "</p>";
       html += "</section>";
-    } else html += '<div class="empty">No finished ' + (state.sport === "all" ? "" : sportLabel(state.sport) + " ") + "games in the last 10 days.</div>";
-    if (state.sport === "all" || state.sport === "nba") html += propRecord();
-    if (state.sport === "all") html += watchRecord();
+    } else html += '<div class="empty">No finished ' + (sport === "all" ? "" : sportLabel(sport) + " ") + "games in the last 10 days.</div>";
+    if (sport === "all" || sport === "nba") html += propRecord();
+    if (sport === "all") html += watchRecord();
     var days = [];
     list.forEach(function (g) { var d = etDay(g.start_utc), x = days[days.length - 1]; if (!x || x[0] !== d) days.push(x = [d, []]); x[1].push(g); });
     days.forEach(function (d, i) {
@@ -1068,7 +1073,7 @@
 
   function renderStats() {
     var T = state.teams && state.teams.sports, s = state.teamSport || (state.sport !== "all" ? state.sport : (games()[0] || {}).sport) || "nba";
-    var html = '<h2>Team stats</h2><div class="toolbar"><div class="pills" role="group" aria-label="Sport">' + SPORTS.map(function (x) { return '<button type="button" class="pill' + (x === s ? " active" : "") + '" data-act="team-sport" data-k="' + x + '" aria-pressed="' + (x === s) + '">' + sportLabel(x) + "</button>"; }).join("") + "</div></div>";
+    var html = "<h2>Team stats</h2>" + pagePills("team-sport", s, false);
     if (!T || !T[s]) return html + '<div class="empty">Team stats are loading, or haven\'t been published yet.</div>';
     var k = state.teamSort, digits = s === "nhl" || s === "mlb" ? 2 : 1, month = new Date().getMonth();
     var val = { win_pct: function (t) { return t.win_pct; }, scored: function (t) { return t.scored; }, allowed: function (t) { return -t.allowed; }, diff: function (t) { return t.scored - t.allowed; }, last10: function (t) { var x = String(t.last10 || "").split("-").map(Number); return x.length > 1 ? x[0] * 2 + (x[2] || 0) : -1; } }[k];

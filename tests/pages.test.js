@@ -1,5 +1,5 @@
 "use strict";
-// Offline tests for picks, the bet log, settlement, line comparison and limits. No dependencies.
+// Offline tests for game cards, results, sport tabs and price comparison. No dependencies.
 const assert = require("node:assert/strict");
 const vm = require("node:vm"), fs = require("node:fs"), path = require("node:path");
 const source = fs.readFileSync(path.join(__dirname, "../app.js"), "utf8");
@@ -50,34 +50,10 @@ const bet = o => Object.assign({id: "b1", key: "nfl:1", sport: "nfl", matchup: "
 const finished = (h, a) => game({start_utc: new Date(Date.now() - 4 * HOUR).toISOString(), result: {home_score: h, away_score: a}});
 
 (async () => {
-  // A clean signal is a pick, with a price floor at which cautious EV reaches zero.
-  let a = await launch(snap([game()], [signal()]));
-  assert.match(a.html(), /1 game with an edge/);
-  assert.match(a.html(), /If the price is worse than -146, pass/);
-  assert.match(a.html(), /\$6\.00/);
-
-  // Each safety rule turns the same signal into a non-pick, even if the snapshot stakes it.
-  for (const [s, g, why] of [
-    [signal({dq: "degraded"}), game({data_quality_badge: "degraded", data_quality_reasons: ["league_injuries"]}), /incomplete data for this game \(the injury report is missing\)/],
-    [signal({p_indep: .83}), game(), /25 points apart/],
-    [signal({ev_cons: -.01}), game(), /uncertainty is counted/],
-    [signal({stake_fraction: 0}), game(), /too small to stake/]
-  ]) {
-    const x = await launch(snap([g], [s]));
-    assert.match(x.html(), /No edges right now/);
-    x.click({"data-act": "signals-view"});
-    assert.match(x.html(), why);
-    assert.match(x.html(), /0\.00% \/ 5\.0% cap/);
-  }
-  const stale = snap([game()], [signal()]); stale.meta.generated_at_et = new Date(Date.now() - 2 * HOUR).toISOString();
-  assert.match((await launch(stale)).html(), /No edges right now/);
-
-  // Quarantined signals are explained, not hidden.
-  const q = await launch(snap([game({suspects: [{market: "moneyline", side: "CHI", price: -140, book_display: "BetMGM", raw_model_prob: .9, model_prob: .7, market_prob: .58, conservative_ev: .1}]})], []));
-  assert.match(q.html(), /1 idea the app ruled out/);
-
-  // Two picks on one game are flagged as correlated.
-  assert.match((await launch(snap([game()], [signal(), signal({market: "spread", line: -3.5})]))).html(), /Treat them as one bet/);
+  // A model edge shows on its card, and never when the data behind it is incomplete.
+  let a = await launch(snap([game()], [signal()])); assert.match(a.html(), /Edge: CHI to win -140/);
+  const poor = (await launch(snap([game({data_quality_badge: "degraded", data_quality_reasons: ["league_injuries"]})], [signal({dq: "degraded"})]))).html();
+  assert.doesNotMatch(poor, /Edge: /); assert.match(poor, /Incomplete data: the injury report is missing/);
 
   // Badges: team colors, readable text, player initials, and a safe fallback for unknown teams.
   const pl = await launch(snap([game({drivers: ["OUT: GB Sam O'Neil-Jones (-2.3pts)"], scenarios: [{player: "Al Bo", team: "CHI", status: "Questionable"}], away: {abbr: "ZZZ", name: "New Team"}})], []));
@@ -96,67 +72,6 @@ const finished = (h, a) => game({start_utc: new Date(Date.now() - 4 * HOUR).toIS
   assert.match(a.html(), /class="best">−3\.5 -105/);
   assert.match(a.html(), /class="best">\+3\.5 -105/);
 
-  // Log from a pick; it prefills and saves.
-  a.click({"data-act": "log-signal", "data-id": "nfl:1|moneyline|CHI"});
-  assert.match(a.html(), /value="-140"/);
-  a.type("price", "-50"); a.click({"data-act": "form-save"});
-  assert.match(a.html(), /Enter American odds/); assert.equal(a.bets().length, 0);
-  a.type("price", "-138"); a.click({"data-act": "form-save"});
-  assert.equal(a.bets().length, 1); assert.equal(a.bets()[0].price, -138); assert.equal(a.bets()[0].kind, "paper");
-
-  // Hand-entered spread: choosing a side fills that side's quote.
-  a.click({"data-act": "form-open"}); a.pick("market", "spread"); a.pick("side", "CHI");
-  assert.match(a.html(), /value="-3\.5"/); assert.match(a.html(), /value="-105"/);
-  a.type("line", ""); a.click({"data-act": "form-save"}); assert.match(a.html(), /Enter the line you got/);
-  a.click({"data-act": "form-cancel"});
-
-  // Settlement for every market and side, including pushes.
-  const cases = [
-    [{market: "spread", side: "CHI", line: -2.5}, 24, 20, "W"], [{market: "spread", side: "CHI", line: -4}, 24, 20, "P"], [{market: "spread", side: "GB", line: 3.5}, 24, 20, "L"], [{market: "spread", side: "GB", line: 4.5}, 24, 20, "W"],
-    [{market: "moneyline", side: "GB", line: null}, 24, 20, "L"], [{market: "moneyline", side: "GB", line: null}, 20, 20, "P"],
-    [{market: "total", side: "over", line: 43.5}, 24, 20, "W"], [{market: "total", side: "under", line: 43.5}, 24, 20, "L"], [{market: "total", side: "under", line: 44}, 24, 20, "P"]
-  ];
-  for (const [b, h, w, want] of cases) {
-    const x = await launch(snap([finished(h, w)], []), {spm_bets_v1: JSON.stringify([bet(b)])}, "#bets");
-    assert.equal(x.bets()[0].status, want, JSON.stringify(b));
-  }
-
-  // Line comparison: better points beat the close; same line falls back to price.
-  for (const [b, text] of [
-    [{line: -2.5}, /up">\+1 pts/], [{line: -4.5}, /down">−1 pts/], [{side: "GB", line: 4.5}, /up">\+1 pts/],
-    [{market: "total", side: "over", line: 44.5}, /up">\+1 pts/], [{market: "total", side: "under", line: 44.5}, /down">−1 pts/],
-    [{line: -3.5, price: 110}, /up">\+5\.0%/], [{market: "moneyline", side: "GB", line: null, price: 151}, /up">\+5\.4%/]
-  ]) {
-    const x = await launch(snap([finished(24, 20)], []), {spm_bets_v1: JSON.stringify([bet(b)])}, "#bets");
-    assert.match(x.html(), text, JSON.stringify(b));
-  }
-
-  // Yesterday's bets settle from the finished-games list, in either stored total order.
-  const legacy = snap([game({event_id: "2"})], [], {recent: [finished(24, 20)]}); legacy.meta.total_probability_order = "under_over";
-  let r = await launch(legacy, {spm_bets_v1: JSON.stringify([bet({market: "total", side: "under", line: 45.5, price: 100})])}, "#bets");
-  assert.equal(r.bets()[0].status, "W"); assert.equal(r.bets()[0].close.p, .48);
-  assert.match(r.html(), /\+\$11\.00/);
-
-  // A manual result is never overwritten; delete takes two taps.
-  r.click({"data-act": "bet-set", "data-id": "b1", "data-k": "V"}); await r.push(legacy);
-  assert.equal(r.bets()[0].status, "V");
-  r.click({"data-act": "bet-del", "data-id": "b1"}); assert.equal(r.bets().length, 1);
-  r.click({"data-act": "bet-del", "data-id": "b1"}); assert.equal(r.bets().length, 0);
-
-  // The daily limit counts real money only, then hides picks and blocks new bets.
-  const lost = k => JSON.stringify([bet({kind: k, status: "L", stake: 60, settledAt: new Date().toISOString()})]), limit = JSON.stringify({dailyLimit: 50});
-  assert.match((await launch(snap([game()], [signal()]), {spm_bets_v1: lost("paper"), spm_guard_v1: limit})).html(), /with an edge/);
-  const l = await launch(snap([game()], [signal()]), {spm_bets_v1: lost("real"), spm_guard_v1: limit});
-  assert.match(l.html(), /reached your \$50\.00 loss limit/); assert.doesNotMatch(l.html(), /with an edge/);
-  l.click({"data-act": "form-open"}); assert.doesNotMatch(l.html(), /Save bet/); assert.match(l.html(), /data-act="limit" disabled/);
-
-  // A break needs two taps, survives reload and hides picks.
-  const c = await launch(snap([game()], [signal()]), {}, "#bets");
-  c.click({"data-act": "cool", "data-k": "1"}); assert.equal(c.storage.spm_guard_v1, undefined);
-  c.click({"data-act": "cool", "data-k": "1"});
-  const c2 = await launch(snap([game()], [signal()]), c.storage);
-  assert.match(c2.html(), /on a break until/); assert.match(c2.html(), /1-800-MY-RESET/);
-
   // Changes since the last visit.
   const s1 = snap([game()], []); s1.meta.generated_at_et = new Date(Date.now() - 60000).toISOString();
   const v = await launch(s1); assert.doesNotMatch(v.html(), /Since you last looked/);
@@ -169,11 +84,10 @@ const finished = (h, a) => game({start_utc: new Date(Date.now() - 4 * HOUR).toIS
   const watch = (books, o = {}) => { const g = game(Object.assign({data_quality_badge: "degraded"}, o)); g.markets[1].books = books.map((b, i) => Object.assign({book: "Book" + i}, b)); return snap([g], []); };
   const fairBooks = [q3([110, -110]), q3([110, -110])];
   let w = await launch(watch([...fairBooks, q3([125, 105])]));
-  assert.match(w.html(), /CHI −3\.5 \+105<\/b><small>Book2 · \+2\.5% vs 2 other books/); assert.match(w.html(), /No edges right now/);
-  w.click({"data-act": "log-price", "data-id": "nfl:1|spread|CHI"}); assert.match(w.html(), /value="\+105"/); assert.match(w.html(), /value="Book2"/);
+  assert.match(w.html(), /CHI −3\.5 \+105<\/b><small>Book2 · pays \+2\.5% vs 2 other books/);
   for (const bad of [[...fairBooks, q3([110, -110])], [fairBooks[0], q3([125, 105])], [...fairBooks, q3([125, 105], -2.5)], [...fairBooks, q3([125, 105], -3.5, true)], [...fairBooks, q3([140, 125])]])
-    assert.doesNotMatch((await launch(watch(bad))).html(), /Prices to watch/, JSON.stringify(bad));
-  assert.doesNotMatch((await launch(watch([...fairBooks, q3([125, 105])], {start_utc: new Date(Date.now() - HOUR).toISOString()}))).html(), /Prices to watch/);
+    assert.doesNotMatch((await launch(watch(bad))).html(), /class="watch"/, JSON.stringify(bad));
+  assert.doesNotMatch((await launch(watch([...fairBooks, q3([125, 105])], {start_utc: new Date(Date.now() - HOUR).toISOString()}))).html(), /class="watch"/);
 
   // Automatic record: shown on the Record tab, and honest about small samples.
   const st = {graded: 3, w: 2, l: 1, p: 0, units: .9, roi: .3, beat_close: 2, close_n: 3};
@@ -183,9 +97,6 @@ const finished = (h, a) => game({start_utc: new Date(Date.now() - 4 * HOUR).toIS
   assert.match((await launch(snap([game()], []), {}, "#perf")).html(), /starts with the next update/);
 
   // Calculator answers in plain words, and its stake respects the 1% limit.
-  const cal = await launch(snap([game()], []), {}, "#calc");
-  assert.match(cal.html(), /Worth it if your 55% is right\. You'd expect to make \$5\.00 per \$100/); assert.match(cal.html(), /Suggested stake<\/div><div class="v">\$10\.00/);
-
   // Upcoming cards: best price per side, our number above the market's, and the opening line only if it moved.
   const upCard = async o => (await launch(snap([game(o)], []))).html();
   let uc = await upCard({movement: {spread_open: -2.5, spread_now: -3.5, total_open: 45.5, total_now: 45.5}});
@@ -207,18 +118,40 @@ const finished = (h, a) => game({start_utc: new Date(Date.now() - 4 * HOUR).toIS
   // Yesterday's games stay available, with projections, below today's.
   const past = Object.assign(finished(27, 20), {event_id: "77", start_utc: new Date(Date.now() - 30 * HOUR).toISOString()});
   fc = (await launch(snap([game()], [], {recent: [past, Object.assign({}, past, {event_id: "78", proj: undefined})]}))).html();
-  assert.match(fc, /Results from \w+day \(1\)/); assert.ok(fc.indexOf('data-game="nfl:1"') < fc.indexOf('data-game="nfl:77"')); assert.ok(!fc.includes('data-act="save" data-id="nfl:77"'));
+  assert.match(fc, /Results from \w+day<\/h2>.*<b>1-0<\/b> on spreads/); assert.match(fc, /See every game/);
 
-  // Your own bets show on the game.
-  fc = (await launch(snap([finished(27, 20)], []), {spm_bets_v1: JSON.stringify([bet({side: "GB", line: 3.5})])})).html();
-  assert.match(fc, /Your paper bet: <b>GB \+3\.5 -110<\/b><\/span><b class="miss">Lost/);
+  // Every sport keeps its tab. An idle one says when it's back instead of vanishing.
+  const up = {upcoming: [{sport: "nhl", event_id: "5", matchup: "TB @ FLA", start_time_et: "Sat Dec 26 06:00 PM ET"}]};
+  let tabs = await launch(snap([game()], [], up));
+  for (const s of ["nfl", "nba", "nhl", "mlb"]) assert.ok(tabs.html().includes('data-sport="' + s + '"'), s);
+  tabs.click({"data-act": "game-filter", "data-sport": "nhl", "data-scope": "all"});
+  assert.match(tabs.html(), /No NHL games today\. Next: TB @ FLA, Sat Dec 26/);
+  // Choosing a sport on another page leaves Games alone.
+  tabs = await launch(snap([game()], [], up)); tabs.click(view("results")); tabs.click({"data-act": "result-sport", "data-k": "nhl"});
+  assert.match(tabs.html(), /No finished NHL games/); tabs.click(view("slate")); assert.match(tabs.html(), /data-game="nfl:1"/);
+
+  // Results: records by sport, average miss, and each day's games. The newest day starts open.
+  const day = (id, days, h, w) => Object.assign(finished(h, w), {event_id: id, start_utc: new Date(Date.now() - days * 24 * HOUR).toISOString()});
+  const res = await launch(snap([finished(27, 20)], [], {recent: [day("50", 1, 20, 24), day("51", 2, 27, 20)]}), {}, "#results");
+  assert.match(res.html(), /NFL<\/b><\/td><td>2-1<\/td><td>1-2<\/td><td>2-1/);
+  assert.match(res.html(), /Margin<\/td><td class="best">4\.7<\/td><td class="">4\.8/); assert.match(res.html(), /3 games is too few|3 games are too few/);
+  assert.ok(res.html().includes('data-game="nfl:1"') && !res.html().includes('data-game="nfl:51"'));
+  const shut = res.html().match(/data-act="day" data-id="day[\d-]+" data-k="1"/g);
+  res.click({"data-act": "day", "data-id": shut[shut.length - 1].match(/day[\d-]+/g).pop(), "data-k": "1"}); assert.ok(res.html().includes('data-game="nfl:51"'));
+  assert.match((await launch(snap([game()], []), {}, "#perf")).html(), /<h2>Results<\/h2>/);
+
+  // Bet logging is gone everywhere. Stored bets are left alone, and a break already started still counts.
+  const mine = JSON.stringify([bet({book: "<img src=x>"})]);
+  for (const h of ["", "#bets", "#props", "#results", "#stats", "#calc", "#audit"]) {
+    const x = await launch(snap([game()], [signal()]), {spm_bets_v1: mine}, h);
+    assert.doesNotMatch(x.html(), /Log a bet|My bets|paper|bankroll|stake|<img/i, h); assert.equal(x.storage.spm_bets_v1, mine);
+  }
+  const pause = {spm_guard_v1: JSON.stringify({coolUntil: Date.now() + HOUR})};
+  assert.match((await launch(snap([game()], []), pause)).html(), /on a break until/); assert.match((await launch(snap([game()], []), pause, "#results")).html(), /<h2>Results/);
 
   // Upcoming games come before ones that have started or finished.
   const order = (await launch(snap([finished(24, 20), game({event_id: "9"})], []))).html();
   assert.ok(order.indexOf('data-game="nfl:9"') < order.indexOf('data-game="nfl:1"')); assert.ok(order.indexOf(">Upcoming<") < order.indexOf(">Final<"));
 
-  // Text from stored data is escaped.
-  const evil = await launch(snap([game()], []), {spm_bets_v1: JSON.stringify([bet({book: "<img src=x onerror=1>"})])}, "#bets");
-  assert.doesNotMatch(evil.html(), /<img/);
-  console.log("Bet log tests passed: verdict rules, price floor, settlement, line comparison, limits, breaks, changes, escaping.");
+  console.log("Page tests passed: cards, results, sport tabs, badges, line comparison, changes, price watch, breaks, no bet logging.");
 })().catch(e => { console.error(e); process.exitCode = 1; });
