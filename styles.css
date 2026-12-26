@@ -206,6 +206,48 @@ table { width: 100%; border-collapse: collapse; } th { font-weight: 500; color: 
 .note { display: grid; gap: 2px; width: 100%; padding: 12px 16px; } .note + .note { border-top: 1px solid var(--line); } .note small { color: var(--muted); } .note b { font-weight: 700; } .note span { font-size: .92rem; line-height: 1.4; }
 .row { scroll-margin-top: calc(64px + env(safe-area-inset-top)); } .notes small { line-height: 1.4; }
 
+/* Matchup explanation, saved injury intelligence and expanded player profiles */
+.analysis-heading { display:flex; align-items:baseline; justify-content:space-between; gap:8px; flex-wrap:wrap; margin-bottom:8px; }
+.analysis-heading h3 { margin:0; font-size:1.05rem; }
+.explanation,.availability-card { margin:12px 0; }
+.explain-score { display:flex; align-items:center; justify-content:center; gap:8px; flex-wrap:wrap; padding:8px 0 2px; font-size:1.15rem; font-variant-numeric:tabular-nums; }
+.explain-score > span:not(.media-icon) { color:var(--muted); }
+.explain-score-note { text-align:center; margin-bottom:10px; }
+.explain-cols,.explain-values { display:grid; grid-template-columns:1fr 1fr; gap:8px; }
+.explain-cols { font-size:.75rem; color:var(--muted); text-align:center; padding:5px 2px; }
+.explain-row { padding:9px 0; border-top:1px solid var(--line); display:grid; gap:5px; }
+.explain-row > b { font-size:.85rem; }
+.explain-values { text-align:center; font-size:1.12rem; font-variant-numeric:tabular-nums; }
+.explain-values > span,.explain-values > strong { background:var(--sunk); border-radius:6px; padding:7px; }
+.explain-row small { color:var(--muted); font-size:.79rem; text-align:center; }
+.explain-drivers,.availability-list,.profile-other { border-top:1px solid var(--line); margin-top:9px; padding-top:7px; }
+.explain-drivers summary,.availability-list summary,.profile-other summary { padding:6px 0; font-weight:650; cursor:pointer; color:var(--ink); }
+.explain-drivers ul { list-style:disc; padding-left:19px; font-size:.84rem; color:var(--muted); }
+.explain-drivers li { padding:3px 0; overflow-wrap:anywhere; }
+.availability-counts { font-weight:650; font-size:.87rem; }
+.availability-list ul { list-style:none; padding:0; margin:0; }
+.availability-list li { display:grid; grid-template-columns:minmax(0,1fr) auto; gap:5px 8px; align-items:center; padding:9px 0; border-bottom:1px solid var(--line); }
+.availability-list li .player-line small { display:block; color:var(--muted); }
+.availability-tag { font-size:.74rem; border:1px solid var(--line); padding:4px 6px; border-radius:5px; text-align:center; max-width:98px; overflow-wrap:anywhere; }
+.availability-tag.out,.availability-tag.uncertain { color:var(--ink); font-weight:650; background:var(--sunk); border-color:var(--line2); }
+.availability-impact { grid-column:1/-1; font-size:.79rem; }
+.scenario-impact { font-weight:650; font-size:.85rem; padding:8px 0; }
+.player-profile { color:var(--ink); padding:8px 0 12px; }
+.profile-heading { display:flex; align-items:center; gap:9px; margin:0 0 10px; }
+.profile-heading .player-media,.profile-heading .player-badge { width:48px;height:48px; }
+.profile-heading h4 { font-size:1rem; margin:0; }
+.profile-heading small,.profile-metrics span { color:var(--muted); font-size:.8rem; }
+.profile-metrics { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:7px; }
+.profile-metrics > div { display:grid; gap:3px; border:1px solid var(--line); border-radius:7px; padding:8px; }
+.profile-metrics b { font-size:1.1rem; font-variant-numeric:tabular-nums; }
+.profile-record { display:flex; justify-content:space-between; gap:8px; flex-wrap:wrap; font-size:.8rem; }
+.profile-context { border-top:1px solid var(--line); margin-top:10px; font-size:.83rem; }
+.profile-context p,.player-profile > p { margin-top:7px; }
+.profile-other table { margin-top:8px; width:100%; }
+@media(max-width:360px) { .explain-score { font-size:1rem; gap:5px; } .availability-tag { max-width:78px; } .profile-metrics b { font-size:1rem; } }
+.driver-preview { padding-top:10px; font-size:.84rem; }
+.driver-preview ul { margin-top:4px; padding-left:18px; list-style:disc; color:var(--muted); }
+.driver-preview li { padding:2px 0; overflow-wrap:anywhere; }
 /* Proof and sportsbooks */
 .my-books { margin: 0 0 14px; font-size: .92rem; } .my-books .seg { margin: 10px 0 8px; } .my-books p + p { margin-top: 4px; } .not-mine td { color: var(--muted); }
 .proof-main { display: flex; align-items: center; gap: 14px; } .proof-main b { font-size: 2.7rem; line-height: 1; font-weight: 780; font-stretch: 82%; letter-spacing: -.02em; } .proof-main span { font-weight: 600; line-height: 1.3; max-width: 24ch; } .proof .record { margin-top: 12px; } .record .all td { font-weight: 700; border-top: 1px solid var(--line2); }

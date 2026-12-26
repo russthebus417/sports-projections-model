@@ -480,7 +480,7 @@
     return '<h3>How injuries affect the game</h3><div class="analysis-card injury-scenario">' + playerBtns +
       '<div class="injury-title"><span class="player-line">' + playerPicture(g.sport,cur.team,cur.player) + '<b>' + esc(cur.player) + ' <span class="muted">' + esc(cur.team) + '</span></b></span><span class="injury-status">' + esc(status) + '</span></div>' +
       (num(cur.p_out) ? '<p class="muted small">Model estimates a ' + pct(cur.p_out,0) + ' chance he misses the game.</p>' : '') +
-      modeBtns +
+      (scenarioImpact(g,cur) ? '<p class="scenario-impact">' + esc(scenarioImpact(g,cur)) + '</p>' : '') + modeBtns +
       '<div class="scenario-label">' + (st.mode === "mix" ? "Current projected score" : st.mode === "plays" ? "Projected score if he plays" : "Projected score if he sits") + '</div>' +
       '<div class="scenario-score">' + team(g.away,score && score.away,awayWin) + '<span class="scenario-vs">–</span>' + team(g.home,score && score.home,homeWin) + '</div>' +
       '<div class="scenario-summary"><div><span>Projected winner</span><b>' + esc(marginLabel(g,margin,1)) + '</b></div><div><span>Projected total</span><b>' + fixed(total,1) + '</b></div></div>' +
@@ -644,10 +644,93 @@
     }
     return html;
   }
+  function availabilityStatus(raw) {
+    var t = String(raw || "").trim(), k = t.toLowerCase().replace(/_/g," ").replace(/-/g," ");
+    if (/^(out|ir|injured reserve|injured list|il|suspended|inactive|pup|physically unable to perform)$/.test(k)) return {label:k === "ir" || k === "injured reserve" ? "Injured reserve" : k === "il" ? "Injured list" : titleCase(k), group:"out"};
+    if (/^(q|questionable|day to day|gtd|game time decision|doubtful|probable|d)$/.test(k)) return {label: k === "q" ? "Questionable" : k === "d" ? "Doubtful" : k === "gtd" ? "Game-time decision" : k === "day to day" ? "Day-to-day" : titleCase(k),group:"uncertain"};
+    if (/^(active|available|healthy)$/.test(k)) return {label:titleCase(k),group:"available"};
+    return {label:t || "Status unknown",group:"unknown"};
+  }
+  function availabilityReport(g) {
+    var rows = [], by = Object.create(null);
+    function add(x) {
+      if (!x || !x.player || !x.team) return;
+      var team = mediaTeam(g.sport,x.team), key = team + ":" + slug(x.player);
+      if (![g.away.abbr,g.home.abbr].some(function(a){return mediaTeam(g.sport,a) === team;})) return;
+      if (by[key]) { if (x.scenario) by[key].scenario = x.scenario; return; }
+      var status = availabilityStatus(x.status);
+      var row = Object.assign({},x,{label:status.label,group:status.group});
+      by[key] = row; rows.push(row);
+    }
+    (Array.isArray(g.injury_report) ? g.injury_report : []).forEach(add);
+    // Older snapshots lack structured injury entries. The actual scenario and report chips remain usable.
+    (g.scenarios || []).forEach(function(sc){add({team:sc.team,player:sc.player,status:sc.status || "Questionable",scenario:sc});});
+    if (!Array.isArray(g.injury_report)) {
+      (g.context_chips || []).forEach(function(c){
+        if(c.kind !== "injury") return;
+        var m = /^(\S+) (.+?) \(([^()]+)\)$/.exec(String(c.text||""));
+        if(m) add({team:m[1],player:m[2],status:m[3]});
+      });
+      (g.drivers || []).forEach(function(d){
+        var m = /^(OUT|Q|D|GTD): (\S+) (.+?) \(([^()]*)\)$/.exec(String(d));
+        if(m) {add({team:m[2],player:m[3],status:m[1]==="OUT"?"Out":m[1]==="D"?"Doubtful":m[1]==="GTD"?"Game-time decision":m[4].split(",")[0].match(/day.to.day|questionable|doubtful/i)?.[0]||"Questionable"});return;}
+        // NFL model notes use team, optional position, name, status.
+        m = /^(\S+) ([A-Z]{1,4}) (.+?) \((Out|Injured Reserve|Questionable|Doubtful|Probable|Day-To-Day|Active)\)$/i.exec(String(d));
+        if(m) add({team:m[1],position:m[2],player:m[3],status:m[4]});
+      });
+    }
+    function order(x){return x.group==="uncertain"?0:x.group==="out"?1:x.group==="unknown"?2:3;}
+    return rows.sort(function(a,b){return order(a)-order(b);});
+  }
+  function availabilityFor(g,team,name) {
+    return availabilityReport(g).find(function(r){return mediaTeam(g.sport,r.team)===mediaTeam(g.sport,team)&&slug(r.player)===slug(name);});
+  }
+  function scenarioImpact(g,sc) {
+    if(!sc || !sc.plays || !sc.out || !num(sc.plays.proj_margin_home) || !num(sc.out.proj_margin_home)) return "";
+    var delta=sc.out.proj_margin_home-sc.plays.proj_margin_home, team=delta>=0?g.home:g.away;
+    return Math.abs(delta)<0.05 ? "Little change in projected margin if out." : "If out, projected margin shifts " + fixed(Math.abs(delta),1) + " toward " + team.abbr + ".";
+  }
   function injuryLine(g) {
-    var by = { Out: [], Questionable: [] };
-    injuries(g).forEach(function (p) { by[p[2] === "Out" ? "Out" : "Questionable"].push(esc(p[1]) + " (" + esc(p[0]) + ")"); });
-    return ["Out", "Questionable"].map(function (k) { return by[k].length ? '<p class="card-verdict"><b>' + k + ":</b> " + by[k].join(", ") + "</p>" : ""; }).join("");
+    var list = availabilityReport(g), report = Array.isArray(g.injury_report), active = list.filter(function(r){return r.group!=="available";});
+    var out = active.filter(function(r){return r.group==="out";}).length, uncertain = active.filter(function(r){return r.group==="uncertain";}).length;
+    var counts = [out?out+" listed out":"",uncertain?uncertain+" uncertain":"",active.length-out-uncertain?(active.length-out-uncertain)+" other status":""].filter(Boolean).join(" · ");
+    var oldCount = !report && (g.context_chips||[]).find(function(c){return c.kind==="injury" && /listed Out\/IR/.test(c.text||"");});
+    var noData = !active.length ? (report?"No unresolved entries in this saved report. This does not confirm starting lineups.": "No detailed injury report saved for this game.") : "";
+    return '<section class="analysis-card availability-card"><div class="analysis-heading"><h3>Player availability</h3><span class="muted small">' + esc(report?"Saved report":"Available model notes") + '</span></div>' +
+      (counts?'<p class="availability-counts">'+esc(counts)+'</p>':'') +
+      (oldCount?'<p class="muted small">'+esc(oldCount.text)+' in the report; older snapshots may omit names.</p>':'') +
+      (active.length?'<details class="availability-list"' + (state.open["m:availability:"+gameKey(g)]?" open":"") + '><summary data-act="more" data-id="availability:'+esc(gameKey(g))+'">View '+active.length+' player '+(active.length===1?"status":"statuses")+'</summary><ul>'+active.map(function(r){
+        var sc=r.scenario, desc=[r.position,r.detail].filter(Boolean).join(" · ");
+        return '<li><div class="player-line">'+playerPicture(g.sport,r.team,r.player)+'<span><b>'+esc(r.player)+'</b><small>'+esc(r.team+(desc?" · "+desc:""))+'</small></span></div><span class="availability-tag '+(r.group==="out"?"out":r.group==="uncertain"?"uncertain":"")+'">'+esc(r.label)+'</span>'+
+          (sc&&num(sc.p_out)?'<small class="availability-impact">Model estimates '+pct(sc.p_out,0)+' chance of missing the game. '+esc(scenarioImpact(g,sc))+'</small>':'')+
+          (r.date&&isFinite(Date.parse(r.date))?'<small class="availability-impact muted">Report updated '+esc(formatET(r.date))+'</small>':'')+'</li>';
+      }).join("")+'</ul></details>':'<p class="muted small">'+esc(noData)+'</p>')+
+      '<p class="muted small">'+(g.snapshot_captured_at&&isFinite(Date.parse(g.snapshot_captured_at))?'Model snapshot: '+esc(formatET(g.snapshot_captured_at))+'. ':'')+'Status is not a confirmed starting lineup. Check for changes before tipoff or kickoff.</p></section>';
+  }
+  function projectionExplanation(g) {
+    var n=numbers(g), p=g.proj||{}, unit=g.sport==="nhl"?"goals":g.sport==="mlb"?"runs":"points";
+    if(!num(n.margin)&&!num(n.total)&&!num(n.win)) return "";
+    var rows=[];
+    if(num(n.margin)&&num(n.line)) {
+      var delta=n.margin+n.line, team=delta>=0?g.home:g.away;
+      rows.push(["Spread",favLine(g,n.line),favLine(g,-n.margin),Math.abs(delta)<0.05?"Same projected margin":fixed(Math.abs(delta),1)+" "+unit+" closer to "+team.abbr+" than the market margin"]);
+    }
+    if(num(n.total)&&num(n.tline)) {
+      var d=n.total-n.tline;
+      rows.push(["Total",lineFmt(n.tline),fixed(n.total,1),Math.abs(d)<0.05?"Same total":fixed(Math.abs(d),1)+" "+unit+" "+(d>0?"higher":"lower")+" than the line"]);
+    }
+    if(num(n.win)&&num(n.mwin)) {
+      var side=n.win>=.5?g.home:g.away, model=n.win>=.5?n.win:1-n.win, market=n.win>=.5?n.mwin:1-n.mwin;
+      rows.push([side.abbr+" win chance",pct(market,0),pct(model,0),Math.abs(model-market)<.005?"Nearly the same":fixed(Math.abs(model-market)*100,1)+" percentage points "+(model>market?"higher":"lower")+" than market"]);
+    }
+    var drivers=(g.drivers||[]).filter(function(d){return typeof d==="string"&&d.trim();}).slice(0,8);
+    var q=g.data_quality_badge;
+    return '<section class="analysis-card explanation"><div class="analysis-heading"><h3>Why our numbers differ</h3><span class="muted small">Model vs. market</span></div>'+
+      (num(p.away_score)&&num(p.home_score)?'<div class="explain-score">'+teamBadge(g.sport,g.away.abbr)+'<b>'+esc(g.away.abbr)+' '+fixed(p.away_score,1)+'</b><span>–</span><b>'+esc(g.home.abbr)+' '+fixed(p.home_score,1)+'</b>'+teamBadge(g.sport,g.home.abbr)+'</div><p class="muted small explain-score-note">Projected score</p>':'')+
+      (rows.length?'<div class="explain-comparison"><div class="explain-cols"><span>Market</span><span>Our model</span></div>'+rows.map(function(r){return '<div class="explain-row"><b>'+esc(r[0])+'</b><div class="explain-values"><span>'+esc(r[1])+'</span><strong>'+esc(r[2])+'</strong></div><small>'+esc(r[3])+'</small></div>';}).join("")+'</div>':'<p class="muted small">Market comparison unavailable.</p>')+
+      (drivers.length?'<div class="driver-preview"><b>Model notes</b><ul>'+drivers.slice(0,2).map(function(d){return '<li>'+esc(d)+'</li>';}).join('')+'</ul></div><details class="explain-drivers"' + (state.open["m:drivers:"+gameKey(g)]?" open":"") + '><summary data-act="more" data-id="drivers:'+esc(gameKey(g))+'">All inputs noted by the model ('+drivers.length+')</summary><ul>'+drivers.map(function(d){return '<li>'+esc(d)+'</li>';}).join("")+'</ul></details>':'<p class="muted small">This snapshot does not include individual factor contributions.</p>')+
+      (q&&q!=="good"?'<p class="warn-text small">Incomplete inputs: '+esc(dqText(g)||"the forecast is less reliable.")+'</p>':'')+
+      '<p class="muted small">Differences are forecast comparisons, not proven edges. The background facts below are separate from model adjustments.</p></section>';
   }
 
   // ---------- Plays: the only things in the app that ask for a decision ----------
@@ -688,7 +771,7 @@
         if (!d || d < floor - 1e-9) return;                               // the price has gone
         var high = t.side === "under" ? t.proj > t.line : t.proj < t.line;
         out.push({ id: gameKey(g) + ":" + t.player + ":" + t.stat, g: g, kind: g.sport, title: t.player, pick: titleCase(t.side) + " " + lineFmt(t.line) + " " + statName(t.stat), price: price, book: book, floor: floor, m: m, side: t.side, sit: row.sit, team: row.team,
-          us: num(t.chance) ? t.chance : null, need: 1 / d, why: num(t.chance) ? "" : high ? "We project " + fixed(t.proj, 1) + ", but the odds pay enough for the " + t.side + "." : "We project " + fixed(t.proj, 1) + " against a line of " + lineFmt(t.line) + "." });
+          playerStat: t.stat, us: num(t.chance) ? t.chance : null, need: 1 / d, why: num(t.chance) ? "" : high ? "We project " + fixed(t.proj, 1) + ", but the odds pay enough for the " + t.side + "." : "We project " + fixed(t.proj, 1) + " against a line of " + lineFmt(t.line) + "." });
       });
     });
     games().forEach(function (g) {
@@ -738,11 +821,11 @@
   }
   function slip(p, place) {
     var key = (place === "game" ? "g:" : "s:") + p.id, open = !!state.open[key], ten = p.m && (p.m.l10 || []), n = ten ? ten.length : 0, hit = n ? ten.filter(function (v) { return p.side === "under" ? v < p.m.line : v > p.m.line; }).length : 0;
-    var them = p.kind === "gap" ? "Other books" : "We";
+    var them = p.kind === "gap" ? "Other books" : "We", profileRow = p.playerStat && (propsFor(p.g)||{})[p.title];
     var meter = p.us == null ? "" : '<span class="meter" role="img" aria-label="' + them + " say " + pct(p.us, 0) + ", the odds need " + pct(p.need, 0) + '"><i style="width:' + (100 * p.us).toFixed(1) + '%"></i><em style="left:' + (100 * p.need).toFixed(1) + '%"></em></span><span class="slip-why">' + them + " say " + pct(p.us, 0) + ", odds need " + pct(p.need, 0) + "</span>";
     return '<article class="slip' + (open ? " open" : "") + '"><button class="slip-main" type="button" data-act="open" data-id="' + esc(key) + '" aria-expanded="' + open + '"><span class="slip-game">' + sportLabel(p.g.sport) + ", " + esc(when(p.g)) + ", " + esc(p.g.away.abbr + " at " + p.g.home.abbr) + '</span><span class="slip-identity">' + (p.m ? playerPicture(p.g.sport,p.team,p.title) : p.team ? teamBadge(p.g.sport,p.team) : '<span class="pair">' + teamBadge(p.g.sport,p.g.away.abbr,true) + teamBadge(p.g.sport,p.g.home.abbr,true) + '</span>') + '<span class="slip-name"><strong>' + esc(p.title) + '</strong><span class="slip-pick">' + esc(p.pick) + "</span></span></span>" + meter + (p.why ? '<span class="slip-why">' + esc(p.why) + "</span>" : "") + (p.sit >= 0.25 ? '<span class="slip-why warn-text">He may sit out.</span>' : "") + '</button>' +
       '<div class="slip-stub"><b>' + american(p.price) + "</b><span>" + esc(p.book) + "</span><small>" + american(oddsAtLeast(p.floor)) + " or better</small></div>" +
-      (open ? '<div class="slip-more">' + (n ? "<p><b>" + titleCase(p.side) + " in " + hit + " of his last " + n + ".</b></p>" + lastTen(p.m) : "") + (p.m ? bookTable(p.m) : "") + "<p>" + esc(kindNote(p.kind)) + "</p></div>" : "") + "</article>";
+      (open ? '<div class="slip-more">' + (n ? "<p><b>" + titleCase(p.side) + " in " + hit + " of his last " + n + ".</b></p>" + (profileRow ? "" : lastTen(p.m)) : "") + (profileRow ? playerProfile(p.g,p.title,profileRow,p.playerStat) : "") + (p.m ? bookTable(p.m) : "") + "<p>" + esc(kindNote(p.kind)) + "</p></div>" : "") + "</article>";
   }
   function playsBlock(sport, limit) {
     var list = plays(sport), all = !!state.open.plays;
@@ -778,7 +861,7 @@
       var picks = ended || live ? [] : allSignals().filter(function (s) { return gameKey(s) === id && verdict(s).level === "pick"; });
       var mine = ended || live ? [] : plays("all").filter(function (p) { return p.g === g; });
       html = (mine.length ? "<h3>" + (mine.length === 1 ? "Play" : mine.length + " plays") + '</h3><div class="slips">' + mine.map(function (p) { return slip(p, "game"); }).join("") + "</div><h3>Odds</h3>" : "") + (ended ? finalBlock(g) : live && g.now ? nowBlock(g) : oddsGrid(g)) + (picks.length ? '<p class="card-verdict yes">Edge: ' + picks.map(function (s) { return esc(pickName(s)) + " " + american(s.price); }).join(", ") + "</p>" : "") +
-        (ended || live || quality === "good" ? "" : '<p class="card-verdict warn-text">Incomplete data: ' + esc(dqText(g) || "some inputs are missing") + ".</p>") + (ended ? "" : injuryLine(g)) + (ended || live ? donePlays(g) : "") + (ended ? "" : safely("Worth knowing", function () { return notesBlock(g); })) + (ended || live ? "" : keyBlock(g, all));
+        (ended || live || quality === "good" ? "" : '<p class="card-verdict warn-text">Incomplete data: ' + esc(dqText(g) || "some inputs are missing") + ".</p>") + (ended || live ? "" : projectionExplanation(g) + injuryLine(g)) + (ended || live ? donePlays(g) : "") + (ended ? "" : safely("Worth knowing", function () { return notesBlock(g); })) + (ended || live ? "" : keyBlock(g, all));
     } else if (cur === "players") html = done ? propResultsBlock(g) : propsBlock(g);
     else if (cur === "books") html = '<div class="market-cards">' + marketCards(g) + "</div>";
     else html = matchup(g) + detailBlock(g);
@@ -1137,11 +1220,33 @@
     return '<table class="data shop"><thead><tr><th>Book</th><th>Over</th><th>Under</th></tr></thead><tbody>' + m.books.slice().sort(function (a, b) { return mine(b.book) - mine(a.book); }).map(function (b) { return "<tr" + (state.books && !mine(b.book) ? ' class="not-mine"' : "") + "><td>" + esc(b.book) + "</td>" + cell(b, "over") + cell(b, "under") + "</tr>"; }).join("") + "</tbody></table>";
   }
   var PROP_HEAD = '<div class="prop-head" aria-hidden="true"><span>Player</span><span>Line</span><span>Us</span><span>Last 10</span></div>';
+  function playerProfile(g,name,p,k) {
+    var m=p.stats[k], v=(m.l10||[]).filter(num), n=v.length, avg=n?mean(v):null, five=n?mean(v.slice(-5)):null;
+    var over=v.filter(function(x){return num(m.line)&&x>m.line;}).length, under=v.filter(function(x){return num(m.line)&&x<m.line;}).length;
+    var knownLine=num(m.line), opp=mediaTeam(g.sport,p.team)===mediaTeam(g.sport,g.home.abbr)?g.away:mediaTeam(g.sport,p.team)===mediaTeam(g.sport,g.away.abbr)?g.home:null;
+    var oppStats=opp&&teamStats(g.sport,opp.abbr), league=state.teams&&state.teams.sports&&state.teams.sports[g.sport], allow=oppStats&&oppStats.allowed;
+    var ranked=league&&Array.isArray(league.teams)?league.teams.filter(function(t){return num(t.allowed);}):[], rank=num(allow)&&ranked.length?1+ranked.filter(function(t){return t.allowed<allow;}).length:null;
+    var inj=availabilityFor(g,p.team,name);
+    function metric(label,value){return '<div><span>'+esc(label)+'</span><b>'+esc(value)+'</b></div>';}
+    var stats=PROP_STATS.filter(function(x){return x[0]!==k && p.stats[x[0]];});
+    var units=g.sport==="nhl"?"goals":g.sport==="mlb"?"runs":"points";
+    return '<section class="player-profile"><div class="profile-heading">'+playerPicture(g.sport,p.team,name)+'<div><h4>'+esc(name)+'</h4><small>'+esc((p.team||"")+(opp?" vs "+opp.abbr:"")+' · '+statName(k))+'</small></div></div>'+
+      '<div class="profile-metrics">'+metric("Market line",lineFmt(m.line))+metric("Model projection",num(m.proj)?fixed(m.proj,1):"Unavailable")+metric("Last "+(n||10)+" average",num(avg)?fixed(avg,1):"—")+metric("Last "+(Math.min(n,5)||5)+" average",num(five)?fixed(five,1):"—")+'</div>'+
+      (n&&knownLine?'<p class="profile-record"><b>'+over+' over</b><b>'+under+' under</b><span>'+ (n-over-under)+' exactly on line</span></p>':'')+
+      (n>=2?lastTen(m):'')+
+      '<div class="profile-context">'+(num(p.minutes)?'<p><b>Projected minutes:</b> '+fixed(p.minutes,1)+' (model estimate)</p>':'')+
+      (inj?'<p><b>Reported status:</b> '+esc(inj.label)+(inj.detail?' · '+esc(inj.detail):'')+'</p>':'')+
+      (num(p.sit)?'<p><b>Estimated chance of missing game:</b> '+pct(p.sit,0)+' (model estimate)</p>':!inj?'<p class="muted small">No availability estimate saved; lineup not confirmed.</p>':'')+
+      (opp&&num(allow)?'<p><b>Opponent defense:</b> '+esc(opp.abbr)+' allows '+fixed(allow,g.sport==="nhl"?2:1)+' '+units+' per game'+(rank?' (rank '+rank+' of '+ranked.length+', fewest allowed first)':'')+'. Team-wide, not position-specific.</p>':'')+'</div>'+
+      (stats.length?'<details class="profile-other"'+(state.open["m:profile-other:"+gameKey(g)+":"+k+":"+name]?" open":"")+'><summary data-act="more" data-id="profile-other:'+esc(gameKey(g)+":"+k+":"+name)+'">Other player projections</summary><table class="data"><thead><tr><th>Stat</th><th>Line</th><th>Model</th><th>Recent avg.</th></tr></thead><tbody>'+stats.map(function(x){var z=p.stats[x[0]], vv=(z.l10||[]).filter(num);return '<tr><th scope="row">'+esc(x[1])+'</th><td>'+lineFmt(z.line)+'</td><td>'+fixed(z.proj,1)+'</td><td>'+fixed(mean(vv),1)+'</td></tr>';}).join("")+'</tbody></table></details>':'')+
+      '<p class="muted small">Recent results are historical, not a prediction of the next game.</p></section>';
+  }
   function propRow(g, name, p, k) {
     var m = p.stats[k], key = "prop:" + gameKey(g) + ":" + k + ":" + name, n = (m.l10 || []).length, avg = n ? m.l10.reduce(function (a, b) { return a + b; }, 0) / n : null;
-    var out = p.sit >= 0.25 ? (p.sit < 0.95 ? "May sit out" : m.books.length >= 3 ? "Injury report says out, but books still have him" : "Listed as out") : "";
-    return '<details class="prop"' + (state.open["m:" + key] ? " open" : "") + '><summary data-act="more" data-id="' + esc(key) + '"><span class="prop-who">' + playerPicture(g.sport,p.team,name) + '<span class="player-text"><b>' + esc(name) + "</b><small>" + esc(p.team || "") + (out ? ' <i class="warn-text">' + out + "</i>" : "") + '</small></span></span><b>' + lineFmt(m.line) + '</b><b class="us">' + (num(m.proj) ? fixed(m.proj, 1) : "–") + "</b><span>" + (n ? hits(m) + " of " + n : "–") + '</span></summary><div class="prop-more">' + lastTen(m) + bookTable(m) +
-      "<p>" + (m.n > 1 ? m.n + " books at " + lineFmt(m.line) + " put the chance of going over at " : "With the book's fee removed, the chance of going over is ") + pct(m.p_over, 0) + "." + (n ? " He averages " + fixed(avg, 1) + " over his last " + n + "." : "") + (num(p.minutes) ? " We expect about " + fixed(p.minutes, 0) + " minutes." : "") + "</p></div></details>";
+    var reported = availabilityFor(g,p.team,name);
+    var out = reported && reported.group === "out" ? reported.label : reported && reported.group === "uncertain" ? reported.label + " · May sit out" : p.sit >= 0.25 ? (p.sit < 0.95 ? "May sit out" : "Model expects player to miss game") : "";
+    return '<details class="prop"' + (state.open["m:" + key] ? " open" : "") + '><summary data-act="more" data-id="' + esc(key) + '"><span class="prop-who">' + playerPicture(g.sport,p.team,name) + '<span class="player-text"><b>' + esc(name) + "</b><small>" + esc(p.team || "") + (out ? ' <i class="warn-text">' + out + "</i>" : "") + '</small></span></span><b>' + lineFmt(m.line) + '</b><b class="us">' + (num(m.proj) ? fixed(m.proj, 1) : "–") + "</b><span>" + (n ? hits(m) + " of " + n : "–") + '</span></summary><div class="prop-more">' + playerProfile(g,name,p,k) + bookTable(m) +
+      "<p>" + (m.n > 1 ? m.n + " books at " + lineFmt(m.line) + " put the chance of going over at " : "With the book's fee removed, the chance of going over is ") + pct(m.p_over, 0) + "." + "</p></div></details>";
   }
   function topLine(x) { return x.player + " " + x.side + " " + lineFmt(x.line) + " " + statName(x.stat); }
   // Without tested picks, show the lines people look for first: passer, rusher and receiver, shooters, or scorers.
@@ -1414,14 +1519,7 @@
   }
   // Players who matter to the projection: questionable stars, then notable absences.
   function injuries(g) {
-    var seen = Object.create(null), list = [];
-    function add(team, name, note) { if (!name || seen[name] || list.length >= 6) return; seen[name] = true; list.push([team, name, note]); }
-    (g.scenarios || []).forEach(function (s) { add(s.team, s.player, s.status || "Questionable"); });
-    (g.drivers || []).forEach(function (d) {
-      var m = /^(OUT|Q|D|GTD): (\S+) (.+?) \((.*)\)$/.exec(String(d));
-      if (m) add(m[2], m[3], m[1] === "OUT" ? "Out" : "Questionable");
-    });
-    return list;
+    return availabilityReport(g).filter(function(r){return r.group!=="available";}).slice(0,6).map(function(r){return [r.team,r.player,r.label];});
   }
   function keyPlayers(g) {
     var list = injuries(g);
