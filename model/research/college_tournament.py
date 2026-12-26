@@ -215,24 +215,63 @@ def ensemble_tournament(d,target,base,opening):
     future=pd.concat([weight,test]); n=len(weight)
     wd={"score_only":weight[base].to_numpy()}; td={"score_only":test[base].to_numpy()}
     chosen={}; active={}
-    for group in [*GROUPS,"all","direct_box"]:
-        groups=list(GROUPS) if group in ("all","direct_box") else [group]
+    for group in [*GROUPS,"all","direct_box","player","direct_player"]:
+        groups=list(GROUPS) if group in ("all","direct_box") else ["player"] if group=="direct_player" else [group]
         cols=[c for c in train if any(c.startswith(g+"_") for g in groups) and train[c].std()>1e-8]
         active[group]=cols
         if not cols or (group=="direct_box" and not any(c.startswith("efficiency_") for c in cols)): continue
-        anchor="_zero" if group=="direct_box" else base
+        is_player=group in ("player","direct_player")
+        if is_player:
+            if "player_history_min" not in train or (train.player_history_min>=2).sum()<100 or (tune.player_history_min>=2).sum()<30: continue
+            fit_train=train[train.player_history_min>=2]
+        else: fit_train=train
+        anchor="_zero" if group in ("direct_box","direct_player") else base
         best=None
         for lam in (.01,.1,1.):
-            vp,fp=ridge(train,tune,future,cols,target,anchor,lam)
-            for a in ((1.,) if group=="direct_box" else (.25,.5,.75,1.)):
+            vp,fp=ridge(fit_train,tune,future,cols,target,anchor,lam)
+            for a in ((1.,) if group in ("direct_box","direct_player") else (.25,.5,.75,1.)):
                 v=tune[anchor].to_numpy()+a*(vp-tune[anchor].to_numpy())
                 f=future[anchor].to_numpy()+a*(fp-future[anchor].to_numpy())
+                if is_player:
+                    v=np.where(tune.player_history_min>=2,v,tune[base].to_numpy())
+                    f=np.where(future.player_history_min>=2,f,future[base].to_numpy())
                 err=mse(tune[target],v)
                 if best is None or err<best[0]: best=(err,f,{"ridge":lam,"adjustment_weight":a})
         wd[group]=best[1][:n]; td[group]=best[1][n:]; chosen[group]=best[2]
     report,rows,validation_pred=combine(wd,td,weight[target],test[target],test.day,paired_ci)
     report.update({"tuning_n":len(tune),"weight_validation_n":len(weight),"holdout_n":len(test),
                    "weight_validation_starts":str(cutoff),"candidate_settings":chosen,"active_features":active})
+    if "player" in wd or "direct_player" in wd:
+        no_player={k:v for k,v in wd.items() if k not in ("player","direct_player")}
+        no_player_test={k:td[k] for k in no_player}
+        without,old_rows,_=combine(no_player,no_player_test,weight[target],test[target],test.day,paired_ci)
+        old=old_rows.ensemble.to_numpy(); p=rows.ensemble.to_numpy()
+        report["player_ablation"]={"without_players":metrics(test[target],old),"with_players":metrics(test[target],p),
+                                     "mse_gain_ci":paired_ci(test.day,test[target],p,old)}
+        rows["ensemble_without_players"]=old
+        rows["player_history_min"]=test.player_history_min.to_numpy()
+    # FPI is independent of the internal score-based models. Keep a separate combined forecast on matched games only.
+    if target=="margin" and "fpi_margin" in d:
+        vp=weight.fpi_margin.to_numpy(); tp=test.fpi_margin.to_numpy()
+        vm=np.isfinite(vp); tm=np.isfinite(tp)
+        rows["fpi_margin"]=tp
+        rows["fpi_as_of"]=test.fpi_as_of.to_numpy()
+        report["fpi_comparison"]={"validation_n":int(vm.sum()),"holdout_n":int(tm.sum())}
+        if vm.sum()>=30 and tm.sum()>=30:
+            p=rows.ensemble.to_numpy(); y=test[target].to_numpy()[tm]
+            a=min(np.linspace(0,1,21),key=lambda w:mse(weight[target].to_numpy()[vm],w*validation_pred[vm]+(1-w)*vp[vm]))
+            blend=a*p[tm]+(1-a)*tp[tm]
+            rows["ensemble_with_fpi"]=np.where(tm,a*p+(1-a)*tp,np.nan)
+            report["fpi_comparison"].update({"internal_weight":float(a),"fpi_weight":float(1-a),
+                "internal":metrics(y,p[tm]),"fpi":metrics(y,tp[tm]),"blend":metrics(y,blend),
+                "gain_vs_internal_ci":paired_ci(test.day[tm],y,blend,p[tm]),
+                "gain_vs_fpi_ci":paired_ci(test.day[tm],y,blend,tp[tm])})
+            if opening in test:
+                mm=tm & test[opening].notna().to_numpy()
+                if mm.any():
+                    yy=test[target].to_numpy()[mm]
+                    report["fpi_comparison"]["market_open_common_cohort"]={"opening":metrics(yy,test[opening].to_numpy()[mm]),
+                        "fpi":metrics(yy,tp[mm]),"blend":metrics(yy,a*p[mm]+(1-a)*tp[mm])}
     rows.insert(0,"gid",test.gid.to_numpy()); rows.insert(1,"day",test.day.to_numpy())
     rows["actual"]=test[target].to_numpy()
     if opening in d:
@@ -293,7 +332,7 @@ def main():
     from models import college_rating as C
     p=argparse.ArgumentParser(); p.add_argument("--sport",required=True,choices=BOX)
     p.add_argument("--last",type=int,required=True); p.add_argument("--output",required=True)
-    p.add_argument("--market",action="store_true"); p.add_argument("--external"); args=p.parse_args()
+    p.add_argument("--market",action="store_true"); p.add_argument("--external"); p.add_argument("--players",action="store_true"); p.add_argument("--fpi",action="store_true"); args=p.parse_args()
     sport=args.sport; games=[]; boxes={}; coverage={}
     for season in range(FIRST[sport],args.last+1):
         print("loading",sport,season,flush=True)
@@ -312,6 +351,30 @@ def main():
     if args.market:
         try: d,n=attach_market(sport,d); result["market_matches"]=n
         except Exception as ex: result["market_error"]=str(ex); print("market unavailable",ex,flush=True)
+    if args.players:
+        from research import player_challenger as P
+        player_boxes={}; errors={}
+        for season in range(FIRST[sport],args.last+1):
+            try:
+                print("loading player boxes",sport,season,flush=True)
+                player_boxes.update(P.player_rows(sport,P.read_players(sport,season)))
+            except Exception as ex: errors[str(season)]=str(ex)
+        pf,player_coverage=P.build_player_features(sport,g,player_boxes)
+        result["player_coverage"]=player_coverage; result["player_errors"]=errors
+        d=d.merge(pf,on="gid",validate="one_to_one")
+    if args.fpi and sport=="ncaaf":
+        from research import player_challenger as P
+        fpi=[]; errors={}
+        for season in range(DEV,args.last+1):
+            try: fpi.append(pd.read_csv(P.FPI.format(season=season),low_memory=False))
+            except Exception as ex: errors[str(season)]=str(ex)
+        result["fpi_errors"]=errors
+        if fpi:
+            try:
+                ff,result["fpi_coverage"]=P.fpi_forecasts(d,pd.concat(fpi,ignore_index=True))
+                d=d.merge(ff,on="gid",how="left",validate="one_to_one")
+                d["fpi_margin"]=pd.to_numeric(d.fpi_margin,errors="coerce")
+            except Exception as ex: result["fpi_error"]=str(ex)
     if args.external: d,result["external_sources"]=attach_external(d,args.external)
     out=Path(args.output); out.parent.mkdir(parents=True,exist_ok=True)
     for target,base,op in (("margin","pm","om"),("total","pt","ot")):
