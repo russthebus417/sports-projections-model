@@ -38,17 +38,20 @@ def rep(tag,d,p,op,cl,y):
         rc=np.sign((d[y][k]-d[cl][k])*np.sign(d[p][k]-d[cl][k]))
         if k.sum()>30: r[f"gap{q}"]=dict(n=int(k.sum()),toward=round(float((m>0).sum()/max((m!=0).sum(),1)),3),gain=round(float(m.mean()),2),win=round(float((res>0).sum()/max((res!=0).sum(),1)),3),roi=round(float(roi.mean()),3),ci=ci(roi))
     print("PROP",tag,json.dumps(r),flush=True)
-for sport,years in(("ncaaf",range(2019,2027)),("ncaab",range(2021,2028))):
-    g=pd.concat([C.tidy(sport,pd.read_csv(C.FILES[sport].format(season=y),low_memory=False)) for y in years]);w,st=C.walk(sport,g)
-    w["y"]=w.hs-w.as_;w["tot"]=w.hs+w.as_
-    for s,d in w[w.own].groupby("season"): print("PROP",sport,s,"n",len(d),"margin rmse",round(float(np.sqrt(np.mean((d.y-d.pm)**2))),2),"bias",round(float((d.pm-d.y).mean()),2),"total rmse",round(float(np.sqrt(np.mean((d.tot-d.pt)**2))),2),"bias",round(float((d.pt-d.tot).mean()),2),flush=True)
-    if sport=="ncaaf": urls=[f"{M.BASE}/ncaaf?bookIds={M.REQUEST_IDS}&period=game&season={y}&seasonType={t}&week={k}&division=FBS" for y in(2023,2024,2025,2026) for t,W in(("reg",range(0,17)),("post",range(1,4))) for k in W]
-    else: urls=[f"{M.BASE}/ncaab?bookIds={M.REQUEST_IDS}&period=game&division=D1&date={d:%Y%m%d}" for d in list(pd.date_range("2025-01-05","2025-04-08"))+list(pd.date_range("2025-11-03","2026-04-07"))+list(pd.date_range("2026-11-02","2026-12-24"))]
-    L=lines(sport,urls);print("PROP",sport,"line rows",len(L),L.groupby(L.start.dt.year).agg({"cs":"count","os":"count","id":"count"}).to_dict() if len(L) else "")
-    if not len(L): continue
-    w["hk"],w["ak"]=w.hn.map(nm),w.an.map(nm);j=w.merge(L,on=["hk","ak"],how="left",suffixes=("","_l"));j=j[(j.start-j.start_l).abs()<pd.Timedelta(hours=20)].drop_duplicates("gid")
-    print("PROP",sport,"matched",len(j),"unmatched lines",L[~L.id.isin(j.id)].query("cs==cs")[["ak","hk"]].head(12).values.tolist())
-    j=j[j.own];j["cm"],j["om"]=-j.cs,-j.os
-    j.to_csv(f"research/data/college_{sport}.csv",index=False)
-    for s,d in j.groupby("season"):
-        rep(f"{sport} {s} margin",d,"pm","om","cm","y");rep(f"{sport} {s} total",d,"pt","ot","ct","tot")
+def main():
+    for sport,years in(("ncaaf",range(2019,2027)),("ncaab",range(2021,2028))):
+        g=pd.concat([C.tidy(sport,pd.read_csv(C.FILES[sport].format(season=y),low_memory=False)) for y in years]);w,st=C.walk(sport,g)
+        w["y"]=w.hs-w.as_;w["tot"]=w.hs+w.as_
+        for s,d in w[w.own].groupby("season"): print("PROP",sport,s,"n",len(d),"margin rmse",round(float(np.sqrt(np.mean((d.y-d.pm)**2))),2),"bias",round(float((d.pm-d.y).mean()),2),"total rmse",round(float(np.sqrt(np.mean((d.tot-d.pt)**2))),2),"bias",round(float((d.pt-d.tot).mean()),2),flush=True)
+        if sport=="ncaaf": urls=[f"{M.BASE}/ncaaf?bookIds={M.REQUEST_IDS}&period=game&season={y}&seasonType={t}&week={k}&division=FBS" for y in(2023,2024,2025,2026) for t,W in(("reg",range(0,17)),("post",range(1,4))) for k in W]
+        else: urls=[f"{M.BASE}/ncaab?bookIds={M.REQUEST_IDS}&period=game&division=D1&date={d:%Y%m%d}" for d in list(pd.date_range("2025-01-05","2025-04-08"))+list(pd.date_range("2025-11-03","2026-04-07"))+list(pd.date_range("2026-11-02","2026-12-24"))]
+        L=lines(sport,urls);print("PROP",sport,"line rows",len(L),L.groupby(L.start.dt.year).agg({"cs":"count","os":"count","id":"count"}).to_dict() if len(L) else "")
+        if not len(L): continue
+        w["hk"],w["ak"]=w.hn.map(nm),w.an.map(nm);j=w.merge(L,on=["hk","ak"],how="left",suffixes=("","_l"));j=j[(j.start-j.start_l).abs()<pd.Timedelta(hours=20)].drop_duplicates("gid")
+        print("PROP",sport,"matched",len(j),"unmatched lines",L[~L.id.isin(j.id)].query("cs==cs")[["ak","hk"]].head(12).values.tolist())
+        j=j[j.own];j["cm"],j["om"]=-j.cs,-j.os
+        j.to_csv(f"research/data/college_{sport}.csv",index=False)
+        for s,d in j.groupby("season"):
+            rep(f"{sport} {s} margin",d,"pm","om","cm","y");rep(f"{sport} {s} total",d,"pt","ot","ct","tot")
+
+if __name__=='__main__': main()
