@@ -1931,6 +1931,33 @@
     var p = state.data.performance || {}, c = p.clv && p.clv[sport];
     return c && num(c.n) ? c : null;
   }
+  var RC_NORM_NOTE = "Each sport's average miss is compared as a percentage with its own books' average miss, then sports are averaged by game count.";
+  var RC_LITERAL_NOTE = "Filter to a single sport to see literal points, goals, or runs.";
+  function rcSports(rows) {
+    var sports = [];
+    rows.forEach(function (r) { if (sports.indexOf(r.g.sport) < 0) sports.push(r.g.sport); });
+    return sports;
+  }
+  function rcRelative(rows) {
+    var out = { n: 0, excluded: 0, model: null, market: null, blend: null }, sums = { model: 0, blend: 0 };
+    rcSports(rows).forEach(function (sp) {
+      var list = rows.filter(function (r) { return r.g.sport === sp; }), s = rcStats(list);
+      if (!(s.market > 0)) { out.excluded += s.n; return; }
+      out.n += s.n;
+      sums.model += s.n * 100 * (s.model - s.market) / s.market;
+      sums.blend += s.n * 100 * (s.blend - s.market) / s.market;
+    });
+    if (out.n) { out.model = sums.model / out.n; out.blend = sums.blend / out.n; out.market = 0; }
+    return out;
+  }
+  function rcSigned(v, digits) {
+    if (!num(v)) return "—";
+    var d = digits == null ? 1 : digits, rounded = Number(v.toFixed(d));
+    return (rounded > 0 ? "+" : "") + fixed(rounded === 0 ? 0 : rounded, d) + "%";
+  }
+  function rcExcluded(n) {
+    return n ? " " + rcCount(n, "game") + " excluded because the books' average miss for that sport was zero, so no percentage can be calculated." : "";
+  }
   function rcScore(sport, data, rows, markets) {
     var s = rcStats(rows), n = rcGames(rows), html = '<section class="rc-section" id="rc-score"><div class="rc-heading"><h2>Model vs Books at a Glance</h2>' +
       (n ? '<span class="rc-sample ' + (n < 100 ? "rc-early" : "") + '">' + (n < 100 ? "Early sample" : "Graded sample") + " · " + rcCount(n, "game") + "</span>" : "") + "</div>";
@@ -1940,7 +1967,7 @@
     } else html += rcEmpty("No finished " + (sport === "all" ? "" : sportLabel(sport) + " ") + "games with both a model forecast and a sportsbook line for this selection yet. Charts will appear when games finish.");
     html += '<p class="rc-note">Books = last saved pregame sportsbook line, used as the closing-line benchmark. Same games for both sides.</p><div class="rc-kpis">';
     markets.forEach(function (m) {
-      var list = rows.filter(function (r) { return r.m === m; }), x = rcStats(list), units = rcUnits(list), mixed = m !== "win" && units.length > 1;
+      var list = rows.filter(function (r) { return r.m === m; }), x = rcStats(list), units = rcUnits(list), mixed = m !== "win" && rcSports(list).length > 1;
       var title = m === "win" ? "Win probability error" : RC_MARKETS[m] + " average miss";
       var unit = m === "win" ? "" : mixed ? "" : units[0] || (sport !== "all" ? unitOf(sport) : "points");
       html += '<article class="rc-kpi" data-rc-kpi="' + m + '"><h3>' + title + "</h3>";
@@ -1948,13 +1975,14 @@
       else {
         var w = rcWho(x.model, x.market);
         if (mixed) {
-          var rel = x.market > 0 ? (x.model - x.market) / x.market : null;
-          html += '<div class="rc-value rc-' + w + '">' + (rel == null ? "—" : (rel > 0 ? "+" : "") + fixed(rel * 100, 1) + "%") + '</div><p>Model error relative to books. Sports here use different scoring units; see each sport below.</p>';
+          var rel = rcRelative(list);
+          w = rcWho(rel.model, rel.market);
+          html += '<div class="rc-value rc-' + w + '">' + rcSigned(rel.model) + '<small>% vs books · model</small></div><p>Books <b>' + rcSigned(rel.market) + '</b> · 15% blend <b>' + rcSigned(rel.blend) + '</b></p>';
         } else {
           html += '<div class="rc-value rc-' + w + '">' + rcFmt(m, x.model) + '<small>' + (m === "win" ? "model" : esc(unit) + " · model") + "</small></div>" +
             '<p>Books <b>' + rcFmt(m, x.market) + "</b> · 15% blend <b>" + rcFmt(m, x.blend) + "</b></p>" + rcVerdict(x.model, x.market, m, unit);
         }
-        html += '<p class="rc-hint">' + (m === "win" ? "Average squared probability error × 100. " : "Average distance from the final result. ") + "Lower is better. " + rcCount(x.n, "game") + ".</p>";
+        html += '<p class="rc-hint">' + (mixed ? RC_NORM_NOTE + " Negative means smaller misses than the books. " + RC_LITERAL_NOTE + rcExcluded(rcRelative(list).excluded) + " " : m === "win" ? "Average squared probability error × 100. " : "Average distance from the final result. ") + "Lower is better. " + rcCount(x.n, "game") + ".</p>";
         if (m === "win") html += '<p class="rc-hint">Winners picked: model ' + x.modelHits + "/" + x.modelPicks + ", books " + x.marketHits + "/" + x.marketPicks + ". Log loss: model " + fixed(x.modelLog, 3) + ", books " + fixed(x.marketLog, 3) + " (lower is better).</p>";
       }
       html += "</article>";
@@ -1992,8 +2020,31 @@
       rcSvg(340, 94, (sport ? sportLabel(sport) + " " : "") + label + ": model " + rcFmt(m, s.model) + ", 15% blend " + rcFmt(m, s.blend) + ", books " + rcFmt(m, s.market) + ". Lower is better.", body) +
       rcVerdict(s.model, s.market, m, unit) + "</div>";
   }
+  function rcRelativeBars(list, m) {
+    var s = rcRelative(list);
+    var head = '<div class="rc-bar-group" data-rc-combined="' + m + '"><b>All sports · ' + RC_MARKETS[m] + '</b><span class="rc-mini">' + rcCount(s.n, "game") + " · % vs books</span>";
+    if (!s.n) return head + rcEmpty("Percentage comparison unavailable." + rcExcluded(s.excluded)) + "</div>";
+    var max = Math.max(100 + s.model, 100, 100 + s.blend, .000001);
+    var series = [["Model", s.model, rcWho(s.model, 0)], ["15% blend", s.blend, "blend"], ["Books", 0, "book"]];
+    var body = "";
+    series.forEach(function (v, i) {
+      var y = 8 + i * 29, width = 208 * (100 + Number(v[1])) / max;
+      body += rcText(0, y + 13, v[0]) + '<rect class="rc-track" x="70" y="' + y + '" width="208" height="18" rx="3"/>' +
+        '<rect class="rc-fill-' + v[2] + '" x="70" y="' + y + '" width="' + width.toFixed(1) + '" height="18" rx="3"><title>' + esc(v[0] + ": " + rcSigned(v[1]) + " vs books") + "</title></rect>" +
+        rcText(284, y + 13, rcSigned(v[1]), "start", "rc-strong");
+    });
+    var w = rcWho(s.model, 0);
+    return head + rcSvg(340, 94, "All sports " + RC_MARKETS[m] + " percentage versus books: model " + rcSigned(s.model) + ", 15% blend " + rcSigned(s.blend) + ", books 0%. Lower is better.", body) +
+      '<span class="rc-badge rc-' + w + '">' + (w === "tie" ? "Equally close" : w === "model" ? "Model beats books" : "Books beat model") + "</span>" +
+      (s.excluded ? '<p class="rc-hint">' + esc(rcExcluded(s.excluded).trim()) + "</p>" : "") + "</div>";
+  }
   function rcHead(sport, rows, markets) {
-    var groups = "";
+    var groups = "", combined = false;
+    ["margin", "total"].forEach(function (m) {
+      if (markets.indexOf(m) < 0) return;
+      var list = rows.filter(function (r) { return r.m === m; });
+      if (rcSports(list).length > 1) { combined = true; groups += rcRelativeBars(list, m); }
+    });
     (sport === "all" ? SPORTS : [sport]).forEach(function (sp) {
       markets.forEach(function (m) {
         var list = rows.filter(function (r) { return r.g.sport === sp && r.m === m; });
@@ -2001,6 +2052,7 @@
       });
     });
     return '<section class="card rc-card" id="rc-head"><h2>Head-to-head by sport and market</h2><p class="rc-note">Shorter bars mean smaller errors. Each group has its own scale starting at zero. The 15% blend combines 15% model and 85% sportsbooks.</p>' +
+      (combined ? '<p class="rc-note">' + RC_NORM_NOTE + ' Combined bars show relative error size; 0% equals the books. ' + RC_LITERAL_NOTE + '</p>' : '') +
       (groups ? rcLegend([["model", "Model beats books"], ["books", "Books beat model"], ["tie", "Tie"], ["blend", "15% experimental blend"], ["book", "Sportsbooks"]]) + '<div class="rc-bars">' + groups + "</div>" : rcEmpty("Waiting for finished games to compare the model and sportsbooks.")) + "</section>";
   }
 
@@ -2018,6 +2070,7 @@
     options = options || {};
     var W = 360, H = options.height || 230, L = 43, R = 18, T = 18, B = 43;
     if (options.inset) { L += 8; }
+    if (options.percentChange) { L += 20; }
     var vals = [];
     series.forEach(function (s) { s.values.forEach(function (v) { if (num(v)) vals.push(v); }); });
     if (!vals.length) return rcEmpty("No values available for this chart yet.");
@@ -2037,7 +2090,7 @@
     for (var i = 0; i <= ticks; i++) {
       var v = lo + (hi - lo) * i / ticks, y = Y(v);
       body += '<line class="rc-gridline" x1="' + L + '" x2="' + (W - R) + '" y1="' + y.toFixed(1) + '" y2="' + y.toFixed(1) + '"/>' +
-        rcText(L - 7, y + 4, options.percent ? Math.round(v * 100) + "%" : rcTick(v), "end");
+        rcText(L - (options.percentChange ? 13 : 7), y + 4, options.percent ? Math.round(v * 100) + "%" : rcTick(v) + (options.percentChange ? "%" : ""), "end");
     }
     if (lo < 0 && hi > 0) body += '<line class="rc-zero" x1="' + L + '" x2="' + (W - R) + '" y1="' + Y(0).toFixed(1) + '" y2="' + Y(0).toFixed(1) + '"/>';
     xlabels.forEach(function (idx) {
@@ -2058,7 +2111,7 @@
       body += '<path class="rc-line rc-line-' + s.kind + '" d="' + d.trim() + '"/>';
       s.values.forEach(function (v, i) {
         if (!num(v)) return;
-        var cx = X(xs[i]), cy = Y(v), title = "<title>" + esc(s.name + " · " + (options.tip ? options.tip(i) : String(xs[i])) + ": " + fixed(v, 2)) + "</title>";
+        var cx = X(xs[i]), cy = Y(v), title = "<title>" + esc(s.name + " · " + (options.tip ? options.tip(i) : String(xs[i])) + ": " + (options.percentChange ? rcSigned(v, 2) : fixed(v, 2))) + "</title>";
         if (s.values.length <= 40 || i === s.values.length - 1) {
           if (s.kind === "book") body += '<rect class="rc-point rc-fill-book" x="' + (cx - 3).toFixed(1) + '" y="' + (cy - 3).toFixed(1) + '" width="6" height="6">' + title + "</rect>";
           else body += '<circle class="rc-point rc-fill-' + s.kind + '" cx="' + cx.toFixed(1) + '" cy="' + cy.toFixed(1) + '" r="3.5">' + title + "</circle>";
@@ -2074,7 +2127,7 @@
     if (!rows.length) return html + rcEmpty("The trend will appear after the first graded game.") + "</section>";
     var m = markets.length === 1 ? markets[0] : RC_MARKETS[state.resultTrendMarket] ? state.resultTrendMarket : "margin";
     var trendRows = rows.filter(function (r) { return r.m === m; });
-    var mixed = m !== "win" && rcUnits(trendRows).length > 1;
+    var mixed = m !== "win" && rcSports(trendRows).length > 1;
     var order = [], by = {};
     trendRows.forEach(function (r) {
       if (!isFinite(r.start)) return;
@@ -2086,20 +2139,21 @@
     order.forEach(function (k) {
       cumulative = cumulative.concat(by[k]);
       var s = rcStats(cumulative);
-      model.push(s.model); books.push(s.market); blend.push(s.blend);
+      var shown = mixed ? rcRelative(cumulative) : s;
+      model.push(shown.model); books.push(shown.market); blend.push(shown.blend);
       net.push(!m ? s.closer - s.books : s.market > 0 ? 100 * (s.market - s.model) / s.market : 0);
       var d = etDay(by[k][0].g.start_utc); if (days.indexOf(d) < 0) days.push(d);
     });
     var xs = order.map(function (_, i) { return i + 1; }), labels = [0];
     if (xs.length > 2) labels.push(Math.floor((xs.length - 1) / 2));
     if (xs.length > 1) labels.push(xs.length - 1);
-    var relative = !m || mixed;
+    var relative = !m;
     if (markets.length > 1) html += '<div class="rc-controls" role="group" aria-label="Trend chart market">' + Object.keys(RC_MARKETS).map(function (k) {
       return '<button type="button" data-act="result-trend-market" data-k="' + k + '" aria-pressed="' + (k === m) + '">' + RC_MARKETS[k] + "</button>";
     }).join("") + "</div>";
     if (!order.length) return html + rcEmpty("No graded games for this trend yet.") + "</section>";
     html += '<p class="rc-note">' + (!m ? "Running count: comparisons where the model was closer, minus those where the books were closer. Above zero, the model leads; below zero, the books lead." :
-      mixed ? "Cumulative difference in average miss, as a percentage of the books' miss. Above zero means the model has the smaller error. Sports with different scoring units are combined here." :
+      mixed ? "Cumulative " + RC_MARKETS[m].toLowerCase() + " error, % vs books. " + RC_NORM_NOTE + " Recalculated after each game; below 0% beats the books. " + RC_LITERAL_NOTE + rcExcluded(rcRelative(cumulative).excluded) :
       "Cumulative " + (m === "win" ? "win probability error × 100" : RC_MARKETS[m].toLowerCase() + " average miss (" + esc(rcUnits(trendRows)[0]) + ")") + " after each game. Lower is better.") + "</p>";
     var series;
     if (relative) {
@@ -2111,8 +2165,8 @@
       { name: "Model", kind: "primary", values: model }
     ];
     if (!relative) html += rcLegend([["primary", "Model"], ["blend", "15% blend"], ["book", "Sportsbooks"]]);
-    html += rcLines("Cumulative model versus sportsbooks performance", series, xs, labels, {
-      includeZero: relative, zero: !relative, xlabel: "Finished games, oldest to newest",
+    html += rcLines(mixed ? "Cumulative model versus sportsbooks performance, percentage versus books" : "Cumulative model versus sportsbooks performance", series, xs, labels, {
+      includeZero: relative || mixed, zero: !relative && !mixed, fit: mixed, percentChange: mixed, xlabel: "Finished games, oldest to newest",
       tip: function (i) { var g = by[order[i]][0].g; return formatDay(g.start_utc) + " " + g.away.abbr + " at " + g.home.abbr; }
     });
     html += '<p class="rc-note">' + (days.length === 1 ? "All " + rcCount(order.length, "graded game") + " so far " + (order.length === 1 ? "is" : "are") + " from " + esc(shortDay(days[0])) + " (ET). This shows game-by-game progress, not yet a multi-day trend." :
@@ -2141,17 +2195,21 @@
     });
     var units = [];
     groups.forEach(function (g) { var u = unitOf(g.sport); if (units.indexOf(u) < 0) units.push(u); });
-    var normalized = m !== "win" && units.length > 1;
-    if (normalized) groups = groups.filter(function (g) { var i = weights.indexOf(0); return i >= 0 && num(g.values[i]) && g.values[i] > 0; }).map(function (g) {
-      var base = g.values[weights.indexOf(0)];
-      return { sport: g.sport, n: g.n, values: g.values.map(function (v) { return num(v) ? 100 * v / base : null; }) };
-    });
+    var normalized = m !== "win" && groups.length > 1, excluded = 0;
+    if (normalized) {
+      var before = groups.reduce(function (sum, g) { return sum + g.n; }, 0);
+      groups = groups.filter(function (g) { var i = weights.indexOf(0); return i >= 0 && num(g.values[i]) && g.values[i] > 0; }).map(function (g) {
+        var base = g.values[weights.indexOf(0)];
+        return { sport: g.sport, n: g.n, values: g.values.map(function (v) { return num(v) ? 100 * (v - base) / base : null; }) };
+      });
+      excluded = before - groups.reduce(function (sum, g) { return sum + g.n; }, 0);
+    }
     var n = groups.reduce(function (sum, g) { return sum + g.n; }, 0);
     var values = weights.map(function (_, i) {
       if (!n || groups.some(function (g) { return !num(g.values[i]); })) return null;
       return groups.reduce(function (sum, g) { return sum + g.values[i] * g.n; }, 0) / n;
     });
-    return { weights: weights, values: values, n: n, normalized: normalized, unit: normalized ? "index" : m === "win" ? "probability error × 100" : units[0] || "points" };
+    return { weights: weights, values: values, n: n, normalized: normalized, excluded: excluded, unit: normalized ? "% vs books" : m === "win" ? "probability error × 100" : units[0] || "points" };
   }
   function rcWeights(sport, rows, markets) {
     var tr = state.data.forecast_tracker || {}, study = tr.weight_study || {};
@@ -2172,7 +2230,7 @@
       if (labels.length > 8) labels = [0, Math.floor((d.weights.length - 1) / 2), d.weights.length - 1];
       html += rcLegend([["blend", "15% experimental blend"], ["best", "Lowest error so far"]]);
       html += rcLines(RC_MARKETS[m] + " error across model weights", [{ name: RC_MARKETS[m] + " error", kind: "primary", values: d.values }], d.weights.map(function (_, i) { return i; }), labels, {
-        fit: true, inset: true, xlabel: "Tested model weights (evenly spaced)", xformat: function (i) { return d.weights[i] + "%"; }, tip: function (i) { return d.weights[i] + "% model"; },
+        fit: true, inset: true, percentChange: d.normalized, xlabel: "Tested model weights (evenly spaced)", xformat: function (i) { return d.weights[i] + "%"; }, tip: function (i) { return d.weights[i] + "% model"; },
         highlight: function (i, x, y) {
           var out = "";
           if (bestWeights.indexOf(d.weights[i]) >= 0) out += '<circle class="rc-best-ring" cx="' + x.toFixed(1) + '" cy="' + y.toFixed(1) + '" r="8"/>';
@@ -2181,13 +2239,13 @@
         }
       });
       var i15 = d.weights.indexOf(15);
-      html += '<p class="rc-note">Vertical axis: ' + esc(d.unit) + '.</p><p class="rc-callout"><b>Lowest error so far: ' + bestWeights.map(function (w) { return w + "%"; }).join(", ") + "</b> (" + fixed(best, 2) + ")." +
-        (i15 >= 0 && num(d.values[i15]) ? " The 15% blend: <b>" + fixed(d.values[i15], 2) + "</b>." : "") + " Based on " + rcCount(d.n, "game") + ".</p>";
-      html += '<div class="rc-weight-values">' + d.weights.map(function (w, i) {
-        return '<div class="' + (w === 15 ? "rc-weight-trial" : "") + '"><span>' + w + "%</span><b>" + fixed(d.values[i], 2) + "</b>" + (bestWeights.indexOf(w) >= 0 ? "<small>Lowest</small>" : w === 15 ? "<small>Test</small>" : "") + "</div>";
+      html += '<p class="rc-note">Vertical axis: ' + esc(d.unit) + '.</p><p class="rc-callout"><b>Lowest error so far: ' + bestWeights.map(function (w) { return w + "%"; }).join(", ") + "</b> (" + (d.normalized ? rcSigned(best, 2) : fixed(best, 2)) + ")." +
+        (i15 >= 0 && num(d.values[i15]) ? " The 15% blend: <b>" + (d.normalized ? rcSigned(d.values[i15], 2) : fixed(d.values[i15], 2)) + "</b>." : "") + " Based on " + rcCount(d.n, "game") + ".</p>";
+      html += '<div class="rc-weight-values' + (d.normalized ? ' rc-weight-relative' : '') + '">' + d.weights.map(function (w, i) {
+        return '<div class="' + (w === 15 ? "rc-weight-trial" : "") + '"><span>' + w + "%</span><b>" + (d.normalized ? rcSigned(d.values[i], 1) : fixed(d.values[i], 2)) + "</b>" + (bestWeights.indexOf(w) >= 0 ? "<small>Lowest</small>" : w === 15 ? "<small>Test</small>" : "") + "</div>";
       }).join("") + "</div>";
-      html += '<p class="rc-note">The vertical axis fits the observed range to make small differences visible.' + (d.normalized ? " Each sport is indexed to its sportsbooks-only error = 100, because scoring units differ." : "") + " The lowest observed weight is not automatically adopted.</p>";
-    } else html += rcEmpty(source === "tracker" ? "The first-forecast experiment has no graded games for this selection yet." : "No graded games for this weight curve yet.");
+      html += '<p class="rc-note">The vertical axis fits the observed range to make small differences visible.' + (d.normalized ? " " + RC_NORM_NOTE + " 0% equals the books. " + RC_LITERAL_NOTE + rcExcluded(d.excluded) : "") + " The lowest observed weight is not automatically adopted.</p>";
+    } else html += rcEmpty(d.excluded ? "Percentage comparison unavailable." + rcExcluded(d.excluded) : source === "tracker" ? "The first-forecast experiment has no graded games for this selection yet." : "No graded games for this weight curve yet.");
     if (source === "recent" && !official.n) {
       var pending = tr.pending || {}, wait = (sport === "all" ? SPORTS : [sport]).reduce(function (n, sp) { return n + (num(pending[sp]) ? pending[sp] : 0); }, 0);
       html += '<p class="rc-note rc-pending">Official first-forecast experiment: no graded ' + esc(RC_MARKETS[m].toLowerCase()) + " results yet" + (wait ? "; " + rcCount(wait, "recorded game") + " awaiting results" : "") + ". It will appear under First-forecast experiment when available.</p>";
@@ -2368,8 +2426,19 @@
         var x = list.filter(function (g) { return g.sport === s; }), c = tally(x);
         return x.length ? "<tr><td><b>" + sportLabel(s) + "</b></td><td>" + c.spread.join("-") + "</td><td>" + c.total.join("-") + "</td><td>" + c.win.join("-") + "</td></tr>" : "";
       }).join("") + "</tbody></table></div>";
-      var t = tally(list);
-      if (t.n) html += '<table class="data"><thead><tr><th>Average miss</th><th>Us</th><th>Line</th></tr></thead><tbody>' + [["Margin", 0], ["Total", 2]].map(function (x) {
+      var t = tally(list), legacySports = [];
+      list.forEach(function (g) { if (tally([g]).n && legacySports.indexOf(g.sport) < 0) legacySports.push(g.sport); });
+      if (t.n && legacySports.length > 1) {
+        html += '<table class="data"><thead><tr><th>% vs books</th><th>Us</th><th>Line</th></tr></thead><tbody>' + [["Margin", 0], ["Total", 2]].map(function (x) {
+          var rows = [];
+          list.forEach(function (g) {
+            var c = tally([g]);
+            if (c.n) rows.push({ g: g, em: c.off[x[1]], eb: c.off[x[1] + 1], ex: 0 });
+          });
+          var rel = rcRelative(rows), a = rel.model, count = rel.n;
+          return "<tr><td>" + x[0] + '</td><td class="' + (num(a) && a < 0 ? "best" : "") + '">' + rcSigned(a) + '</td><td class="' + (num(a) && a > 0 ? "best" : "") + '">' + (count ? "0.0%" : "—") + "</td></tr>";
+        }).join("") + '</tbody></table><p class="muted small">' + RC_NORM_NOTE + " Negative is better. " + RC_LITERAL_NOTE + " A sport is excluded if its books had a zero average miss." + (list.length < 100 ? " " + list.length + (list.length === 1 ? " game is" : " games is") + " too few to judge." : "") + "</p>";
+      } else if (t.n) html += '<table class="data"><thead><tr><th>Average miss</th><th>Us</th><th>Line</th></tr></thead><tbody>' + [["Margin", 0], ["Total", 2]].map(function (x) {
         var a = t.off[x[1]] / t.n, b = t.off[x[1] + 1] / t.n;
         return "<tr><td>" + x[0] + '</td><td class="' + (a < b ? "best" : "") + '">' + fixed(a, 1) + '</td><td class="' + (b < a ? "best" : "") + '">' + fixed(b, 1) + "</td></tr>";
       }).join("") + '</tbody></table><p class="muted small">Closer to the real score is better, and it\'s highlighted.' + (list.length < 100 ? " " + list.length + (list.length === 1 ? " game is" : " games is") + " too few to judge." : "") + "</p>";
