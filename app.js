@@ -1461,7 +1461,24 @@
     else if (act === "pv-stat") state.propView.stat = k;
     else if (act === "team-sport") { state.teamSport = k; if (COLLEGE[k]) loadTeamFile(k, 18e5); }
     else if (act === "pv-sport") { state.propView.sport = k; state.open.pvall = false; }
-    else if (act === "result-sport") state.resultSport = k;
+    else if (act === "result-sport" || act === "result-market" || act === "result-weight-market" || act === "result-trend-market" || act === "result-weight-source" || act === "result-more" || act === "result-less") {
+      if (act === "result-sport") { state.resultSport = k; state.resultGameLimit = 6; }
+      else if (act === "result-market") { if (k === "all" || RC_MARKETS[k]) state.resultMarket = k; state.resultGameLimit = 6; }
+      else if (act === "result-trend-market") { if (RC_MARKETS[k]) state.resultTrendMarket = k; }
+      else if (act === "result-weight-market") { if (RC_MARKETS[k]) state.resultWeightMarket = k; }
+      else if (act === "result-weight-source") state.resultWeightSource = k === "tracker" ? "tracker" : "recent";
+      else if (act === "result-more") state.resultGameLimit = (state.resultGameLimit || 6) + 12;
+      else if (act === "result-less") state.resultGameLimit = 6;
+      render();
+      if (document.activeElement && document.querySelectorAll) {
+        var controls = document.querySelectorAll("[data-act]");
+        for (var ci = 0; ci < controls.length; ci++) {
+          var control = controls[ci];
+          if (control.getAttribute("data-act") === act && control.getAttribute("data-k") === k && control.focus) { control.focus({ preventScroll: true }); break; }
+        }
+      }
+      return true;
+    }
     else if (act === "day") { state.open["m:" + id] = !!k; }
     else if (act === "team-sort") { state.teamSort = k; state.teamSorted[state.teamShown] = true; }
     else if (act === "changes-clear") state.changes = [];
@@ -1821,8 +1838,528 @@
       (selected.length?selected.map(function(s,i){return sport==="all"?'<details class="more weight-sport"'+(i===0?' open':'')+'><summary>'+esc(sportLabel(s))+'</summary>'+table(s)+'</details>':table(s);}).join(""):'<p class="muted small">Waiting for saved pregame forecasts to finish. Every weight will be graded on the same games.</p>')+
       '<p class="muted small">Margin and total are average score-unit misses. Win % is squared probability error × 100. Lower is better; small samples can mislead. No weight changes automatically, and these are not posted plays.</p></section>';
   }
+  // ----- Results: visual comparison of saved pregame forecasts and sportsbooks -----
+  var RC_MARKETS = { margin: "Spread", total: "Total", win: "Winner" };
+  function rcMarkets() {
+    var m = state.resultMarket;
+    return RC_MARKETS[m] ? [m] : ["margin", "total", "win"];
+  }
+  function rcProb(v) { return num(v) && v >= 0 && v <= 1; }
+  function rcLoss(m, p, y) { return m === "win" ? 100 * (p - y) * (p - y) : Math.abs(p - y); }
+  function rcWho(a, b) { return !num(a) || !num(b) ? "none" : Math.abs(a - b) < 1e-9 ? "tie" : a < b ? "model" : "books"; }
+  function rcFmt(m, v) { return num(v) ? fixed(v, m === "win" ? 2 : 1) : "—"; }
+  function rcCount(n, one, many) { return n + " " + (n === 1 ? one : (many || one + "s")); }
+  function rcData(sport) {
+    var finals = allFinals().filter(function (g) { return g && g.home && g.away && (sport === "all" || g.sport === sport); });
+    var rows = [], excluded = 0;
+    finals.forEach(function (g) {
+      var start = Date.parse(g.start_utc), cap = g.snapshot_captured_at;
+      if (g.carried_snapshot || (cap && (!isFinite(Date.parse(cap)) || !isFinite(start) || Date.parse(cap) >= start)) ||
+          (g.pricedAt && (!isFinite(start) || g.pricedAt >= start))) { excluded++; return; }
+      var n = numbers(g), h = g.result.home_score, a = g.result.away_score;
+      var pairs = {
+        margin: [n.margin, num(n.line) ? -n.line : null, h - a],
+        total: [n.total, n.tline, h + a],
+        win: [n.win, n.mwin, h === a ? null : h > a ? 1 : 0]
+      };
+      Object.keys(pairs).forEach(function (m) {
+        var p = pairs[m];
+        if (!p.every(num)) return;
+        if (m === "win" && (!rcProb(p[0]) || !rcProb(p[1]))) return;
+        var blend = forecastBlend(p[0], p[1], DISPLAY_BLEND_WEIGHT, m === "win");
+        rows.push({ g: g, key: gameKey(g), m: m, model: p[0], market: p[1], blend: blend, actual: p[2],
+          em: rcLoss(m, p[0], p[2]), eb: rcLoss(m, p[1], p[2]), ex: rcLoss(m, blend, p[2]), start: start });
+      });
+    });
+    rows.sort(function (a, b) {
+      var x = isFinite(a.start) ? a.start : 9e15, y = isFinite(b.start) ? b.start : 9e15;
+      return x - y || a.key.localeCompare(b.key);
+    });
+    return { finals: finals, rows: rows, excluded: excluded };
+  }
+  function rcStats(rows) {
+    var s = { n: rows.length, model: null, market: null, blend: null, closer: 0, books: 0, ties: 0, blendCloser: 0,
+      modelHits: 0, marketHits: 0, modelPicks: 0, marketPicks: 0, modelLog: null, marketLog: null };
+    if (!rows.length) return s;
+    var sm = 0, sb = 0, sx = 0, lm = 0, lb = 0, nl = 0;
+    function ll(p, y) { p = Math.max(.000001, Math.min(.999999, p)); return -(y ? Math.log(p) : Math.log(1 - p)); }
+    rows.forEach(function (r) {
+      sm += r.em; sb += r.eb; sx += r.ex;
+      var w = rcWho(r.em, r.eb);
+      if (w === "model") s.closer++; else if (w === "books") s.books++; else s.ties++;
+      if (rcWho(r.ex, r.eb) === "model") s.blendCloser++;
+      if (r.m === "win") {
+        nl++; lm += ll(r.model, r.actual); lb += ll(r.market, r.actual);
+        if (r.model !== .5) { s.modelPicks++; if ((r.model > .5 ? 1 : 0) === r.actual) s.modelHits++; }
+        if (r.market !== .5) { s.marketPicks++; if ((r.market > .5 ? 1 : 0) === r.actual) s.marketHits++; }
+      }
+    });
+    s.model = sm / s.n; s.market = sb / s.n; s.blend = sx / s.n;
+    if (nl) { s.modelLog = lm / nl; s.marketLog = lb / nl; }
+    return s;
+  }
+  function rcUnits(rows) {
+    var units = [];
+    rows.forEach(function (r) { var u = unitOf(r.g.sport); if (units.indexOf(u) < 0) units.push(u); });
+    return units;
+  }
+  function rcVerdict(a, b, m, unit) {
+    var w = rcWho(a, b);
+    if (w === "none") return '<span class="rc-badge rc-tie">Not available</span>';
+    if (w === "tie") return '<span class="rc-badge rc-tie">Equally close</span>';
+    var diff = Math.abs(a - b);
+    var amount = m === "win" ? fixed(diff, 2) : fixed(diff, 1) + " " + unit;
+    if (m !== "win" && Number(diff.toFixed(1)) === 0) amount = fixed(diff, 2) + " " + unit;
+    return '<span class="rc-badge rc-' + w + '">' + (w === "model" ? "Model" : "Books") + " closer by " + esc(amount) + "</span>";
+  }
+  function rcSvg(w, h, label, body, cls) {
+    return '<svg class="rc-svg ' + (cls || "") + '" viewBox="0 0 ' + w + " " + h + '" role="img" aria-label="' + esc(label) + '" xmlns="http://www.w3.org/2000/svg"><title>' + esc(label) + "</title>" + body + "</svg>";
+  }
+  function rcText(x, y, text, anchor, cls) {
+    return '<text x="' + Number(x).toFixed(1) + '" y="' + Number(y).toFixed(1) + '" text-anchor="' + (anchor || "start") + '" class="' + (cls || "") + '">' + esc(text) + "</text>";
+  }
+  function rcEmpty(text) { return '<p class="rc-empty">' + esc(text) + "</p>"; }
+  function rcLegend(items) {
+    return '<div class="rc-legend">' + items.map(function (x) { return '<span><i class="rc-key rc-key-' + x[0] + '" aria-hidden="true"></i>' + esc(x[1]) + "</span>"; }).join("") + "</div>";
+  }
+  function rcGames(rows) {
+    var seen = {};
+    rows.forEach(function (r) { seen[r.key] = true; });
+    return Object.keys(seen).length;
+  }
+  function rcClosing(sport) {
+    var p = state.data.performance || {}, c = p.clv && p.clv[sport];
+    return c && num(c.n) ? c : null;
+  }
+  function rcScore(sport, data, rows, markets) {
+    var s = rcStats(rows), n = rcGames(rows), html = '<section class="rc-section" id="rc-score"><div class="rc-heading"><h2>Model vs Books at a Glance</h2>' +
+      (n ? '<span class="rc-sample ' + (n < 100 ? "rc-early" : "") + '">' + (n < 100 ? "Early sample" : "Graded sample") + " · " + rcCount(n, "game") + "</span>" : "") + "</div>";
+    if (s.n) {
+      var lead = s.closer > s.books ? "The model was closer more often than the sportsbooks." : s.closer < s.books ? "The sportsbooks were closer more often than the model." : "The model and the sportsbooks were closer equally often.";
+      html += '<p class="rc-summary"><b>' + lead + "</b> Across " + rcCount(s.n, "paired comparison") + ", the model was closer " + s.closer + " " + (s.closer === 1 ? "time" : "times") + ", the books " + s.books + (s.ties ? ", and " + s.ties + " tied" : "") + ".</p>";
+    } else html += rcEmpty("No finished " + (sport === "all" ? "" : sportLabel(sport) + " ") + "games with both a model forecast and a sportsbook line for this selection yet. Charts will appear when games finish.");
+    html += '<p class="rc-note">Books = last saved pregame sportsbook line, used as the closing-line benchmark. Same games for both sides.</p><div class="rc-kpis">';
+    markets.forEach(function (m) {
+      var list = rows.filter(function (r) { return r.m === m; }), x = rcStats(list), units = rcUnits(list), mixed = m !== "win" && units.length > 1;
+      var title = m === "win" ? "Win probability error" : RC_MARKETS[m] + " average miss";
+      var unit = m === "win" ? "" : mixed ? "" : units[0] || (sport !== "all" ? unitOf(sport) : "points");
+      html += '<article class="rc-kpi" data-rc-kpi="' + m + '"><h3>' + title + "</h3>";
+      if (!x.n) html += '<div class="rc-value">—</div><p>No graded comparisons yet.</p>';
+      else {
+        var w = rcWho(x.model, x.market);
+        if (mixed) {
+          var rel = x.market > 0 ? (x.model - x.market) / x.market : null;
+          html += '<div class="rc-value rc-' + w + '">' + (rel == null ? "—" : (rel > 0 ? "+" : "") + fixed(rel * 100, 1) + "%") + '</div><p>Model error relative to books. Sports here use different scoring units; see each sport below.</p>';
+        } else {
+          html += '<div class="rc-value rc-' + w + '">' + rcFmt(m, x.model) + '<small>' + (m === "win" ? "model" : esc(unit) + " · model") + "</small></div>" +
+            '<p>Books <b>' + rcFmt(m, x.market) + "</b> · 15% blend <b>" + rcFmt(m, x.blend) + "</b></p>" + rcVerdict(x.model, x.market, m, unit);
+        }
+        html += '<p class="rc-hint">' + (m === "win" ? "Average squared probability error × 100. " : "Average distance from the final result. ") + "Lower is better. " + rcCount(x.n, "game") + ".</p>";
+        if (m === "win") html += '<p class="rc-hint">Winners picked: model ' + x.modelHits + "/" + x.modelPicks + ", books " + x.marketHits + "/" + x.marketPicks + ". Log loss: model " + fixed(x.modelLog, 3) + ", books " + fixed(x.marketLog, 3) + " (lower is better).</p>";
+      }
+      html += "</article>";
+    });
+    var perf = state.data.performance || {}, ps = perf.sports || {}, tracked = 0, pending = 0, hasTracked = false;
+    (sport === "all" ? SPORTS : [sport]).forEach(function (sp) {
+      var last = ps[sp] && ps[sp].last;
+      if (last) { if (num(last.graded)) { tracked += last.graded; hasTracked = true; } if (num(last.pending)) pending += last.pending; }
+    });
+    html += '<article class="rc-kpi" data-rc-kpi="sample"><h3>Graded games</h3><div class="rc-value">' + n + '<small>compared</small></div><p>' + rcCount(data.finals.length, "finished game") + " in the recent feed.</p>" +
+      (hasTracked ? '<p class="rc-hint">Longer-running tracker: ' + tracked + " graded, " + pending + " awaiting results.</p>" : "") +
+      (data.excluded ? '<p class="rc-hint">' + rcCount(data.excluded, "game") + " excluded because the saved forecast could not be verified as pregame.</p>" : "") +
+      '<p class="rc-hint">' + (n < 100 ? "Too few games to tell skill from luck." : "Compare trends over time; no single stretch is conclusive.") + "</p></article>";
+    var c = rcClosing(sport), filtered = markets.length === 1;
+    html += '<article class="rc-kpi" data-rc-kpi="close"><h3>Beat the closing line</h3>';
+    if (filtered) html += '<div class="rc-value">—</div><p>Closing-line value is published across all markets only.</p><p class="rc-hint">Choose All markets to see this measure.</p>';
+    else if (c && c.n > 0 && num(c.positive)) html += '<div class="rc-value rc-' + (c.positive / c.n > .5 ? "model" : c.positive / c.n < .5 ? "books" : "tie") + '">' + pct(c.positive / c.n, 0) + "</div><p>" + c.positive + " of " + c.n + ' watched prices had positive closing-line value.</p><p class="rc-hint">Higher is better. Compares a watched price with a later pregame quote.</p>';
+    else html += '<div class="rc-value">—</div><p>No qualifying closing-line comparisons yet.</p><p class="rc-hint">Requires a later comparable quote within 60 minutes of the start.</p>';
+    html += "</article></div></section>";
+    return html;
+  }
+
+  function rcBars(list, m, label, sport) {
+    var s = rcStats(list), max = Math.max(s.model, s.market, s.blend, .000001), w = rcWho(s.model, s.market);
+    var series = [["Model", s.model, w], ["15% blend", s.blend, "blend"], ["Books", s.market, "book"]];
+    var body = "";
+    series.forEach(function (v, i) {
+      var y = 8 + i * 29, width = 218 * v[1] / max;
+      body += rcText(0, y + 13, v[0]) + '<rect class="rc-track" x="70" y="' + y + '" width="218" height="18" rx="3"/>' +
+        '<rect class="rc-fill-' + v[2] + '" x="70" y="' + y + '" width="' + width.toFixed(1) + '" height="18" rx="3"><title>' + esc(v[0] + ": " + rcFmt(m, v[1])) + "</title></rect>" +
+        rcText(296, y + 13, rcFmt(m, v[1]), "start", "rc-strong");
+    });
+    var unit = m === "win" ? "" : unitOf(sport);
+    return '<div class="rc-bar-group">' + (sport ? sportTag(sport) : "") + ' <b>' + esc(label) + '</b><span class="rc-mini">' + rcCount(s.n, "game") + " · " + (m === "win" ? "probability error × 100" : esc(unit)) + "</span>" +
+      rcSvg(340, 94, (sport ? sportLabel(sport) + " " : "") + label + ": model " + rcFmt(m, s.model) + ", 15% blend " + rcFmt(m, s.blend) + ", books " + rcFmt(m, s.market) + ". Lower is better.", body) +
+      rcVerdict(s.model, s.market, m, unit) + "</div>";
+  }
+  function rcHead(sport, rows, markets) {
+    var groups = "";
+    (sport === "all" ? SPORTS : [sport]).forEach(function (sp) {
+      markets.forEach(function (m) {
+        var list = rows.filter(function (r) { return r.g.sport === sp && r.m === m; });
+        if (list.length) groups += rcBars(list, m, RC_MARKETS[m], sp);
+      });
+    });
+    return '<section class="card rc-card" id="rc-head"><h2>Head-to-head by sport and market</h2><p class="rc-note">Shorter bars mean smaller errors. Each group has its own scale starting at zero. The 15% blend combines 15% model and 85% sportsbooks.</p>' +
+      (groups ? rcLegend([["model", "Model beats books"], ["books", "Books beat model"], ["tie", "Tie"], ["blend", "15% experimental blend"], ["book", "Sportsbooks"]]) + '<div class="rc-bars">' + groups + "</div>" : rcEmpty("Waiting for finished games to compare the model and sportsbooks.")) + "</section>";
+  }
+
+  function rcNice(v) {
+    if (!(v > 0)) return 1;
+    var p = Math.pow(10, Math.floor(Math.log(v) / Math.LN10)), f = v / p;
+    return (f <= 1 ? 1 : f <= 2 ? 2 : f <= 2.5 ? 2.5 : f <= 5 ? 5 : 10) * p;
+  }
+  function rcTick(v) {
+    var a = Math.abs(v);
+    return String(Number(v.toFixed(2)));
+  }
+  // Generic responsive line chart. Series use distinct colors and dash patterns.
+  function rcLines(label, series, xs, xlabels, options) {
+    options = options || {};
+    var W = 360, H = options.height || 230, L = 43, R = 18, T = 18, B = 43;
+    if (options.inset) { L += 8; }
+    var vals = [];
+    series.forEach(function (s) { s.values.forEach(function (v) { if (num(v)) vals.push(v); }); });
+    if (!vals.length) return rcEmpty("No values available for this chart yet.");
+    var lo = Math.min.apply(null, vals), hi = Math.max.apply(null, vals);
+    if (options.fixed) { lo = 0; hi = 1; }
+    else {
+      if (options.zero || lo >= 0 && !options.fit) lo = Math.min(0, lo);
+      if (options.includeZero) { lo = Math.min(0, lo); hi = Math.max(0, hi); }
+      if (hi === lo) { var pad = Math.abs(hi) * .1 || 1; hi += pad; if (lo !== 0) lo -= pad; }
+      var step = rcNice((hi - lo) / 4);
+      lo = Math.floor(lo / step) * step; hi = Math.ceil(hi / step) * step;
+    }
+    var xmin = xs[0], xmax = xs[xs.length - 1];
+    function X(v) { return xmax === xmin ? (L + W - R) / 2 : L + (v - xmin) / (xmax - xmin) * (W - L - R); }
+    function Y(v) { return T + (hi - v) / (hi - lo) * (H - T - B); }
+    var body = "", ticks = 4;
+    for (var i = 0; i <= ticks; i++) {
+      var v = lo + (hi - lo) * i / ticks, y = Y(v);
+      body += '<line class="rc-gridline" x1="' + L + '" x2="' + (W - R) + '" y1="' + y.toFixed(1) + '" y2="' + y.toFixed(1) + '"/>' +
+        rcText(L - 7, y + 4, options.percent ? Math.round(v * 100) + "%" : rcTick(v), "end");
+    }
+    if (lo < 0 && hi > 0) body += '<line class="rc-zero" x1="' + L + '" x2="' + (W - R) + '" y1="' + Y(0).toFixed(1) + '" y2="' + Y(0).toFixed(1) + '"/>';
+    xlabels.forEach(function (idx) {
+      var anchor = options.inset ? "middle" : idx === 0 && xs.length > 1 ? "start" : idx === xs.length - 1 && xs.length > 1 ? "end" : "middle";
+      body += rcText(X(xs[idx]), H - B + 19, options.xformat ? options.xformat(idx) : String(xs[idx]), anchor);
+    });
+    if (options.xlabel) body += rcText((L + W - R) / 2, H - 5, options.xlabel, "middle");
+    series.forEach(function (s) {
+      var d = "", startedPath = false;
+      s.values.forEach(function (v, i) {
+        if (!num(v)) { startedPath = false; return; }
+        d += (startedPath ? " L" : " M") + X(xs[i]).toFixed(1) + " " + Y(v).toFixed(1); startedPath = true;
+      });
+      if (s.area && s.values.length > 1 && s.values.every(num)) {
+        var base = Y(Math.max(lo, Math.min(hi, 0)));
+        body += '<path class="rc-area rc-area-' + s.kind + '" d="' + d + " L" + X(xs[xs.length - 1]).toFixed(1) + " " + base.toFixed(1) + " L" + X(xs[0]).toFixed(1) + " " + base.toFixed(1) + ' Z"/>';
+      }
+      body += '<path class="rc-line rc-line-' + s.kind + '" d="' + d.trim() + '"/>';
+      s.values.forEach(function (v, i) {
+        if (!num(v)) return;
+        var cx = X(xs[i]), cy = Y(v), title = "<title>" + esc(s.name + " · " + (options.tip ? options.tip(i) : String(xs[i])) + ": " + fixed(v, 2)) + "</title>";
+        if (s.values.length <= 40 || i === s.values.length - 1) {
+          if (s.kind === "book") body += '<rect class="rc-point rc-fill-book" x="' + (cx - 3).toFixed(1) + '" y="' + (cy - 3).toFixed(1) + '" width="6" height="6">' + title + "</rect>";
+          else body += '<circle class="rc-point rc-fill-' + s.kind + '" cx="' + cx.toFixed(1) + '" cy="' + cy.toFixed(1) + '" r="3.5">' + title + "</circle>";
+        }
+        if (options.highlight) body += options.highlight(i, cx, cy, s);
+      });
+    });
+    return rcSvg(W, H, label, body);
+  }
+
+  function rcTrend(rows, markets) {
+    var html = '<section class="card rc-card" id="rc-trend"><h2>Model vs Books over time</h2>';
+    if (!rows.length) return html + rcEmpty("The trend will appear after the first graded game.") + "</section>";
+    var m = markets.length === 1 ? markets[0] : RC_MARKETS[state.resultTrendMarket] ? state.resultTrendMarket : "margin";
+    var trendRows = rows.filter(function (r) { return r.m === m; });
+    var mixed = m !== "win" && rcUnits(trendRows).length > 1;
+    var order = [], by = {};
+    trendRows.forEach(function (r) {
+      if (!isFinite(r.start)) return;
+      if (!by[r.key]) { by[r.key] = []; order.push(r.key); }
+      by[r.key].push(r);
+    });
+    if (!order.length) return html + rcEmpty("No dated graded games are available yet.") + "</section>";
+    var cumulative = [], model = [], books = [], blend = [], net = [], days = [];
+    order.forEach(function (k) {
+      cumulative = cumulative.concat(by[k]);
+      var s = rcStats(cumulative);
+      model.push(s.model); books.push(s.market); blend.push(s.blend);
+      net.push(!m ? s.closer - s.books : s.market > 0 ? 100 * (s.market - s.model) / s.market : 0);
+      var d = etDay(by[k][0].g.start_utc); if (days.indexOf(d) < 0) days.push(d);
+    });
+    var xs = order.map(function (_, i) { return i + 1; }), labels = [0];
+    if (xs.length > 2) labels.push(Math.floor((xs.length - 1) / 2));
+    if (xs.length > 1) labels.push(xs.length - 1);
+    var relative = !m || mixed;
+    if (markets.length > 1) html += '<div class="rc-controls" role="group" aria-label="Trend chart market">' + Object.keys(RC_MARKETS).map(function (k) {
+      return '<button type="button" data-act="result-trend-market" data-k="' + k + '" aria-pressed="' + (k === m) + '">' + RC_MARKETS[k] + "</button>";
+    }).join("") + "</div>";
+    if (!order.length) return html + rcEmpty("No graded games for this trend yet.") + "</section>";
+    html += '<p class="rc-note">' + (!m ? "Running count: comparisons where the model was closer, minus those where the books were closer. Above zero, the model leads; below zero, the books lead." :
+      mixed ? "Cumulative difference in average miss, as a percentage of the books' miss. Above zero means the model has the smaller error. Sports with different scoring units are combined here." :
+      "Cumulative " + (m === "win" ? "win probability error × 100" : RC_MARKETS[m].toLowerCase() + " average miss (" + esc(rcUnits(trendRows)[0]) + ")") + " after each game. Lower is better.") + "</p>";
+    var series;
+    if (relative) {
+      var last = net[net.length - 1];
+      series = [{ name: !m ? "Model minus books" : "Model advantage (%)", kind: last > 0 ? "model" : last < 0 ? "books" : "tie", values: net, area: true }];
+    } else series = [
+      { name: "Books", kind: "book", values: books },
+      { name: "15% blend", kind: "blend", values: blend },
+      { name: "Model", kind: "primary", values: model }
+    ];
+    if (!relative) html += rcLegend([["primary", "Model"], ["blend", "15% blend"], ["book", "Sportsbooks"]]);
+    html += rcLines("Cumulative model versus sportsbooks performance", series, xs, labels, {
+      includeZero: relative, zero: !relative, xlabel: "Finished games, oldest to newest",
+      tip: function (i) { var g = by[order[i]][0].g; return formatDay(g.start_utc) + " " + g.away.abbr + " at " + g.home.abbr; }
+    });
+    html += '<p class="rc-note">' + (days.length === 1 ? "All " + rcCount(order.length, "graded game") + " so far " + (order.length === 1 ? "is" : "are") + " from " + esc(shortDay(days[0])) + " (ET). This shows game-by-game progress, not yet a multi-day trend." :
+      esc(shortDay(days[0])) + " to " + esc(shortDay(days[days.length - 1])) + " (ET). " + rcCount(order.length, "game") + " across " + rcCount(days.length, "day") + ".") + "</p>";
+    if (days.length > 1) {
+      html += '<details class="rc-details"' + (state.open["m:rc-days"] ? " open" : "") + '><summary data-act="more" data-id="rc-days">Daily breakdown</summary><table class="rc-table"><thead><tr><th>Date (ET)</th><th>Games</th><th>Model closer</th><th>Books closer</th></tr></thead><tbody>' +
+        days.slice().reverse().map(function (d) { var list = trendRows.filter(function (r) { return isFinite(r.start) && etDay(r.g.start_utc) === d; }), s = rcStats(list); return "<tr><th>" + esc(shortDay(d)) + "</th><td>" + rcGames(list) + '</td><td class="rc-model">' + s.closer + '</td><td class="rc-books">' + s.books + "</td></tr>"; }).join("") + "</tbody></table></details>";
+    }
+    return html + "</section>";
+  }
+
+  function rcWeightData(sport, rows, m, source) {
+    var tr = state.data.forecast_tracker || {}, study = tr.weight_study || {};
+    var weights = (Array.isArray(study.weights) && study.weights.length ? study.weights : TRIAL_WEIGHTS).filter(function (w) { return num(w) && w >= 0 && w <= 100; }).slice().sort(function (a, b) { return a - b; });
+    var groups = [];
+    (sport === "all" ? SPORTS : [sport]).forEach(function (sp) {
+      if (source === "tracker") {
+        var r = study.sports && study.sports[sp] && study.sports[sp][m];
+        if (r && num(r.n) && r.n > 0 && r.errors) groups.push({ sport: sp, n: r.n, values: weights.map(function (w) { return num(r.errors[w]) ? r.errors[w] : null; }) });
+      } else {
+        var list = rows.filter(function (r) { return r.g.sport === sp && r.m === m; });
+        if (list.length) groups.push({ sport: sp, n: list.length, values: weights.map(function (w) {
+          return list.reduce(function (sum, r) { return sum + rcLoss(m, forecastBlend(r.model, r.market, w / 100, m === "win"), r.actual); }, 0) / list.length;
+        }) });
+      }
+    });
+    var units = [];
+    groups.forEach(function (g) { var u = unitOf(g.sport); if (units.indexOf(u) < 0) units.push(u); });
+    var normalized = m !== "win" && units.length > 1;
+    if (normalized) groups = groups.filter(function (g) { var i = weights.indexOf(0); return i >= 0 && num(g.values[i]) && g.values[i] > 0; }).map(function (g) {
+      var base = g.values[weights.indexOf(0)];
+      return { sport: g.sport, n: g.n, values: g.values.map(function (v) { return num(v) ? 100 * v / base : null; }) };
+    });
+    var n = groups.reduce(function (sum, g) { return sum + g.n; }, 0);
+    var values = weights.map(function (_, i) {
+      if (!n || groups.some(function (g) { return !num(g.values[i]); })) return null;
+      return groups.reduce(function (sum, g) { return sum + g.values[i] * g.n; }, 0) / n;
+    });
+    return { weights: weights, values: values, n: n, normalized: normalized, unit: normalized ? "index" : m === "win" ? "probability error × 100" : units[0] || "points" };
+  }
+  function rcWeights(sport, rows, markets) {
+    var tr = state.data.forecast_tracker || {}, study = tr.weight_study || {};
+    var m = markets.length === 1 ? markets[0] : RC_MARKETS[state.resultWeightMarket] ? state.resultWeightMarket : "win";
+    var official = rcWeightData(sport, rows, m, "tracker");
+    var source = state.resultWeightSource === "tracker" ? "tracker" : "recent";
+    var d = source === "tracker" ? official : rcWeightData(sport, rows, m, "recent");
+    var html = '<section class="card rc-card" id="rc-weights"><h2>How much should the model count?</h2><p class="rc-note">Fixed blend weights, from 0% (sportsbooks only) to 100% (model only). Lower error is better.</p>';
+    if (markets.length > 1) html += '<div class="rc-controls" role="group" aria-label="Weight chart market">' + Object.keys(RC_MARKETS).map(function (k) {
+      return '<button type="button" data-act="result-weight-market" data-k="' + k + '" aria-pressed="' + (k === m) + '">' + RC_MARKETS[k] + "</button>";
+    }).join("") + "</div>";
+    html += '<div class="rc-controls" role="group" aria-label="Weight chart data"><button type="button" data-act="result-weight-source" data-k="recent" aria-pressed="' + (source === "recent") + '">Recent finished games</button><button type="button" data-act="result-weight-source" data-k="tracker" aria-pressed="' + (source === "tracker") + '">First-forecast experiment</button></div>';
+    html += '<p class="rc-note">' + (source === "recent" ? "Exploratory calculation using the recent finished games on this page. Separate from the official first-forecast experiment." : "Official experiment using the first saved pregame forecasts. Every weight is graded on the same games.") + "</p>";
+    var valid = d.values.filter(num);
+    if (valid.length) {
+      var best = Math.min.apply(null, valid), bestWeights = d.weights.filter(function (_, i) { return num(d.values[i]) && Math.abs(d.values[i] - best) < 1e-9; });
+      var labels = d.weights.map(function (_, i) { return i; });
+      if (labels.length > 8) labels = [0, Math.floor((d.weights.length - 1) / 2), d.weights.length - 1];
+      html += rcLegend([["blend", "15% experimental blend"], ["best", "Lowest error so far"]]);
+      html += rcLines(RC_MARKETS[m] + " error across model weights", [{ name: RC_MARKETS[m] + " error", kind: "primary", values: d.values }], d.weights.map(function (_, i) { return i; }), labels, {
+        fit: true, inset: true, xlabel: "Tested model weights (evenly spaced)", xformat: function (i) { return d.weights[i] + "%"; }, tip: function (i) { return d.weights[i] + "% model"; },
+        highlight: function (i, x, y) {
+          var out = "";
+          if (bestWeights.indexOf(d.weights[i]) >= 0) out += '<circle class="rc-best-ring" cx="' + x.toFixed(1) + '" cy="' + y.toFixed(1) + '" r="8"/>';
+          if (d.weights[i] === 15) out += '<path class="rc-fill-blend rc-point" d="M' + x.toFixed(1) + " " + (y - 5).toFixed(1) + " l5 5 -5 5 -5 -5 Z\"/>";
+          return out;
+        }
+      });
+      var i15 = d.weights.indexOf(15);
+      html += '<p class="rc-note">Vertical axis: ' + esc(d.unit) + '.</p><p class="rc-callout"><b>Lowest error so far: ' + bestWeights.map(function (w) { return w + "%"; }).join(", ") + "</b> (" + fixed(best, 2) + ")." +
+        (i15 >= 0 && num(d.values[i15]) ? " The 15% blend: <b>" + fixed(d.values[i15], 2) + "</b>." : "") + " Based on " + rcCount(d.n, "game") + ".</p>";
+      html += '<div class="rc-weight-values">' + d.weights.map(function (w, i) {
+        return '<div class="' + (w === 15 ? "rc-weight-trial" : "") + '"><span>' + w + "%</span><b>" + fixed(d.values[i], 2) + "</b>" + (bestWeights.indexOf(w) >= 0 ? "<small>Lowest</small>" : w === 15 ? "<small>Test</small>" : "") + "</div>";
+      }).join("") + "</div>";
+      html += '<p class="rc-note">The vertical axis fits the observed range to make small differences visible.' + (d.normalized ? " Each sport is indexed to its sportsbooks-only error = 100, because scoring units differ." : "") + " The lowest observed weight is not automatically adopted.</p>";
+    } else html += rcEmpty(source === "tracker" ? "The first-forecast experiment has no graded games for this selection yet." : "No graded games for this weight curve yet.");
+    if (source === "recent" && !official.n) {
+      var pending = tr.pending || {}, wait = (sport === "all" ? SPORTS : [sport]).reduce(function (n, sp) { return n + (num(pending[sp]) ? pending[sp] : 0); }, 0);
+      html += '<p class="rc-note rc-pending">Official first-forecast experiment: no graded ' + esc(RC_MARKETS[m].toLowerCase()) + " results yet" + (wait ? "; " + rcCount(wait, "recorded game") + " awaiting results" : "") + ". It will appear under First-forecast experiment when available.</p>";
+    }
+    return html + "</section>";
+  }
+
+  function rcBins(rows, key) {
+    var bins = [];
+    for (var i = 0; i < 5; i++) bins.push({ n: 0, p: 0, y: 0 });
+    rows.forEach(function (r) { var p = r[key], b = bins[Math.min(4, Math.floor(p * 5))]; b.n++; b.p += p; b.y += r.actual; });
+    return bins.map(function (b, i) { return { n: b.n, lo: i / 5, hi: (i + 1) / 5, p: b.n ? b.p / b.n : null, y: b.n ? b.y / b.n : null }; });
+  }
+  function rcCalibration(rows, markets) {
+    var html = '<section class="card rc-card" id="rc-calibration"><h2>Are the win probabilities reliable?</h2>';
+    if (markets.indexOf("win") < 0) return html + rcEmpty("Win probability calibration is shown for Winner or All markets.") + "</section>";
+    var list = rows.filter(function (r) { return r.m === "win"; });
+    if (!list.length) return html + rcEmpty("No graded win probabilities yet. The calibration chart will appear when games finish.") + "</section>";
+    var model = rcBins(list, "model"), books = rcBins(list, "market");
+    var W = 360, H = 290, L = 48, R = 18, T = 15, B = 43;
+    function X(v) { return L + v * (W - L - R); }
+    function Y(v) { return T + (1 - v) * (H - T - B); }
+    var body = "";
+    [0, .25, .5, .75, 1].forEach(function (v) {
+      body += '<line class="rc-gridline" x1="' + L + '" x2="' + (W - R) + '" y1="' + Y(v) + '" y2="' + Y(v) + '"/>' +
+        rcText(L - 7, Y(v) + 4, Math.round(v * 100) + "%", "end") + rcText(X(v), H - B + 23, Math.round(v * 100) + "%", "middle");
+    });
+    body += rcText((L + W - R) / 2, H - 5, "Predicted home-team win chance", "middle");
+    body += '<line class="rc-diagonal" x1="' + X(0) + '" y1="' + Y(0) + '" x2="' + X(1) + '" y2="' + Y(1) + '"/>';
+    [["book", "Books", books], ["primary", "Model", model]].forEach(function (s) {
+      var bins = s[2].filter(function (b) { return b.n; });
+      body += '<path class="rc-line rc-line-' + s[0] + '" d="' + bins.map(function (b, i) { return (i ? "L" : "M") + X(b.p).toFixed(1) + " " + Y(b.y).toFixed(1); }).join(" ") + '"/>';
+      bins.forEach(function (b) {
+        var x = X(b.p), y = Y(b.y), title = "<title>" + esc(s[1] + ": predicted " + pct(b.p, 1) + ", actual " + pct(b.y, 1) + ", " + rcCount(b.n, "game")) + "</title>";
+        if (s[0] === "book") body += '<rect class="rc-point rc-fill-book" x="' + (x - 4).toFixed(1) + '" y="' + (y - 4).toFixed(1) + '" width="8" height="8">' + title + "</rect>";
+        else body += '<circle class="rc-point rc-fill-primary" cx="' + x.toFixed(1) + '" cy="' + y.toFixed(1) + '" r="4.5">' + title + "</circle>";
+      });
+    });
+    html += '<p class="rc-note">Vertical axis: how often the home team actually won. The dashed diagonal is perfect calibration. Above it, home wins happened more often than predicted; below it, less often.</p>' +
+      rcLegend([["primary", "Model"], ["book", "Sportsbooks"], ["diagonal", "Perfect calibration"]]) + rcSvg(W, H, "Calibration chart: predicted versus actual home win probability for model and sportsbooks", body);
+    if (list.length < 100) html += '<p class="rc-note rc-pending">Early sample: ' + rcCount(list.length, "game") + ". Bins are calculated from these finished games; with so few games, each result moves the chart a lot. Tied games are excluded.</p>";
+    html += '<details class="rc-details"' + (state.open["m:rc-cal"] ? " open" : "") + '><summary data-act="more" data-id="rc-cal">See calibration groups</summary><table class="rc-table"><thead><tr><th>Home win chance</th><th>Model: predicted → actual</th><th>Books: predicted → actual</th></tr></thead><tbody>' +
+      model.map(function (b, i) {
+        var c = books[i];
+        function cell(x) { return x.n ? pct(x.p, 0) + " → " + pct(x.y, 0) + "<small>" + rcCount(x.n, "game") + "</small>" : "—"; }
+        return "<tr><th>" + Math.round(b.lo * 100) + "–" + Math.round(b.hi * 100) + "%</th><td>" + cell(b) + "</td><td>" + cell(c) + "</td></tr>";
+      }).join("") + "</tbody></table></details>";
+    return html + "</section>";
+  }
+
+  function rcValue(g, m, v, actual) {
+    if (!num(v)) return "—";
+    if (m === "total") return actual ? String(v) : fixed(v, 1);
+    if (m === "win") {
+      if (actual) return esc((v === 1 ? g.home : g.away).abbr) + " won";
+      return esc(g.home.abbr) + " " + pct(v, 1);
+    }
+    var digits = actual ? 0 : 1;
+    if (Number(Math.abs(v).toFixed(digits)) === 0) return "Tie";
+    return esc((v > 0 ? g.home : g.away).abbr) + "<small>by " + fixed(Math.abs(v), digits) + "</small>";
+  }
+  function rcGameList(sport, data, rows, markets) {
+    var html = '<section class="rc-section" id="rc-games"><h2>Game-by-game comparison</h2><p class="rc-note">Model projection, last saved pregame sportsbook line, and actual final. Tap a team to open its page. Winner probabilities refer to the home team.</p>';
+    if (!data.finals.length) return html + rcEmpty("No finished games for this selection yet.") + "</section>";
+    var limit = state.resultGameLimit || 6, list = data.finals.slice(0, limit);
+    html += '<div class="rc-game-grid">';
+    list.forEach(function (g) {
+      var h = g.result.home_score, a = g.result.away_score;
+      function team(t, score) {
+        return teamLink(g.sport, t.abbr, teamBadge(g.sport, t.abbr, true) + "<b>" + esc(t.abbr) + '</b><span class="rc-score">' + esc(score) + "</span>", "rc-team");
+      }
+      html += '<article class="rc-game"><div class="rc-game-head">' + sportTag(g.sport) + "<span>" + esc(formatET(g.start_utc)) + '</span><span class="rc-final">Final</span></div><div class="rc-teams">' + team(g.away, a) + '<span class="rc-at">at</span>' + team(g.home, h) + "</div>";
+      html += '<table class="rc-table rc-game-table"><thead><tr><th scope="col">Market</th><th scope="col">Model</th><th scope="col">Books</th><th scope="col">Actual</th></tr></thead><tbody>';
+      markets.forEach(function (m) {
+        var r = rows.filter(function (x) { return x.key === gameKey(g) && x.m === m; })[0];
+        if (!r) {
+          var actual = m === "margin" ? h - a : m === "total" ? h + a : h === a ? null : h > a ? 1 : 0;
+          html += '<tr><th scope="row">' + RC_MARKETS[m] + '</th><td>—</td><td>—</td><td>' + (m === "win" && actual == null ? "Tie" : rcValue(g, m, actual, true)) + '</td></tr><tr class="rc-verdict-row"><td colspan="4"><span class="rc-badge rc-tie">No paired pregame comparison</span></td></tr>';
+          return;
+        }
+        var unit = unitOf(g.sport);
+        html += '<tr><th scope="row">' + RC_MARKETS[m] + "</th><td>" + rcValue(g, m, r.model, false) + "</td><td>" + rcValue(g, m, r.market, false) + "</td><td><b>" + rcValue(g, m, r.actual, true) + "</b></td></tr>" +
+          '<tr class="rc-verdict-row"><td colspan="4"><div class="rc-game-verdict">' + rcVerdict(r.em, r.eb, m, unit) + '<span>Miss: model ' + fixed(r.em, 2) + " · books " + fixed(r.eb, 2) + (m === "win" ? " (×100)" : "") + "</span></div>" +
+          '<div class="rc-blend-note">15% blend: ' + esc(m === "margin" ? marginLabel(g, r.blend, 1) : m === "win" ? g.home.abbr + " " + pct(r.blend, 1) : fixed(r.blend, 1)) + "</div></td></tr>";
+      });
+      html += "</tbody></table>";
+      if (g.snapshot_captured_at) html += '<p class="rc-captured">Saved ' + esc(formatET(g.snapshot_captured_at)) + "</p>";
+      html += "</article>";
+    });
+    html += "</div>";
+    if (data.finals.length > limit) html += '<button type="button" class="btn rc-more" data-act="result-more">Show more games (' + (data.finals.length - limit) + " remaining)</button>";
+    else if (limit > 6 && data.finals.length > 6) html += '<button type="button" class="btn rc-more" data-act="result-less">Show fewer games</button>';
+    return html + "</section>";
+  }
+
+  function rcClosingBlock(sport, markets) {
+    var p = state.data.performance || {}, c = rcClosing(sport), watch = state.data.price_watch || {};
+    var w = sport === "all" ? watch.all : (watch.by_sport || {})[sport];
+    var html = '<section class="card rc-card" id="rc-closing"><h2>Closing-line breakdown</h2><p class="rc-note">Two different questions: was the forecast close to the final result, and was a watched price better than the later market price?</p>';
+    if (markets.length > 1) {
+      html += '<div class="rc-close-grid"><div><h3>Verified closing-line value</h3>';
+      if (c && (c.n > 0 || c.moved_n > 0)) {
+        html += "<p>" + (c.n > 0 ? esc(c.positive) + " of " + esc(c.n) + " unchanged-line prices had positive value. Average value: " + (num(c.mean) ? signedPct(c.mean, 1) : "—") + "." : "No comparable unchanged-line prices yet.") + "</p><p>" +
+          (num(c.moved_n) && c.moved_n > 0 ? esc(c.moved_positive) + " of " + esc(c.moved_n) + " moved lines moved in the watched direction." : "No graded line movements yet.") + "</p>";
+      } else html += "<p>No qualifying comparisons yet.</p>";
+      html += '<p class="rc-hint">Only later quotes from at least two books, captured within 60 minutes before the start, count here.</p></div><div><h3>Watched prices</h3>';
+      if (w && num(w.close_n) && w.close_n > 0 && num(w.beat_close)) html += '<p><b class="rc-' + (w.beat_close * 2 > w.close_n ? "model" : w.beat_close * 2 < w.close_n ? "books" : "tie") + '">' + w.beat_close + " of " + w.close_n + "</b> watched prices beat their last saved market price.</p>";
+      else html += "<p>No watched prices with a closing comparison yet.</p>";
+      html += '<p class="rc-hint">Broader price-watch measure; it does not require the same timing checks. These are selected prices, not every model forecast.</p></div></div>';
+    } else html += rcEmpty("Published price and closing-line value totals are not split by market. Choose All markets to view them.");
+
+    var ps = p.sports || {}, table = "";
+    (sport === "all" ? SPORTS : [sport]).forEach(function (sp) {
+      markets.forEach(function (m) {
+        var key = m === "margin" ? "spread" : m === "win" ? "winner" : "total";
+        var first = ps[sp] && ps[sp].first && ps[sp].first[key], last = ps[sp] && ps[sp].last && ps[sp].last[key];
+        function cell(x) {
+          if (!x || !num(x.n) || !x.n || !num(x.model_error) || !num(x.market_error)) return "<td>—</td>";
+          var scale = m === "win" ? 100 : 1;
+          return '<td><span class="rc-' + rcWho(x.model_error, x.market_error) + '">' + rcFmt(m, x.model_error * scale) + "</span> / " + rcFmt(m, x.market_error * scale) + "<small>" + rcCount(x.n, "game") + "</small></td>";
+        }
+        if ((first && first.n) || (last && last.n)) table += "<tr><th scope=\"row\">" + sportTag(sp) + "<small>" + RC_MARKETS[m] + "</small></th>" + cell(first) + cell(last) + "</tr>";
+      });
+    });
+    html += "<h3>First vs last saved forecasts</h3>";
+    html += table ? '<p class="rc-note">Longer-running tracker' + (p.since ? " since " + esc(formatET(p.since)) : "") + '. Each cell shows model / books error; lower is better. Win probability errors are × 100.</p><table class="rc-table"><thead><tr><th>Sport / market</th><th>First saved</th><th>Last pregame</th></tr></thead><tbody>' + table + "</tbody></table>" :
+      rcEmpty("No longer-running tracker results for this selection yet.");
+    return html + "</section>";
+  }
+
+  function rcHistorical(sport, markets) {
+    var h = state.data.historical_backtest, groups = "";
+    if (h && h.sports) (sport === "all" ? SPORTS : [sport]).forEach(function (sp) {
+      var x = h.sports[sp];
+      if (!x) return;
+      markets.forEach(function (m) {
+        var prefix = m === "win" ? "ml" : m === "margin" ? "spread" : "total";
+        var a = x[prefix + "_brier"], b = x[prefix + "_close"];
+        if (!num(a) || !num(b)) return;
+        a *= 100; b *= 100;
+        var max = Math.max(a, b, .00001), who = rcWho(a, b);
+        var body = [[ "Model", a, who ], [ "Closing line", b, "book" ]].map(function (v, i) {
+          var y = 5 + i * 28;
+          return rcText(0, y + 13, i ? "Close" : "Model") + '<rect class="rc-track" x="60" y="' + y + '" width="220" height="18" rx="3"/><rect class="rc-fill-' + v[2] + '" x="60" y="' + y + '" width="' + (220 * v[1] / max).toFixed(1) + '" height="18" rx="3"/>' + rcText(289, y + 13, fixed(v[1], 2), "start", "rc-strong");
+        }).join("");
+        groups += '<div class="rc-bar-group">' + sportTag(sp) + " <b>" + RC_MARKETS[m] + '</b><span class="rc-mini">' + (num(x.n_games) ? rcCount(x.n_games, "game") : "") + "</span>" +
+          rcSvg(340, 62, sportLabel(sp) + " historical " + RC_MARKETS[m] + ": model " + fixed(a, 2) + ", closing line " + fixed(b, 2), body) + rcVerdict(a, b, "win", "") + "</div>";
+      });
+    });
+    return '<details class="more rc-history"' + (state.open["m:rc-history"] ? " open" : "") + '><summary data-act="more" data-id="rc-history">Past seasons: model vs closing lines</summary><p class="rc-note">Separate historical backtest. These games are not included in the live results above. All values are squared probability errors × 100, including spread and total probabilities. Lower is better.</p>' +
+      (groups ? '<div class="rc-bars">' + groups + "</div>" : rcEmpty("No historical closing-line comparison is available for this selection.")) + "</details>";
+  }
+
+  function resultsDashboard(sport) {
+    var data = rcData(sport), markets = rcMarkets(), rows = data.rows.filter(function (r) { return markets.indexOf(r.m) >= 0; });
+    var current = markets.length === 1 ? markets[0] : "all";
+    var html = '<div class="rc-dashboard"><div class="rc-market-filter" role="group" aria-label="Market">' + [["all", "All markets"], ["margin", "Spread"], ["total", "Total"], ["win", "Winner"]].map(function (m) {
+      return '<button type="button" data-act="result-market" data-k="' + m[0] + '" aria-pressed="' + (current === m[0]) + '">' + m[1] + "</button>";
+    }).join("") + "</div>";
+    html += safely("Scorecard", function () { return rcScore(sport, data, rows, markets); });
+    html += safely("Head-to-head chart", function () { return rcHead(sport, rows, markets); });
+    html += '<div class="rc-chart-grid">' + safely("Performance trend", function () { return rcTrend(rows, markets); }) +
+      safely("Weight chart", function () { return rcWeights(sport, rows, markets); }) +
+      safely("Calibration chart", function () { return rcCalibration(rows, markets); }) +
+      safely("Closing-line breakdown", function () { return rcClosingBlock(sport, markets); }) + "</div>";
+    html += safely("Game comparisons", function () { return rcGameList(sport, data, rows, markets); });
+    html += safely("Historical comparison", function () { return rcHistorical(sport, markets); });
+    return html + "</div>";
+  }
+
   function renderResults() {
-    var sport = state.resultSport, all = allFinals(), list = all.filter(function (g) { return sport === "all" || g.sport === sport; }), html = "<h1>Results</h1>" + pagePills("result-sport", sport, true) + (COLLEGE[sport] ? '<section class="card"><p>We don\'t make ' + COLLEGE[sport] + " plays yet, so there's no betting record. Below is how close our number came on every game.</p></section>" : safely("Our plays", function () { return proofBlock(sport); }));
+    var sport = state.resultSport, all = allFinals(), list = all.filter(function (g) { return sport === "all" || g.sport === sport; }), html = "<h1>Results</h1>" + '<div class="rc-results-sports">' + pagePills("result-sport", sport, true) + "</div>" + safely("Results dashboard", function () { return resultsDashboard(sport); }) + '<h2 class="rc-previous">Earlier records and detailed results</h2>' + (COLLEGE[sport] ? '<section class="card"><p>We don\'t make ' + COLLEGE[sport] + " plays yet, so there's no betting record. Below is how close our number came on every game.</p></section>" : safely("Our plays", function () { return proofBlock(sport); }));
     html += safely("Model tracker", function () { return forecastTrackerBlock(sport); });
     html += safely("Weight experiment", function () { return weightStudyBlock(sport); });
     if (COLLEGE[sport]) html += collegeRosterResults(sport);
