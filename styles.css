@@ -257,3 +257,12 @@ table { width: 100%; border-collapse: collapse; } th { font-weight: 500; color: 
 /* College lists */
 .rank { font-style: normal; font-size: .74rem; font-weight: 650; color: var(--muted); font-variant-numeric: tabular-nums; }
 .more-games { margin: 12px 0 0; }
+
+/* Calibration audit: keep the raw forecast and research candidate distinct. */
+.calibration-report .data th small {display:block;color:var(--muted);font-size:.7rem;font-weight:400;overflow-wrap:anywhere;max-width:18ch;}
+.calibration-report .data {font-variant-numeric:tabular-nums;}
+.calibration-report p + p,.calibration-report table + p { margin-top:10px; }
+.calibration-report h3 {margin-top:15px;}
+.calibrated-card {border-top:1px solid var(--line);margin-top:12px;padding:10px 0;}
+.calibrated-card h4 {margin-bottom:8px;}
+.calibrated-card p {margin-top:7px;}
