@@ -143,6 +143,7 @@ def nhl_rows():
                       "usual goalie+last season": probs("nhl", *mus(True, lambda t, s: expected(t, True)), o)}
             models["elo"] = {"ml": float(elo.predict(h, a)["home_win_prob"])}
             rec = record(d, o, hs, as_, models)
+            rec["game_id"] = gid
             rec["x"] = {"goalie_news": (actual(h, "home", True) - expected(h, True)) - (actual(a, "away", True) - expected(a, True)), "b2b": float(b2b[a]) - float(b2b[h])}
             rows.append(rec)
         elo.update(h, a, hs, as_)
@@ -230,6 +231,7 @@ def mlb_rows():
                       "pitcher last season": probs("mlb", *mus(True, False), o), "pitcher+team last season": probs("mlb", *mus(True, True), o)}
             models["elo"] = {"ml": float(elo.predict(h, a)["home_win_prob"])}
             rec = record(d, o, hs, as_, models)
+            rec["game_id"] = str(r["game_id"])
             rec["x"] = {"sp_gap": fip(r["away_pitcher_id"], y, d, True) - fip(r["home_pitcher_id"], y, d, True)}
             rows.append(rec)
         elo.update(h, a, hs, as_)
