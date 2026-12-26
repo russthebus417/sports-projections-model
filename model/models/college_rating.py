@@ -3,7 +3,7 @@
 Every team gets a margin rating and a scoring rating, solved together each day by ridge regression so that schedule
 strength is accounted for. Recent games count more, and each season starts from most of last season's rating.
 Teams with only a few games against listed opponents (lower divisions) share one rating.
-Settings were chosen on seasons before 2024-25; see README for how it does against the betting line.
+Settings were chosen on football through 2024 and basketball through 2024-25. See README for later seasons against the line.
 """
 from __future__ import annotations
 import json
@@ -15,7 +15,7 @@ BASE = "https://github.com/sportsdataverse/sportsdataverse-data/releases/downloa
 FILES = {"ncaaf": BASE + "espn_cfb_schedules/cfb_schedule_{season}.csv",
          "ncaab": BASE + "espn_mens_college_basketball_schedules/mbb_schedule_{season}.csv"}
 SET = {"ncaaf": dict(half=200., lam_m=2.5, lam_t=8., carry_m=.92, carry_t=.5, clip=50., home=2.3, few=6),
-       "ncaab": dict(half=110., lam_m=2., lam_t=6., carry_m=.95, carry_t=.6, clip=40., home=3.4, few=10)}
+       "ncaab": dict(half=110., lam_m=2., lam_t=6., carry_m=.95, carry_t=.6, clip=40., home=3.4, few=10, lam_start=4.5)}
 STATE = Path(__file__).with_name("college_state.json")      # ratings at the end of the last finished season
 OTHER = "0"                                                   # the shared lower-division rating
 MU_WEIGHT = 60.0
@@ -52,8 +52,9 @@ def _listed(sport: str, g: pd.DataFrame, prior: dict) -> set[str]:
 
 
 class CollegeRating:
-    def __init__(self, sport: str, games: pd.DataFrame, before: str, prior: dict | None = None):
-        """games: this season's finished games; only those before the given day (YYYY-MM-DD) are used."""
+    def __init__(self, sport: str, games: pd.DataFrame, before: str, prior: dict | None = None, start: dict | None = None):
+        """games: this season's finished games; only those before the given day (YYYY-MM-DD) are used.
+        start: margin ratings to begin from where known (college_rosters.py); other teams begin from last season."""
         s = SET[sport]; prior = prior or {}; g = games[games["day"] < before]
         self.sport, self.set = sport, s
         keep = _listed(sport, g, prior); H = g["h"].where(g["h"].isin(keep), OTHER); A = g["a"].where(g["a"].isin(keep), OTHER)
@@ -61,6 +62,7 @@ class CollegeRating:
         T = sorted(set(H) | set(A) | set(prior.get("m", {})) | {OTHER}); ix = {t: i for i, t in enumerate(T)}; n = len(T)
         pm = np.array([prior.get("m", {}).get(t, np.nan) for t in T]); pt = np.array([prior.get("t", {}).get(t, 0.) for t in T])
         low = prior.get("m", {}).get(OTHER, 0.); pm = np.where(np.isnan(pm), low * .6, pm) * s["carry_m"]; pt = pt * s["carry_t"]
+        if start: pm = np.array([start.get(t, v) for t, v in zip(T, pm)])
         h, a = H.map(ix).values.astype(int), A.map(ix).values.astype(int)
         age = (pd.Timestamp(before) - pd.to_datetime(g["day"])).dt.days.values; w = .5 ** (age / s["half"])
         margin = np.clip((g["hs"] - g["as_"]).values.astype(float), -s["clip"], s["clip"]); total = (g["hs"] + g["as_"]).values.astype(float)
@@ -68,7 +70,7 @@ class CollegeRating:
         M = np.zeros((n, n)); np.add.at(M, (h, h), w); np.add.at(M, (a, a), w); X = M.copy()
         np.add.at(M, (h, a), -w); np.add.at(M, (a, h), -w); np.add.at(X, (h, a), w); np.add.at(X, (a, h), w)
         r = w * (margin - home - (pm[h] - pm[a]))
-        m = pm + np.linalg.solve(M + np.eye(n) * s["lam_m"], np.bincount(h, r, n) - np.bincount(a, r, n))
+        m = pm + np.linalg.solve(M + np.eye(n) * (s.get("lam_start", s["lam_m"]) if start else s["lam_m"]), np.bincount(h, r, n) - np.bincount(a, r, n))
         mu0 = prior.get("mu", {"ncaaf": 54., "ncaab": 148.}[sport])
         self.mu = float((mu0 * MU_WEIGHT + (w * (total - pt[h] - pt[a])).sum()) / (MU_WEIGHT + w.sum()))
         r = w * (total - self.mu - pt[h] - pt[a])
@@ -97,3 +99,34 @@ def walk(sport: str, games: pd.DataFrame, prior: dict | None = None) -> tuple[pd
         prior = CollegeRating(sport, g, (pd.Timestamp(g["day"].max()) + pd.Timedelta(days=1)).strftime("%Y-%m-%d"), prior).state()
         prior["season"] = int(season)
     return pd.concat(out), prior
+
+
+def read(sport: str, season: int, cache_seconds: int = 6 * 3600) -> pd.DataFrame:
+    """Schedule file, trimmed to the columns used here."""
+    import io
+    from data import http
+    want = {"status", "status_type_completed", "status_type_name", "game_date", "date", "game_id", "season", "home_team", "away_team", "neutral_site"} | \
+           {f"{s}_{c}" for s in ("home", "away") for c in ("id", "score", "abbreviation", "display_name", "short_display_name", "color", "alternate_color")}
+    raw = http.get(FILES[sport].format(season=season), as_json=False, cache_seconds=cache_seconds)
+    return pd.read_csv(io.BytesIO(raw), usecols=lambda c: c in want, low_memory=False)
+
+
+def load_state() -> dict:
+    return json.loads(STATE.read_text())
+
+
+def build_state(first: dict[str, int], last: dict[str, int]) -> dict:
+    """Run once a year, after a season ends."""
+    out = {}
+    for sport in FILES:
+        prior = None
+        for season in range(first[sport], last[sport] + 1):
+            g = tidy(sport, read(sport, season)); end = (pd.Timestamp(g["day"].max()) + pd.Timedelta(days=1)).strftime("%Y-%m-%d")
+            prior = {**CollegeRating(sport, g, end, prior).state(), "season": season}
+        out[sport] = prior
+    return out
+
+
+if __name__ == "__main__":     # python -m models.college_rating 2025 2026   (last football season, last basketball season)
+    import sys
+    STATE.write_text(json.dumps(build_state({"ncaaf": 2019, "ncaab": 2021}, {"ncaaf": int(sys.argv[1]), "ncaab": int(sys.argv[2])}), separators=(",", ":")) + "\n")
