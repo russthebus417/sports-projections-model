@@ -5,7 +5,7 @@ const fs = require("node:fs"), vm = require("node:vm"), path = require("node:pat
 const source = fs.readFileSync(path.join(__dirname, "../app.js"), "utf8");
 const errors = [];
 const sandbox = {document:{readyState:"loading",addEventListener(){}},console:{...console,error:(...a)=>errors.push(a)},Date,Intl,Math};
-vm.runInNewContext(source.replace(/\}\)\(\);\s*$/, "globalThis.test={state,rcData,rcStats,rcWeightData,rcBins,resultsDashboard,renderResults,companionClick};})();"),sandbox);
+vm.runInNewContext(source.replace(/\}\)\(\);\s*$/, "globalThis.test={state,rcData,rcStats,rcRelative,rcTrend,rcWeightData,rcBins,resultsDashboard,renderResults,companionClick};})();"),sandbox);
 const t=sandbox.test;
 const clone=x=>JSON.parse(JSON.stringify(x));
 
@@ -64,7 +64,10 @@ test("weight curves and calibration bins derive from paired forecasts",()=>{
  const rows=t.rcData("all").rows;
  const w=t.rcWeightData("all",rows,"margin","recent");
  assert.deepEqual(Array.from(w.weights),[0,5,10,15,25,50,100]);
- near(w.values[0],3);near(w.values[6],4.5);
+ near(w.values[0],0);near(w.values[6],112.5);
+ assert.equal(w.normalized,true);
+ const single=t.rcWeightData("nfl",rows,"margin","recent");
+ near(single.values[0],4);near(single.values[6],1);
  assert.equal(t.rcWeightData("all",rows,"margin","tracker").n,0);
  t.state.data.forecast_tracker.weight_study.sports={nfl:{margin:{n:4,errors:{0:5,5:4.8,10:4.5,15:4,25:4.2,50:4.6,100:5.2}}}};
  t.state.resultWeightSource="tracker";t.state.resultMarket="margin";
@@ -119,6 +122,103 @@ test("mixed scoring units are not presented as a single point average",()=>{
  t.state.data.recent.push(game(3,"nhl",3,2,1,-1));
  const rows=t.rcData("all").rows;
  const w=t.rcWeightData("all",rows,"margin","recent");
- assert.equal(w.normalized,true);near(w.values[0],100);
- assert.match(t.resultsDashboard("all"),/Sports here use different scoring units/);
+ assert.equal(w.normalized,true);near(w.values[0],0);
+ assert.equal(w.unit,"% vs books");
+ assert.match(t.resultsDashboard("all"),/Filter to a single sport to see literal points, goals, or runs/);
+});
+
+function section(html,id) {
+ const start=html.indexOf('id="'+id+'"');
+ assert.ok(start>=0,id);
+ return html.slice(start,html.indexOf("</section>",start));
+}
+function kpi(html,m) {
+ const start=html.indexOf('data-rc-kpi="'+m+'"');
+ assert.ok(start>=0,m);
+ return html.slice(start,html.indexOf("</article>",start));
+}
+
+test("NFL and NBA combine as per-sport percentages while single sports retain points",()=>{
+ reset();
+ // NFL: spread model error 1, books 4 => -75%.
+ // NBA: spread model error 8, books 2 => +300%.
+ // Add another NBA game to verify weighting by game count.
+ const third=game(3,"nba",100,110,-6,8);
+ third.proj.total=54;
+ t.state.data.recent.push(third);
+ const rows=t.rcData("all").rows;
+ const spread=rows.filter(r=>r.m==="margin"), total=rows.filter(r=>r.m==="total");
+ const expectedSpread=(-75+300+100)/3;
+ // NFL total: model 3, books 1 => +200%.
+ // NBA totals: first model 166, books 162; third model 156, books 162.
+ const nbaTotal=((166+156)/2-162)/162*100;
+ const expectedTotal=(200+2*nbaTotal)/3;
+ near(t.rcRelative(spread).model,expectedSpread);
+ near(t.rcRelative(total).model,expectedTotal);
+
+ for(const m of ["margin","total"]) {
+   t.state.resultMarket=m;
+   const html=t.resultsDashboard("all");
+   const expected=(m==="margin"?expectedSpread:expectedTotal);
+   const card=kpi(html,m);
+   assert.ok(card.includes((expected>0?"+":"")+expected.toFixed(1)+"%"),card);
+   assert.match(card,/% vs books/);
+   assert.match(card,/Filter to a single sport to see literal points, goals, or runs/);
+   const head=section(html,"rc-head");
+   assert.match(head,new RegExp('data-rc-combined="'+m+'"'));
+   const trend=section(html,"rc-trend");
+   assert.match(trend,/Cumulative (spread|total) error, % vs books/);
+   assert.doesNotMatch(trend,/average miss \(points\)/);
+   assert.ok(trend.includes("Model · Dec 25 AAA at HHH: "+(expected>0?"+":"")+expected.toFixed(2)+"%"),trend);
+   const weights=section(html,"rc-weights");
+   assert.match(weights,/Vertical axis: % vs books/);
+   const w=t.rcWeightData("all",rows,m,"recent");
+   near(w.values[0],0);near(w.values[6],expected);
+
+   for(const sport of ["nfl","nba"]) {
+     const single=t.resultsDashboard(sport);
+     const st=t.rcStats(rows.filter(r=>r.g.sport===sport&&r.m===m));
+     assert.ok(kpi(single,m).includes(st.model.toFixed(1)+"<small>points · model</small>"),kpi(single,m));
+     assert.doesNotMatch(kpi(single,m),/% vs books/);
+     assert.match(section(single,"rc-trend"),/average miss \(points\)/);
+     assert.match(section(single,"rc-weights"),/Vertical axis: points/);
+     assert.doesNotMatch(section(single,"rc-head"),/data-rc-combined/);
+   }
+ }
+
+ t.state.resultMarket="all";
+ assert.match(t.renderResults(),/<th>% vs books<\/th>/);
+ t.state.data.forecast_tracker.weight_study.sports={
+   nfl:{margin:{n:1,errors:{0:4,5:4,10:4,15:4,25:4,50:4,100:2}}},
+   nba:{margin:{n:3,errors:{0:20,5:20,10:20,15:30,25:30,50:30,100:40}}}
+ };
+ const official=t.rcWeightData("all",rows,"margin","tracker");
+ near(official.values[3],37.5);near(official.values[6],62.5);
+ near(t.rcWeightData("nba",rows,"margin","tracker").values[6],40);
+
+ // All view remains literal when only one sport has graded games.
+ t.state.data.recent=t.state.data.recent.filter(g=>g.sport==="nfl");
+ const only=t.resultsDashboard("all");
+ assert.match(kpi(only,"margin"),/points · model/);
+ assert.match(section(only,"rc-trend"),/average miss \(points\)/);
+ assert.doesNotMatch(section(only,"rc-head"),/data-rc-combined/);
+ assert.deepEqual(errors,[]);
+});
+
+test("zero sportsbook error does not produce infinite normalized values",()=>{
+ reset();
+ const perfect=t.state.data.recent[0];
+ perfect.markets[0].consensus.line=-7;
+ const rows=t.rcData("all").rows.filter(r=>r.m==="margin");
+ const rel=t.rcRelative(rows);
+ assert.equal(rel.excluded,1);assert.equal(rel.n,1);near(rel.model,300);
+ t.state.resultMarket="margin";
+ const html=t.resultsDashboard("all");
+ assert.match(html,/books' average miss for that sport was zero/);
+ assert.doesNotMatch(html,/NaN|Infinity|undefined/);
+ t.state.data.recent[1].markets[0].consensus.line=10;
+ const empty=t.resultsDashboard("all");
+ assert.match(empty,/Percentage comparison unavailable/);
+ assert.doesNotMatch(empty,/NaN|Infinity|undefined/);
+ assert.deepEqual(errors,[]);
 });
