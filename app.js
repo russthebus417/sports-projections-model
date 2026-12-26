@@ -2324,10 +2324,10 @@
   // ---------- Grok redesign: slate pulse, matchup previews, deep-dive analyzer ----------
   // Everything below reads the published snapshot only. Nothing here invents a number.
   var SPORT_STYLE = {
-    nfl: ["NFL", "#3f7d4e"], nba: ["NBA", "#e0702a"], nhl: ["NHL", "#4aa3df"], mlb: ["MLB", "#d0506a"],
-    ncaaf: ["NCAAF", "#b8862b"], cfb: ["CFB", "#b8862b"], ncaab: ["NCAAB", "#8a63d2"], cbb: ["CBB", "#8a63d2"]
+    nfl: ["NFL", "#475569"], nba: ["NBA", "#5b6ee1"], nhl: ["NHL", "#2e7ea8"], mlb: ["MLB", "#6d5ba8"],
+    ncaaf: ["NCAAF", "#3b6998"], cfb: ["CFB", "#3b6998"], ncaab: ["NCAAB", "#7b5ea7"], cbb: ["CBB", "#7b5ea7"]
   };
-  var FALLBACK_COLORS = ["#2aa198", "#c2557a", "#6b8e23", "#d08a2e", "#5b7fd6", "#a05fb4"];
+  var FALLBACK_COLORS = ["#475569", "#5b6ee1", "#2e7ea8", "#6d5ba8", "#3b6998", "#7b5ea7"];
   function sportStyle(s) {
     s = String(s || "").toLowerCase();
     if (SPORT_STYLE[s]) return SPORT_STYLE[s];
