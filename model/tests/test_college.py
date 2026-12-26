@@ -89,5 +89,17 @@ def test_teams():
     lines = C.saved_lines(t["cards"]); assert lines[("A104", "2026-12-26", 0)][0] == 4.5 and lines[("A101", "2026-12-26", 1)][0] == -4.5
 
 
+def test_outs():
+    real = C.outs(); raw = json.loads(C.OUTS.read_text())["games"]
+    assert {k: len(v) for k, v in real.items()} == {k: len(v["players"]) for k, v in raw.items()}      # every entry in the live file is complete and has two sources
+    assert all(x["status"] in ("Out", "Doubtful", "Questionable", "In portal") for v in real.values() for x in v)
+    with tempfile.TemporaryDirectory() as d:
+        f = Path(d) / "o.json"; x = {"team": "A101", "player": "Al Q", "position": "QB", "status": "Out", "detail": "Knee", "starting_qb": True, "sources": ["a", "b"]}
+        f.write_text(json.dumps({"games": {"1": {"checked_at": "2026-12-26T12:00:00+00:00", "players": [x, {**x, "sources": ["a", "a"]}]}, "2": {"checked_at": "z", "players": []}}})); got = C.outs(f); assert len(got["1"]) == 1 and got["2"] == []
+        f.write_text("{"); assert C.outs(f) == {} and C.outs(Path(d) / "none") == {}
+    r, _ = test_rating(); soon = NOW + timedelta(hours=3); games = C.parse_scoreboard({"events": [event(1, "101", "104", soon), event(2, "105", "106", soon)]})
+    a, b = C.update("ncaaf", {}, games, [], r, TODAY, NOW, got)["cards"]; assert a["injury_report"][0]["player"] == "Al Q" and "including quarterback Al Q" in a["drivers"][2] and b["injury_report"] == [] and "aren't in our number" in b["drivers"][2]
+
+
 if __name__ == "__main__":
-    test_teams(); print("college tests passed")
+    test_teams(); test_outs(); print("college tests passed")

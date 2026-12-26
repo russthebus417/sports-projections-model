@@ -93,6 +93,22 @@ def odds(sport: str, day: date) -> list[dict]:
     return multibook_free.parse_games(data, sport=sport) if data else []
 
 
+OUTS = Path(__file__).resolve().parent.parent / "data" / "college_outs.json"
+
+
+def outs(path: Path = OUTS) -> dict[str, list[dict]]:
+    """Checked absences by ESPN game id. An empty list means someone looked and found nobody. A bad file is ignored."""
+    try:
+        games = json.loads(path.read_text())["games"]
+    except (OSError, ValueError, KeyError, TypeError):
+        return {}
+    good = {}
+    for gid, g in games.items():
+        good[gid] = [{**{k: str(x[k]) for k in ("team", "player", "position", "status", "detail")}, "date": str(g["checked_at"]), "source": "news", **({"starting_qb": True} if x.get("starting_qb") else {})}
+                     for x in g.get("players") or [] if all(x.get(k) for k in ("team", "player", "position", "status", "detail")) and len(set(x.get("sources") or [])) >= 2]
+    return good
+
+
 # ---------- Cards ----------
 def quantiles(mean: float, sd: float) -> dict:
     return {k: round(mean + z * sd, 1) for k, z in (("q05", -1.645), ("q25", -.674), ("q50", 0), ("q75", .674), ("q95", 1.645))}
@@ -120,18 +136,22 @@ def markets(lines: list[MarketLine], abbr: tuple[str, str], pm: float, pt: float
     return out
 
 
-def drivers(sport: str, g: dict, r: ratings.CollegeRating) -> list[str]:
+def drivers(sport: str, g: dict, r: ratings.CollegeRating, missing: list[dict] | None) -> list[str]:
     a, h = (r.m.get(g[x]["id"], r.m[ratings.OTHER]) for x in ("away", "home")); d = h - a; best, other = (g["home"], g["away"]) if d >= 0 else (g["away"], g["home"])
     out = [f"{best['short']} rates {abs(d):.1f} points better than {other['short']} this season, after schedule strength.",
            "Neutral site, so neither team gets a home edge." if g["neutral"] else f"{g['home']['short']} gets {r.set['home']:.1f} points for playing at home."]
-    if sport == "ncaaf" and g["note"]:
+    out_now = [x for x in missing or [] if x["status"] == "Out"]
+    if out_now:
+        qb = [x["player"] for x in out_now if x.get("starting_qb")]
+        out.append(f"Our number doesn't adjust for the {len(out_now)} players listed out" + (f", including quarterback {' and '.join(qb)}." if qb else "."))
+    elif sport == "ncaaf" and g["note"]:
         out.append(f"{g['note']}. Players who opt out or transfer before a bowl aren't in our number.")
     else:
         out.append("Injuries aren't in our college numbers yet.")
     return out
 
 
-def build(sport: str, g: dict, lines: list[MarketLine], odds_id, r: ratings.CollegeRating, old: dict | None, now: datetime) -> dict:
+def build(sport: str, g: dict, lines: list[MarketLine], odds_id, r: ratings.CollegeRating, old: dict | None, now: datetime, missing: list[dict] | None = None) -> dict:
     pm, pt = r.predict(g["home"]["id"], g["away"]["id"], g["neutral"]); sd = SPORTS[sport]["sd"]; stamp = now.isoformat(timespec="seconds")
     few = [x["short"] for x in (g["away"], g["home"]) if r.games.get(x["id"], 0) < MIN_GAMES]
     med = lambda name: (lambda v: statistics.median(v) if v else None)([getattr(x, name) for x in lines if getattr(x, name) is not None])
@@ -143,7 +163,7 @@ def build(sport: str, g: dict, lines: list[MarketLine], odds_id, r: ratings.Coll
     return {"sport": sport, "event_id": g["id"], "odds_id": odds_id, "model_version": VERSION, "away": side(g["away"]), "home": side(g["home"]), "neutral": g["neutral"], "note": g["note"],
             "start_time_et": dashboard._fmt_start(g["start"].isoformat()), "start_utc": g["start"].isoformat(), "status": g["status"], "result": None,
             "data_quality_badge": "missing_odds" if not lines else "degraded" if few else "good", "data_quality_reasons": [f"only a few games to judge {' and '.join(few)} by"] if few else [],
-            "top_tier": "none", "markets": ms, "alerts": [], "suspects": [], "scenarios": [], "context_chips": [], "drivers": drivers(sport, g, r), "injury_report": None,
+            "top_tier": "none", "markets": ms, "alerts": [], "suspects": [], "scenarios": [], "context_chips": [], "drivers": drivers(sport, g, r, missing), "injury_report": missing,
             "uncertainty": {"source": "sigma_prior", "margin_home": quantiles(pm, sd[0]), "total": quantiles(pt, sd[1]), "home_win_prob_ci80": None},
             "movement": {"spread_open": med("open_spread_home"), "spread_now": by["spread"]["line"], "total_open": med("open_total"), "total_now": by["total"]["line"]},
             "snapshot_captured_at": stamp, "model_weight": {"moneyline": 0, "spread": 0, "total": 0}, "line_history": history,
@@ -165,7 +185,7 @@ def trim(card: dict) -> dict:
             "markets": [{"market": m["market"], "side_labels": m["side_labels"], "consensus": {k: m["consensus"].get(k) for k in ("line", "fair_prob_a", "fair_prob_b")}} for m in card.get("markets") or []]}
 
 
-def update(sport: str, saved: dict, games: list[dict], events: list[dict], r: ratings.CollegeRating | None, today: date, now: datetime) -> dict:
+def update(sport: str, saved: dict, games: list[dict], events: list[dict], r: ratings.CollegeRating | None, today: date, now: datetime, missing: dict | None = None) -> dict:
     """saved: {"date", "cards", "recent"}. Pregame cards are rebuilt; started games keep their last pregame card."""
     old = {c["event_id"]: c for c in saved.get("cards") or []}; recent = {c["event_id"]: c for c in saved.get("recent") or []}
     if saved.get("date") != today.isoformat():
@@ -181,7 +201,7 @@ def update(sport: str, saved: dict, games: list[dict], events: list[dict], r: ra
             lines, oid = match(g, events)
             if lines or sport == "ncaaf" or c:
                 if not lines and c: c = {**c, "start_utc": g["start"].isoformat(), "status": g["status"]}        # prices missing for a moment: keep the last card, with its own time stamp
-                else: c = build(sport, g, lines, oid, r, c, now)
+                else: c = build(sport, g, lines, oid, r, c, now, (missing or {}).get(g["id"]))
             else: c = None
         if c is None: continue
         settle(c, g); cards.append(c)
@@ -289,7 +309,7 @@ def main(argv=None) -> None:
             continue
         try:
             games = scoreboard(sport, today); events = odds(sport, today) if any(x["start"] > now for x in games) else []
-            state[sport] = update(sport, state.get(sport) or {}, games, events, r, today, now)
+            state[sport] = update(sport, state.get(sport) or {}, games, events, r, today, now, outs())
             waiting = {when(c["start_utc"]).astimezone(ET).date() for c in state[sport]["recent"] if not c.get("result")}
             for day in sorted(waiting):
                 done = {x["id"]: x for x in scoreboard(sport, day)}

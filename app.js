@@ -880,7 +880,7 @@
       var picks = ended || live ? [] : allSignals().filter(function (s) { return gameKey(s) === id && verdict(s).level === "pick"; });
       var mine = ended || live ? [] : plays("all").filter(function (p) { return p.g === g; });
       html = (mine.length ? "<h3>" + (mine.length === 1 ? "Play" : mine.length + " plays") + '</h3><div class="slips">' + mine.map(function (p) { return slip(p, "game"); }).join("") + "</div><h3>Odds</h3>" : "") + (ended ? finalBlock(g) : live && g.now ? nowBlock(g) : oddsGrid(g)) + (picks.length ? '<p class="card-verdict yes">Edge: ' + picks.map(function (s) { return esc(pickName(s)) + " " + american(s.price); }).join(", ") + "</p>" : "") +
-        (ended || live || quality === "good" ? "" : '<p class="card-verdict warn-text">Incomplete data: ' + esc(dqText(g) || "some inputs are missing") + ".</p>") + (ended || live ? "" : projectionExplanation(g) + (COLLEGE[g.sport] ? "" : injuryLine(g))) + (ended || live ? donePlays(g) : "") + (ended ? "" : safely("Worth knowing", function () { return notesBlock(g); })) + (ended || live ? "" : keyBlock(g, all));
+        (ended || live || quality === "good" ? "" : '<p class="card-verdict warn-text">Incomplete data: ' + esc(dqText(g) || "some inputs are missing") + ".</p>") + (ended || live ? "" : projectionExplanation(g) + (COLLEGE[g.sport] && !Array.isArray(g.injury_report) ? "" : injuryLine(g))) + (ended || live ? donePlays(g) : "") + (ended ? "" : safely("Worth knowing", function () { return notesBlock(g); })) + (ended || live ? "" : keyBlock(g, all));
     } else if (cur === "players") html = done ? propResultsBlock(g) : propsBlock(g);
     else if (cur === "books") html = '<div class="market-cards">' + marketCards(g) + "</div>";
     else html = matchup(g) + detailBlock(g);
@@ -913,6 +913,11 @@
       .sort(function (a, b) { return Math.abs(b.d) - Math.abs(a.d); }).slice(0, 1).forEach(function (y) {
         add("injury", 6 + Math.abs(y.d) / 2, "Watch " + y.x.player, "He's listed as " + String(y.x.status).toLowerCase() + " for " + y.x.team + ". Our number is " + favLine(g, -y.x.plays.proj_margin_home).replace("Even", "even") + " if he plays and " + favLine(g, -y.x.out.proj_margin_home).replace("Even", "even") + " if he sits.");
       });
+    // College: a missing starting quarterback, from the checked list
+    if (one) (g.injury_report || []).filter(function (x) { return x.starting_qb && x.status === "Out"; }).forEach(function (x) {
+      var t = x.team === g.home.abbr ? g.home : g.away;
+      add("qb", 9, nick(sport, t) + " without " + x.player, "Their quarterback is out (" + x.detail.charAt(0).toLowerCase() + x.detail.slice(1) + "). Our number doesn't adjust for it.");
+    });
     // Line moves. NHL opening numbers in this feed aren't reliable.
     var mv = g.movement || {}, a = mv.spread_open, b = num(n.line) ? n.line : mv.spread_now, c = mv.total_open, e = num(n.tline) ? n.tline : mv.total_now;
     if (pts && num(a) && num(b) && Math.abs(b - a) >= 2) add("move", 5 + Math.min(4, Math.abs(b - a) / 1.5), "Big line move", "It opened at " + favLine(g, a) + " and is now " + favLine(g, b) + ".");
@@ -1625,7 +1630,7 @@
         ["−130 or better", "The worst odds still worth taking. −125 or +100 would be better than −130, and −140 would be worse. If your sportsbook pays less, pass."],
         ["Us", "Our own projection. It has been less accurate than the final line, so a gap isn't a reason to bet by itself."],
         ["✓ and ✗", "On finished games, whether our side won the spread, the total and the game. If we said Bears by 6 and the line was Bears by 3.5, our side was the Bears −3.5."],
-        ["College", "College football and basketball show our number, the line and every price, but no plays. Our ratings come from scores and schedules only, so injuries, transfers and bowl opt-outs aren't in them."],
+        ["College", "College football and basketball show our number, the line and every price, but no plays. Our ratings come from scores and schedules only, so injuries, transfers and bowl opt-outs aren't in them. For bowl games we list who's out, checked against at least two news sources."],
         ["Market", "The average chance across sportsbooks with their fee removed. It's hard to beat."]].map(function (x) { return "<dt>" + x[0] + "</dt><dd>" + x[1] + "</dd>"; }).join("") + "</dl></details>";
   }
 
