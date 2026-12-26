@@ -135,6 +135,7 @@ const finished = (h, a) => game({start_utc: new Date(Date.now() - 4 * HOUR).toIS
   assert.match(th, /Season<\/td><td>5-7<\/td><td>5-7<\/td><td>5-7</); assert.match(th, /Road<\/td><td>5-0<\/td><td>5-0<\/td><td>5-0</); assert.match(th, /Underdog<\/td><td>5-0/);
   assert.match(th, /<h2>Next game<\/h2>.*data-game="nfl:1"/); assert.match(th, /Star &lt;b&gt;Wideout.*<b>50\.0<\/b><b>84\.0<\/b><span class="up">\+34\.0/); assert.match(th, /Heating up/); assert.match(th, /class="margins"/);
   assert.match(th, /at DET<\/td><td><b class="up">W<\/b> 34-20<\/td><td>\+3\.5 <b class="up"/);
+  assert.doesNotMatch(th, /games so far\. More load/);
   tm.click({"data-act": "view", "data-v": "stats"}); assert.match(tm.html(), /<h1>Team stats/);
   const none = await launch(snap([game()], []), {}, "#team/nfl/CHI", [], {"live-config.json": {automation_snapshot_url: "https://raw.githubusercontent.com/russthebus417/sports-projections-model/model-data/dashboard.json"}}); await none.wait(); assert.match(none.html(), /couldn't load/);
 
