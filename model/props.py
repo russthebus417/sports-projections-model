@@ -418,6 +418,9 @@ def update_results(saved: dict, board: dict, dash: dict, now: datetime, summary)
     starts = {f"{g['sport']}:{g['event_id']}": g.get("start_utc") for g in dash.get("slate") or []}
     record = saved.setdefault("record", {"since": now.isoformat(timespec="seconds"), "w": 0, "l": 0, "p": 0, "units": 0.0})
     for key, rows in board["games"].items():
+        start = when(starts.get(key) or (games.get(key) or {}).get("start"))
+        if not start or start <= now or (games.get(key) or {}).get("final") is not None:
+            continue
         g = games.setdefault(key, {"players": {}, "final": None})
         if key in board.get("top", {}):
             g["top"] = board["top"][key]      # the picks shown at the last update before the start are the ones graded
@@ -425,7 +428,13 @@ def update_results(saved: dict, board: dict, dash: dict, now: datetime, summary)
         for name, r in rows.items():
             p = g["players"].setdefault(name, {"team": r["team"], "close": {}})
             p["close"].update({s: [m["line"], m["p_over"]] for s, m in r["stats"].items()})
-            p.setdefault("proj", {}).update({s: m["proj"] for s, m in r["stats"].items() if "proj" in m})
+            # Quote and projection must be from the same snapshot; don't pair old projections with new lines.
+            projections = p.setdefault("proj", {})
+            for stat, m in r["stats"].items():
+                if isinstance(m.get("proj"), (int, float)):
+                    projections[stat] = m["proj"]
+                else:
+                    projections.pop(stat, None)
     for key, g in list(games.items()):
         start = when(g.get("start"))
         if not start or now - start > timedelta(days=KEEP_DAYS):
@@ -444,6 +453,23 @@ def update_results(saved: dict, board: dict, dash: dict, now: datetime, summary)
                 k = find_player(box, name, p["team"])
                 if k:
                     g["final"][name] = box[k] or "dnp"
+            # Cumulative paired accuracy survives the rolling raw-game retention window.
+            accuracy = saved.setdefault("accuracy", {"since": now.isoformat(timespec="seconds"), "by_sport": {}})
+            by_stat = accuracy["by_sport"].setdefault(sport, {})
+            for name, p in g["players"].items():
+                actual = g["final"].get(name)
+                if not isinstance(actual, dict):
+                    continue
+                for stat, pred in p.get("proj", {}).items():
+                    if stat not in actual or stat not in p["close"]:
+                        continue
+                    line = p["close"][stat][0]
+                    if not all(isinstance(v, (int, float)) and math.isfinite(v) for v in (pred, line, actual[stat])):
+                        continue
+                    a = by_stat.setdefault(stat, {"n": 0, "model_abs": 0., "line_abs": 0.})
+                    a["n"] += 1
+                    a["model_abs"] += abs(pred-actual[stat])
+                    a["line_abs"] += abs(line-actual[stat])
             for t in g.get("top") or []:
                 r = g["final"].get(t["player"])
                 if not isinstance(r, dict):
@@ -454,6 +480,9 @@ def update_results(saved: dict, board: dict, dash: dict, now: datetime, summary)
                 for x in (record, record.setdefault("by_sport", {}).setdefault(sport, {"w": 0, "l": 0, "p": 0, "units": 0.0})):
                     x[t["status"].lower()] += 1
                     x["units"] = round(x["units"] + (dec(t["price"]) - 1 if diff > 0 else -1 if diff < 0 else 0), 4)
+            # Keep the graded picks indefinitely, separate from recent detailed player box scores.
+            if g.get("top"):
+                saved.setdefault("graded_picks", {})[key] = {"start": g["start"], "top": g["top"]}
             print(f"Prop results {key}: {len(g['final'])} of {len(g['players'])} players found, not found {[n for n in g['players'] if n not in g['final']]}")
     saved["updated_at"] = now.isoformat(timespec="seconds")
     return saved
@@ -473,8 +502,9 @@ def main(argv=None) -> None:
     if args.results:
         from data import espn
         saved = json.loads(args.results.read_text()) if args.results.exists() else {}
-        write(args.results, update_results(saved, found, dash, now, espn.summary), indent=None)
+        write(args.results, update_results(saved, found, dash, datetime.now(timezone.utc), espn.summary), indent=None)
 
 
 if __name__ == "__main__":
     main()
+

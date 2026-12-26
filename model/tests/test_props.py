@@ -113,8 +113,11 @@ class PropTests(unittest.TestCase):
         self.assertIsNone(go(r, empty, late, lambda s, e: self.summary(s, e, final=False))["games"]["nba:9"]["final"])
         final = go(r, empty, late, self.summary)["games"]["nba:9"]["final"]
         self.assertEqual((final["Nic Claxton"]["pts"], final["Bench Guy"], "Nobody" in final), (11, "dnp", False))
+        self.assertEqual(r["accuracy"]["by_sport"]["nba"]["pts"]["n"], 1)
+        self.assertAlmostEqual(r["accuracy"]["by_sport"]["nba"]["pts"]["model_abs"], 1.2)
         go(r, empty, late, never)                                      # graded once
         self.assertEqual(go(r, empty, START + timedelta(days=15), never)["games"], {})
+        self.assertEqual(r["accuracy"]["by_sport"]["nba"]["pts"]["n"], 1)
 
     def test_top_props_follow_the_tested_rule(self):
         quote = lambda b, o, u, ln=25.5: {"book": b, "line": ln, "over": o, "under": u}
@@ -142,6 +145,7 @@ class PropTests(unittest.TestCase):
             r = go(r, {"games": {}, "top": {}}, START + timedelta(hours=3))
         self.assertEqual([x["status"] for x in r["games"]["nba:9"]["top"]], ["W", "P", "V"])
         self.assertEqual(r["record"]["by_sport"]["nba"]["w"], 1)
+        self.assertEqual(r["graded_picks"]["nba:9"]["top"][0]["status"], "W")
         self.assertEqual({k: r["record"][k] for k in ("w", "l", "p", "units")}, {"w": 1, "l": 0, "p": 1, "units": 1.5})
 
     def test_nhl_uses_game_logs_and_shots(self):
@@ -207,3 +211,4 @@ class PropTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+

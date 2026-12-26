@@ -56,7 +56,8 @@ def logit_mean(ps):
 
 def pregame(game, now):
     start = when(game.get("start_utc"))
-    return bool(start and start > now and not game.get("carried_snapshot") and not game.get("result"))
+    return bool(start and start > now and not game.get("carried_snapshot") and not game.get("result")
+                and not any(x in str(game.get("status", "")).upper() for x in ("CANCEL", "POSTPON", "FINAL", "SUSPEND", "IN_PROGRESS")))
 
 
 def find(game):
@@ -83,13 +84,16 @@ def latest_fair(game, bet):
     """Current fair number for the bet's side: at the bet's own line if two books still offer it, else at the most common line."""
     m = next((x for x in game.get("markets") or [] if x["market"] == bet["market"]), None)
     rs = rows(m) if m else []
-    if not rs:
+    if len(rs) < 2:
         return None
     side_line = lambda r: None if bet["market"] == "moneyline" else r[3][bet["k"]]["line"]
     lines = [side_line(r) for r in rs]
     line = bet["line"] if lines.count(bet["line"]) >= 2 else max(set(lines), key=lines.count)
-    pa = logit_mean([r[2] for r, ln in zip(rs, lines) if ln == line])
-    return {"line": line, "p": round(pa if bet["k"] == "a" else 1 - pa, 4)}
+    ps = [r[2] for r, ln in zip(rs, lines) if ln == line]
+    if len(ps) < 2:
+        return None
+    pa = logit_mean(ps)
+    return {"line": line, "p": round(pa if bet["k"] == "a" else 1 - pa, 4), "books": len(ps)}
 
 
 def grade(bet, game):
@@ -136,7 +140,11 @@ def update(ledger, dash, now):
         if g and when(g.get("start_utc")):
             b["start_utc"], start = g["start_utc"], when(g["start_utc"])   # postponed or moved
         if g and pregame(g, now):
-            b["close"] = latest_fair(g, b) or b["close"]
+            close = latest_fair(g, b)
+            if close:
+                captured = when(g.get("snapshot_captured_at")) or now
+                if captured <= now and captured < start and (not b["close"] or not when(b["close"].get("captured_at")) or captured >= when(b["close"].get("captured_at"))):
+                    b["close"] = {**close, "captured_at": captured.isoformat(timespec="seconds")}
         result = grade(b, g) if g else None
         if result:
             b["status"] = result
@@ -155,6 +163,111 @@ def stats(bets):
     return {"graded": len(done), "w": sum(b["status"] == "W" for b in done), "l": sum(b["status"] == "L" for b in done),
             "p": sum(b["status"] == "P" for b in done), "units": round(profit, 2), "roi": round(profit / len(risked), 4) if risked else None,
             "beat_close": sum(closes), "close_n": len(closes)}
+
+
+def finite(x):
+    return isinstance(x, (int, float)) and not isinstance(x, bool) and math.isfinite(x)
+
+
+def capture_game(g, now):
+    """Only use genuinely timestamped, pre-start model snapshots; no hindsight."""
+    start, captured = when(g.get("start_utc")), when(g.get("snapshot_captured_at"))
+    p = g.get("proj") or {}
+    if not start or not captured or not captured < start or captured > now:
+        return None
+    if g.get("carried_snapshot") or not (finite(p.get("margin_home")) and finite(p.get("total"))):
+        return None
+    m = {x["market"]: x for x in g.get("markets") or []}
+    consensus = lambda k: (m.get(k, {}).get("consensus") or {})
+    win = (m.get("moneyline", {}).get("model") or {}).get("prob_b", p.get("home_win_prob"))
+    return {"captured_at": captured.isoformat(), "margin": p["margin_home"], "total": p["total"],
+            "win": win, "spread": consensus("spread").get("line"),
+            "total_line": consensus("total").get("line"), "market_win": consensus("moneyline").get("fair_prob_b")}
+
+
+def update_games(ledger, dash, now):
+    games = ledger.setdefault("games", {})
+    for g in [*(dash.get("recent") or []), *(dash.get("slate") or [])]:
+        key = f"{g['sport']}:{g['event_id']}"
+        snap = capture_game(g, now)
+        item = games.get(key)
+        if item is None and snap is not None:
+            item = games[key] = {"sport": g["sport"], "start": g["start_utc"],
+                                 "matchup": f"{g['away']['abbr']} @ {g['home']['abbr']}",
+                                 "first": snap, "last": snap}
+        if item is None:
+            continue
+        if snap and "result" not in item and when(snap["captured_at"]) > when(item["last"]["captured_at"]):
+            item["last"] = snap
+        result = g.get("result") or {}
+        if finite(result.get("home_score")) and finite(result.get("away_score")):
+            item["result"] = {"home": result["home_score"], "away": result["away_score"]}
+    return games
+
+
+def game_metrics(games, phase):
+    out = {"games": len(games), "pending": sum("result" not in g for g in games), "graded": 0}
+    for metric in ("spread", "total", "winner"):
+        out[metric] = {"w": 0, "l": 0, "n": 0, "model_error": 0., "market_error": 0.}
+    for g in games:
+        if "result" not in g:
+            continue
+        out["graded"] += 1
+        h, a, p = g["result"]["home"], g["result"]["away"], g[phase]
+        margin, total = h-a, h+a
+        for metric, model, market, actual in (("spread", p["margin"], -p["spread"] if finite(p["spread"]) else None, margin),
+                                               ("total", p["total"], p["total_line"], total),
+                                               ("winner", p["win"], p["market_win"], int(margin > 0) if margin else None)):
+            if not all(finite(x) for x in (model, market, actual)):
+                continue
+            r = out[metric]
+            r["n"] += 1
+            if metric == "winner":
+                r["model_error"] += (model-actual)**2
+                r["market_error"] += (market-actual)**2
+                gap, truth = model-.5, actual-.5
+            else:
+                r["model_error"] += abs(model-actual)
+                r["market_error"] += abs(market-actual)
+                gap, truth = model-market, actual-market
+            if gap and truth:
+                r["w" if gap*truth > 0 else "l"] += 1
+    for metric in ("spread", "total", "winner"):
+        r = out[metric]
+        for field in ("model_error", "market_error"):
+            r[field] = round(r[field]/r["n"], 4) if r["n"] else None
+    return out
+
+
+def closing_metrics(bets):
+    """A comparable later quote within 60 minutes of start, never the entry quote."""
+    same, moves = [], []
+    for b in bets:
+        if b["status"] not in ("W", "L", "P"):
+            continue
+        c = b.get("close") or {}
+        t, start, entry = when(c.get("captured_at")), when(b.get("start_utc")), when(b.get("flagged_at"))
+        if not t or not start or not entry or not entry < t < start or start-t > timedelta(minutes=60):
+            continue
+        if c.get("books", 0) < 2:
+            continue
+        if c["line"] == b["line"]:
+            same.append(c["p"] * dec(b["price"]) - 1)
+        else:
+            moves.append(beat_close(b))
+    return {"n": len(same), "positive": sum(v > 0 for v in same),
+            "mean": round(sum(same)/len(same), 4) if same else None,
+            "moved_n": len(moves), "moved_positive": sum(moves)}
+
+
+def performance(ledger):
+    games, bets = list(ledger.get("games", {}).values()), ledger["bets"]
+    sports = sorted({g["sport"] for g in games} | {b["sport"] for b in bets})
+    return {"since": ledger.get("performance_since"), "updated_at": ledger["updated_at"],
+            "sports": {s: {phase: game_metrics([g for g in games if g["sport"] == s], phase)
+                            for phase in ("first", "last")} for s in sports},
+            "clv": {s: closing_metrics([b for b in bets if s == "all" or b["sport"] == s])
+                    for s in ["all", *sports]}}
 
 
 def summary(ledger):
@@ -223,6 +336,9 @@ def main(argv=None):
     ledger = json.loads(path.read_text()) if path.exists() else {"bets": []}   # a damaged ledger stops here, never overwritten
     before = len(ledger["bets"])
     dash["price_watch"] = summary(update(ledger, dash, now))
+    ledger.setdefault("performance_since", now.isoformat(timespec="seconds"))
+    update_games(ledger, dash, now)
+    dash["performance"] = performance(ledger)
     alerts_on = os.environ.get("ALERTS_ON") == "true"
     welcome = alerts_on and not ledger.get("alerts_on")
     ledger["alerts_on"] = alerts_on
@@ -237,3 +353,4 @@ def main(argv=None):
 
 if __name__ == "__main__":
     main()
+

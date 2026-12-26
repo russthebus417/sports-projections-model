@@ -1300,8 +1300,61 @@
     var seen = {}, list = games().filter(isFinal).concat((state.data.recent || []).filter(function (g) { return isFinal(g) && g.away && g.home; }).map(function (g) { return Object.assign({}, g, { past: true }); }));
     return list.filter(function (g) { var k = gameKey(g); return seen[k] ? false : (seen[k] = true); }).sort(function (a, b) { return String(b.start_utc).localeCompare(String(a.start_utc)); });
   }
+
+  function performancePanel(sport) {
+    var p = state.data.performance, prop = state.propResults && state.propResults.accuracy, html = "";
+    var sports = sport === "all" ? SPORTS : [sport];
+    if (!p) html += '<h2>Lifetime model performance</h2><section class="card"><p class="muted small">Waiting for the first automated performance update.</p></section>';
+    else {
+      html += '<h2>Lifetime model performance</h2><section class="card"><p class="section-note">Saved pregame snapshots, including verified historical snapshots already on record. Results survive the recent-game window. Lower error is better.</p>';
+      ["first", "last"].forEach(function (phase) {
+        var rows = "";
+        sports.forEach(function (s) {
+          var x = (p.sports[s] || {})[phase]; if (!x) return;
+          [["spread","Margin MAE"],["total","Total MAE"],["winner","Winner Brier"]].forEach(function (m) {
+            var r = x[m[0]]; if (!r || !r.n) return;
+            var digits = m[0] === "winner" ? 3 : 2;
+            rows += '<tr><td>' + sportLabel(s) + ' ' + m[1] + '</td><td>' + r.n + '</td><td>' + r.w + '-' + r.l + '</td><td class="' + (r.model_error < r.market_error ? "best" : "") + '">' + fixed(r.model_error,digits) + '</td><td class="' + (r.market_error < r.model_error ? "best" : "") + '">' + fixed(r.market_error,digits) + '</td></tr>';
+          });
+        });
+        html += '<h3>' + (phase === "first" ? "First saved numbers" : "Last pregame numbers") + '</h3>' + (rows ? '<div class="table-scroll"><table class="data"><thead><tr><th>Metric</th><th>N</th><th>W-L</th><th>Us</th><th>Market</th></tr></thead><tbody>' + rows + '</tbody></table></div>' : '<p class="muted small">No paired final results yet.</p>');
+      });
+      var grade = sports.reduce(function(n,s){return n+(((p.sports[s]||{}).last||{}).graded||0);},0);
+      var pending = sports.reduce(function(n,s){return n+(((p.sports[s]||{}).last||{}).pending||0);},0);
+      html += '<p class="muted small">' + grade + ' final games · ' + pending + ' awaiting results. W-L omits pushes and neutral predictions. MAE is mean absolute error; Brier measures probability error.</p></section>';
+      var c = (p.clv || {})[sport];
+      html += '<h2>Closing line value</h2><section class="card"><p class="section-note">Price flags compared with a later no-vig consensus observed within 60 minutes before kickoff, not an official closing price. Same-line price and line movement are counted separately.</p>';
+      html += c && c.n ? '<div class="kpi three">' + kpi("Same-line sample",c.n) + kpi("Positive CLV",pct(c.positive/c.n)) + kpi("Mean CLV",signedPct(c.mean)) + '</div>' : '<p class="muted small">No qualifying same-line closing comparisons yet.</p>';
+      if (c && c.moved_n) html += '<p>Favorable line movement: <b>' + c.moved_positive + '/' + c.moved_n + '</b></p>';
+      html += '</section>';
+    }
+    var rows = "";
+    sports.forEach(function(s) {
+      var x = (prop && prop.by_sport || {})[s] || {};
+      Object.keys(x).sort().forEach(function(k) {
+        var r = x[k]; if (!r.n) return;
+        var a = r.model_abs/r.n, b = r.line_abs/r.n;
+        rows += '<tr><td>' + sportLabel(s) + ' ' + esc(statName(k)) + '</td><td>' + r.n + '</td><td class="' + (a < b ? "best" : "") + '">' + fixed(a,2) + '</td><td class="' + (b < a ? "best" : "") + '">' + fixed(b,2) + '</td></tr>';
+      });
+    });
+    html += '<h2>Player projection accuracy</h2><section class="card"><p class="section-note">Paired final player stats versus our last pregame projection and sportsbook line. Lower mean absolute error is better; categories use their own units.</p>' +
+      (rows ? '<div class="table-scroll"><table class="data"><thead><tr><th>Stat</th><th>N</th><th>Us MAE</th><th>Line MAE</th></tr></thead><tbody>' + rows + '</tbody></table></div>' : '<p class="muted small">Awaiting graded player projections.</p>') + '</section>';
+    return html;
+  }
+
+  function automationHealth() {
+    var meta = state.data.meta || {}, a = meta.automation || {}, age = snapshotAge(), p = state.data.performance;
+    var freshness = age == null ? "Unknown" : age < 30 ? "Fresh" : age < 90 ? "Older" : "Delayed";
+    var source = state.source === "live" ? "Live gateway" : state.source === "automation" ? "GitHub automation" : "Bundled fallback";
+    var rows = [["Source",source],["Model snapshot",formatET(meta.generated_at_et)],["Snapshot freshness",freshness + (age == null ? "" : " · " + Math.floor(age) + " min")],
+      ["Grading",a.grading || "Not reported"],["Game ledger",p ? formatET(p.updated_at) : "Awaiting first update"],
+      ["Props ledger",state.propResults ? formatET(state.propResults.updated_at) : "Not loaded"]];
+    (a.feeds || []).forEach(function(f) { rows.push([sportLabel(f.sport) + (f.provider === "upcoming_schedule" ? " schedule" : " feed"), f.errors ? f.errors + " error(s)" : "No errors reported"]); });
+    return '<h2>Update health</h2><section class="card"><table class="data"><tbody>' + rows.map(function(r){return '<tr><td>' + esc(r[0]) + '</td><td>' + esc(r[1]) + '</td></tr>';}).join("") + '</tbody></table><p class="muted small">Snapshot age reflects successful publication, not website traffic. GitHub may run less frequently overnight. <a href="https://github.com/russthebus417/sports-projections-model/actions/workflows/free-projections.yml" target="_blank" rel="noopener noreferrer">View automated run history</a>.</p></section>';
+  }
+
   function renderResults() {
-    var sport = state.resultSport, all = allFinals(), list = all.filter(function (g) { return sport === "all" || g.sport === sport; }), html = "<h1>Results</h1>" + pagePills("result-sport", sport, true) + picksRecord(sport);
+    var sport = state.resultSport, all = allFinals(), list = all.filter(function (g) { return sport === "all" || g.sport === sport; }), html = "<h1>Results</h1>" + pagePills("result-sport", sport, true) + picksRecord(sport) + performancePanel(sport) + automationHealth();
     if (list.length) {
       html += '<h2>Our numbers against the line</h2><section class="card"><p class="section-note">Every finished game we still have, up to 10 days back.</p><div class="table-scroll"><table class="data"><thead><tr><th></th><th>Spread</th><th>Total</th><th>Winner</th></tr></thead><tbody>' + (sport === "all" ? SPORTS : [sport]).map(function (s) {
         var x = list.filter(function (g) { return g.sport === s; }), c = tally(x);
@@ -1329,7 +1382,7 @@
     var a = sport === "all" ? w.all : (w.by_sport || {})[sport];
     if (a || sport === "all") rows.push(["Better prices", a || { w: 0, l: 0, p: 0, units: 0 }]);
     if (!rows.length) return "";
-    if (R) Object.keys(R.games).forEach(function (k) { if (sport === "all" || k.split(":")[0] === sport) (R.games[k].top || []).forEach(function (t) { if (t.status) done.push([R.games[k].start, topLine(t), t.price, num(t.result) ? "He finished with " + t.result : "He didn't play", t.status]); }); });
+    if (R) { var archived = Object.assign({}, R.games, R.graded_picks || {}); Object.keys(archived).forEach(function (k) { if (sport === "all" || k.split(":")[0] === sport) (archived[k].top || []).forEach(function (t) { if (t.status) done.push([archived[k].start, topLine(t), t.price, num(t.result) ? "He finished with " + t.result : "He didn't play", t.status]); }); }); }
     (w.latest || []).forEach(function (b) { if (/^[WLP]$/.test(b.status) && (sport === "all" || b.sport === sport)) done.push([b.start_utc, pickName(b), b.price, b.score || "", b.status]); });
     done.sort(function (x, y) { return String(y[0]).localeCompare(String(x[0])); });
     var total = rows.reduce(function (t, x) { return t + x[1].w + x[1].l + x[1].p; }, 0);
@@ -1714,3 +1767,4 @@
   if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", boot);
   else boot();
 })();
+

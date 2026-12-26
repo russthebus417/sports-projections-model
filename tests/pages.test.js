@@ -148,6 +148,16 @@ const finished = (h, a) => game({start_utc: new Date(Date.now() - 4 * HOUR).toIS
   res.click({"data-act": "day", "data-id": shut[shut.length - 1].match(/day[\d-]+/g).pop(), "data-k": "1"}); assert.ok(res.html().includes('data-game="nfl:51"'));
   assert.match((await launch(snap([game()], []), {}, "#perf")).html(), /<h1>Results<\/h1>/);
 
+  const metric = {n: 20, w: 12, l: 8, model_error: 3.2, market_error: 4.5};
+  const lifetime = {games: 25, graded: 20, pending: 5, spread: metric, total: metric, winner: {...metric, model_error: .19, market_error: .22}};
+  const perf = await launch(snap([game()], [], {performance: {updated_at: new Date().toISOString(), sports: {nfl: {first:lifetime,last:lifetime}}, clv: {all: {n: 10, positive: 6, mean: .02, moved_n: 3, moved_positive: 2}}}}), {}, "#results");
+  assert.match(perf.html(), /Lifetime model performance/);
+  assert.match(perf.html(), /20 final games · 5 awaiting results/);
+  assert.match(perf.html(), /60.0%/);
+  assert.match(perf.html(), /Update health/);
+  perf.click({"data-act":"result-sport","data-k":"nhl"});
+  assert.match(perf.html(), /No paired final results yet/);
+
   // Bet logging is gone everywhere. Stored bets are left alone, and a break already started still counts.
   const mine = JSON.stringify([bet({book: "<img src=x>"})]);
   for (const h of ["", "#bets", "#props", "#results", "#stats", "#calc", "#audit"]) {
@@ -163,3 +173,4 @@ const finished = (h, a) => game({start_utc: new Date(Date.now() - 4 * HOUR).toIS
 
   console.log("Page tests passed: cards, results, sport tabs, badges, line comparison, changes, price watch, breaks, no bet logging.");
 })().catch(e => { console.error(e); process.exitCode = 1; });
+
