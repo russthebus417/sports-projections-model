@@ -961,7 +961,10 @@
   function topLine(x) { return x.player + " " + x.side + " " + lineFmt(x.line) + " " + statName(x.stat); }
   function topItem(x, m, extra) {
     var n = m && (m.l10 || []).length, over = m ? hits(m) : 0, side = m ? (m.l10 || []).filter(function (v) { return x.side === "under" ? v < x.line : v > x.line; }).length : 0;
-    return '<li><span><b>' + esc(topLine(x)) + "</b><small>" + (extra || "") + "We project " + fixed(x.proj, 1) + (n ? " · " + (x.side === "under" ? "under" : "over") + " in " + side + " of last " + n : "") + (x.moved == null ? "" : ' · <span class="warn-text">' + (x.moved === "gone" ? "no longer listed" : "line is now " + lineFmt(x.moved)) + "</span>") + '</small></span><span class="top-price"><b>' + american(x.price) + "</b><small>" + esc(x.book) + "</small></span></li>";
+    var odds = americanToDecimal(x.price), odd = x.side === "under" ? x.proj > x.line : x.proj < x.line;
+    // A projection is an average. It can sit on the other side of the line when the odds, or a few huge games, are the reason.
+    var why = num(x.chance) && odds ? "We say " + pct(x.chance, 0) + ", odds need " + pct(1 / odds, 0) : odd ? "We project " + fixed(x.proj, 1) + ", lifted by a few big games" : "We project " + fixed(x.proj, 1);
+    return '<li><span><b>' + esc(topLine(x)) + "</b><small>" + (extra || "") + why + (n ? " · " + (x.side === "under" ? "under" : "over") + " in " + side + " of last " + n : "") + (x.moved == null ? "" : ' · <span class="warn-text">' + (x.moved === "gone" ? "no longer listed" : "line is now " + lineFmt(x.moved)) + "</span>") + '</small></span><span class="top-price"><b>' + american(x.price) + "</b><small>" + esc(x.book) + "</small></span></li>";
   }
   // Without tested picks, show the lines people look for first: passer, rusher and receiver, shooters, or scorers.
   function keyLines(g, all) {

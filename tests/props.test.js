@@ -58,11 +58,11 @@ async function launch(p, storage = {}, results = null, hash = "", teams = null) 
   assert.ok(a.html().includes("Over in 6 of last 10") && a.html().includes('class="l10"') && a.html().includes("isn't proven") && !a.html().includes("<b>One</b>"));
   a.click({"data-act": "pv-sport", "data-k": "nhl"}); assert.ok(a.html().includes("No NHL player lines right now"));
   const N = {generated_at: at(0), missing: [], games: {"nhl:7": {Shooter: {team: "TBL", stats: {sog: {line: 2.5, p_over: .5, n: 1, proj: 1.8, l10: [1, 2, 3, 1, 2], books: [{book: "DraftKings", line: 2.5, over: -110, under: 105}]}}}}, "nfl:8": {Passer: {team: "KC", sit: .5, stats: {pass_yds: {line: 240.5, p_over: .5, n: 1, proj: 251.4, books: [{book: "DraftKings", line: 240.5, over: -110, under: -110}]}}}}},
-    top: {"nhl:7": [{player: "Shooter", team: "TBL", stat: "sog", side: "under", line: 2.5, price: 105, book: "DraftKings", proj: 1.8, gap: .05}]}};
+    top: {"nhl:7": [{player: "Shooter", team: "TBL", stat: "sog", side: "under", line: 2.5, price: 105, book: "DraftKings", proj: 1.8, chance: .51, gap: .05}]}};
   const slateWas = dash.slate; dash.slate = [Object.assign(game("7", 3), {sport: "nhl"}), Object.assign(game("8", 3), {sport: "nfl"})];
   const recs = {games: {}, record: {w: 3, l: 1, p: 0, units: 1.9, by_sport: {nba: {w: 1, l: 1, p: 0, units: 0}, nhl: {w: 2, l: 0, p: 0, units: 1.9}}}};
   a = await launch(N, {}, recs, "#props"); a.click({"data-act": "pv-sport", "data-k": "nhl"});
-  assert.ok(a.html().includes("Shooter under 2.5 shots on goal") && a.html().includes("nearly always unders") && a.html().includes("Record so far: <b>2-0</b>"));
+  assert.ok(a.html().includes("Shooter under 2.5 shots on goal") && a.html().includes("We say 51%, odds need 49%") && a.html().includes("nearly always unders") && a.html().includes("Record so far: <b>2-0</b>"));
   a.click({"data-act": "pv-sport", "data-k": "nfl"}); assert.ok(a.html().includes("No top props for the NFL") && a.html().includes("we project 251.4") && a.html().includes("may sit out"));
   a = await launch(N, {}, recs, "#results"); assert.ok(a.html().includes("NBA 1-1, NHL 2-0")); dash.slate = slateWas;
   // With no tested pick, the card lists the best-known lines instead.
