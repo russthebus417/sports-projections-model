@@ -3,7 +3,7 @@ src=src.replace(/\}\)\(\);\s*$/,"globalThis.__s=state;})();");
 const app={innerHTML:""},up={textContent:""},ev={};let bytes=0,n=0,log=[];
 const document={readyState:"loading",hidden:false,activeElement:null,querySelector:s=>({"#app":app,"#updated":up})[s]||null,querySelectorAll:()=>[],getElementById:()=>null,addEventListener:(k,f)=>{ev[k]=f}};
 const ctx={document,window:{scrollTo(){}},location:{hash:""},history:{replaceState(){}},localStorage:{getItem:()=>null,setItem(){}},sessionStorage:{getItem:()=>"[]",setItem(){}},setInterval(){},setTimeout,clearTimeout,console,Date,Intl,
- fetch:async(u,o)=>{if(u.startsWith("./live-config"))return{ok:true,json:async()=>({automation_snapshot_url:"https://raw.githubusercontent.com/russthebus417/sports-projections-model/model-data/dashboard.json"})};if(u.startsWith("./"))return{ok:false,status:404};
+ fetch:async(u,o)=>{if(u.includes("live-config"))return{ok:true,json:async()=>({automation_snapshot_url:"https://raw.githubusercontent.com/russthebus417/sports-projections-model/model-data/dashboard.json"})};if(u.startsWith("./"))return{ok:false,status:404};
   const r=await fetch(u,{headers:{Origin:"https://russthebus417.github.io","User-Agent":"Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X) AppleWebKit/605.1.15 Version/18.0 Mobile/15E148 Safari/604.1"}});const t=await r.text();if(!u.includes("githubusercontent")){n++;bytes+=t.length;log.push(r.status+" "+(r.headers.get("access-control-allow-origin")||"none"))}
   if(u.includes("dashboard.json"))ctx.raw=t;if(u.includes("/props.json"))ctx.rawp=t;return{ok:r.ok,status:r.status,json:async()=>JSON.parse(t)}}};
 vm.createContext(ctx);vm.runInContext(src,ctx);const t0=Date.now();ev.DOMContentLoaded();
