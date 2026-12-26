@@ -1,11 +1,10 @@
 import json
+from datetime import datetime, timedelta, timezone
+import props
 from data import espn
-for sp, e in (("nba", "401909099"), ("nfl", "401873142")):
-    s = espn.summary(sp, e); b = s["boxscore"]
-    print("PROP", sp, list(s), json.dumps(s["header"]["competitions"][0]["status"])[:300])
-    for t in b["players"]:
-        print("PROP team", t["team"]["abbreviation"], len(t["statistics"]))
-        for g in t["statistics"]:
-            print("PROP  group", g.get("name"), g.get("labels"), g.get("keys"), len(g["athletes"]))
-            for a in g["athletes"][:2] + [x for x in g["athletes"] if x.get("didNotPlay")][:2] + [x for x in g["athletes"] if not x.get("stats")][:2]:
-                print("PROP   ", json.dumps({**a, "athlete": a["athlete"].get("displayName")})[:330])
+off = json.load(open("research/offered.json")); now = datetime.now(timezone.utc)
+T = {"nba:401909099": "2026-12-25T22:00:00Z", "nba:401909100": "2026-12-26T01:00:00Z", "nfl:401873143": "2026-12-26T01:15:00Z", "nba:401909101": "2026-12-26T03:30:00Z"}
+saved = {"games": {k: {"start": T[k], "final": None, "players": {n: {"team": t, "close": {}} for n, t in v.items()}} for k, v in off.items()}}
+r = props.update_results(saved, {"games": {}}, {}, now, espn.summary)
+for k, g in r["games"].items(): print("PROP", k, json.dumps(g["final"]))
+# every player with a prop line in the current NFL week, against a final box score of the same week
