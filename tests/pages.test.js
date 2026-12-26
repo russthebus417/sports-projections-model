@@ -101,10 +101,10 @@ const finished = (h, a) => game({start_utc: new Date(Date.now() - 4 * HOUR).toIS
   // Upcoming cards: best price per side, our number above the market's, and the opening line only if it moved.
   const upCard = async o => openGame(await launch(snap([game(o)], [])), "nfl:1");
   let uc = await upCard({movement: {spread_open: -2.5, spread_now: -3.5, total_open: 45.5, total_now: 45.5}});
-  assert.match(uc, /<b>−3\.5<\/b><small>-105/); assert.match(uc, /Our number<\/th><td>CHI −4<\/td><td>44<\/td><td>CHI 60%/);
+  assert.match(uc, /<b>−3\.5<\/b><small>-105/); assert.match(uc, /Our model<\/th><td>CHI −4<\/td><td>44<\/td><td>CHI 60%/);
   assert.match(uc, /Line now<\/th><td>CHI −3\.5<\/td><td>45\.5<\/td><td>CHI 58%/); assert.match(uc, /Opened<\/th><td>CHI −2\.5/);
   assert.doesNotMatch(await upCard({}), /Opened/);
-  assert.match(await upCard({markets: []}), /Our number<\/th><td>CHI −4/);
+  assert.match(await upCard({markets: []}), /Our model<\/th><td>CHI −4/);
 
   // Finished cards: score, our score, what covered, and whether our side won. We had CHI by 4 and 44 against −3.5 and 45.5.
   const fin = async (h, a) => openGame(await launch(snap([finished(h, a)], [])), "nfl:1");
@@ -118,10 +118,10 @@ const finished = (h, a) => game({start_utc: new Date(Date.now() - 4 * HOUR).toIS
 
   // The board shows line, our number, score and marks without opening anything.
   let bd = (await launch(snap([game()], []))).html();
-  assert.match(bd, /<b>CHI −3\.5<\/b><b>45\.5<\/b><\/span><span class="cell us"><b>CHI −4<\/b><b>44<\/b>/); assert.doesNotMatch(bd, /row-detail/);
+  assert.match(bd, /<b>CHI −4<\/b><b>44<\/b><\/span><span class="cell us"><b>CHI −3\.5<\/b><b>45\.5<\/b>/); assert.doesNotMatch(bd, /row-detail/);
   bd = (await launch(snap([finished(27, 20)], []))).html();
   assert.match(bd, /score second"><b>20<\/b><b>27<\/b>/); assert.equal(bd.match(/class="mark hit"/g).length, 2); assert.equal(bd.match(/class="mark miss"/g).length, 1);
-  assert.match((await launch(snap([game()], []))).html(), /No plays right now/);
+  assert.match((await launch(snap([game()], []))).html(), /No tested plays right now/);
 
   // Early NBA totals: only while a book still has the opening number at a fair price.
   const nba = (o = {}) => { const p = Object.assign({ours: 228, open: 233.5, line: 233.5, price: -110}, o), q = (book, line, a, b) => ({book, a: {line, price: a}, b: {line, price: b}, stale: false});

@@ -53,7 +53,7 @@ async function launch(p, storage = {}, results = null, hash = "", teams = null) 
   P.top = {"nba:1": [{player: star, team: "DEN", stat: "pts", side: "over", line: 27.5, price: 102, book: "FanDuel", proj: 31.2, gap: .08}]};
   const teams = {generated_at: "x", sports: {nba: {teams: [{abbr: "DEN", record: "20-10", win_pct: .667, home: "12-3", road: "8-7", last10: "7-3", streak: "W2", scored: 116.1, allowed: 114.9}, {abbr: "GS", record: "15-15", win_pct: .5, home: "9-6", road: "6-9", last10: "4-6", streak: "L2", scored: 118.2, allowed: 113.7}]}}};
   a = await launch(P, {}, null, "", teams);
-  assert.match(a.html(), /<h1>1 play worth a look<\/h1>/); assert.match(a.html(), /<em>1 play<\/em>/);
+  assert.match(a.html(), /<h1>Game projections<\/h1>/); assert.match(a.html(), /<em>1 play<\/em>/);
   assert.match(a.html(), /<strong>Star &lt;b&gt;One&lt;\/b&gt;<\/strong><span class="slip-pick">Over 27\.5 points<\/span>.*We project 31\.2 against a line of 27\.5\..*<b>\+102<\/b><span>FanDuel<\/span><small>\+102 or better</);
   const slipId = {"data-act": "open", "data-id": "s:nba:1:" + star + ":pts"};
   a.click(slipId); assert.ok(a.html().includes("Over in 6 of his last 10.") && a.html().includes('class="l10"') && a.html().includes("isn&#39;t proven") && !a.html().includes("<b>One</b>"));
@@ -69,7 +69,7 @@ async function launch(p, storage = {}, results = null, hash = "", teams = null) 
   mb.click({"data-act": "book", "data-k": "FanDuel"}); assert.deepEqual(slips(mb), ["+102 FanDuel"]); mb.click({"data-act": "book", "data-k": ""}); assert.match(mb.html(), /Showing prices from every sportsbook/);
   mb = await launch(P, {spm_books_v1: JSON.stringify(["Caesars", "<script>"])}); assert.match(mb.html(), /<b>Caesars<\/b>/); assert.doesNotMatch(mb.html(), /<script>/);
   // A play goes away when its prices are old, its floor isn't met, or the player's line is gone.
-  const gone = async change => { const Q = JSON.parse(JSON.stringify(P)); change(Q); const x = await launch(Q); assert.match(x.html(), /No plays right now/); assert.doesNotMatch(x.html(), /class="slip"/); return x.html(); };
+  const gone = async change => { const Q = JSON.parse(JSON.stringify(P)); change(Q); const x = await launch(Q); assert.match(x.html(), /No tested plays right now|too old to trust/); assert.doesNotMatch(x.html(), /class="slip"/); return x.html(); };
   assert.match(await gone(Q => { Q.generated_at = at(-2); }), /too old to trust/);
   await gone(Q => { Q.top["nba:1"][0].floor = 2.1; }); await gone(Q => { delete Q.games["nba:1"][star].stats.pts; });
   a.click({"data-act": "toggle", "data-id": id}); assert.ok(a.html().includes("<small>20-10</small>"));
