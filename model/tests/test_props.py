@@ -71,6 +71,50 @@ class PropTests(unittest.TestCase):
         self.assertEqual(out["missing"], ["nba reb", "nba projections"])
         self.assertIn("pts", row["stats"]); self.assertNotIn("reb", row["stats"]); self.assertNotIn("minutes", row)
 
+    def summary(self, sport, event, final=True):
+        head = {"competitions": [{"status": {"type": {"name": "STATUS_FINAL" if final else "STATUS_IN_PROGRESS", "completed": final}}}]}
+        a = lambda n, *s, **k: {"athlete": {"displayName": n}, "stats": list(s), **k}
+        if sport == "nba":
+            groups = [{"labels": ["MIN", "PTS", "3PT", "REB", "AST"], "athletes": [a("Nicolas Claxton Jr.", "30", "11", "1-4", "9", "2"), a("Bench Guy", didNotPlay=True)]}]
+        else:
+            groups = [{"name": "rushing", "labels": ["CAR", "YDS", "TD"], "athletes": [a("Back One", "9", "-3", "1")]},
+                      {"name": "receiving", "labels": ["REC", "YDS", "TD"], "athletes": [a("Wide Out", "4", "61", "1")]},
+                      {"name": "kickReturns", "labels": ["NO", "YDS", "TD"], "athletes": [a("Wide Out", "2", "50", "0")]}]
+        return {"header": head, "boxscore": {"players": [{"team": {"abbreviation": "GS"}, "statistics": groups}]}}
+
+    def test_box_scores(self):
+        box = props.box_score("nba", self.summary("nba", "1"))
+        self.assertEqual(box[("GSW", "nicolas claxton")], {"pts": 11, "reb": 9, "ast": 2, "fg3m": 1, "pra": 22})
+        self.assertIsNone(box[("GSW", "bench guy")])
+        nfl = props.box_score("nfl", self.summary("nfl", "1"))
+        self.assertEqual(nfl[("GS", "back one")], {"pass_yds": 0, "pass_tds": 0, "rush_yds": -3, "rec": 0, "rec_yds": 0})
+        self.assertEqual(nfl[("GS", "wide out")]["rec_yds"], 61)      # return yards don't count
+        self.assertIsNone(props.box_score("nba", self.summary("nba", "1", final=False)))
+        self.assertEqual(props.find_player(box, "Nic Claxton", "GSW"), ("GSW", "nicolas claxton"))
+        self.assertIsNone(props.find_player(box, "Nic Claxton", "SAS"))
+        two = {("BUF", "josh allen"): {}, ("JAX", "josh allen"): {}}
+        self.assertEqual(props.find_player(two, "Josh Allen", "BUF"), ("BUF", "josh allen"))
+        self.assertIsNone(props.find_player(two, "Josh Allen", None))
+
+    def test_results_file(self):
+        row = lambda line: {"team": "GSW", "stats": {"pts": {"line": line, "p_over": 0.5}}}
+        board = lambda line: {"games": {"nba:9": {"Nic Claxton": row(line), "Bench Guy": row(2.5), "Nobody": row(1.5)}}}
+        def go(saved, b, now, get):
+            with contextlib.redirect_stdout(io.StringIO()):
+                return props.update_results(saved, b, DASH, now, get)
+        never = lambda *a: self.fail("fetched before the game could be over")
+        r = go({}, board(10.5), NOW, never)
+        r = go(r, board(11.5), NOW + timedelta(hours=1), never)
+        self.assertEqual(r["games"]["nba:9"]["players"]["Nic Claxton"]["close"], {"pts": [11.5, 0.5]})
+        def down(*a): raise RuntimeError("down")
+        late, empty = START + timedelta(hours=3), {"games": {}}
+        self.assertIsNone(go(r, empty, late, down)["games"]["nba:9"]["final"])
+        self.assertIsNone(go(r, empty, late, lambda s, e: self.summary(s, e, final=False))["games"]["nba:9"]["final"])
+        final = go(r, empty, late, self.summary)["games"]["nba:9"]["final"]
+        self.assertEqual((final["Nic Claxton"]["pts"], final["Bench Guy"], "Nobody" in final), (11, "dnp", False))
+        go(r, empty, late, never)                                      # graded once
+        self.assertEqual(go(r, empty, START + timedelta(days=15), never)["games"], {})
+
     def test_prob_over_matches_simulation_basics(self):
         self.assertGreater(P.prob_over(28, 0.14, 24.5), 0.5)
         self.assertLess(P.prob_over(20, 0.14, 24.5), 0.4)

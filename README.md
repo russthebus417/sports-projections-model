@@ -25,14 +25,14 @@ Live site: https://russthebus417.github.io/sports-projections-model/
 - **Best estimate.** Game cards lead with the market moved toward the model by `model_weight_w`, which is mostly 0. The model's own numbers are shown beside the market.
 - **Next test.** `prices/` on the `model-data` branch now keeps a history of fair prices, the model's view and injury news through the day, to test the model against earlier lines.
 - **Price watch.** Betting the one side per market where a book pays 1–5% more than at least two others suggest (odds up to +200) returned +2.1% over 1,015 bets, 90% interval −3.5% to +8.4%. The latest 225 returned −2.5%. It is labeled as unproven and is for paper tracking. NFL price history was too thin to test.
-- **Player props.** On 40,354 NBA props after 2026-03-16 our projections were less accurate than the books' lines on all five stats, so they are shown for context and never pick bets. Blending them in gave no reliable gain. Taking a price 1–5% better than at least two other books suggest returned −0.2% over 4,041 props since 2024 (90% interval −3.1% to +2.5%), against −4.4% when the best price was still below fair. NFL props show prices only.
+- **Player props.** On 40,354 NBA props after 2026-03-16 our projections called over or under less accurately than the books' lines on all five stats, so they are shown for context and never pick bets. Blending them in gave no reliable gain. Taking a price 1–5% better than at least two other books suggest returned −0.2% over 4,041 props since 2024 (90% interval −3.1% to +2.5%), against −4.4% when the best price was still below fair. NFL props show prices only.
 - Prices in the study are the last stored pregame prices, which may differ from what was available.
 
 ### Automatic price-watch record
 
 After each run, `model/price_watch.py` logs every new flag at the first price seen, grades it from the final score and compares it with the last pregame price. The full record is `price_watch.json` on the `model-data` branch. Each game day's last pregame prices from every book, all sports, are in `prices/`.
 
-`model/props.py` then writes `props.json`: NBA and NFL player lines from five books, plus NBA projections from `model/models/nba_props.py`. If it fails, the last file stays up and the rest of the update continues.
+`model/props.py` then writes `props.json`: NBA and NFL player lines from five books, plus NBA projections from `model/models/nba_props.py`. It also keeps `prop_results.json`, with each offered player's last pregame line and final stats for 14 days, so the app can grade logged props. If it fails, the last file stays up and the rest of the update continues.
 
 ### Phone alerts
 
