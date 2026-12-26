@@ -12,7 +12,7 @@ J = lambda *a: print("PROP", *[json.dumps(x) if isinstance(x, (dict, list)) else
 def roi(b, tag):
     if len(b) < 25: return J(tag, len(b))
     J(tag, len(b), "won", round(float(b.win.mean()), 3), "expected", round(float(b.pm.mean()), 3), "return", round(float(b.ret.mean()), 4), boot(b.ret.values, b.date.values))
-for sport, mk, F in (("nfl", nfl_features, K.NFL_FEATURES), ("nhl", nhl_features, K.NHL_FEATURES)):
+for sport, mk, F in (("nhl", nhl_features, K.NHL_FEATURES),):
     d = mk().reset_index(drop=True); P = fit_all(d, F, split(sport, d))
     q = pd.read_csv(f"research/data/props_{sport}.csv.gz"); q = q[q.book.isin(BOOKS)]
     if sport == "nfl": q = q[~((q.season == 2026) & (q.week >= 16))]
@@ -64,6 +64,9 @@ for sport, mk, F in (("nfl", nfl_features, K.NFL_FEATURES), ("nhl", nhl_features
         for lab, z in (("fit", S[S.tr]), ("test", S[~S.tr])):
             for th in (.0, .01, .02, .03):
                 t = z[(z.stat == "sog") & (z.ev1 > th) & (z.o <= 4)].sort_values("ev1", ascending=False).drop_duplicates(["ev", "pid"]).groupby("ev").head(3); roi(t, f"SITE sog top3 {lab} ev>{th}")
+                if th == .02:
+                    J("quantiles", lab, t.ev1.quantile([.2, .4, .6, .8]).round(4).tolist())
+                    for lo, hi in ((.02, .03), (.03, .04), (.04, .06), (.06, 9)): roi(t[(t.ev1 >= lo) & (t.ev1 < hi)], f"STRENGTH {lab} {lo}..{hi}")
                 if th == .02: roi(t[t.over], f"SITE   overs {lab}"); roi(t[~t.over], f"SITE   unders {lab}"); roi(t[t.n >= 2], f"SITE   2+ books {lab}"); roi(t[t.n == 1], f"SITE   1 book {lab}")
     for lab, z in (("fit", S[S.tr]), ("test", S[~S.tr])):
         J(sport, lab, "books at line", z.n.value_counts().sort_index().to_dict()); roi(z, f"{sport} {lab} every side at best price"); r = z[z.o.between(1.6, 2.6) & (z.gap > .03) & (z.price > -.01)]
