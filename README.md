@@ -11,7 +11,7 @@ Live site: https://russthebus417.github.io/sports-projections-model/
 - **Today** — plays first: each is a slip with the pick, the best odds, the book, and the worst odds still worth taking. A play disappears if its line moves, its price drops too far or the prices are over 90 minutes old. Below that, one board per status (live, upcoming, final). Tap a game for odds, players, every book and stats.
 - **Props** — NBA, NFL and NHL plays, then every player line with our projection, last 10 games and each book's price.
 - **Results** — the record of every play, our numbers against the line, and every finished game from the last 10 days.
-- **Stats** — standings, scoring and home/road records, plus the odds calculator.
+- **Stats** — standings, plus the odds calculator. Tap a team for its page: next game, what stands out lately, records against the spread and total (season, recent, home, road, favorite, underdog), player trends with last-20 charts and today's lines, and every game. Built by `model/team_pages.py` into `teams/*.json`; closing lines fill in over the first few updates.
 
 Light and dark follow the phone's setting. The typeface is Archivo (`fonts/`, SIL Open Font License).
 

@@ -1,0 +1,184 @@
+"""Team pages: every game with its closing line, and each regular player's recent games. Writes one file per sport.
+
+Game rows, oldest first: [date, opponent, home 1/0, scored, allowed, spread, total, moneyline]. The spread is from this
+team's side (-4 = favoured by 4). Players: {name, pos, gp, last, stats: {stat: [season average, [last 20 games, oldest first]]}}.
+Lines already saved are kept, and at most MAX_DAYS missing days are looked up per run.
+"""
+from __future__ import annotations
+
+import argparse
+import io
+import json
+from datetime import datetime, timedelta, timezone
+from pathlib import Path
+from zoneinfo import ZoneInfo
+
+import pandas as pd
+
+import config
+from data import advanced, http
+from price_watch import write
+
+ET, MAX_DAYS, KEEP = ZoneInfo(config.LOCAL_TZ), 45, 20
+STATS = {"nba": {"min": "min", "pts": "pts", "reb": "reb", "ast": "ast", "fg3m": "fg3m"},
+         "nhl": {"toi": "toi_min", "sog": "shots_on_goal", "hpts": "points", "hg": "goals", "hast": "assists"},
+         "nfl": {"pass_yds": "passing_yards", "pass_tds": "passing_tds", "rush_yds": "rushing_yards", "tgt": "targets", "rec": "receptions", "rec_yds": "receiving_yards"}}
+FLOOR = {"pass_yds": 40, "pass_tds": .3, "rush_yds": 8, "tgt": 1.5, "rec": 1, "rec_yds": 10}   # NFL: skip stats a player barely has
+
+
+def norm(sport: str, abbr: str) -> str:
+    from backtest.historical_data import norm_team
+    return norm_team(sport, abbr)
+
+
+def season_of(sport: str, day) -> int:
+    if sport == "nfl": return day.year - (day.month < 8)
+    if sport == "mlb": return day.year - (day.month < 3)
+    return day.year + (day.month >= 9)
+
+
+def results(sport: str, season: int) -> list[tuple]:
+    """(date, away, home, away score, home score, home spread, total, away price, home price) for finished games."""
+    n = lambda a: norm(sport, str(a)); num = lambda v: None if pd.isna(v) else float(v)
+    if sport == "nfl":
+        g = advanced.nflverse_games(); g = g[(g["season"] == season) & g["home_score"].notna()]
+        return [(r.gameday, n(r.away_team), n(r.home_team), int(r.away_score), int(r.home_score), None if pd.isna(r.spread_line) else -float(r.spread_line),
+                 num(r.total_line), num(r.away_moneyline), num(r.home_moneyline)) for r in g.itertuples()]
+    if sport == "nba":
+        t = advanced.nba_season_logs(season)[0]; t = t[t["season_type"].astype(str).str.contains("regular|playoff|playin|play-in", case=False)]
+        home, out = {}, []
+        for r in t[t["matchup"].str.contains("vs.", regex=False)].itertuples(): home[r.game_id] = r
+        for a in t[t["matchup"].str.contains(" @ ", regex=False)].itertuples():
+            h = home.get(a.game_id)
+            if h is not None: out.append((str(a.game_date)[:10], n(a.team_abbreviation), n(h.team_abbreviation), int(a.pts), int(h.pts), None, None, None, None))
+        return out
+    from backtest import historical_data as H
+    if sport == "nhl":
+        s = pd.read_csv(io.BytesIO(http.get(H.SDV_NHL_SCHEDULE.format(season=season), as_json=False, cache_seconds=3600)), low_memory=False)
+        s = s[s["game_type"].astype(str).isin(["R", "P", "2", "3"]) & s["home_score"].notna() & s["game_state"].astype(str).isin(["OFF", "FINAL"])]
+        return [(str(r.game_date)[:10], n(r.away_team_abbr), n(r.home_team_abbr), int(r.away_score), int(r.home_score), None, None, None, None) for r in s.itertuples()]
+    s = H.load_multiseason_mlb((season,))
+    return [(str(r.game_date)[:10], n(r.away_abbr), n(r.home_abbr), int(r.away_score), int(r.home_score), None, None, None, None) for r in s.itertuples()]
+
+
+def board_results(sport: str, dash: dict) -> list[tuple]:
+    """Finished games on our own board. These arrive a day or two before the public logs do."""
+    out = []
+    for g in (dash.get("recent") or []) + (dash.get("slate") or []):
+        if g.get("sport") != sport or not g.get("result"): continue
+        day = datetime.fromisoformat(g["start_utc"].replace("Z", "+00:00")).astimezone(ET).date().isoformat()
+        line = {m["market"]: (m.get("consensus") or {}).get("line") for m in g.get("markets") or []}
+        out.append((day, norm(sport, g["away"]["abbr"]), norm(sport, g["home"]["abbr"]), g["result"]["away_score"], g["result"]["home_score"], line.get("spread"), line.get("total"), None, None))
+    return out
+
+
+def closing(sport: str, days: list[str]) -> dict:
+    from backtest import historical_data as H
+    got = H.fetch_action_network_dates(sport, days) if days else {}
+    return {k: (o.get("spread_home"), o.get("total"), o.get("ml_away"), o.get("ml_home")) for k, o in got.items()}
+
+
+def games(sport: str, rows: list[tuple], saved: dict, today: str, lines=closing) -> dict[str, list]:
+    """{team: rows}. A second game between the same teams on one day keeps its score but gets no line."""
+    have = {}
+    for team, t in (saved or {}).items():
+        for d, opp, home, _, _, sp, tot, ml in t.get("games") or []:
+            if home: have.setdefault((d, opp, team), {}).update(spread=sp, total=tot, mh=ml)
+            else: have.setdefault((d, team, opp), {}).update(ma=ml)
+    count = {}
+    for r in rows: count[r[:3]] = count.get(r[:3], 0) + 1
+    missing = sorted({r[0] for r in rows if r[6] is None and have.get(r[:3], {}).get("total") is None and r[0] < today}, reverse=True)[:MAX_DAYS]
+    new, out = lines(sport, missing), {}
+    for d, a, h, sa, sh, sp, tot, ma, mh in sorted(rows, key=lambda r: r[0]):
+        k = (d, a, h)
+        if count[k] == 1:
+            old, n = have.get(k, {}), new.get(k) or (None,) * 4
+            pick = lambda *v: next((x for x in v if x is not None), None)
+            sp, tot, ma, mh = pick(n[0], old.get("spread"), sp), pick(n[1], old.get("total"), tot), pick(n[2], old.get("ma"), ma), pick(n[3], old.get("mh"), mh)
+        else: sp = tot = ma = mh = None
+        i = lambda x: None if x is None else int(x)
+        out.setdefault(h, []).append([d, a, 1, sh, sa, sp, tot, i(mh)])
+        out.setdefault(a, []).append([d, h, 0, sa, sh, None if sp is None else 0.0 - sp, tot, i(ma)])
+    return out
+
+
+def player_rows(sport: str, season: int) -> pd.DataFrame:
+    if sport == "nba":
+        t = advanced.nba_season_logs(season)[1]; t = t[~t["season_type"].astype(str).str.contains("pre|all", case=False)]
+        return t.rename(columns={"player_name": "name", "team_abbreviation": "team", "game_date": "when"}).assign(pos="")
+    if sport == "nhl":
+        t = advanced.nhl_skater_boxscores(season); m = t["toi"].astype(str).str.extract(r"(\d+):(\d+)").astype(float)
+        return t.assign(toi_min=(m[0] + m[1] / 60).round(1)).rename(columns={"player_name": "name", "team_abbrev": "team", "game_date": "when", "position": "pos"})
+    t = advanced.nflverse_player_week(season)
+    return t.rename(columns={"player_display_name": "name", "week": "when", "position": "pos"})
+
+
+def players(sport: str, t: pd.DataFrame, full_names: dict | None = None) -> dict[str, list]:
+    """Regulars on each player's current team who have played lately, most used first."""
+    cols, out = STATS[sport], {}
+    t = t.sort_values("when").copy(); t["team"] = t["team"].map(lambda x: norm(sport, str(x)))
+    for c in cols.values(): t[c] = pd.to_numeric(t[c], errors="coerce").fillna(0)
+    if sport == "nba": t = t[t["min"] > 0]
+    order = {x: i for i, x in enumerate(sorted(t["when"].unique()))}
+    recent = (lambda w: w >= t["when"].max() - 4) if sport == "nfl" else (lambda w: str(w)[:10] >= (datetime.fromisoformat(str(t["when"].max())[:10]) - timedelta(days=21)).date().isoformat())
+    for _, g in t.groupby("player_id", sort=False):
+        last = g.iloc[-1]
+        if len(g) < 3 or not recent(last["when"]): continue
+        stats = {}
+        for k, c in cols.items():
+            v = g[c]; avg = float(v.mean())
+            if sport == "nfl" and avg < FLOOR[k]: continue
+            stats[k] = [round(avg, 2), [round(float(x), 1) if k in ("min", "toi") else int(x) for x in v.tail(KEEP)]]
+        if not stats: continue
+        use = stats.get("min") or stats.get("toi"); use = use[0] if use else sum(stats[k][0] for k in ("pass_yds", "rush_yds", "rec_yds") if k in stats)
+        if (sport == "nba" and use < 10) or (sport == "nhl" and use < 9): continue
+        name = (full_names or {}).get((last["team"], str(last["name"])), str(last["name"]))
+        out.setdefault(last["team"], []).append((use, {"name": name, "pos": "" if pd.isna(last["pos"]) else str(last["pos"]), "gp": len(g), "last": str(last["when"])[:10], "stats": stats}))
+    return {k: [p for _, p in sorted(v, key=lambda x: -x[0])[:16]] for k, v in out.items()}
+
+
+def nhl_names(props: dict) -> dict:
+    """The NHL logs shorten first names. Sportsbook lists have them in full."""
+    out = {}
+    for key, rows in (props.get("games") or {}).items():
+        if key.startswith("nhl:"):
+            for name, r in rows.items():
+                first, _, rest = name.partition(" ")
+                k = (norm("nhl", str(r.get("team"))), f"{first[:1]}. {rest}"); out[k] = None if k in out and out[k] != name else name
+    return {k: v for k, v in out.items() if v}
+
+
+def build(sport: str, espn: list[str], dash: dict, saved: dict, names: dict, now: datetime) -> dict:
+    day = now.astimezone(ET).date(); season = season_of(sport, day); back = {norm(sport, a): a for a in espn}
+    old = {norm(sport, k): {**v, "games": [[g[0], norm(sport, g[1]), *g[2:]] for g in v.get("games") or []]} for k, v in (saved.get("teams") or {}).items()} if saved.get("season") == season else {}
+    rows = {r[:3] + r[3:5]: r for r in board_results(sport, dash)}      # the public logs win where both have a game
+    rows.update({r[:3] + r[3:5]: r for r in results(sport, season)})
+    g = games(sport, list(rows.values()), old, day.isoformat())
+    p, through = {}, None
+    if sport in STATS:
+        t = player_rows(sport, season); p = players(sport, t, names)
+        through = f"Week {int(t['when'].max())}" if sport == "nfl" else str(t["when"].max())[:10]
+    return {"season": season, "players_through": through,
+            "teams": {back[k]: {"games": [[x[0], back.get(x[1], x[1]), *x[2:]] for x in v], "players": p.get(k, [])} for k, v in sorted(g.items()) if k in back}}
+
+
+def main(argv=None) -> None:
+    ap = argparse.ArgumentParser()
+    for a in ("--teams", "--dashboard", "--props", "--out"): ap.add_argument(a, type=Path, required=True)
+    args = ap.parse_args(argv); load = lambda p: json.loads(p.read_text()) if p.exists() else {}
+    standings, dash, names, now = load(args.teams), load(args.dashboard), nhl_names(load(args.props)), datetime.now(timezone.utc)
+    for sport in ("nfl", "nba", "nhl", "mlb"):
+        try:
+            f = args.out / f"{sport}.json"; saved = load(f); espn = [t["abbr"] for t in standings["sports"][sport]["teams"]]
+            page = build(sport, espn, dash, saved, names, now)
+            if len(page["teams"]) < len(espn) * 0.8: raise RuntimeError(f"only {len(page['teams'])} teams")
+            if {k: v for k, v in saved.items() if k != "generated_at"} != page:     # no commit when nothing changed
+                write(f, {"generated_at": now.isoformat(timespec="seconds"), **page}, indent=None)
+            gs = [g for t in page["teams"].values() for g in t["games"]]
+            print(f"Team pages {sport}: {len(gs) // 2} games, {sum(g[6] is not None for g in gs) // 2} with lines, {sum(len(t['players']) for t in page['teams'].values())} players")
+        except Exception as e:   # keep the last good copy for this sport
+            print(f"WARNING: no {sport} team pages: {e!r}")
+
+
+if __name__ == "__main__":
+    main()

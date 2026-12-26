@@ -26,19 +26,19 @@ const signal = (o = {}) => Object.assign({sport: "nfl", event_id: "1", matchup: 
 const snap = (slate, sigs, extra = {}) => Object.assign({meta: {schema_version: "v2.4", total_probability_order: "over_under", generated_at_et: new Date().toISOString(), date: "2026-12-25"},
   slate, consolidated_discrepancies: sigs, upcoming: []}, extra);
 
-async function launch(data, storage = {}, hash = "", tree = []) {
+async function launch(data, storage = {}, hash = "", tree = [], files = {}) {
   const app = {innerHTML: ""}, events = {};
   let current = clone(data);
   const document = {readyState: "loading", hidden: false, activeElement: null, querySelector: s => s === "#app" ? app : null,
     querySelectorAll: () => [], getElementById: () => null, addEventListener: (k, f) => { events[k] = f; }};
   vm.runInNewContext(source, {document, window: {scrollTo() {}}, location: {hash}, history: {replaceState() {}},
     localStorage: {getItem: k => storage[k] || null, setItem: (k, v) => { storage[k] = v; }},
-    fetch: async url => ({ok: true, json: async () => url.includes("dashboard") ? clone(current) : {sports: {}}}),
+    fetch: async url => ({ok: true, json: async () => { const f = Object.keys(files).find(k => url.includes(k)); return f ? clone(files[f]) : url.includes("dashboard") ? clone(current) : {sports: {}}; }}),
     sessionStorage: {getItem: () => JSON.stringify(tree), setItem() {}}, setInterval() {}, setTimeout, clearTimeout, console, Date, Intl});
   events.DOMContentLoaded(); await settle(); await settle();
   const node = (a, value) => ({id: a.id || "", value, getAttribute: k => a[k] || null, classList: {contains: () => false}, closest() { return this; }});
   return {
-    html: () => app.innerHTML, storage, bets: () => JSON.parse(storage.spm_bets_v1 || "[]"),
+    wait: async () => { for (let i = 0; i < 6; i++) await settle(); }, html: () => app.innerHTML, storage, bets: () => JSON.parse(storage.spm_bets_v1 || "[]"),
     click: a => events.click({target: node(a)}),
     type: (k, v) => events.input({target: node({"data-act": "form-text", "data-k": k}, v)}),
     pick: (k, v) => events.change({target: node({"data-act": "form-pick", "data-k": k}, v)}),
@@ -122,6 +122,21 @@ const finished = (h, a) => game({start_utc: new Date(Date.now() - 4 * HOUR).toIS
   bd = (await launch(snap([finished(27, 20)], []))).html();
   assert.match(bd, /score second"><b>20<\/b><b>27<\/b>/); assert.equal(bd.match(/class="mark hit"/g).length, 2); assert.equal(bd.match(/class="mark miss"/g).length, 1);
   assert.match((await launch(snap([game()], []))).html(), /No plays right now/);
+
+  // Team pages: opened from the standings, with trends, splits, players and games.
+  const wk = i => new Date(Date.UTC(2026, 9, 1 + 7 * i)).toISOString().slice(0, 10);
+  const nfl = {season: 2026, players_through: "Week 12", teams: {CHI: {
+    games: Array.from({length: 12}, (_, i) => i < 7 ? [wk(i), "GB", 1, 17, 20, -3, 44.5, -150] : [wk(i), "DET", 0, 34, 20, 3.5, 44.5, 160]),
+    players: [{name: "Star <b>Wideout</b>", pos: "WR", gp: 12, last: "12", stats: {rec_yds: [50, [30, 30, 30, 30, 30, 30, 30, 90, 90, 90, 90, 60]]}}]}}};
+  const tm = await launch(snap([game()], []), {}, "#stats", [], {"live-config.json": {automation_snapshot_url: "https://raw.githubusercontent.com/russthebus417/sports-projections-model/model-data/dashboard.json"}, "teams.json": {generated_at: "x", sports: {nfl: {teams: [{abbr: "CHI", name: "Chicago Bears", record: "5-7", win_pct: .417, home: "0-7", road: "5-0", last10: null, streak: "W5", scored: 24.1, allowed: 20}]}}}, "teams/nfl.json": nfl});
+  await tm.wait(); tm.click({"data-act": "team-sport", "data-k": "nfl"}); assert.match(tm.html(), /data-act="team" data-k="nfl" data-id="CHI"/);
+  tm.click({"data-act": "team", "data-k": "nfl", "data-id": "CHI"}); await tm.wait();
+  const th = tm.html(); assert.match(th, /<h1>Chicago Bears<\/h1><p>5-7, won 5 straight\./); assert.match(th, /They beat the spread in 5 of their last 5, by 17\.5 points/);
+  assert.match(th, /Season<\/td><td>5-7<\/td><td>5-7<\/td><td>5-7</); assert.match(th, /Road<\/td><td>5-0<\/td><td>5-0<\/td><td>5-0</); assert.match(th, /Underdog<\/td><td>5-0/);
+  assert.match(th, /<h2>Next game<\/h2>.*data-game="nfl:1"/); assert.match(th, /Star &lt;b&gt;Wideout.*<b>50\.0<\/b><b>84\.0<\/b><span class="up">\+34\.0/); assert.match(th, /Heating up/); assert.match(th, /class="margins"/);
+  assert.match(th, /at DET<\/td><td><b class="up">W<\/b> 34-20<\/td><td>\+3\.5 <b class="up"/);
+  tm.click({"data-act": "view", "data-v": "stats"}); assert.match(tm.html(), /<h1>Team stats/);
+  const none = await launch(snap([game()], []), {}, "#team/nfl/CHI", [], {"live-config.json": {automation_snapshot_url: "https://raw.githubusercontent.com/russthebus417/sports-projections-model/model-data/dashboard.json"}}); await none.wait(); assert.match(none.html(), /couldn't load/);
 
   // Damaged data in one section never stops Results from opening.
   for (const bad of [{performance: {updated_at: "x"}}, {price_watch: {latest: [null], all: null}}]) {

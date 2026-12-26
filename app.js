@@ -33,7 +33,10 @@
     teams: null,
     live: { scores: {}, odds: {}, props: {}, at: {}, pulled: 0, busy: false, failed: "" },
     teamSport: "",
-    teamSort: "win_pct"
+    teamSort: "win_pct",
+    team: null,
+    teamFiles: {},
+    teamStat: {}
   };
 
 
@@ -581,7 +584,8 @@
     var low = g.sport === "nhl" || g.sport === "mlb" ? 2 : 1;
     function row(n, x, y) { return x == null && y == null ? "" : "<tr><th scope=\"row\">" + n + "</th><td>" + esc(x == null ? "—" : x) + "</td><td>" + esc(y == null ? "—" : y) + "</td></tr>"; }
     return '<h3>Team stats</h3><table class="odds matchup"><thead><tr><th></th><th scope="col">' + esc(g.away.abbr) + '</th><th scope="col">' + esc(g.home.abbr) + "</th></tr></thead><tbody>" + row("Record", a.record, h.record) + row(g.away.abbr + " road, " + g.home.abbr + " home", a.road, h.home) +
-      row("Last 10", a.last10, h.last10) + row("Streak", a.streak, h.streak) + row("Scored per game", fixed(a.scored, low), fixed(h.scored, low)) + row("Allowed per game", fixed(a.allowed, low), fixed(h.allowed, low)) + "</tbody></table>";
+      row("Last 10", a.last10, h.last10) + row("Streak", a.streak, h.streak) + row("Scored per game", fixed(a.scored, low), fixed(h.scored, low)) + row("Allowed per game", fixed(a.allowed, low), fixed(h.allowed, low)) + "</tbody></table>" +
+      '<p class="team-links">' + [g.away, g.home].map(function (t) { return '<button type="button" class="text-link" data-act="team" data-k="' + g.sport + '" data-id="' + esc(t.abbr) + '">' + esc(nick(g.sport, t)) + " trends</button>"; }).join("") + "</p>";
   }
 
   // The sportsbook layout: each team's best spread, total and moneyline, then our number under the market's.
@@ -974,12 +978,14 @@
   // Last ten games as bars, with the line drawn across.
   function lastTen(m) {
     var v = m.l10 || [];
-    if (v.length < 2) return "";
-    var top = Math.max.apply(null, v.concat([m.line])) || 1, W = 300, H = 74, w = W / v.length, y = function (x) { return 14 + (1 - Math.max(0, x) / top) * (H - 16); };
-    return '<svg class="l10" viewBox="0 0 ' + W + " " + H + '" role="img" aria-label="Last ' + v.length + " games, newest on the right: " + v.join(", ") + '">' + v.map(function (x, i) {
+    return v.length < 2 ? "" : barChart(v, m.line) + '<p class="muted small">Last ' + v.length + " games, newest on the right. The dashed line is " + lineFmt(m.line) + ".</p>";
+  }
+  function barChart(v, line) {
+    var top = Math.max.apply(null, v.concat([line])) || 1, W = 300, H = 74, w = W / v.length, pad = v.length > 12 ? 1.5 : 3, y = function (x) { return 14 + (1 - Math.max(0, x) / top) * (H - 16); };
+    return '<svg class="l10' + (v.length > 12 ? " many" : "") + '" viewBox="0 0 ' + W + " " + H + '" role="img" aria-label="Last ' + v.length + " games, newest on the right: " + v.join(", ") + '">' + v.map(function (x, i) {
       var h = Math.max(2, H - y(x));
-      return '<rect x="' + (i * w + 3).toFixed(1) + '" y="' + (H - h).toFixed(1) + '" width="' + (w - 6).toFixed(1) + '" height="' + h.toFixed(1) + '" rx="3" class="' + (x > m.line ? "over" : "under") + '"/><text x="' + (i * w + w / 2).toFixed(1) + '" y="' + (H - h - 4).toFixed(1) + '">' + x + "</text>";
-    }).join("") + '<line x1="0" x2="' + W + '" y1="' + y(m.line).toFixed(1) + '" y2="' + y(m.line).toFixed(1) + '"/></svg><p class="muted small">Last ' + v.length + " games, newest on the right. The dashed line is " + lineFmt(m.line) + ".</p>";
+      return '<rect x="' + (i * w + pad).toFixed(1) + '" y="' + (H - h).toFixed(1) + '" width="' + (w - 2 * pad).toFixed(1) + '" height="' + h.toFixed(1) + '" rx="' + (pad > 2 ? 3 : 2) + '" class="' + (x > line ? "over" : "under") + '"/><text x="' + (i * w + w / 2).toFixed(1) + '" y="' + (H - h - 4).toFixed(1) + '">' + Math.round(x) + "</text>";
+    }).join("") + '<line x1="0" x2="' + W + '" y1="' + y(line).toFixed(1) + '" y2="' + y(line).toFixed(1) + '"/></svg>';
   }
   function bookTable(m) {
     var o = propTop(m, "over"), u = propTop(m, "under");
@@ -1062,6 +1068,7 @@
   async function loadProps() {
     if (!state.automationUrl) return;
     loadExtra("prop_results.json", function (x) { if (!x.games || typeof x.games !== "object" || (state.propResults && state.propResults.updated_at === x.updated_at)) return false; state.propResults = x; return true; });
+    if (state.team) loadTeam(true);
     loadExtra("teams.json", function (x) { if (!x.sports || (state.teams && state.teams.generated_at === x.generated_at)) return false; state.teams = x; return true; });
     try {
       var p = await getJSON(state.automationUrl.replace("dashboard.json", "props.json"));
@@ -1078,7 +1085,9 @@
     var k = t.getAttribute("data-k"), id = t.getAttribute("data-id");
     if (act === "view") { setView(t.getAttribute("data-v")); return true; }
     if (act === "more") { state.open["m:" + id] = !state.open["m:" + id]; return true; }
-    if (act === "game-filter") { state.sport = t.getAttribute("data-sport"); state.scope = t.getAttribute("data-scope"); }
+    if (act === "team") { state.team = { sport: k, abbr: id }; loadTeam(); setView("team"); return true; }
+    if (act === "team-stat") state.teamStat[id] = k;
+    else if (act === "game-filter") { state.sport = t.getAttribute("data-sport"); state.scope = t.getAttribute("data-scope"); }
     else if (act === "open") state.open[id] = !state.open[id];
     else if (act === "props-all") state.open["pa:" + id] = !state.open["pa:" + id];
     else if (act === "prop-stat") state.propStat[id] = k;
@@ -1383,8 +1392,137 @@
     function head(key, label) { return '<th scope="col"><button type="button" data-act="team-sort" data-k="' + key + '" aria-pressed="' + (k === key) + '">' + label + (k === key ? " ▾" : "") + "</button></th>"; }
     return html + (s === "mlb" && (month >= 10 || month <= 1) ? '<p class="section-note">Offseason. These are last season\'s numbers.</p>' : "") + '<section class="card"><div class="table-scroll"><table class="data teams"><thead><tr><th scope="col">Team</th>' + head("win_pct", "W-L") + (ten ? head("last10", "Last 10") : "") + head("scored", "Scored") + head("allowed", "Allowed") + head("diff", "+/−") + '<th scope="col">Streak</th><th scope="col">Home</th><th scope="col">Road</th></tr></thead><tbody>' + rows.map(function (t) {
       var d = t.scored - t.allowed;
-      return '<tr><td><span class="teamname">' + teamBadge(s, t.abbr, true) + "</span></td><td>" + esc(t.record) + "</td>" + (ten ? "<td>" + esc(t.last10 || "—") + "</td>" : "") + "<td>" + fixed(t.scored, digits) + "</td><td>" + fixed(t.allowed, digits) + '</td><td class="' + (d > 0 ? "up" : d < 0 ? "down" : "") + '">' + (d > 0 ? "+" : "") + fixed(d, digits) + "</td><td>" + esc(t.streak || "—") + "</td><td>" + esc(t.home || "—") + "</td><td>" + esc(t.road || "—") + "</td></tr>";
-    }).join("") + '</tbody></table></div><p class="muted small">Scored and Allowed are per game. Tap a heading to sort. Swipe for home and road records.</p></section><p><button class="btn" type="button" data-act="view" data-v="calc">Open the odds calculator</button></p>';
+      return '<tr><td><button type="button" class="team-open" data-act="team" data-k="' + s + '" data-id="' + esc(t.abbr) + '" aria-label="Open ' + esc(t.name || t.abbr) + '">' + teamBadge(s, t.abbr, true) + "<b>" + esc(nick(s, t)) + "</b></button></td><td>" + esc(t.record) + "</td>" + (ten ? "<td>" + esc(t.last10 || "—") + "</td>" : "") + "<td>" + fixed(t.scored, digits) + "</td><td>" + fixed(t.allowed, digits) + '</td><td class="' + (d > 0 ? "up" : d < 0 ? "down" : "") + '">' + (d > 0 ? "+" : "") + fixed(d, digits) + "</td><td>" + esc(t.streak || "—") + "</td><td>" + esc(t.home || "—") + "</td><td>" + esc(t.road || "—") + "</td></tr>";
+    }).join("") + '</tbody></table></div><p class="muted small">Tap a team for its trends, players and games. Tap a heading to sort. Scored and Allowed are per game.</p></section><p><button class="btn" type="button" data-act="view" data-v="calc">Open the odds calculator</button></p>';
+  }
+
+  // ---------- One team: trends, players, games ----------
+  // Game rows: [date, opponent, home, scored, allowed, spread for this team, total, moneyline].
+  var TEAM_STATS = { nba: [["pts", "Points"], ["reb", "Rebounds"], ["ast", "Assists"], ["fg3m", "Threes"], ["min", "Minutes"]],
+    nfl: [["pass_yds", "Pass yards"], ["pass_tds", "Pass TDs"], ["rush_yds", "Rush yards"], ["rec_yds", "Rec yards"], ["rec", "Catches"], ["tgt", "Targets"]],
+    nhl: [["sog", "Shots"], ["hpts", "Points"], ["hg", "Goals"], ["hast", "Assists"], ["toi", "Ice time"]] };
+  var TEAM_WORDS = { pts: "points", reb: "rebounds", ast: "assists", fg3m: "threes", min: "minutes", pass_yds: "passing yards", pass_tds: "passing TDs", rush_yds: "rushing yards", rec_yds: "receiving yards", rec: "catches", tgt: "targets", sog: "shots", hpts: "points", hg: "goals", hast: "assists", toi: "minutes" };
+  async function loadTeam(again) {
+    var sport = state.team.sport, now = Date.now(), had = state.teamFiles[sport];
+    if (!state.automationUrl || (had && (!again || now - had.at < 3e5)) || state.teamBusy) return;
+    state.teamBusy = true;
+    try {
+      var x = await getJSON(state.automationUrl.replace("dashboard.json", "teams/" + sport + ".json"));
+      if (x && x.teams) state.teamFiles[sport] = { at: now, data: x }; else if (!had) state.teamFiles[sport] = { at: now, data: null };
+    } catch (e) { if (!had) state.teamFiles[sport] = { at: now, data: null }; }
+    state.teamBusy = false;
+    if (state.view === "team") { if (editingField()) state.pendingLiveRender = true; else render(); }
+  }
+  function mean(v) { return v.length ? v.reduce(function (a, b) { return a + b; }, 0) / v.length : null; }
+  function teamSplit(list) {
+    var o = { n: list.length, w: 0, l: 0, t: 0, ats: [0, 0, 0], ou: [0, 0, 0], stake: 0, won: 0, edge: [] };
+    list.forEach(function (g) {
+      var m = g[3] - g[4], d = m + g[5], x = g[3] + g[4] - g[6], dec = num(g[7]) ? americanToDecimal(g[7]) : null;
+      if (m > 0) o.w++; else if (m < 0) o.l++; else o.t++;
+      if (num(g[5])) { o.ats[d > 0 ? 0 : d < 0 ? 1 : 2]++; o.edge.push(d); }
+      if (num(g[6])) o.ou[x > 0 ? 0 : x < 0 ? 1 : 2]++;
+      if (dec && m) { o.stake++; o.won += m > 0 ? dec - 1 : -1; }
+    });
+    o.pf = mean(list.map(function (g) { return g[3]; })); o.pa = mean(list.map(function (g) { return g[4]; }));
+    return o;
+  }
+  function wlp(a) { return a[0] + a[1] + a[2] ? a[0] + "-" + a[1] + (a[2] ? "-" + a[2] : "") : "–"; }
+  function points(sport) { return sport === "nfl" || sport === "nba"; }
+  function teamTrends(sport, list) {
+    var N = sport === "nfl" ? 5 : 10, need = sport === "nfl" ? 4 : 7, last = teamSplit(list.slice(-N)), all = teamSplit(list), out = [], big = { nfl: 5, nba: 4, nhl: 0.7, mlb: 1 }[sport], dg = points(sport) ? 1 : 2, unit = sport === "nhl" ? "goals" : sport === "mlb" ? "runs" : "points";
+    if (list.length < N + 3) return out;
+    if (points(sport) && last.ats[0] + last.ats[1] >= N - 2) {
+      if (last.ats[0] >= need) out.push(["Covering", "They beat the spread in " + last.ats[0] + " of their last " + N + ", by " + fixed(mean(last.edge), 1) + " points a game on average."]);
+      else if (last.ats[1] >= need) out.push(["Not covering", "They lost against the spread in " + last.ats[1] + " of their last " + N + "."]);
+    }
+    if (last.ou[0] >= need) out.push(["Overs", "The over hit in " + last.ou[0] + " of their last " + N + " games."]);
+    else if (last.ou[1] >= need) out.push(["Unders", "The under hit in " + last.ou[1] + " of their last " + N + " games."]);
+    var off = last.pf - all.pf, def = last.pa - all.pa;
+    if (Math.abs(off) >= big) out.push([off > 0 ? "Scoring up" : "Scoring down", fixed(last.pf, dg) + " " + unit + " a game over the last " + N + ", against " + fixed(all.pf, dg) + " for the season."]);
+    if (Math.abs(def) >= big) out.push([def > 0 ? "Defense slipping" : "Defense improving", "They allowed " + fixed(last.pa, dg) + " a game over the last " + N + ", against " + fixed(all.pa, dg) + " for the season."]);
+    var h = teamSplit(list.filter(function (g) { return g[2]; })), a = teamSplit(list.filter(function (g) { return !g[2]; })), gap = (h.pf - h.pa) - (a.pf - a.pa);
+    if (h.n >= 5 && a.n >= 5 && Math.abs(gap) >= 2.4 * big) out.push([gap > 0 ? "Much better at home" : "Better on the road", spreadFmt(Math.round((h.pf - h.pa) * 10) / 10) + " a game at home, " + spreadFmt(Math.round((a.pf - a.pa) * 10) / 10) + " on the road."]);
+    return out;
+  }
+  // Each bar is one game's margin. On NBA and NFL games a marker shows the margin the spread asked for.
+  function marginChart(sport, list) {
+    var v = list.slice(-15), W = 340, w = W / v.length, need = function (g) { return points(sport) && num(g[5]) ? -g[5] : null; };
+    var all = v.map(function (g) { return g[3] - g[4]; }).concat(v.map(need).filter(num)), hi = Math.max.apply(null, all.concat([0])), lo = Math.min.apply(null, all.concat([0])), scale = 100 / Math.max(hi - lo, 1), zero = 14 + hi * scale, H = Math.round(zero - lo * scale + 14);
+    var y = function (m) { return zero - m * scale; }, any = v.some(function (g) { return need(g) != null; });
+    return '<svg class="margins" viewBox="0 0 ' + W + " " + H + '" role="img" aria-label="Margin in the last ' + v.length + " games, newest on the right: " + v.map(function (g) { return g[3] - g[4]; }).join(", ") + '">' + v.map(function (g, i) {
+      var m = g[3] - g[4], a = y(Math.max(m, 0)), b = y(Math.min(m, 0)), n = need(g);
+      return '<rect x="' + (i * w + 3).toFixed(1) + '" y="' + a.toFixed(1) + '" width="' + (w - 6).toFixed(1) + '" height="' + Math.max(1.5, b - a).toFixed(1) + '" rx="2" class="' + (m > 0 ? "over" : "under") + '"/><text x="' + (i * w + w / 2).toFixed(1) + '" y="' + (m > 0 ? a - 4 : b + 11).toFixed(1) + '">' + Math.abs(m) + "</text>" +
+        (n == null ? "" : '<line class="need" x1="' + (i * w + 1).toFixed(1) + '" x2="' + ((i + 1) * w - 1).toFixed(1) + '" y1="' + y(n).toFixed(1) + '" y2="' + y(n).toFixed(1) + '"/>');
+    }).join("") + '<line class="zero" x1="0" x2="' + W + '" y1="' + zero.toFixed(1) + '" y2="' + zero.toFixed(1) + '"/></svg><p class="muted small">Last ' + v.length + " games, newest on the right. Wins rise, losses drop." + (any ? " The green mark is the margin they needed to cover." : "") + "</p>";
+  }
+  // Today's sportsbook line for a player. NHL logs shorten first names.
+  function playerLine(sport, abbr, name, stat) {
+    var g = games().filter(function (x) { return x.sport === sport && (x.home.abbr === abbr || x.away.abbr === abbr) && propsFor(x); })[0], all = g && propsFor(g);
+    if (!all) return null;
+    var hit = all[name] ? [name] : /^[A-Z]\. /.test(name) ? Object.keys(all).filter(function (n) { return n.charAt(0) === name.charAt(0) && n.slice(n.indexOf(" ") + 1) === name.slice(3); }) : [];
+    return hit.length === 1 && all[hit[0]].stats[stat] || null;
+  }
+  function lastFive(s) { return mean(s[1].slice(-5)); }
+  function playerMovers(sport, list) {
+    var up = [];
+    list.forEach(function (p) {
+      var best = null;
+      TEAM_STATS[sport].forEach(function (k) {
+        var s = p.stats[k[0]]; if (!s || s[1].length < 8 || (s[0] < 2 && sport !== "nhl")) return;
+        var m = mean(s[1]), sd = Math.sqrt(mean(s[1].map(function (x) { return (x - m) * (x - m); }))), z = sd > 0 ? (lastFive(s) - s[0]) / sd : 0;
+        if (!best || Math.abs(z) > Math.abs(best.z)) best = { z: z, p: p, k: k[0], s: s };
+      });
+      if (best && Math.abs(best.z) >= 0.6) up.push(best);
+    });
+    return up.sort(function (a, b) { return Math.abs(b.z) - Math.abs(a.z); });
+  }
+  function teamPlayers(sport, abbr, list, through) {
+    var stats = TEAM_STATS[sport].filter(function (k) { return list.some(function (p) { return p.stats[k[0]]; }); });
+    if (!stats.length) return "";
+    var id = sport + ":" + abbr, k = (stats.filter(function (x) { return x[0] === (state.teamStat[id] || (sport === "nfl" ? "rec_yds" : "")); })[0] || stats[0])[0], rows = list.filter(function (p) { return p.stats[k]; }).sort(function (a, b) { return b.stats[k][0] - a.stats[k][0]; });
+    var movers = playerMovers(sport, list), latest = list.map(function (p) { return p.last; }).sort().pop(), html = "";
+    [["Heating up", 1], ["Cooling off", -1]].forEach(function (d) {
+      var x = movers.filter(function (m) { return m.z * d[1] > 0; }).slice(0, 3);
+      if (x.length) html += "<h3>" + d[0] + '</h3><ul class="lines">' + x.map(function (m) {
+        var line = playerLine(sport, abbr, m.p.name, m.k);
+        return "<li><span><b>" + esc(m.p.name) + "</b><small>" + fixed(lastFive(m.s), 1) + " " + TEAM_WORDS[m.k] + " over his last 5, season " + fixed(m.s[0], 1) + '</small></span>' + (line ? '<span class="end"><b>' + lineFmt(line.line) + "</b><small>today's line</small></span>" : '<span class="end"><b class="' + (d[1] > 0 ? "up" : "down") + '">' + spreadFmt(Math.round((lastFive(m.s) - m.s[0]) * 10) / 10) + "</b></span>") + "</li>";
+      }).join("") + "</ul>";
+    });
+    html = "<h2>Player trends</h2>" + (html ? '<section class="card">' + html + '<p class="muted small">When we tested betting on hot streaks in NBA props, it lost money on the newest games. Check the line first.</p></section>' : "");
+    return html + '<div class="player-stats">' + statTabs(stats, k, "team-stat", id) + '</div><section class="sheet"><div class="prop-head" aria-hidden="true"><span>Player</span><span>Season</span><span>Last 5</span><span>Change</span></div>' + rows.map(function (p) {
+      var s = p.stats[k], five = lastFive(s), d = Math.round((five - s[0]) * 10) / 10, key = "tp:" + id + ":" + k + ":" + p.name, m = playerLine(sport, abbr, p.name, k), away = sport === "nfl" ? +latest - +p.last > 1 : (Date.parse(latest) - Date.parse(p.last)) / 864e5 > 6;
+      return '<details class="prop"' + (state.open["m:" + key] ? " open" : "") + '><summary data-act="more" data-id="' + esc(key) + '"><span class="prop-who"><b>' + esc(p.name) + "</b><small>" + [p.pos ? esc(p.pos) : "", p.gp + " games"].filter(Boolean).join(", ") + (away ? ' <i class="warn-text">last played ' + (sport === "nfl" ? "week " + esc(p.last) : esc(shortDay(p.last))) + "</i>" : "") + "</small></span><b>" + fixed(s[0], 1) + "</b><b>" + fixed(five, 1) + '</b><span class="' + (d > 0 ? "up" : d < 0 ? "down" : "") + '">' + (d > 0 ? "+" : d < 0 ? "−" : "") + fixed(Math.abs(d), 1) + '</span></summary><div class="prop-more">' +
+        barChart(s[1], m ? m.line : s[0]) + '<p class="muted small">Last ' + s[1].length + " games, newest on the right. The dashed line is " + (m ? "today's line, " + lineFmt(m.line) : "his season average") + ".</p>" + (m ? bookTable(m) : "") + "</div></details>";
+    }).join("") + '</section><p class="muted small team-foot">' + (through ? "Player games through " + (/^Week/.test(through) ? through.toLowerCase() : esc(shortDay(through))) + "." : "") + "</p>";
+  }
+  function shortDay(d) { try { return new Intl.DateTimeFormat("en-US", { timeZone: "UTC", month: "short", day: "numeric" }).format(new Date(d + "T12:00:00Z")); } catch (e) { return d; } }
+  function place(n) { var t = n % 100; return n + (t > 10 && t < 14 ? "th" : ["th", "st", "nd", "rd"][n % 10] || "th"); }
+  function renderTeam() {
+    var t = state.team, sport = t.sport, file = state.teamFiles[sport], page = file && file.data && file.data.teams[t.abbr], T = state.teams && state.teams.sports && state.teams.sports[sport], me = teamStats(sport, t.abbr), dg = points(sport) ? 1 : 2;
+    var html = '<p><button type="button" class="text-link back" data-act="view" data-v="stats">All ' + sportLabel(sport) + ' teams</button></p><header class="team-head">' + teamBadge(sport, t.abbr) + "<div><h1>" + esc(me && me.name || t.abbr) + "</h1>";
+    if (me && T) {
+      var rank = function (f) { return place(1 + T.teams.filter(function (x) { return f(x) > f(me); }).length); };
+      html += "<p>" + [esc(me.record), /^[WL]\d+$/.test(me.streak || "") ? (me.streak.charAt(0) === "W" ? "won " : "lost ") + (me.streak === "W1" || me.streak === "L1" ? "their last game" : me.streak.slice(1) + " straight") : ""].filter(Boolean).join(", ") + ".</p><p>Scoring " + fixed(me.scored, dg) + " a game (" + rank(function (x) { return x.scored; }) + "), allowing " + fixed(me.allowed, dg) + " (" + rank(function (x) { return -x.allowed; }) + ").</p>";
+    }
+    html += "</div></header>";
+    var next = games().filter(function (g) { return g.sport === sport && !isFinal(g) && (g.home.abbr === t.abbr || g.away.abbr === t.abbr); })[0];
+    if (next) html += board(started(next) ? "Playing now" : "Next game", [next], started(next) ? "Live" : "Upcoming");
+    if (!page) return html + '<div class="empty">' + (file && !file.data ? "Team trends couldn't load. Tap Refresh to try again." : file ? "No trends for this team yet." : "Loading trends…") + "</div>";
+    var list = page.games, N = sport === "nfl" ? 5 : 10, tr = teamTrends(sport, list), last = sport === "mlb" && !next ? "Last season's" : "";
+    html += "<h2>" + (last ? "How they finished" : "What stands out") + '</h2><section class="card">' + (tr.length ? '<ul class="lines trends">' + tr.map(function (x) { return "<li><span><b>" + x[0] + "</b><small>" + x[1] + "</small></span></li>"; }).join("") + "</ul>" : "<p>Nothing unusual in their last " + N + " games.</p>") + marginChart(sport, list) + '<p class="muted small">Trends say what happened. The line usually accounts for them already.</p></section>';
+    var fav = list.filter(function (g) { return points(sport) ? num(g[5]) && g[5] < 0 : num(g[7]) && g[7] < 0; }), dog = list.filter(function (g) { return points(sport) ? num(g[5]) && g[5] > 0 : num(g[7]) && g[7] > 0; }), money = !points(sport);
+    var splits = [["Season", list], ["Last " + N, list.slice(-N)], ["Home", list.filter(function (g) { return g[2]; })], ["Road", list.filter(function (g) { return !g[2]; })], ["Favorite", fav], ["Underdog", dog]].filter(function (x) { return x[1].length; });
+    html += '<h2>Records</h2><section class="card"><table class="data splits"><thead><tr><th></th><th>W-L</th><th>' + (money ? "Bet return" : "Spread") + "</th><th>Over-under</th><th>+/−</th></tr></thead><tbody>" + splits.map(function (x) {
+      var o = teamSplit(x[1]), d = o.pf - o.pa, roi = o.stake ? o.won / o.stake : null;
+      return "<tr><td>" + x[0] + "</td><td>" + wlp([o.w, o.l, o.t]) + "</td><td" + (money && roi != null ? ' class="' + (roi > 0 ? "up" : "down") + '"' : "") + ">" + (money ? roi == null ? "–" : signedPct(roi, 0) : wlp(o.ats)) + "</td><td>" + wlp(o.ou) + "</td><td>" + (d > 0 ? "+" : d < 0 ? "−" : "") + fixed(Math.abs(d), dg) + "</td></tr>";
+    }).join("") + '</tbody></table><p class="muted small">' + (money ? "Bet return is what the same bet on them to win every game would have made. " : "Spread is their record against the closing spread. ") + "Over-under is how often the over hit against the under." + (sport === "nhl" ? " Overtime losses count as losses." : "") + "</p></section>";
+    if (page.players.length) html += teamPlayers(sport, t.abbr, page.players, file.data.players_through);
+    var all = !!state.open["tg:" + sport + t.abbr], log = list.slice().reverse().slice(0, all ? 200 : 10);
+    html += '<h2>Games</h2><section class="card"><table class="data log"><thead><tr><th>Date</th><th>Opponent</th><th>Score</th><th>' + (money ? "Odds" : "Spread") + "</th><th>Total</th></tr></thead><tbody>" + log.map(function (g) {
+      var m = g[3] - g[4], d = m + g[5], x = g[3] + g[4] - g[6];
+      return "<tr><td>" + esc(shortDay(g[0])) + "</td><td>" + (g[2] ? "" : "at ") + esc(g[1]) + '</td><td><b class="' + (m > 0 ? "up" : m < 0 ? "down" : "") + '">' + (m > 0 ? "W" : m < 0 ? "L" : "T") + "</b> " + g[3] + "-" + g[4] + "</td><td>" + (money ? num(g[7]) ? american(g[7]) : "–" : num(g[5]) ? spreadFmt(g[5]) + " " + (d > 0 ? '<b class="up" role="img" aria-label="Covered">✓</b>' : d < 0 ? '<b class="down" role="img" aria-label="Did not cover">✗</b>' : "push") : "–") + "</td><td>" + (num(g[6]) ? lineFmt(g[6]) + " " + (x > 0 ? "over" : x < 0 ? "under" : "push") : "–") + "</td></tr>";
+    }).join("") + "</tbody></table></section>" + (list.length > 10 ? '<button class="btn" type="button" data-act="open" data-id="tg:' + sport + esc(t.abbr) + '">' + (all ? "Show fewer" : "Show all " + list.length + " games") + "</button>" : "");
+    return html;
   }
 
   function renderCalc() {
@@ -1476,14 +1614,14 @@
       return;
     }
     var html = "";
-    if (state.breakUntil > Date.now() && state.view !== "results" && state.view !== "stats") html = '<section class="hero"><h2>Done for now</h2><p>You\'re on a break until ' + esc(formatET(new Date(state.breakUntil).toISOString())) + ". Odds are hidden until then. Results and team stats are still open.</p></section>" + HELPLINE;
+    if (state.breakUntil > Date.now() && state.view !== "results" && state.view !== "stats" && state.view !== "team") html = '<section class="hero"><h2>Done for now</h2><p>You\'re on a break until ' + esc(formatET(new Date(state.breakUntil).toISOString())) + ". Odds are hidden until then. Results and team stats are still open.</p></section>" + HELPLINE;
     else html = safely("This page", function () {
-      return state.view === "slate" ? changesBlock() + renderSlate() : state.view === "props" ? renderProps() : state.view === "stats" ? renderStats() :
+      return state.view === "slate" ? changesBlock() + renderSlate() : state.view === "props" ? renderProps() : state.view === "stats" ? renderStats() : state.view === "team" ? renderTeam() :
         state.view === "calc" ? renderCalc() : state.view === "audit" ? renderAudit() : renderResults();
     });
     app.innerHTML = '<div id="snapshotNotice">' + snapshotWarning() + "</div>" + html;
     document.querySelectorAll(".tab").forEach(function (t) {
-      var active = t.getAttribute("data-view") === (state.view === "audit" ? "results" : state.view === "calc" ? "stats" : state.view);
+      var active = t.getAttribute("data-view") === (state.view === "audit" ? "results" : state.view === "calc" || state.view === "team" ? "stats" : state.view);
       t.classList.toggle("active", active);
       if (active) t.setAttribute("aria-current", "page"); else t.removeAttribute("aria-current");
     });
@@ -1501,9 +1639,10 @@
   }
 
   function setView(v) {
+    var tag = "#" + v + (v === "team" ? "/" + state.team.sport + "/" + state.team.abbr : "");
     state.view = v;
-    if (location.hash !== "#" + v) {
-      try { history.replaceState(null, "", "#" + v); } catch (e) {}
+    if (location.hash !== tag) {
+      try { history[v === "team" ? "pushState" : "replaceState"](null, "", tag); } catch (e) {}
     }
     render();
     window.scrollTo(0, 0);
@@ -1716,12 +1855,18 @@
     if (t.getAttribute("data-act") === "prop-sort") { state.propView.sort = t.value; render(); }
   }
 
+  function openHash(hash) {
+    var t = /^team\/(nfl|nba|nhl|mlb)\/([A-Z]{2,4})$/.exec(hash);
+    if (t) { state.view = "team"; state.team = { sport: t[1], abbr: t[2] }; }
+    else if (["slate", "props", "results", "stats", "calc", "audit"].indexOf(hash) !== -1) state.view = hash;
+  }
   function boot() {
     loadSaved();
     loadCompanion();
     var hash = (location.hash || "").replace("#", "");
     if (hash === "perf") hash = "results";
-    if (["slate", "props", "results", "stats", "calc", "audit"].indexOf(hash) !== -1) state.view = hash;
+    openHash(hash);
+    if (window.addEventListener) window.addEventListener("popstate", function () { openHash((location.hash || "#slate").replace("#", "")); if (state.view === "team") loadTeam(); render(); window.scrollTo(0, 0); });
     document.addEventListener("click", onClick);
     document.addEventListener("input", onInput);
     document.addEventListener("change", onChange);
