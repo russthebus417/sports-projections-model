@@ -161,7 +161,7 @@ const finished = (h, a) => game({start_utc: new Date(Date.now() - 4 * HOUR).toIS
   // Mobile matchup analysis: friendly ranges, separate movement scales, no repeated chart labels.
   const mobile = await launch(snap([game({scenarios:[{player:"Injured Player",team:"CHI",status:"Day-To-Day",p_out:.5,plays:{proj_margin_home:5,proj_total:45,home_win_prob:.65},out:{proj_margin_home:-3,proj_total:43,home_win_prob:.4}}],
     uncertainty:{margin_home:{q05:-15,q25:-1,q50:9,q75:19,q95:33},total:{q05:183,q25:202,q50:215,q75:228,q95:247}},
-    line_history:Array.from({length:12},(_,i)=>({t:new Date(Date.now()+i*60000).toISOString(),spread:-3.5,total:i<6?215.5:216.5}))})],[]));
+    line_history:Array.from({length:12},(_,i)=>({t:new Date(Date.UTC(2026,11,26,6,24)+i*60000).toISOString().slice(0,16),spread:-3.5,total:i<6?215.5:216.5}))})],[]));
   mobile.click({"data-act":"toggle","data-id":"nfl:1"});
   mobile.click({"data-act":"game-tab","data-id":"nfl:1","data-k":"stats"});
   assert.match(mobile.html(),/How injuries affect the game/);
@@ -170,6 +170,7 @@ const finished = (h, a) => game({start_utc: new Date(Date.now() - 4 * HOUR).toIS
   assert.match(mobile.html(),/202 to 228/);
   assert.match(mobile.html(),/No line movement/);
   assert.match(mobile.html(),/Total rose 1/);
+  assert.match(mobile.html(),/Dec 26, 1:35 AM ET/);
   assert.equal((mobile.html().match(/class="movement-plot"/g)||[]).length,1);
   assert.doesNotMatch(mobile.html(),/Weighted Mix|stored P\(out\)/);
   mobile.click({"data-act":"sc-mode","data-id":"nfl:1","data-mode":"out"});

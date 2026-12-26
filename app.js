@@ -499,11 +499,13 @@
 
   function movementChart(g) {
     var hist = g.line_history || [], mv = g.movement || {};
+    // Legacy exporter truncated the UTC capture timestamp to minutes, removing its zone.
+    function historyTime(t) { return /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(?::\d{2}(?:\.\d+)?)?$/.test(String(t)) ? t + "Z" : t; }
     function display(key,v) {
       return key === "spread" ? (v === 0 ? "Pick’em" : (v < 0 ? g.home.abbr : g.away.abbr) + " −" + lineFmt(Math.abs(v))) : lineFmt(v);
     }
     function draw(key,label) {
-      var series = hist.filter(function(h){return num(h[key]);}).map(function(h){return {t:h.t,v:h[key]};});
+      var series = hist.filter(function(h){return num(h[key]);}).map(function(h){return {t:historyTime(h.t),v:h[key]};});
       var history = series.length >= 2;
       if (!history) {
         series = [];
