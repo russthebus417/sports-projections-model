@@ -3,17 +3,19 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<meta name="theme-color" content="#0b1220">
-<meta name="description" content="Bertino sports projections: slate, signals, bankroll calculator, paper-tracking performance, and historical audit.">
+<meta name="theme-color" content="#e8edef" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#0e1619" media="(prefers-color-scheme: dark)">
+<meta name="description" content="Tested plays, projections, odds and results for the NFL, NBA, NHL and MLB.">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="mobile-web-app-capable" content="yes">
-<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
 <meta name="apple-mobile-web-app-title" content="Projections">
 <title>Sports Projections</title>
 <link rel="manifest" href="./manifest.json">
 <link rel="icon" href="./icon.svg" type="image/svg+xml">
 <link rel="apple-touch-icon" href="./apple-touch-icon.png">
-<link rel="stylesheet" href="./styles.css?v=companion-18">
+<link rel="preload" href="./fonts/archivo.woff" as="font" type="font/woff" crossorigin>
+<link rel="stylesheet" href="./styles.css?v=companion-19">
 </head>
 <body>
 <header class="topbar">
@@ -25,16 +27,15 @@
     </div>
   </div>
   <div class="top-actions">
-    <button class="btn" id="refreshBtn" type="button" aria-label="Get the latest scores, odds and props">Refresh</button>
+    <button id="refreshBtn" type="button" aria-label="Get the latest scores, odds and props">Refresh</button>
   </div>
 </header>
 
 <nav class="tabs" aria-label="Views">
-  <button class="tab active" data-view="slate" type="button"><span class="ico" aria-hidden="true">▦</span>Games</button>
-  <button class="tab" data-view="props" type="button"><span class="ico" aria-hidden="true">◉</span>Props</button>
-  <button class="tab" data-view="results" type="button"><span class="ico" aria-hidden="true">✓</span>Results</button>
-  <button class="tab" data-view="stats" type="button"><span class="ico" aria-hidden="true">≡</span>Stats</button>
-  <button class="tab" data-view="calc" type="button"><span class="ico" aria-hidden="true">％</span>Odds</button>
+  <button class="tab active" data-view="slate" type="button"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6h16v4a2 2 0 0 0 0 4v4H4v-4a2 2 0 0 0 0-4z"/><path d="M14 6v12" stroke-dasharray="2 2.6"/></svg>Today</button>
+  <button class="tab" data-view="props" type="button"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="8" r="3.6"/><path d="M5 20c.6-4 3.4-6 7-6s6.400 2 7 6"/></svg>Props</button>
+  <button class="tab" data-view="results" type="button"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 12.500l5 5L20 6.500"/></svg>Results</button>
+  <button class="tab" data-view="stats" type="button"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 20v-7M12 20V5M19 20v-10"/></svg>Stats</button>
 </nav>
 
 <main id="app">
@@ -42,6 +43,6 @@
 </main>
 
 <noscript><p style="padding:16px">This app needs JavaScript to show the projections.</p></noscript>
-<script src="./app.js?v=companion-18"></script>
+<script src="./app.js?v=companion-19"></script>
 </body>
 </html>

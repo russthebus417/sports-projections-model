@@ -45,30 +45,31 @@ async function launch(data, storage = {}, hash = "", tree = []) {
     async push(d) { current = clone(d); events.click({target: node({id: "refreshBtn"})}); await settle(); await settle(); }
   };
 }
+const openGame = (x, id, tab) => { x.click({"data-act": "toggle", "data-id": id}); if (tab) x.click({"data-act": "game-tab", "data-id": id, "data-k": tab}); return x.html(); };
 const view = v => ({"data-act": "view", "data-v": v});
 const bet = o => Object.assign({id: "b1", key: "nfl:1", sport: "nfl", matchup: "GB @ CHI", start: null, market: "spread", side: "CHI", line: -2.5, price: -110, book: "X", stake: 11, kind: "paper", at: new Date().toISOString(), status: "open", close: null}, o);
 const finished = (h, a) => game({start_utc: new Date(Date.now() - 4 * HOUR).toISOString(), result: {home_score: h, away_score: a}});
 
 (async () => {
   // A model edge shows on its card, and never when the data behind it is incomplete.
-  let a = await launch(snap([game()], [signal()])); assert.match(a.html(), /Edge: CHI to win -140/);
-  const poor = (await launch(snap([game({data_quality_badge: "degraded", data_quality_reasons: ["league_injuries"]})], [signal({dq: "degraded"})]))).html();
+  let a = await launch(snap([game()], [signal()])); assert.match(openGame(a, "nfl:1"), /Edge: CHI to win -140/);
+  const poor = openGame(await launch(snap([game({data_quality_badge: "degraded", data_quality_reasons: ["league_injuries"]})], [signal({dq: "degraded"})])), "nfl:1");
   assert.doesNotMatch(poor, /Edge: /); assert.match(poor, /Incomplete data: the injury report is missing/);
 
   // Badges: team colors, readable text, player initials, and a safe fallback for unknown teams.
   const pl = await launch(snap([game({drivers: ["OUT: GB Sam O'Neil-Jones (-2.3pts)"], scenarios: [{player: "Al Bo", team: "CHI", status: "Questionable"}], away: {abbr: "ZZZ", name: "New Team"}})], []));
-  pl.click({"data-act": "toggle", "data-id": "nfl:1"});
+  openGame(pl, "nfl:1", "stats");
   assert.match(pl.html(), /background:#0B162A;border-color:#C83803;color:#fff">CHI</);
   assert.match(pl.html(), /background:#334766[^>]*>ZZZ</); assert.match(pl.html(), />AB<\/span>/); assert.match(pl.html(), /Sam O&#39;Neil-Jones<\/b><small>GB · Out/);
 
   // Uploaded images replace only the matching badge; other files are ignored.
   const im = await launch(snap([game({drivers: ["OUT: GB Sam O'Neil-Jones (-2.3pts)"]})], []), {}, "", ["images/NFL-GB.png", "images/nfl-sam-oneil-jones.jpg", "images/README.md", "images/nfl-chi.html"]);
-  im.click({"data-act": "toggle", "data-id": "nfl:1"});
+  openGame(im, "nfl:1", "stats");
   assert.match(im.html(), /src="\.\/images\/NFL-GB\.png"/); assert.match(im.html(), /face" src="\.\/images\/nfl-sam-oneil-jones\.jpg"/);
   assert.match(im.html(), /color:#fff">CHI</); assert.doesNotMatch(im.html(), /chi\.html/);
 
   // Book comparison marks the best price on each side.
-  a.click({"data-act": "toggle", "data-id": "nfl:1"});
+  a.click({"data-act": "game-tab", "data-id": "nfl:1", "data-k": "books"});
   assert.match(a.html(), /class="best">−3\.5 -105/);
   assert.match(a.html(), /class="best">\+3\.5 -105/);
 
@@ -84,21 +85,21 @@ const finished = (h, a) => game({start_utc: new Date(Date.now() - 4 * HOUR).toIS
   const watch = (books, o = {}) => { const g = game(Object.assign({data_quality_badge: "degraded"}, o)); g.markets[1].books = books.map((b, i) => Object.assign({book: "Book" + i}, b)); return snap([g], []); };
   const fairBooks = [q3([110, -110]), q3([110, -110])];
   let w = await launch(watch([...fairBooks, q3([125, 105])]));
-  assert.match(w.html(), /CHI −3\.5 \+105<\/b><small>Book2 · pays \+2\.5% vs 2 other books/);
+  assert.match(w.html(), /<strong>Bears<\/strong><span class="slip-pick">−3\.5 spread<.*Other books say 50%, odds need 49%.*<b>\+105<\/b><span>Book2<\/span><small>\+102 or better/);
   for (const bad of [[...fairBooks, q3([110, -110])], [fairBooks[0], q3([125, 105])], [...fairBooks, q3([125, 105], -2.5)], [...fairBooks, q3([125, 105], -3.5, true)], [...fairBooks, q3([140, 125])]])
-    assert.doesNotMatch((await launch(watch(bad))).html(), /class="watch"/, JSON.stringify(bad));
-  assert.doesNotMatch((await launch(watch([...fairBooks, q3([125, 105])], {start_utc: new Date(Date.now() - HOUR).toISOString()}))).html(), /class="watch"/);
+    assert.doesNotMatch((await launch(watch(bad))).html(), /class="slip"/, JSON.stringify(bad));
+  assert.doesNotMatch((await launch(watch([...fairBooks, q3([125, 105])], {start_utc: new Date(Date.now() - HOUR).toISOString()}))).html(), /class="slip"/);
 
   // Automatic record: shown on the Record tab, and honest about small samples.
   const st = {graded: 3, w: 2, l: 1, p: 0, units: .9, roi: .3, beat_close: 2, close_n: 3};
-  const led = {started_at: new Date().toISOString(), open: 2, all: st, by_sport: {nfl: st}, latest: [{sport: "nfl", matchup: "GB @ CHI", market: "spread", side: "CHI", line: -3.5, price: 105, book: "<b>X", status: "W", score: "GB 20, CHI 27"}]};
+  const led = {started_at: new Date().toISOString(), open: 2, all: st, by_sport: {nfl: st}, latest: [{sport: "nfl", matchup: "GB @ CHI", market: "spread", side: "CHI", line: -3.5, price: 105, book: "Book2", status: "W", score: "<b>X"}]};
   const rec = await launch(snap([game()], [], {price_watch: led}), {}, "#perf");
-  assert.match(rec.html(), /2-1-0/); assert.match(rec.html(), /\+30\.0%/); assert.match(rec.html(), /Too few to judge/); assert.match(rec.html(), /&lt;b&gt;X/);
-  assert.match((await launch(snap([game()], []), {}, "#perf")).html(), /starts with the next update/);
+  assert.match(rec.html(), /Better prices<\/td><td>2-1<\/td><td class="up">\+30\.0%/); assert.match(rec.html(), /3 graded so far\. It takes several hundred/); assert.match(rec.html(), /&lt;b&gt;X/);
+  assert.match((await launch(snap([game()], []), {}, "#perf")).html(), /Better prices<\/td><td>0-0/);
 
   // Calculator answers in plain words, and its stake respects the 1% limit.
   // Upcoming cards: best price per side, our number above the market's, and the opening line only if it moved.
-  const upCard = async o => (await launch(snap([game(o)], []))).html();
+  const upCard = async o => openGame(await launch(snap([game(o)], [])), "nfl:1");
   let uc = await upCard({movement: {spread_open: -2.5, spread_now: -3.5, total_open: 45.5, total_now: 45.5}});
   assert.match(uc, /<b>−3\.5<\/b><small>-105/); assert.match(uc, /Our number<\/th><td>CHI −4<\/td><td>44<\/td><td>CHI 60%/);
   assert.match(uc, /Line now<\/th><td>CHI −3\.5<\/td><td>45\.5<\/td><td>CHI 58%/); assert.match(uc, /Opened<\/th><td>CHI −2\.5/);
@@ -106,7 +107,7 @@ const finished = (h, a) => game({start_utc: new Date(Date.now() - 4 * HOUR).toIS
   assert.match(await upCard({markets: []}), /Our number<\/th><td>CHI −4/);
 
   // Finished cards: score, our score, what covered, and whether our side won. We had CHI by 4 and 44 against −3.5 and 45.5.
-  const fin = async (h, a) => (await launch(snap([finished(h, a)], []))).html();
+  const fin = async (h, a) => openGame(await launch(snap([finished(h, a)], [])), "nfl:1");
   let fc = await fin(27, 20);
   assert.match(fc, /27<\/td><td>24<\/td>/); assert.match(fc, /20<\/td><td>20<\/td>/);
   const row = (x, name) => x.match(new RegExp('<tr><th scope="row">' + name + "</th>.*?</tr>"))[0];
@@ -115,10 +116,17 @@ const finished = (h, a) => game({start_utc: new Date(Date.now() - 4 * HOUR).toIS
   fc = await fin(20, 24); assert.match(row(fc, "Spread"), /GB \+3\.5<.*✗/); assert.match(row(fc, "Total"), /44 Under<.*✓/); assert.match(row(fc, "Winner"), /GB<.*✗/);
   fc = await fin(21, 21); assert.match(row(fc, "Winner"), /Tie<\/td><td>—/);
 
+  // The board shows line, our number, score and marks without opening anything.
+  let bd = (await launch(snap([game()], []))).html();
+  assert.match(bd, /<b>CHI −3\.5<\/b><b>45\.5<\/b><\/span><span class="cell us"><b>CHI −4<\/b><b>44<\/b>/); assert.doesNotMatch(bd, /row-detail/);
+  bd = (await launch(snap([finished(27, 20)], []))).html();
+  assert.match(bd, /score second"><b>20<\/b><b>27<\/b>/); assert.equal(bd.match(/class="mark hit"/g).length, 2); assert.equal(bd.match(/class="mark miss"/g).length, 1);
+  assert.match((await launch(snap([game()], []))).html(), /No plays right now/);
+
   // Yesterday's games stay available, with projections, below today's.
   const past = Object.assign(finished(27, 20), {event_id: "77", start_utc: new Date(Date.now() - 30 * HOUR).toISOString()});
   fc = (await launch(snap([game()], [], {recent: [past, Object.assign({}, past, {event_id: "78", proj: undefined})]}))).html();
-  assert.match(fc, /Results from \w+day<\/h2>.*<b>1-0<\/b> on spreads/); assert.match(fc, /See every game/);
+  assert.match(fc, /Results from \w+day<\/h2>.*<b>1-0<\/b> on spreads/); assert.match(fc, /data-game="nfl:77"/); assert.doesNotMatch(fc, /data-game="nfl:78"/);
 
   // Every sport keeps its tab. An idle one says when it's back instead of vanishing.
   const up = {upcoming: [{sport: "nhl", event_id: "5", matchup: "TB @ FLA", start_time_et: "Sat Dec 26 06:00 PM ET"}]};
@@ -138,7 +146,7 @@ const finished = (h, a) => game({start_utc: new Date(Date.now() - 4 * HOUR).toIS
   assert.ok(res.html().includes('data-game="nfl:1"') && !res.html().includes('data-game="nfl:51"'));
   const shut = res.html().match(/data-act="day" data-id="day[\d-]+" data-k="1"/g);
   res.click({"data-act": "day", "data-id": shut[shut.length - 1].match(/day[\d-]+/g).pop(), "data-k": "1"}); assert.ok(res.html().includes('data-game="nfl:51"'));
-  assert.match((await launch(snap([game()], []), {}, "#perf")).html(), /<h2>Results<\/h2>/);
+  assert.match((await launch(snap([game()], []), {}, "#perf")).html(), /<h1>Results<\/h1>/);
 
   // Bet logging is gone everywhere. Stored bets are left alone, and a break already started still counts.
   const mine = JSON.stringify([bet({book: "<img src=x>"})]);
@@ -147,11 +155,11 @@ const finished = (h, a) => game({start_utc: new Date(Date.now() - 4 * HOUR).toIS
     assert.doesNotMatch(x.html(), /Log a bet|My bets|paper|bankroll|stake|<img/i, h); assert.equal(x.storage.spm_bets_v1, mine);
   }
   const pause = {spm_guard_v1: JSON.stringify({coolUntil: Date.now() + HOUR})};
-  assert.match((await launch(snap([game()], []), pause)).html(), /on a break until/); assert.match((await launch(snap([game()], []), pause, "#results")).html(), /<h2>Results/);
+  assert.match((await launch(snap([game()], []), pause)).html(), /on a break until/); assert.match((await launch(snap([game()], []), pause, "#results")).html(), /<h1>Results/);
 
   // Upcoming games come before ones that have started or finished.
   const order = (await launch(snap([finished(24, 20), game({event_id: "9"})], []))).html();
-  assert.ok(order.indexOf('data-game="nfl:9"') < order.indexOf('data-game="nfl:1"')); assert.ok(order.indexOf(">Upcoming<") < order.indexOf(">Final<"));
+  assert.ok(order.indexOf('data-game="nfl:9"') < order.indexOf('data-game="nfl:1"')); assert.ok(order.indexOf(">Games<") < order.indexOf(">Final<"));
 
   console.log("Page tests passed: cards, results, sport tabs, badges, line comparison, changes, price watch, breaks, no bet logging.");
 })().catch(e => { console.error(e); process.exitCode = 1; });

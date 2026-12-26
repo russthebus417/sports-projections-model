@@ -297,7 +297,7 @@ def top_shots(rows: dict) -> list[dict]:
             ev = chance * dec(b[side]) - 1
             if ev > 0.02 and dec(b[side]) <= 4:
                 best.append({"player": name, "team": r["team"], "stat": "sog", "side": side, "line": m["line"], "price": b[side], "book": b["book"],
-                             "market": round(market_p, 3), "ours": round(our_p, 3), "proj": m["proj"], "gap": round(ev, 4)})
+                             "market": round(market_p, 3), "ours": round(our_p, 3), "proj": m["proj"], "chance": round(chance, 3), "gap": round(ev, 4)})
     return sorted(best, key=lambda x: -x["gap"])[:3]
 
 
