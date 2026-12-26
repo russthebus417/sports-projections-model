@@ -1020,6 +1020,7 @@ def extract_questionable_stars(
     threshold = _IMPACT_THRESHOLD.get(sport, 1.5)
     candidates: list[dict[str, _Any]] = []
     seen: set[tuple[str, str]] = set()
+    priced: set[tuple[str, str]] = set()
 
     home_abbr = getattr(getattr(game, "home", None), "abbr", "") or ""
     away_abbr = getattr(getattr(game, "away", None), "abbr", "") or ""
@@ -1039,6 +1040,8 @@ def extract_questionable_stars(
         ("away_injury_details", away_abbr, False),
     ):
         for det in (adj.get(side_key) or []):
+            # The model already priced this player, however small his effect. Never add him again below at a generic value.
+            priced.add((team_abbr, str(det.get("player") or "").strip().lower()))
             mp = float(det.get("miss_prob") or _status_miss_prob(det.get("status")))
             if not (0.20 <= mp <= 0.85):
                 continue
@@ -1087,7 +1090,7 @@ def extract_questionable_stars(
             if not name:
                 continue
             key = (team_abbr, name.lower())
-            if key in seen:
+            if key in seen or key in priced:
                 continue
             pos = str(item.get("position") or "").upper()
             imp = float(item.get("impact_pts") or pos_map.get(pos, 0.0))

@@ -180,3 +180,7 @@ table { width: 100%; border-collapse: collapse; } th { font-weight: 500; color: 
 .team-head { display: flex; gap: 14px; align-items: flex-start; margin: 10px 0 4px; } .team-head .team-badge { width: 54px; height: 54px; border-width: 3px; border-radius: 8px; font-size: 1.05rem; margin-top: 3px; } .team-head p { color: var(--muted); font-size: .92rem; margin-top: 4px; }
 .margins { width: 100%; height: auto; display: block; margin-top: 12px; } .margins text { fill: var(--muted); font-size: 9.5px; text-anchor: middle; } .margins .over { fill: var(--ink); } .margins .under { fill: var(--line2); } .margins .zero { stroke: var(--muted); stroke-width: 1; } .margins .need { stroke: var(--good); stroke-width: 3; }
 .l10.many text { font-size: 8.5px; } .splits td, .log td { font-size: .9rem; white-space: nowrap; } .log td, .log th, .splits td, .splits th { padding-inline: 2px; font-stretch: 88%; } .log th:nth-child(2), .log td:nth-child(2) { text-align: left; } .player-stats { margin-top: 16px; } .team-foot { margin-top: 8px; }
+
+/* Facts about games */
+.note { display: grid; gap: 2px; width: 100%; padding: 12px 16px; } .note + .note { border-top: 1px solid var(--line); } .note small { color: var(--muted); } .note b { font-weight: 700; } .note span { font-size: .92rem; line-height: 1.4; }
+.row { scroll-margin-top: calc(64px + env(safe-area-inset-top)); } .notes small { line-height: 1.4; }

@@ -132,6 +132,21 @@ const finished = (h, a) => game({start_utc: new Date(Date.now() - 4 * HOUR).toIS
   for (const bad of [{ours: 230}, {line: 233}, {line: 235}, {price: -118}, {g: {sport: "nhl"}}, {g: {data_quality_badge: "degraded"}}, {open: null}, {g: {start_utc: new Date(Date.now() - HOUR).toISOString()}}])
     assert.doesNotMatch((await launch(snap([nba(bad)], []))).html(), /class="slip"/, JSON.stringify(bad));
 
+  // Worth knowing: facts inside a game and on Today, escaped, and never shown as plays.
+  const ago = n => new Date(Date.now() - n * 24 * HOUR).toISOString().slice(0, 10), rows = (opp, n) => Array.from({length: n}, (_, i) => [ago(4 * (n - i) + 3), opp, 1, 110, 100, -4, 220.5, -150]);
+  const start = new Date(Date.now() + 2 * HOUR).toISOString(), etDay = new Intl.DateTimeFormat("en-CA", {timeZone: "America/New_York", year: "numeric", month: "2-digit", day: "2-digit"}).format(new Date(start)), eve = new Date(Date.parse(etDay) - 864e5).toISOString().slice(0, 10);
+  const nbaTeams = {season: 2027, players_through: ago(1), teams: {
+    GB: {games: [...rows("NY", 13), [eve, "LAL", 0, 90, 101, 3, 220.5, 130]], players: []},
+    CHI: {games: [...rows("NY", 12), [ago(4), "GB", 1, 120, 111, -4, 220.5, -150]], players: [{name: "Big <b>Man</b>", pos: "", gp: 25, last: ago(3), stats: {min: [33, [33, 33, 33]]}}, {name: "Bench Guy", pos: "", gp: 9, last: ago(3), stats: {min: [8, [8, 8, 8]]}}]}}};
+  const sc = (player, out) => ({player, team: "CHI", status: "Questionable", plays: {proj_margin_home: 4}, out: {proj_margin_home: out}});
+  const wk0 = nba({ours: 232, g: {start_utc: start, movement: {total_open: 233.5, spread_open: -1, spread_now: -4}, scenarios: [sc("Bench Guy", -4), sc("Big <b>Man</b>", 1)]}});
+  const cfg = {"live-config.json": {automation_snapshot_url: "https://raw.githubusercontent.com/russthebus417/sports-projections-model/model-data/dashboard.json"}, "teams/nba.json": nbaTeams};
+  const wa = await launch(snap([wk0], []), {}, "", [], cfg); await wa.wait();
+  const wh = openGame(wa, "nba:9"); assert.match(wh, /<h3>Worth knowing<\/h3>/); assert.match(wh, /<b>Big line move<\/b><small>It opened at CHI −1 and is now CHI −4\./);
+  assert.match(wh, /Watch Big &lt;b&gt;Man.*CHI −4 if he plays and CHI −1 if he sits/); assert.doesNotMatch(wh, /Watch Bench Guy/); assert.match(wh, /Tired legs<\/b><small>The Packers played yesterday\. The Bears didn&#39;t\./);
+  assert.match(wh, /The Bears won 120-111 on \w+ \d+ and covered\./); assert.doesNotMatch(wh, /class="slip"/);
+  assert.doesNotMatch((await launch(snap([nba({ours: 232})], []), {}, "", [], {})).html(), /Around the games/);
+
   // Team pages: opened from the standings, with trends, splits, players and games.
   const wk = i => new Date(Date.UTC(2026, 9, 1 + 7 * i)).toISOString().slice(0, 10);
   const nfl = {season: 2026, players_through: "Week 12", teams: {CHI: {
