@@ -51,10 +51,11 @@ def test_cards():
     games = C.parse_scoreboard({"events": [event(1, "101", "104", soon), event(2, "105", "106", soon), event(3, "-1", "-2", soon), {"id": "bad"}]})
     assert [x["id"] for x in games] == ["1", "2"] and games[0]["home"]["rank"] == 3 and games[0]["away"]["rank"] is None
     books = [quote("draftkings"), quote("fanduel"), quote("betmgm", -5.0)]
-    ev = [{"id": 77, "home_team": "School 101 Bears", "away_team": "Other Spelling", "commence_time": soon, "lines": books},
+    ev = [{"id": 77, "home_team": "School 101 Bears", "away_team": "School 104 Bears", "commence_time": soon, "lines": books},
           {"id": 78, "home_team": "School 106 Bears", "away_team": "School 105 Bears", "commence_time": soon, "lines": books}]
     s = C.update("ncaaf", {}, games, ev, r, TODAY, NOW); a, b = s["cards"]
     assert a["odds_id"] == 77 and b["odds_id"] is None
+    assert C.match(games[0], [{**ev[0], "away_team": "Unrelated opponent"}]) == ([],None)
     by = {m["market"]: m for m in a["markets"]}
     assert by["spread"]["consensus"]["line"] == -4.5 and by["spread"]["consensus"]["n_books"] == 3 and a["movement"]["total_open"] == 50.5
     assert abs(by["spread"]["model"]["prob_a"] + by["spread"]["model"]["prob_b"] - 1) < 1e-3
@@ -104,6 +105,8 @@ def test_outs():
     pages = {k: {"at": 0, "rows": A.parse(k, v, find)} for k, v in PAGES.items()}; got = A.agree(pages); who = {x["player"]: x for v in got.values() for x in v}
     assert {k: v["status"] for k, v in who.items()} == {"Al Quinn": "Out", "Bo Runner Jr.": "Out", "Dee Line": "Out", "Cy Port": "In portal"}, who      # one source alone, coaches, players who will play and half-game bans are left out
     assert who["Al Quinn"]["detail"] == "Injured" and got["A101"][0]["position"] == "QB"
+    sus = lambda n: {str(i): {"rows": [{"team": "A101", "name": "Joe Doe", "pos": "DL", "kind": "out", "why": "Suspended" if i < n else None}]} for i in range(3)}
+    assert A.agree(sus(1))["A101"][0]["detail"] == "Reason not given" and A.agree(sus(2))["A101"][0]["detail"] == "Suspended"
     # pages: read rarely, keep the last good copy, then give up
     n = []; bad = lambda u: n.append(u) or ""; full = {k: {"at": 1e6, "rows": [1] * 6} for k in A.SITES}
     assert A.refresh(full, 2026, teams, 1e6 + 60, bad) == full and not n; assert set(A.refresh(full, 2026, teams, 1e6 + 5 * 3600, bad)) == set(full) and len(n) == 3; assert A.refresh(full, 2026, teams, 1e6 + 40 * 3600, bad) == {}
@@ -112,9 +115,19 @@ def test_outs():
                         ((101, 1, "Al Quinn", "20/30", 40), (101, 2, "Zed Back", None, 100), (104, 3, "Bo Runner", None, 50), (104, 4, "Other Guy", "10/20", 0), (104, 5, "Wide Out", None, 50))])
     use = A.usage(box, {str(i): f"2026-09-0{i}" for i in range(1, 6)}); assert dict((u[0], round(u[2], 2)) for u in use["104"]) == {"Bo Runner": .5, "Other Guy": 0, "Wide Out": .5}
     r, _ = test_rating(); soon = NOW + timedelta(hours=3); games = C.parse_scoreboard({"events": [event(1, "101", "104", soon), event(2, "105", "106", soon)]}); plain = C.update("ncaaf", {}, games, [], r, TODAY, NOW)["cards"]
-    a, b = C.update("ncaaf", {}, games, [], r, TODAY, NOW, {"players": got, "usage": use})["cards"]
-    assert abs(a["proj"]["margin_home"] - plain[0]["proj"]["margin_home"] - (-3.85 + 8 * .5)) < .02 and a["proj"]["total"] < plain[0]["proj"]["total"] - 4 and b["proj"] == plain[1]["proj"]
-    assert next(x for x in a["injury_report"] if x["position"] == "QB")["starting_qb"] and "quarterback Al Quinn" in a["drivers"][2] and b["injury_report"] == [] and "couldn't check" in plain[0]["drivers"][2] and json.dumps([a, b], allow_nan=False)
+    rows = got["A101"] + got["A104"]; a, b = C.update("ncaaf", {}, games, [], r, TODAY, NOW, {"1": rows, "2": []}, None, use)["cards"]; audit = a["availability_adjustment"]
+    assert abs(a["proj"]["margin_home"] - plain[0]["proj"]["margin_home"] - (-3.85 + 8 * .5)) < .02 and abs(a["proj"]["total"] - plain[0]["proj"]["total"] - (-2.1 - 7.8 * (.5 - .107))) < .02 and b["proj"] == plain[1]["proj"]
+    assert audit["tested"] and abs(audit["margin_delta"] - .15) < .02 and {x["player"]: x["status"] for x in audit["players"]} == {"Al Quinn": "estimated", "Bo Runner Jr.": "estimated", "Dee Line": "no_extra_adjustment", "Cy Port": "no_extra_adjustment"}
+    lost = {t: [sum(x[k] for x in audit["players"] if x["team"] == t) for k in ("offense_loss", "defense_loss")] for t in ("A101", "A104")}; assert abs(-lost["A101"][0] + lost["A104"][1] + lost["A104"][0] - lost["A101"][1] - audit["margin_delta"]) < .05      # the parts add up
+    assert next(x for x in a["injury_report"] if x["position"] == "QB")["starting_qb"] and "quarterback Al Quinn" in a["drivers"][0] and "Covers" in a["drivers"][-1] and b["injury_report"] == [] and "couldn't check" in plain[0]["drivers"][2] and json.dumps([a, b], allow_nan=False)
+    assert plain[0]["data_quality_badge"] == "missing_odds" and "starting_qb" not in rows[0]
+    # a player who is cleared stops counting, and results are graded against the version that made them
+    saved = {"date": TODAY.isoformat(), "cards": [a]}; assert C.update("ncaaf", saved, games[:1], [], r, TODAY, NOW, {"1": []}, None, use)["cards"][0]["availability_adjustment"]["margin_delta"] == 0
+    from models import college_availability as V
+    led = V.grade({}, [{**a, "result": {"home_score": 30, "away_score": 20}}]); assert V.validation(led)["ncaaf"]["games"] == 1
+    # the feeds spell some schools differently
+    ev = lambda h, w: [{"id": 5, "home_team": h, "away_team": w, "commence_time": soon, "lines": ["x"]}]; g = {"start": soon, "home": {"name": "UConn Huskies", "short": "UConn", "abbr": "CONN"}, "away": {"name": "Duke Blue Devils", "short": "Duke", "abbr": "DUKE"}}
+    assert C.match(g, ev("Connecticut Huskies", "Duke Blue Devils")) == (["x"], 5) and C.match(g, ev("Kansas Jayhawks", "Duke Blue Devils")) == ([], None)
 
 
 def test_rosters():
