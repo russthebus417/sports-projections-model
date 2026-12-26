@@ -418,8 +418,8 @@ def track_prop_prices(g, rows, picks, now):
     tracked = g.setdefault("clv_picks", {})
     for t in picks:
         key = f"{t['player']}:{t['stat']}:{t['side']}"
-        tracked.setdefault(key, {"player": t["player"], "stat": t["stat"], "side": t["side"],
-                                 "line": t["line"], "price": t["price"], "entry": now.isoformat()})
+        tracked.setdefault(key, {"player": t["player"], "stat": t["stat"], "side": t["side"], "line": t["line"], "price": t["price"],
+                                 "book": t.get("book"), "team": t.get("team"), "proj": t.get("proj"), "entry": now.isoformat()})
     for t in tracked.values():
         m = (rows.get(t["player"], {}).get("stats") or {}).get(t["stat"]) or {}
         if not isinstance(m.get("n"), int) or m["n"] < 2 or not isinstance(m.get("line"), (int, float)):
@@ -453,6 +453,39 @@ def grade_prop_prices(saved, game, sport):
             a["moved_positive"] += int(c["line"] > t["line"] if t["side"] == "over" else c["line"] < t["line"])
 
 
+def beat_close(t, start):
+    """Was the posted number better than the market's fair one in the last hour before the start? None if we have no late price."""
+    c = t.get("close") or {}
+    at, entry, d = when(c.get("at")), when(t.get("entry")), dec(t["price"])
+    if not at or not start or not entry or not d or not entry < at < start or start - at > timedelta(minutes=60):
+        return None
+    if c["line"] != t["line"]:
+        return c["line"] > t["line"] if t["side"] == "over" else c["line"] < t["line"]
+    return c["p"] * d > 1
+
+
+def grade_posted(saved, key, game, sport):
+    """Every play we showed, at the first price we showed, even if it was gone by the start. Kept for good."""
+    plays = list(game.get("clv_picks", {}).values())
+    if not plays or key in saved.setdefault("posted", {}):
+        return
+    record = saved.setdefault("posted_record", {}).setdefault(sport, {"w": 0, "l": 0, "p": 0, "units": 0.0, "beat": 0, "closed": 0})
+    for t in plays:
+        r = (game.get("final") or {}).get(t["player"])
+        value = r.get(t["stat"]) if isinstance(r, dict) else None
+        if value is None or not dec(t["price"]):
+            t["status"] = "V"
+            continue
+        diff = (value - t["line"]) * (1 if t["side"] == "over" else -1)
+        t["status"], t["result"], t["beat"] = "W" if diff > 0 else "L" if diff < 0 else "P", value, beat_close(t, when(game["start"]))
+        record[t["status"].lower()] += 1
+        record["units"] = round(record["units"] + (dec(t["price"]) - 1 if diff > 0 else -1 if diff < 0 else 0), 4)
+        if t["beat"] is not None:
+            record["closed"] += 1
+            record["beat"] += int(t["beat"])
+    saved["posted"][key] = {"start": game["start"], "plays": plays}
+
+
 def update_results(saved: dict, board: dict, dash: dict, now: datetime, summary) -> dict:
     games = saved.setdefault("games", {})
     starts = {f"{g['sport']}:{g['event_id']}": g.get("start_utc") for g in dash.get("slate") or []}
@@ -479,6 +512,7 @@ def update_results(saved: dict, board: dict, dash: dict, now: datetime, summary)
     for key, g in list(games.items()):
         start = when(g.get("start"))
         if not start or now - start > timedelta(days=KEEP_DAYS):
+            grade_posted(saved, key, g, key.split(":", 1)[0])     # no box score ever came: void, never dropped silently
             del games[key]
         elif g["final"] is None and now - start > timedelta(minutes=100):
             sport, event = key.split(":", 1)
@@ -522,6 +556,7 @@ def update_results(saved: dict, board: dict, dash: dict, now: datetime, summary)
                     x[t["status"].lower()] += 1
                     x["units"] = round(x["units"] + (dec(t["price"]) - 1 if diff > 0 else -1 if diff < 0 else 0), 4)
             grade_prop_prices(saved, g, sport)
+            grade_posted(saved, key, g, sport)
             # Keep the graded picks indefinitely, separate from recent detailed player box scores.
             if g.get("top"):
                 saved.setdefault("graded_picks", {})[key] = {"start": g["start"], "top": g["top"]}

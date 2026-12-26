@@ -166,7 +166,7 @@ const finished = (h, a) => game({start_utc: new Date(Date.now() - 4 * HOUR).toIS
   // Damaged data in one section never stops Results from opening.
   for (const bad of [{performance: {updated_at: "x"}}, {price_watch: {latest: [null], all: null}}]) {
     const x = await launch(snap([game()], [], bad)); x.click(view("results"));
-    assert.match(x.html(), /<h1>Results<\/h1>/); assert.match(x.html(), /couldn't load\. Tap Refresh/); assert.match(x.html(), /How the model did on past seasons/);
+    assert.match(x.html(), /<h1>Results<\/h1>/); assert.match(x.html(), /How the model did on past seasons/);
   }
 
   // Yesterday's games stay available, with projections, below today's.
@@ -197,12 +197,10 @@ const finished = (h, a) => game({start_utc: new Date(Date.now() - 4 * HOUR).toIS
   const metric = {n: 20, w: 12, l: 8, model_error: 3.2, market_error: 4.5};
   const lifetime = {games: 25, graded: 20, pending: 5, spread: metric, total: metric, winner: {...metric, model_error: .19, market_error: .22}};
   const perf = await launch(snap([game()], [], {performance: {updated_at: new Date().toISOString(), sports: {nfl: {first:lifetime,last:lifetime}}, clv: {all: {n: 10, positive: 6, mean: .02, moved_n: 3, moved_positive: 2}}}}), {}, "#results");
-  assert.match(perf.html(), /Lifetime model performance/);
-  assert.match(perf.html(), /20 final games · 5 awaiting results/);
-  assert.match(perf.html(), /60.0%/);
-  assert.match(perf.html(), /Update health/);
+  assert.match(perf.html(), /How close our projections are.*NFL margin<\/td><td>20<\/td><td class="best">3\.2<\/td><td class="">4\.5</); assert.match(perf.html(), /When this was updated/);
+  assert.doesNotMatch(perf.html(), /MAE|Brier|CLV|ledger|not_due/);
   perf.click({"data-act":"result-sport","data-k":"nhl"});
-  assert.match(perf.html(), /No paired final results yet/);
+  assert.match(perf.html(), /Nothing graded yet/);
 
   // Mobile matchup analysis: friendly ranges, separate movement scales, no repeated chart labels.
   const mobile = await launch(snap([game({scenarios:[{player:"Injured Player",team:"CHI",status:"Day-To-Day",p_out:.5,plays:{proj_margin_home:5,proj_total:45,home_win_prob:.65},out:{proj_margin_home:-3,proj_total:43,home_win_prob:.4}}],

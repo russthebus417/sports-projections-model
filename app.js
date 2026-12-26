@@ -26,6 +26,7 @@
     images: Object.create(null),
     props: null,
     propResults: null,
+    books: null,
     propStat: {},
     gameTab: {},
     propView: { sport: "", stat: "", sort: "line", query: "" },
@@ -589,10 +590,17 @@
   }
 
   // The sportsbook layout: each team's best spread, total and moneyline, then our number under the market's.
+  // Best number, then best price, among the books this person uses.
+  function ownBest(m, k, side) {
+    var L = m.side_labels || {}, x = L.a === side ? "a" : L.b === side ? "b" : null;
+    var q = !x ? [] : (m.books || []).filter(function (b) { return mine(b.book) && !b.stale && b[x] && num(b[x].price); }).map(function (b) { return { line: b[x].line, price: b[x].price }; });
+    return q.sort(function (a, b) { return (k === "moneyline" ? 0 : k === "total" && side === "over" ? a.line - b.line : b.line - a.line) || americanToDecimal(b.price) - americanToDecimal(a.price); })[0] || null;
+  }
   function oddsGrid(g) {
     var n = numbers(g), mv = g.movement || {};
     function cell(k, side) {
       var m = marketOf(g, k), q = (m.best || []).filter(function (x) { return x.side === side; })[0];
+      if (state.books) q = ownBest(m, k, side) || q;
       if (!q || !num(q.price) || (k === "total" && !totalOrderKnown(m))) return "<td>—</td>";
       var label = k === "moneyline" ? "" : k === "total" ? (side === "over" ? "O " : "U ") + lineFmt(q.line) : spreadFmt(q.line);
       return "<td>" + (label ? "<b>" + label + "</b><small>" + american(q.price) + "</small>" : "<b>" + american(q.price) + "</b>") + "</td>";
@@ -649,16 +657,37 @@
     return d == null ? now : now ? Math.min(d, now) : d;
   }
   function oddsAtLeast(d) { return d >= 2 ? Math.ceil((d - 1) * 100 - 1e-6) : -Math.floor(100 / (d - 1) + 1e-6); }
+  // The books this person uses. Null means all of them. Kept on this device only.
+  var BOOKS = ["DraftKings", "FanDuel", "BetMGM", "Caesars", "BetRivers"], BOOKS_KEY = "spm_books_v1";
+  function setBooks(list) {
+    list = Array.isArray(list) ? BOOKS.filter(function (b) { return list.indexOf(b) !== -1; }) : [];
+    state.books = list.length && list.length < BOOKS.length ? list : null;
+  }
+  function mine(book) { return !state.books || state.books.indexOf(book) !== -1; }
+  function booksLine(sport) {
+    var open = !!state.open.books, mineNow = plays(sport).length, chosen = state.books, away = 0;
+    if (chosen) { state.books = null; try { away = plays(sport).length - mineNow; } finally { state.books = chosen; } }
+    return '<div class="my-books"><p>' + (chosen ? "Your sportsbooks: <b>" + chosen.map(esc).join(", ") + "</b>." : "Showing prices from every sportsbook.") + ' <button type="button" class="text-link" data-act="open" data-id="books" aria-expanded="' + open + '">' + (open ? "Done" : chosen ? "Change" : "Pick yours") + "</button></p>" +
+      (open ? '<div class="seg" role="group" aria-label="Your sportsbooks">' + BOOKS.map(function (b) { var on = !!chosen && chosen.indexOf(b) !== -1; return '<button type="button" data-act="book" data-k="' + b + '" class="' + (on ? "active" : "") + '" aria-pressed="' + on + '">' + b + "</button>"; }).join("") + (chosen ? '<button type="button" data-act="book" data-k="">Use all</button>' : "") + '</div><p class="muted small">Tap the ones you use. Plays then show only if one of them has a good enough price. BetRivers prices are for player props only.</p>' : "") +
+      (away > 0 ? '<p class="muted small">' + away + (away === 1 ? " more play is" : " more plays are") + " only at books you didn't pick.</p>" : "") + "</div>";
+  }
   function plays(sport) {
     var out = [], P = state.props, fresh = propsMinutes() <= MAX_PRICE_AGE;   // never show a play on old prices
     games().forEach(function (g) {
       if (started(g) || isFinal(g) || (sport !== "all" && g.sport !== sport)) return;
       var all = propsFor(g);
       if (all && fresh) ((P.top || {})[gameKey(g)] || []).forEach(function (t) {
-        var row = all[t.player], m = row && row.stats[t.stat], d = americanToDecimal(t.price), floor = t.floor || floorFor(t);
-        if (!m || t.moved != null || !d || d < floor - 1e-9) return;      // the line or the price has gone
+        var row = all[t.player], m = row && row.stats[t.stat], price = t.price, book = t.book, floor = t.floor || floorFor(t);
+        if (!m || t.moved != null) return;                                // the line has gone
+        if (!mine(book)) {
+          var own = (m.books || []).filter(function (b) { return mine(b.book) && b.line === t.line && americanToDecimal(b[t.side]); }).sort(function (x, y) { return americanToDecimal(y[t.side]) - americanToDecimal(x[t.side]); })[0];
+          if (!own) return;
+          price = own[t.side]; book = own.book;
+        }
+        var d = americanToDecimal(price);
+        if (!d || d < floor - 1e-9) return;                               // the price has gone
         var high = t.side === "under" ? t.proj > t.line : t.proj < t.line;
-        out.push({ id: gameKey(g) + ":" + t.player + ":" + t.stat, g: g, kind: g.sport, title: t.player, pick: titleCase(t.side) + " " + lineFmt(t.line) + " " + statName(t.stat), price: t.price, book: t.book, floor: floor, m: m, side: t.side, sit: row.sit, team: row.team,
+        out.push({ id: gameKey(g) + ":" + t.player + ":" + t.stat, g: g, kind: g.sport, title: t.player, pick: titleCase(t.side) + " " + lineFmt(t.line) + " " + statName(t.stat), price: price, book: book, floor: floor, m: m, side: t.side, sit: row.sit, team: row.team,
           us: num(t.chance) ? t.chance : null, need: 1 / d, why: num(t.chance) ? "" : high ? "We project " + fixed(t.proj, 1) + ", but the odds pay enough for the " + t.side + "." : "We project " + fixed(t.proj, 1) + " against a line of " + lineFmt(t.line) + "." });
       });
     });
@@ -683,7 +712,7 @@
     var over = ours > opened, best = null;
     (m.books || []).forEach(function (q) {
       var x = q[over ? "a" : "b"], a = q.a && americanToDecimal(q.a.price), b = q.b && americanToDecimal(q.b.price), fee = a && b ? 1 / a + 1 / b : 0;
-      if (q.stale || fee < 1 || fee > 1.12 || !num(x.line)) return;
+      if (q.stale || !mine(q.book) || fee < 1 || fee > 1.12 || !num(x.line)) return;
       var gain = over ? opened - x.line : x.line - opened, d = americanToDecimal(x.price);
       if (gain < 0 || gain > EARLY.better || d < americanToDecimal(EARLY.price)) return;
       if (!best || gain > best.gain || (gain === best.gain && d > best.d)) best = { gain: gain, d: d, side: over ? "over" : "under", line: x.line, price: x.price, book: q.book, open: opened };
@@ -704,7 +733,7 @@
       var a = (state.data.price_watch || {}).all;
       return "This book pays more than the others say is fair. On 1,015 past bets like this the return was +2%, with a likely range from −3% to +8%." + (a && a.graded ? " Since we started grading: " + recordText(a) + "." : "");
     }
-    var rec = ((state.propResults && state.propResults.record || {}).by_sport || {})[k];
+    var rec = (state.propResults && state.propResults.posted_record || {})[k];
     return TOP_NOTE[k] + (rec && rec.w + rec.l + rec.p ? " Record so far: " + recordText(rec) + "." : "");
   }
   function slip(p, place) {
@@ -758,7 +787,7 @@
   }
   // Plays we made on this game once it has started: props and better prices, with results when they're in.
   function donePlays(g) {
-    var r = state.propResults && state.propResults.games[gameKey(g)], done = (r && r.top || []).map(function (x) {
+    var done = postedPlays(gameKey(g)).map(function (x) {
       return [topLine(x), x.price, x.book, x.status, num(x.result) ? "He finished with " + x.result : x.status === "V" ? "He didn't play" : ""];
     });
     var W = state.data.price_watch || {};
@@ -963,18 +992,21 @@
           var sum = a && b ? 1 / a + 1 / b : 0;
           return q.stale || sum < 1 || sum > 1.12 ? null : { q: q, line: m.market === "moneyline" ? 0 : q.b.line, p: 1 / a / sum };
         }).filter(Boolean);
-        var best = null;   // one side per market: an outlier also distorts the other side
+        var best, found = [];   // one side per market: an outlier also distorts the other side
         ["a", "b"].forEach(function (k) {
           rows.forEach(function (r) {
             var oth = rows.filter(function (x) { return x !== r && x.line === r.line; });
             if (oth.length < WATCH.books) return;
             var z = oth.reduce(function (t, x) { return t + Math.log(x.p / (1 - x.p)); }, 0) / oth.length, pa = 1 / (1 + Math.exp(-z));
             var p = k === "a" ? pa : 1 - pa, x = r.q[k], d = americanToDecimal(x.price), ev = p * d - 1;
-            if (!best || ev > best.ev) best = { d: d,
+            found.push({ d: d, k: k,
               sport: g.sport, event_id: g.event_id, matchup: g.away.abbr + " @ " + g.home.abbr, start_time_et: g.start_time_et, market: m.market, side: L[k],
-              line: m.market === "moneyline" ? null : x.line, price: x.price, book: r.q.book, p: p, ev: ev, n: oth.length };
+              line: m.market === "moneyline" ? null : x.line, price: x.price, book: r.q.book, p: p, ev: ev, n: oth.length });
           });
         });
+        found.sort(function (x, y) { return y.ev - x.ev; });
+        best = found[0];
+        if (best && !mine(best.book)) best = found.filter(function (x) { return x.k === best.k && mine(x.book); })[0];   // same side, at a book this person uses
         if (best && best.ev >= WATCH.min && best.ev <= WATCH.max && best.d <= WATCH.decimal) out.push(best);
       });
     });
@@ -1058,7 +1090,8 @@
   }
   // A better number beats a slightly better price, as long as the price is no worse than -120. Otherwise compare at the shared line.
   function propTop(m, side) {
-    var fits = m.books.filter(function (b) { return b.line === m.line || ((side === "over" ? b.line < m.line : b.line > m.line) && americanToDecimal(b[side]) >= 1.83); });
+    var own = m.books.filter(function (b) { return mine(b.book); });
+    var fits = (own.some(function (b) { return b.line === m.line; }) ? own : m.books).filter(function (b) { return b.line === m.line || ((side === "over" ? b.line < m.line : b.line > m.line) && americanToDecimal(b[side]) >= 1.83); });
     return fits.sort(function (a, b) { return (side === "over" ? a.line - b.line : b.line - a.line) || americanToDecimal(b[side]) - americanToDecimal(a[side]); })[0];
   }
   function propsFor(g) {
@@ -1101,7 +1134,7 @@
   function bookTable(m) {
     var o = propTop(m, "over"), u = propTop(m, "under");
     function cell(b, side) { var t = side === "over" ? o : u; return "<td" + (b.line === t.line && americanToDecimal(b[side]) === americanToDecimal(t[side]) ? ' class="best"' : "") + ">" + lineFmt(b.line) + " " + american(b[side]) + "</td>"; }
-    return '<table class="data shop"><thead><tr><th>Book</th><th>Over</th><th>Under</th></tr></thead><tbody>' + m.books.map(function (b) { return "<tr><td>" + esc(b.book) + "</td>" + cell(b, "over") + cell(b, "under") + "</tr>"; }).join("") + "</tbody></table>";
+    return '<table class="data shop"><thead><tr><th>Book</th><th>Over</th><th>Under</th></tr></thead><tbody>' + m.books.slice().sort(function (a, b) { return mine(b.book) - mine(a.book); }).map(function (b) { return "<tr" + (state.books && !mine(b.book) ? ' class="not-mine"' : "") + "><td>" + esc(b.book) + "</td>" + cell(b, "over") + cell(b, "under") + "</tr>"; }).join("") + "</tbody></table>";
   }
   var PROP_HEAD = '<div class="prop-head" aria-hidden="true"><span>Player</span><span>Line</span><span>Us</span><span>Last 10</span></div>';
   function propRow(g, name, p, k) {
@@ -1140,6 +1173,7 @@
     var html = "<h1>Player props</h1>" + pills(["nba", "nfl", "nhl"].map(function (x) { return [sportLabel(x), 'data-act="pv-sport" data-k="' + x + '"', x === sport]; })) + propsAge();
     if (!rows.length) return html + '<div class="empty">' + (!P ? "Player lines are loading, or haven't been posted yet." : "No " + sportLabel(sport) + " player lines right now. Books usually post them the day of the game.") + "</div>";
     var top = plays(sport).filter(function (p) { return p.m; });
+    if (sport !== "nfl") html += booksLine(sport);
     if (top.length) html += "<h2>" + top.length + (top.length === 1 ? " play" : " plays") + '</h2><p class="section-note">' + kindNote(sport) + '</p><div class="slips">' + top.map(function (p) { return slip(p); }).join("") + "</div>";
     if (sport === "nfl") html += '<p class="section-note">' + NFL_NOTE + "</p>";
     var list = PROP_STATS.filter(function (s) { return stats[s[0]]; }), k = stats[v.stat] ? v.stat : list[0][0], q = v.query.trim().toLowerCase();
@@ -1197,6 +1231,12 @@
     var k = t.getAttribute("data-k"), id = t.getAttribute("data-id");
     if (act === "view") { setView(t.getAttribute("data-v")); return true; }
     if (act === "more") { state.open["m:" + id] = !state.open["m:" + id]; return true; }
+    if (act === "log-tab") { state.logTab = k; state.open.donelist = false; render(); return true; }
+    if (act === "book") {
+      var has = state.books || [];
+      setBooks(!k ? null : has.indexOf(k) === -1 ? has.concat(k) : has.filter(function (b) { return b !== k; }));
+      writeStore(BOOKS_KEY, state.books); render(); return true;
+    }
     if (act === "note") {
       state.open[id] = true; state.gameTab[id] = "main"; render();
       var row = document.querySelector('[data-game="' + id + '"]'); if (row && row.scrollIntoView) row.scrollIntoView({ block: "start" });
@@ -1444,7 +1484,7 @@
     var tabs = ["all"].concat(SPORTS).map(function (x) { return [x, "all", x === "all" ? "All" : sportLabel(x)]; });
     if (!plain || all.some(function (g) { return state.saved[gameKey(g)]; })) tabs.push(["all", "saved", "Saved"]);
     var n = plays(state.sport).length, html = pills(tabs.map(function (t) { return [t[2], 'data-act="game-filter" data-sport="' + t[0] + '" data-scope="' + t[1] + '"', state.sport === t[0] && state.scope === t[1]]; }));
-    if (plain && groups[0][1].length) html += '<header class="lead"><h1>' + (n ? n + (n === 1 ? " play" : " plays") + " worth a look" : "No plays right now") + "</h1><p>" + (n ? 'These fit rules that made money on our newest test games, but none is proven yet. <button type="button" class="text-link" data-act="view" data-v="results">See the record</button>' : (propsMinutes() > MAX_PRICE_AGE ? "The prices we have are too old to trust. Tap Refresh to try again." : "Nothing is priced well enough. Odds are checked again every few minutes.")) + "</p></header>" + playsBlock(state.sport, 6);
+    if (plain && groups[0][1].length) html += '<header class="lead"><h1>' + (n ? n + (n === 1 ? " play" : " plays") + " worth a look" : "No plays right now") + "</h1><p>" + (n ? 'These fit rules that made money on our newest test games, but none is proven yet. <button type="button" class="text-link" data-act="view" data-v="results">See the record</button>' : (propsMinutes() > MAX_PRICE_AGE ? "The prices we have are too old to trust. Tap Refresh to try again." : "Nothing is priced well enough. Odds are checked again every few minutes.")) + "</p></header>" + booksLine(state.sport) + playsBlock(state.sport, 6);
     if (!shown.length) html += plain && state.sport !== "all" ? noGames(state.sport) : '<div class="empty">' + (plain ? "No games today." : "No saved games today.") + "</div>";
     [1, 0, 2].forEach(function (i) { if (i === 0 && plain) html += safely("Around the games", function () { return aroundBlock(groups[0][1]); }); if (groups[i][1].length) html += board(groups[i][0] === "Upcoming" ? "Games" : groups[i][0], groups[i][1], groups[i][0]); });
     if (last.length) html += board("Results from " + esc(dayName(last[0].start_utc)), last, "Final");
@@ -1489,61 +1529,24 @@
     return list.filter(function (g) { var k = gameKey(g); return seen[k] ? false : (seen[k] = true); }).sort(function (a, b) { return String(b.start_utc).localeCompare(String(a.start_utc)); });
   }
 
-  function performancePanel(sport) {
-    var p = state.data.performance, prop = state.propResults && state.propResults.accuracy, html = "";
-    var sports = sport === "all" ? SPORTS : [sport];
-    if (!p) html += '<h2>Lifetime model performance</h2><section class="card"><p class="muted small">Waiting for the first automated performance update.</p></section>';
-    else {
-      html += '<h2>Lifetime model performance</h2><section class="card"><p class="section-note">Saved pregame snapshots, including verified historical snapshots already on record. Results survive the recent-game window. Lower error is better.</p>';
-      ["first", "last"].forEach(function (phase) {
-        var rows = "";
-        sports.forEach(function (s) {
-          var x = (p.sports[s] || {})[phase]; if (!x) return;
-          [["spread","Margin MAE"],["total","Total MAE"],["winner","Winner Brier"]].forEach(function (m) {
-            var r = x[m[0]]; if (!r || !r.n) return;
-            var digits = m[0] === "winner" ? 3 : 2;
-            rows += '<tr><td>' + sportLabel(s) + ' ' + m[1] + '</td><td>' + r.n + '</td><td>' + r.w + '-' + r.l + '</td><td class="' + (r.model_error < r.market_error ? "best" : "") + '">' + fixed(r.model_error,digits) + '</td><td class="' + (r.market_error < r.model_error ? "best" : "") + '">' + fixed(r.market_error,digits) + '</td></tr>';
-          });
-        });
-        html += '<h3>' + (phase === "first" ? "First saved numbers" : "Last pregame numbers") + '</h3>' + (rows ? '<div class="table-scroll"><table class="data"><thead><tr><th>Metric</th><th>N</th><th>W-L</th><th>Us</th><th>Market</th></tr></thead><tbody>' + rows + '</tbody></table></div>' : '<p class="muted small">No paired final results yet.</p>');
-      });
-      var grade = sports.reduce(function(n,s){return n+(((p.sports[s]||{}).last||{}).graded||0);},0);
-      var pending = sports.reduce(function(n,s){return n+(((p.sports[s]||{}).last||{}).pending||0);},0);
-      html += '<p class="muted small">' + grade + ' final games · ' + pending + ' awaiting results. W-L omits pushes and neutral predictions. MAE is mean absolute error; Brier measures probability error.</p></section>';
-      var c = (p.clv || {})[sport];
-      html += '<h2>Closing line value</h2><section class="card"><p class="section-note">Price flags compared with a later no-vig consensus observed within 60 minutes before kickoff, not an official closing price. Same-line price and line movement are counted separately.</p>';
-      html += c && c.n ? '<div class="kpi three">' + kpi("Same-line sample",c.n) + kpi("Positive CLV",pct(c.positive/c.n)) + kpi("Mean CLV",signedPct(c.mean)) + '</div>' : '<p class="muted small">No qualifying same-line closing comparisons yet.</p>';
-      if (c && c.moved_n) html += '<p>Favorable line movement: <b>' + c.moved_positive + '/' + c.moved_n + '</b></p>';
-      var cp = {n:0,positive:0,sum:0,moved_n:0,moved_positive:0};
-      sports.forEach(function(s){var x = ((state.propResults || {}).clv || {})[s]; if (x) Object.keys(cp).forEach(function(k){cp[k] += x[k] || 0;});});
-      html += '<h3>Player prop flags</h3><p class="muted small">First observed prop flag compared with later consensus, separately from the last-pregame picks record.</p>';
-      html += cp.n ? '<div class="kpi three">' + kpi("Same-line sample",cp.n) + kpi("Positive CLV",pct(cp.positive/cp.n)) + kpi("Mean CLV",signedPct(cp.sum/cp.n)) + '</div>' : '<p class="muted small">No qualifying prop comparisons yet.</p>';
-      if (cp.moved_n) html += '<p>Favorable prop line movement: <b>' + cp.moved_positive + '/' + cp.moved_n + '</b></p>';
-      html += '</section>';
-    }
-    var rows = "";
-    sports.forEach(function(s) {
-      var x = (prop && prop.by_sport || {})[s] || {};
-      Object.keys(x).sort().forEach(function(k) {
-        var r = x[k]; if (!r.n) return;
-        var a = r.model_abs/r.n, b = r.line_abs/r.n;
-        rows += '<tr><td>' + sportLabel(s) + ' ' + esc(statName(k)) + '</td><td>' + r.n + '</td><td class="' + (a < b ? "best" : "") + '">' + fixed(a,2) + '</td><td class="' + (b < a ? "best" : "") + '">' + fixed(b,2) + '</td></tr>';
-      });
+  // How far off our projections are, next to the sportsbooks' own lines. In plain units, folded away below the record.
+  function accuracyBlock(sport) {
+    var p = state.data.performance, prop = state.propResults && state.propResults.accuracy, sports = sport === "all" ? SPORTS : [sport], rows = [], n = 0;
+    sports.forEach(function (s) {
+      var x = p && p.sports && p.sports[s] && p.sports[s].last || {};
+      [["spread", "margin", 1], ["total", "total", 1]].forEach(function (m) { var r = x[m[0]]; if (r && r.n) { rows.push([sportLabel(s) + " " + m[1], r.n, r.model_error, r.market_error, m[2]]); if (m[0] === "spread") n += r.n; } });
+      var y = (prop && prop.by_sport || {})[s] || {};
+      Object.keys(y).sort().forEach(function (k) { var r = y[k]; if (r.n) rows.push([sportLabel(s) + " " + statName(k), r.n, r.model_abs / r.n, r.line_abs / r.n, s === "nfl" ? 1 : 2]); });
     });
-    html += '<h2>Player projection accuracy</h2><section class="card"><p class="section-note">Paired final player stats versus our last pregame projection and sportsbook line. Lower mean absolute error is better; categories use their own units.</p>' +
-      (rows ? '<div class="table-scroll"><table class="data"><thead><tr><th>Stat</th><th>N</th><th>Us MAE</th><th>Line MAE</th></tr></thead><tbody>' + rows + '</tbody></table></div>' : '<p class="muted small">Awaiting graded player projections.</p>') + '</section>';
-    return html;
+    return '<details class="more"' + (state.open["m:accuracy"] ? " open" : "") + '><summary data-act="more" data-id="accuracy">How close our projections are</summary>' + (rows.length ? '<table class="data"><thead><tr><th>Average miss</th><th>Results</th><th>Us</th><th>Line</th></tr></thead><tbody>' + rows.map(function (x) {
+      return "<tr><td>" + esc(x[0]) + "</td><td>" + x[1] + '</td><td class="' + (x[2] < x[3] ? "best" : "") + '">' + fixed(x[2], x[4]) + '</td><td class="' + (x[3] < x[2] ? "best" : "") + '">' + fixed(x[3], x[4]) + "</td></tr>";
+    }).join("") + '</tbody></table><p class="muted small">How far the final number landed from our last projection, and from the last sportsbook line. Smaller is better, and the closer one is highlighted.' + (n && n < 100 ? " Under 100 games, this is mostly luck." : "") + "</p>" : '<p class="muted small">Nothing graded yet.</p>') + "</details>";
   }
-
-  function automationHealth() {
-    var meta = state.data.meta || {}, a = meta.automation || {}, age = snapshotAge(), p = state.data.performance;
-    var freshness = age == null ? "Unknown" : age < 30 ? "Fresh" : age < 90 ? "Older" : "Delayed";
-    var source = state.source === "live" ? "Live gateway" : state.source === "automation" ? "GitHub automation" : "Bundled fallback";
-    var rows = [["Source",source],["Model snapshot",formatET(meta.generated_at_et)],["Snapshot freshness",freshness + (age == null ? "" : " · " + Math.floor(age) + " min")],
-      ["Grading",a.grading || "Not reported"],["Game ledger",p ? formatET(p.updated_at) : "Awaiting first update"],
-      ["Props ledger",state.propResults ? formatET(state.propResults.updated_at) : "Not loaded"]];
-    (a.feeds || []).forEach(function(f) { rows.push([sportLabel(f.sport) + (f.provider === "upcoming_schedule" ? " schedule" : " feed"), f.errors ? f.errors + " error(s)" : "No errors reported"]); });
-    return '<h2>Update health</h2><section class="card"><table class="data"><tbody>' + rows.map(function(r){return '<tr><td>' + esc(r[0]) + '</td><td>' + esc(r[1]) + '</td></tr>';}).join("") + '</tbody></table><p class="muted small">Snapshot age reflects successful publication, not website traffic. GitHub may run less frequently overnight. <a href="https://github.com/russthebus417/sports-projections-model/actions/workflows/free-projections.yml" target="_blank" rel="noopener noreferrer">View automated run history</a>.</p></section>';
+  function updatesBlock() {
+    var meta = state.data.meta || {}, a = meta.automation || {}, age = snapshotAge(), bad = (a.feeds || []).filter(function (f) { return f.errors; });
+    var rows = [["Our projections", formatET(meta.generated_at_et) + (age != null && age >= 90 ? " (running late)" : "")], ["Plays graded", state.propResults && state.propResults.updated_at ? formatET(state.propResults.updated_at) : "Not loaded yet"],
+      ["Data sources", bad.length ? "Trouble with " + bad.map(function (f) { return sportLabel(f.sport); }).filter(function (x, i, l) { return l.indexOf(x) === i; }).join(", ") : "All working"]];
+    return '<details class="more"' + (state.open["m:updates"] ? " open" : "") + '><summary data-act="more" data-id="updates">When this was updated</summary><table class="data"><tbody>' + rows.map(function (r) { return "<tr><td>" + esc(r[0]) + "</td><td>" + esc(r[1]) + "</td></tr>"; }).join("") + '</tbody></table><p class="muted small"><a class="text-link" href="https://github.com/russthebus417/sports-projections-model/actions/workflows/free-projections.yml">See every automatic update</a></p></details>';
   }
 
   // One section with bad data must never stop the rest of a page from opening.
@@ -1555,9 +1558,9 @@
   }
 
   function renderResults() {
-    var sport = state.resultSport, all = allFinals(), list = all.filter(function (g) { return sport === "all" || g.sport === sport; }), html = "<h1>Results</h1>" + pagePills("result-sport", sport, true) + safely("Our plays", function () { return picksRecord(sport); }) + safely("Model performance", function () { return performancePanel(sport); }) + safely("Update health", automationHealth);
+    var sport = state.resultSport, all = allFinals(), list = all.filter(function (g) { return sport === "all" || g.sport === sport; }), html = "<h1>Results</h1>" + pagePills("result-sport", sport, true) + safely("Our plays", function () { return proofBlock(sport); });
     if (list.length) {
-      html += '<h2>Our numbers against the line</h2><section class="card"><p class="section-note">Every finished game we still have, up to 10 days back.</p><div class="table-scroll"><table class="data"><thead><tr><th></th><th>Spread</th><th>Total</th><th>Winner</th></tr></thead><tbody>' + (sport === "all" ? SPORTS : [sport]).map(function (s) {
+      html += '<h2>Picking every game</h2><section class="card"><p class="section-note">How our number did on every game from the last 10 days, including all the ones we wouldn\'t call a play.</p><div class="table-scroll"><table class="data"><thead><tr><th></th><th>Spread</th><th>Total</th><th>Winner</th></tr></thead><tbody>' + (sport === "all" ? SPORTS : [sport]).map(function (s) {
         var x = list.filter(function (g) { return g.sport === s; }), c = tally(x);
         return x.length ? "<tr><td><b>" + sportLabel(s) + "</b></td><td>" + c.spread.join("-") + "</td><td>" + c.total.join("-") + "</td><td>" + c.win.join("-") + "</td></tr>" : "";
       }).join("") + "</tbody></table></div>";
@@ -1574,26 +1577,67 @@
       var id = "day" + d[0], open = state.open["m:" + id] == null ? i === 0 : state.open["m:" + id];
       html += '<details class="more day"' + (open ? " open" : "") + '><summary data-act="day" data-id="' + id + '" data-k="' + (open ? "" : "1") + '">' + esc(dayTitle(d[1][0].start_utc)) + " (" + d[1].length + (d[1].length === 1 ? " game" : " games") + ")</summary>" + (open ? board("", d[1], "Final") : "") + "</details>";
     });
-    return html + '<p><button class="btn" type="button" data-act="view" data-v="audit">How the model did on past seasons</button></p>';
+    return html + safely("Accuracy", function () { return accuracyBlock(sport); }) + safely("Updates", updatesBlock) + '<p><button class="btn" type="button" data-act="view" data-v="audit">How the model did on past seasons</button></p>';
   }
   function dayTitle(t) { try { return new Intl.DateTimeFormat("en-US", { timeZone: "America/New_York", weekday: "long", month: "short", day: "numeric" }).format(new Date(t)); } catch (e) { return String(t).slice(0, 10); } }
-  function picksRecord(sport) {
-    var R = state.propResults, by = R && R.record && R.record.by_sport || {}, w = state.data.price_watch || {}, rows = [], done = [];
-    ["nba", "nhl"].forEach(function (k) { if (sport === "all" || sport === k) rows.push([sportLabel(k) + " props", by[k] || { w: 0, l: 0, p: 0, units: 0 }]); });
-    if (sport === "all" || sport === "nba") rows.push(["Early NBA totals", w.early || { w: 0, l: 0, p: 0, units: 0 }]);
-    var a = sport === "all" ? w.all : (w.by_sport || {})[sport];
-    if (a || sport === "all") rows.push(["Better prices", a || { w: 0, l: 0, p: 0, units: 0 }]);
-    if (!rows.length) return "";
-    if (R) { var archived = Object.assign({}, R.games, R.graded_picks || {}); Object.keys(archived).forEach(function (k) { if (sport === "all" || k.split(":")[0] === sport) (archived[k].top || []).forEach(function (t) { if (t.status) done.push([archived[k].start, topLine(t), t.price, num(t.result) ? "He finished with " + t.result : "He didn't play", t.status]); }); }); }
-    (w.latest || []).concat((w.early || {}).latest || []).forEach(function (b) { if (/^[WLP]$/.test(b.status) && (sport === "all" || b.sport === sport)) done.push([b.start_utc, pickName(b), b.price, b.score || "", b.status]); });
-    done.sort(function (x, y) { return String(y[0]).localeCompare(String(x[0])); });
-    var total = rows.reduce(function (t, x) { return t + x[1].w + x[1].l + x[1].p; }, 0);
-    return '<h2>How our plays are doing</h2><section class="card"><table class="data record"><thead><tr><th></th><th>Record</th><th>Return</th></tr></thead><tbody>' + rows.map(function (x) {
-      var r = x[1], n = r.w + r.l + r.p;
-      return "<tr><td>" + x[0] + "</td><td>" + (n ? recordText(r) : "0-0") + '</td><td class="' + (n && r.units > 0 ? "up" : n && r.units < 0 ? "down" : "") + '">' + (n ? signedPct(r.units / n) : "–") + "</td></tr>";
-    }).join("") + '</tbody></table><p class="muted small">' + (total < 500 ? (total ? total + " graded so far. " : "") + "It takes several hundred to tell skill from luck. " : "") + "Every play is graded, win or lose.</p>" +
-      (done.length ? '<h3>Latest</h3><ul class="lines">' + done.slice(0, state.open.donelist ? 60 : 5).map(function (x) { return "<li><span><b>" + esc(x[1]) + " " + american(x[2]) + "</b><small>" + esc(x[3]) + '</small></span><b class="' + (x[4] === "W" ? "hit" : x[4] === "L" ? "miss" : "") + '">' + ({ W: "✓", L: "✗", P: "Push", V: "Void" }[x[4]] || "–") + "</b></li>"; }).join("") + "</ul>" + (done.length > 5 ? '<button class="text-link" type="button" data-act="open" data-id="donelist">' + (state.open.donelist ? "Show fewer" : "Show more") + "</button>" : "") : "") + "</section>";
+  // ----- Proof: every play we posted, at the first price we showed -----
+  function postedPlays(key) {
+    var R = state.propResults; if (!R) return [];
+    var old = (R.posted || {})[key], g = (R.games || {})[key];
+    if (old) return old.plays || [];
+    return g && g.clv_picks ? Object.keys(g.clv_picks).map(function (k) { return g.clv_picks[k]; }) : g && g.top || [];
   }
+  function closeText(x) {
+    if (!x.close) return "";
+    var fair = x.close.p > 0 && x.close.p < 1 ? decimalOdds(1 / x.close.p) : "", moved = x.close.line != null && x.close.line !== x.line;
+    return moved ? (x.market === "spread" ? spreadFmt(x.close.line) : lineFmt(x.close.line)) : fair;
+  }
+  function decimalOdds(d) { return american(d >= 2 ? Math.round((d - 1) * 100) : -Math.round(100 / (d - 1))); }
+  function ledger(sport) {
+    var R = state.propResults, W = state.data.price_watch || {}, out = [], keys = {}, bad = 0;
+    var take = function (f) { try { f(); } catch (e) { bad++; } };
+    if (R) {
+      Object.keys(R.posted || {}).concat(Object.keys(R.games || {})).forEach(function (k) { keys[k] = 1; });
+      Object.keys(keys).forEach(function (k) {
+        var s = k.split(":")[0], start = ((R.posted || {})[k] || (R.games || {})[k] || {}).start; if (sport !== "all" && s !== sport) return;
+        postedPlays(k).forEach(function (t) { take(function () {
+          out.push({ kind: s, start: start, name: topLine(t), price: t.price, book: t.book, at: t.entry, line: t.line, close: t.close, status: t.status || "", beat: t.beat, note: num(t.result) ? "Finished with " + t.result : t.status === "V" ? "Didn't play" : "" });
+        }); });
+      });
+    }
+    [[W.latest, "gap"], [(W.early || {}).latest, "early"]].forEach(function (z) {
+      (z[0] || []).forEach(function (b) { take(function () {
+        if (sport === "all" || b.sport === sport) out.push({ kind: z[1], start: b.start_utc, name: (b.market === "total" ? String(b.matchup || "").replace(" @ ", " at ") + " " : "") + pickName(b), price: b.price, book: b.book, at: b.flagged_at, line: b.line, market: b.market, close: b.close, status: b.status === "open" ? "" : b.status === "void" ? "V" : b.status, beat: b.beat_close, note: b.score || "" });
+      }); });
+    });
+    return out.sort(function (a, b) { return String(b.start).localeCompare(String(a.start)); });
+  }
+  function proofBlock(sport) {
+    var R = state.propResults || {}, W = state.data.price_watch || {}, list = ledger(sport), zero = { w: 0, l: 0, p: 0, units: 0, beat: 0, closed: 0 }, rows = [];
+    var fromWatch = function (x) { return x ? { w: x.w, l: x.l, p: x.p, units: x.units, beat: x.beat_close || 0, closed: x.close_n || 0 } : zero; };
+    ["nba", "nhl"].forEach(function (k) { if (sport === "all" || sport === k) rows.push([sportLabel(k) + " props", (R.posted_record || {})[k] || zero]); });
+    if (sport === "all" || sport === "nba") rows.push(["Early NBA totals", fromWatch(W.early)]);
+    rows.push(["Better prices", fromWatch(sport === "all" ? W.all : (W.by_sport || {})[sport])]);
+    var t = rows.reduce(function (a, x) { Object.keys(zero).forEach(function (k) { a[k] += x[1][k] || 0; }); return a; }, Object.assign({}, zero)), n = t.w + t.l + t.p, risked = t.w + t.l;
+    var html = '<section class="card proof"><div class="proof-main"><b>' + (t.closed ? pct(t.beat / t.closed, 0) : "–") + "</b><span>" + (t.closed ? "of our plays beat the closing line (" + t.beat + " of " + t.closed + ")" : "of plays beating the closing line. None have closed yet.") + '</span></div><p class="muted small">The closing line is the last price before a game starts, and it\'s the hardest number to beat. Beating it well over half the time is the earliest sign of real skill.' + (t.closed < 200 ? " It takes a few hundred plays to know." : "") + "</p>" +
+      '<table class="data record"><thead><tr><th></th><th>Record</th><th>Return</th><th>Beat close</th></tr></thead><tbody>' + rows.concat(rows.length > 1 ? [["All plays", t]] : []).map(function (x) {
+        var r = x[1], k = r.w + r.l, all = x[0] === "All plays";
+        return "<tr" + (all ? ' class="all"' : "") + "><td>" + x[0] + "</td><td>" + recordText(r) + '</td><td class="' + (k && r.units > 0 ? "up" : k && r.units < 0 ? "down" : "") + '">' + (k ? signedPct(r.units / k) : "–") + "</td><td>" + (r.closed ? r.beat + " of " + r.closed : "–") + "</td></tr>";
+      }).join("") + '</tbody></table><p class="muted small">' + (risked < 500 ? (n ? n + " graded so far. " : "") + "It takes several hundred to tell skill from luck. " : "") + "Every play counts at the first price we posted, win or lose, even if it was gone by game time.</p></section>";
+    return html + playLog(list);
+  }
+  function playLog(list) {
+    var done = list.filter(function (x) { return x.status; }), wait = list.filter(function (x) { return !x.status; }).reverse(), tab = state.logTab || (done.length ? "done" : "wait"), show = tab === "done" ? done : wait, all = !!state.open.donelist;
+    if (!list.length) return "<h2>Every play</h2>" + '<div class="empty">No plays posted yet.</div>';
+    return '<h2>Every play</h2><div class="seg" role="group" aria-label="Plays to show">' + [["done", "Graded (" + done.length + ")"], ["wait", "Waiting (" + wait.length + ")"]].map(function (x) { return '<button type="button" data-act="log-tab" data-k="' + x[0] + '" class="' + (tab === x[0] ? "active" : "") + '" aria-pressed="' + (tab === x[0]) + '">' + x[1] + "</button>"; }).join("") + "</div>" +
+      (show.length ? '<section class="sheet log-list">' + show.slice(0, all ? 200 : 10).map(function (x) {
+        var c = closeText(x), end = { W: "✓", L: "✗", P: "Push", V: "Void" }[x.status], beat = x.beat === true ? '<span class="up">Beat the close</span>' : x.beat === false ? "<span>Didn't beat the close</span>" : "";
+        return '<div class="log-row"><div><b>' + esc(x.name) + "</b><small>" + esc(x.status ? [x.note, formatDay(x.start)].filter(Boolean).join(". ") : "Starts " + formatET(x.start)) + "</small></div>" + (end ? '<strong class="' + (x.status === "W" ? "hit" : x.status === "L" ? "miss" : "small") + '" aria-label="' + ({ W: "Won", L: "Lost" }[x.status] || end) + '">' + end + "</strong>" : "<span></span>") +
+          '<dl><div><dt>Posted</dt><dd>' + american(x.price) + (x.book ? " <small>" + esc(x.book) + "</small>" : "") + "</dd></div><div><dt>" + (x.status ? "Closed" : "Fair now") + "</dt><dd>" + (c || "–") + "</dd></div>" + (beat ? "<div><dt>Result</dt><dd>" + beat + "</dd></div>" : "") + "</dl></div>";
+      }).join("") + "</section>" + (show.length > 10 ? '<button class="btn" type="button" data-act="open" data-id="donelist">' + (all ? "Show fewer" : "Show all " + show.length) + "</button>" : "") : '<div class="empty">' + (tab === "done" ? "Nothing graded yet. Plays are graded soon after each game ends." : "No plays waiting on a game.") + "</div>") +
+      '<p class="muted small">"Closed" is the fair price once the sportsbooks\' fee is removed, or the new number if the line moved.</p>';
+  }
+  function formatDay(t) { return shortDay(etDay(t)); }
 
   function renderStats() {
     var T = state.teams && state.teams.sports, s = state.teamSport || (state.sport !== "all" ? state.sport : (games()[0] || {}).sport) || "nba";
@@ -2083,7 +2127,7 @@
     loadCompanion();
     var hash = (location.hash || "").replace("#", "");
     if (hash === "perf") hash = "results";
-    openHash(hash);
+    openHash(hash); setBooks(readStore(BOOKS_KEY, null));
     if (window.addEventListener) window.addEventListener("popstate", function () { openHash((location.hash || "#slate").replace("#", "")); if (state.view === "team") loadTeam(); render(); window.scrollTo(0, 0); });
     document.addEventListener("load", mediaEvent, true);
     document.addEventListener("error", mediaEvent, true);

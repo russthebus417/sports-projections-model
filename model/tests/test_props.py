@@ -161,6 +161,23 @@ class PropTests(unittest.TestCase):
         self.assertEqual(saved["clv"]["nba"]["positive"], 1)
         self.assertAlmostEqual(saved["clv"]["nba"]["sum"], .1)
 
+    def test_every_posted_play_is_graded_at_its_first_price(self):
+        g = {"start": START.isoformat(), "final": None}
+        row = lambda line, p: {"A": {"stats": {"pts": {"line": line, "p_over": p, "n": 3}}}, "B": {"stats": {"reb": {"line": 5.5, "p_over": .5, "n": 3}}}, "C": {"stats": {"ast": {"line": 2.5, "p_over": .5, "n": 3}}}}
+        pick = lambda n, s, line, price, side="over": {"player": n, "stat": s, "side": side, "line": line, "price": price, "book": "X"}
+        props.track_prop_prices(g, row(9.5, .5), [pick("A", "pts", 9.5, 100), pick("B", "reb", 5.5, -110, "under"), pick("C", "ast", 2.5, 100)], NOW)
+        props.track_prop_prices(g, row(10.5, .5), [pick("A", "pts", 10.5, -105)], START - timedelta(minutes=30))   # B and C are no longer shown
+        g["final"] = {"A": {"pts": 10}, "B": {"reb": 9}, "C": "dnp"}
+        saved = {}
+        props.grade_posted(saved, "nba:1", g, "nba"); props.grade_posted(saved, "nba:1", g, "nba")
+        self.assertEqual([(t["player"], t["line"], t["price"], t["status"], t.get("beat")) for t in saved["posted"]["nba:1"]["plays"]],
+                         [("A", 9.5, 100, "W", True), ("B", 5.5, -110, "L", False), ("C", 2.5, 100, "V", None)])
+        self.assertEqual(saved["posted_record"]["nba"], {"w": 1, "l": 1, "p": 0, "units": 0.0, "beat": 1, "closed": 2})
+
+    def test_an_old_price_is_not_called_the_close(self):
+        t = {"line": 9.5, "price": 100, "side": "over", "entry": NOW.isoformat(), "close": {"at": (START - timedelta(minutes=90)).isoformat(), "line": 10.5, "p": .5}}
+        self.assertIsNone(props.beat_close(t, START))
+
     def test_nhl_uses_game_logs_and_shots(self):
         head = {"competitions": [{"status": {"type": {"name": "STATUS_FINAL", "completed": True}}}]}
         s = {"header": head, "boxscore": {"players": [{"team": {"abbreviation": "TB"}, "statistics": [

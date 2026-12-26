@@ -302,12 +302,12 @@ def performance(ledger):
 def summary(ledger):
     bets = ledger["bets"]
     early = ledger.get("early") or []
-    public = ("sport", "matchup", "start_utc", "market", "side", "line", "price", "book", "ev", "status", "score")
+    public = ("sport", "matchup", "start_utc", "market", "side", "line", "price", "book", "ev", "status", "score", "flagged_at", "close")
     return {"started_at": ledger.setdefault("started_at", ledger["updated_at"]), "open": sum(b["status"] == "open" for b in bets),
             "all": stats(bets), "by_sport": {s: stats([b for b in bets if b["sport"] == s]) for s in sorted({b["sport"] for b in bets})},
-            "latest": [{**{k: b.get(k) for k in public}, "beat_close": beat_close(b) if b["status"] != "open" else None} for b in reversed(bets[-30:])],
+            "latest": [{**{k: b.get(k) for k in public}, "beat_close": beat_close(b) if b["status"] != "open" else None} for b in reversed(bets[-150:])],
             "early": {**stats(early), "open": sum(b["status"] == "open" for b in early),
-                      "latest": [{**{k: b.get(k) for k in public if k != "ev"}, "open": b["open"], "ours": b["ours"], "beat_close": beat_close(b) if b["status"] != "open" else None} for b in reversed(early[-30:])]}}
+                      "latest": [{**{k: b.get(k) for k in public if k != "ev"}, "open": b["open"], "ours": b["ours"], "beat_close": beat_close(b) if b["status"] != "open" else None} for b in reversed(early[-150:])]}}
 
 
 def moment(game, now):
