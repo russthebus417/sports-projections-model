@@ -26,5 +26,5 @@ jobs:
         working-directory: model
       - run: test -s research/data/props_nba.csv.gz || python -m research.props_fetch
         working-directory: model
-      - run: python -m research.skill_props_market
+      - run: python -m research.browser_check
         working-directory: model
