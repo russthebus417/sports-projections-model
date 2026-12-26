@@ -84,9 +84,30 @@
     "line": 3.5,
     "p": 0.5137
    }
+  },
+  {
+   "game": "nhl:401893000",
+   "sport": "nhl",
+   "matchup": "DET @ NSH",
+   "start_utc": "2026-12-27T00:00:00+00:00",
+   "flagged_at": "2026-12-26T06:30:06+00:00",
+   "market": "spread",
+   "side": "NSH",
+   "k": "b",
+   "price": 184,
+   "ev": 0.0175,
+   "line": -1.5,
+   "book": "FanDuel",
+   "p": 0.3583,
+   "others": 2,
+   "status": "open",
+   "close": {
+    "line": -1.5,
+    "p": 0.3507
+   }
   }
  ],
- "updated_at": "2026-12-26T06:24:34+00:00",
+ "updated_at": "2026-12-26T06:30:06+00:00",
  "started_at": "2026-12-25T16:53:44+00:00",
  "alerts_on": false
 }
