@@ -41,7 +41,7 @@ def tidy(sport: str, d: pd.DataFrame) -> pd.DataFrame:
                         "hs": pd.to_numeric(d["home_score"], errors="coerce"), "as_": pd.to_numeric(d["away_score"], errors="coerce"),
                         "neutral": d["neutral_site"].astype(str).str.lower().eq("true")}).dropna(subset=["hs", "as_"])
     out = out[(out["hs"] + out["as_"]) > 0].drop_duplicates("gid").sort_values(["start", "gid"]).reset_index(drop=True)
-    out["day"] = (out["start"] - pd.Timedelta(hours=5)).dt.strftime("%Y-%m-%d")
+    out["day"] = out["start"].dt.tz_convert("America/New_York").dt.strftime("%Y-%m-%d")
     return out
 
 
@@ -57,6 +57,7 @@ class CollegeRating:
         start: margin ratings to begin from where known (college_rosters.py); other teams begin from last season."""
         s = SET[sport]; prior = prior or {}; g = games[games["day"] < before]
         self.sport, self.set = sport, s
+        self.prior_games = g[["gid", "h", "a", "start"]].sort_values("start", ascending=False)
         keep = _listed(sport, g, prior); H = g["h"].where(g["h"].isin(keep), OTHER); A = g["a"].where(g["a"].isin(keep), OTHER)
         use = ~((H == OTHER) & (A == OTHER)); g, H, A = g[use], H[use], A[use]
         T = sorted(set(H) | set(A) | set(prior.get("m", {})) | {OTHER}); ix = {t: i for i, t in enumerate(T)}; n = len(T)
@@ -130,3 +131,4 @@ def build_state(first: dict[str, int], last: dict[str, int]) -> dict:
 if __name__ == "__main__":     # python -m models.college_rating 2025 2026   (last football season, last basketball season)
     import sys
     STATE.write_text(json.dumps(build_state({"ncaaf": 2019, "ncaab": 2021}, {"ncaaf": int(sys.argv[1]), "ncaab": int(sys.argv[2])}), separators=(",", ":")) + "\n")
+

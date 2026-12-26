@@ -722,6 +722,18 @@
     function market(r) { return r.market==="moneyline" ? r.side+" to win" : r.market==="spread" ? r.side+" "+spreadFmt(r.line) : r.market==="total" ? "Over "+lineFmt(r.line) : ""; }
     return '<section class="calibrated-card"><h4>Calibrated research forecast</h4><div class="table-scroll"><table class="data"><thead><tr><th>Outcome</th><th>Original</th><th>Adjusted</th></tr></thead><tbody>'+rows.map(function(r){return '<tr><th scope="row">'+esc(market(r))+'</th><td>'+pct(r.raw_probability,1)+'</td><td><b>'+pct(r.adjusted_probability,1)+'</b></td></tr>';}).join("")+'</tbody></table></div><p class="muted small">A correction passed a later-game holdout. Probabilities exclude ties or pushes; this experimental forecast does not change posted plays.</p></section>';
   }
+  function collegeAvailabilityBlock(g) {
+    var r=g.availability_adjustment;
+    if (!COLLEGE[g.sport] || !r || !r.baseline || !r.adjusted) return "";
+    var b=r.baseline, q=r.adjusted, rows=(r.players||[]), applied=rows.filter(function(x){return x.status==="estimated";});
+    return '<section class="calibrated-card"><h4>Player availability adjustment</h4>'+
+      '<div class="table-scroll"><table class="data"><thead><tr><th>Projected score</th><th>Before</th><th>Adjusted</th></tr></thead><tbody>'+
+      '<tr><th>'+esc(g.away.abbr)+'</th><td>'+fixed(b.away_score,1)+'</td><td><b>'+fixed(q.away_score,1)+'</b></td></tr>'+
+      '<tr><th>'+esc(g.home.abbr)+'</th><td>'+fixed(b.home_score,1)+'</td><td><b>'+fixed(q.home_score,1)+'</b></td></tr></tbody></table></div>'+
+      (applied.length?'<p class="small">'+applied.length+' availability estimates included in our score, spread, total and win chance.</p>':'<p class="muted small">No additional scoring adjustment supported by current data.</p>')+
+      (rows.length?'<details><summary>Player impacts</summary><ul>'+rows.map(function(x){return '<li><b>'+esc(x.player)+'</b> · '+esc(x.team)+(x.status==="estimated"?' — team scoring −'+fixed(x.offense_loss,1)+', opponent scoring +'+fixed(x.defense_loss,1):' — no extra adjustment')+'<p class="muted small">'+esc(x.reason)+'</p></li>';}).join("")+'</ul></details>':'')+
+      '<p class="muted small">'+(r.tested?"How much each kind of player matters comes from 2019-24 games, and it held up in 2025 and 2026. Those tests knew exactly who played, so expect less from news reports.":"These sizes are cautious guesses we haven't tested yet.")+(r.limitations&&r.limitations.length?" Missing: "+esc(r.limitations.join("; "))+".":"")+'</p></section>';
+  }
   function projectionExplanation(g) {
     var n=numbers(g), p=g.proj||{}, unit=g.sport==="nhl"?"goals":g.sport==="mlb"?"runs":"points";
     if(!num(n.margin)&&!num(n.total)&&!num(n.win)) return "";
@@ -745,7 +757,7 @@
       (rows.length?'<div class="explain-comparison"><div class="explain-cols"><span>Market</span><span>Our model</span></div>'+rows.map(function(r){return '<div class="explain-row"><b>'+esc(r[0])+'</b><div class="explain-values"><span>'+esc(r[1])+'</span><strong>'+esc(r[2])+'</strong></div><small>'+esc(r[3])+'</small></div>';}).join("")+'</div>':'<p class="muted small">Market comparison unavailable.</p>')+
       (drivers.length?'<div class="driver-preview"><b>Model notes</b><ul>'+drivers.slice(0,2).map(function(d){return '<li>'+esc(d)+'</li>';}).join('')+'</ul></div><details class="explain-drivers"' + (state.open["m:drivers:"+gameKey(g)]?" open":"") + '><summary data-act="more" data-id="drivers:'+esc(gameKey(g))+'">All inputs noted by the model ('+drivers.length+')</summary><ul>'+drivers.map(function(d){return '<li>'+esc(d)+'</li>';}).join("")+'</ul></details>':'<p class="muted small">This snapshot does not include individual factor contributions.</p>')+
       (q&&q!=="good"?'<p class="warn-text small">Incomplete inputs: '+esc(dqText(g)||"the forecast is less reliable.")+'</p>':'')+
-      calibratedForecastBlock(g) + '<p class="muted small">Differences are forecast comparisons, not proven edges. The background facts below are separate from model adjustments.</p></section>';
+      collegeAvailabilityBlock(g) + calibratedForecastBlock(g) + '<p class="muted small">Differences are forecast comparisons, not proven edges. The background facts below are separate from model adjustments.</p></section>';
   }
 
   // ---------- Plays: the only things in the app that ask for a decision ----------
@@ -918,7 +930,9 @@
     // College: a missing starting quarterback, from the checked list
     if (one) (g.injury_report || []).filter(function (x) { return x.starting_qb && x.status !== "Questionable"; }).forEach(function (x) {
       var t = x.team === g.home.abbr ? g.home : g.away;
-      add("qb", 9, x.status === "Out" ? nick(sport, t) + " without " + x.player : x.player + " may not play", "He's " + possessive(nick(sport, t)) + " regular quarterback. " + x.detail + ". Our number allows for it.");
+      var adj = g.availability_adjustment, impact = adj && (adj.players || []).find(function(p){return p.team===x.team && p.player===x.player;});
+      var points = impact ? (impact.offense_loss || 0) + (impact.defense_loss || 0) : 0;
+      add("qb", 9, x.status === "Out" ? nick(sport, t) + " without " + x.player : x.player + " may not play", "He's " + possessive(nick(sport, t)) + " regular quarterback. " + x.detail + "." + (points >= 0.05 ? " Our number takes off " + fixed(points, 1) + " points for it." : " Our number doesn't change for it."));
     });
     // Line moves. NHL opening numbers in this feed aren't reliable.
     var mv = g.movement || {}, a = mv.spread_open, b = num(n.line) ? n.line : mv.spread_now, c = mv.total_open, e = num(n.tline) ? n.tline : mv.total_now;
@@ -1707,8 +1721,17 @@
       (results.length?'<h3>After publication</h3><div class="table-scroll"><table class="data"><thead><tr><th>Sport / market</th><th>Games</th><th>Original error</th><th>Adjusted error</th></tr></thead><tbody>'+results.map(function(r){return '<tr><th scope="row">'+esc(sportLabel(r.sport)+" · "+(names[r.market]||r.market))+'</th><td>'+fixed(r.n,0)+'</td><td>'+err(r.raw_brier)+'</td><td>'+err(r.adjusted_brier)+'</td></tr>';}).join("")+'</tbody></table></div>':'<p class="muted small">No calibrated forecasts have been graded after publication yet.</p>')+
       '</section>';
   }
+  function collegeRosterResults(sport) {
+    var r=(state.data.college_availability_validation||{})[sport];
+    if (!r) return "";
+    return '<section class="card"><h2>Do roster adjustments help?</h2><p class="muted small">'+r.games+' finished games with estimated player impacts, saved before kickoff or tipoff.</p>'+
+      (r.games?'<div class="table-scroll"><table class="data"><thead><tr><th>Average error</th><th>Before</th><th>Adjusted</th></tr></thead><tbody>'+
+        [["Margin (pts)","margin_error",1],["Total (pts)","total_error",1],["Win probability score","brier",3]].map(function(x){return '<tr><td>'+x[0]+'</td><td>'+fixed(r["baseline_"+x[1]],x[2])+'</td><td>'+fixed(r["adjusted_"+x[1]],x[2])+'</td></tr>';}).join("")+'</tbody></table></div>':'<p>Waiting for the first adjusted forecast to finish.</p>')+
+      '<p class="muted small">Lower error is better. Experimental results are not proof of improvement, especially with small samples.</p></section>';
+  }
   function renderResults() {
     var sport = state.resultSport, all = allFinals(), list = all.filter(function (g) { return sport === "all" || g.sport === sport; }), html = "<h1>Results</h1>" + pagePills("result-sport", sport, true) + (COLLEGE[sport] ? '<section class="card"><p>We don\'t make ' + COLLEGE[sport] + " plays yet, so there's no betting record. Below is how close our number came on every game.</p></section>" : safely("Our plays", function () { return proofBlock(sport); }));
+    if (COLLEGE[sport]) html += collegeRosterResults(sport);
     if (list.length) {
       html += '<h2>Picking every game</h2><section class="card"><p class="section-note">How our number did on every game from the last ' + (sport === "ncaab" ? "5 days" : "10 days" + (sport === "all" ? " (5 for college basketball)" : "")) + ', including all the ones we wouldn\'t call a play.</p><div class="table-scroll"><table class="data"><thead><tr><th></th><th>Spread</th><th>Total</th><th>Winner</th></tr></thead><tbody>' + (sport === "all" ? SPORTS : [sport]).map(function (s) {
         var x = list.filter(function (g) { return g.sport === s; }), c = tally(x);
@@ -2325,10 +2348,10 @@
   // ---------- Grok redesign: slate pulse, matchup previews, deep-dive analyzer ----------
   // Everything below reads the published snapshot only. Nothing here invents a number.
   var SPORT_STYLE = {
-    nfl: ["NFL", "#3f7d4e"], nba: ["NBA", "#e0702a"], nhl: ["NHL", "#4aa3df"], mlb: ["MLB", "#d0506a"],
-    ncaaf: ["NCAAF", "#b8862b"], cfb: ["CFB", "#b8862b"], ncaab: ["NCAAB", "#8a63d2"], cbb: ["CBB", "#8a63d2"]
+    nfl: ["NFL", "#475569"], nba: ["NBA", "#5b6ee1"], nhl: ["NHL", "#2e7ea8"], mlb: ["MLB", "#6d5ba8"],
+    ncaaf: ["NCAAF", "#3b6998"], cfb: ["CFB", "#3b6998"], ncaab: ["NCAAB", "#7b5ea7"], cbb: ["CBB", "#7b5ea7"]
   };
-  var FALLBACK_COLORS = ["#2aa198", "#c2557a", "#6b8e23", "#d08a2e", "#5b7fd6", "#a05fb4"];
+  var FALLBACK_COLORS = ["#475569", "#5b6ee1", "#2e7ea8", "#6d5ba8", "#3b6998", "#7b5ea7"];
   function sportStyle(s) {
     s = String(s || "").toLowerCase();
     if (SPORT_STYLE[s]) return SPORT_STYLE[s];

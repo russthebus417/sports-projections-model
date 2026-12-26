@@ -12,6 +12,8 @@ import math
 import re
 import statistics
 from dataclasses import replace
+from collections import defaultdict
+from concurrent.futures import ThreadPoolExecutor
 from datetime import date, datetime, timedelta, timezone
 from pathlib import Path
 from zoneinfo import ZoneInfo
@@ -25,12 +27,13 @@ import dashboard
 from data import espn, http, multibook_free
 from data.types import MarketLine
 from models import college_rating as ratings
+from models import college_availability as availability
 from price_watch import logit_mean, rows as two_sided, when, write
 
 ET = ZoneInfo(config.LOCAL_TZ)
 SPORTS = {"ncaaf": {"path": "football/college-football", "groups": 80, "sd": (16.0, 16.0), "days": 10},
           "ncaab": {"path": "basketball/mens-college-basketball", "groups": 50, "sd": (11.7, 17.0), "days": 5}}
-VERSION = "college_rating_v2"
+VERSION = "college_rating_v3"
 DEAD = ("CANCEL", "POSTPON", "SUSPEND", "FORFEIT")
 MAX_AGE = 30.0          # minutes before a quote counts as old
 MIN_GAMES = 4
@@ -75,16 +78,25 @@ def flip(ln: MarketLine) -> MarketLine:
 
 
 def match(g: dict, events: list[dict]) -> tuple[list[MarketLine], int | None]:
-    """Prices for this game. One team's name is enough, since a team plays once a day. Returns the odds feed's id unless sides are swapped."""
-    h, a = squash(g["home"]["name"]), squash(g["away"]["name"])
+    """Match both teams, never accept an event solely because one school matches."""
+    names = lambda t: {squash(t.get(k)) for k in ("name","short","abbr") if t.get(k)}
+    h,a=names(g["home"]),names(g["away"])
+    matched=[]
     for e in events:
-        if abs((e["commence_time"] - g["start"]).total_seconds()) > 12 * 3600:
-            continue
-        eh, ea = squash(e["home_team"]), squash(e["away_team"])
-        if eh == h or ea == a:
-            return e["lines"], e["id"]
-        if eh == a or ea == h:
-            return [flip(x) for x in e["lines"]], None
+        if abs((e["commence_time"] - g["start"]).total_seconds()) > 12*3600: continue
+        eh,ea=squash(e["home_team"]),squash(e["away_team"])
+        if eh in h and ea in a: matched.append((abs((e["commence_time"]-g["start"]).total_seconds()),e["lines"],e["id"]))
+        elif eh in a and ea in h: matched.append((abs((e["commence_time"]-g["start"]).total_seconds()),[flip(x) for x in e["lines"]],None))
+    if not matched:      # the feeds spell some schools differently (UConn, Miami FL): accept one exact school if the other side has the same nickname
+        last=lambda name: squash(str(name).split()[-1]) if name else ""
+        for e in events:
+            gap=abs((e["commence_time"] - g["start"]).total_seconds())
+            if gap > 12*3600: continue
+            eh,ea=squash(e["home_team"]),squash(e["away_team"]); lh,la=last(e["home_team"]),last(e["away_team"]); gh,ga=last(g["home"]["name"]),last(g["away"]["name"])
+            if (eh in h and la==ga) or (ea in a and lh==gh): matched.append((gap,e["lines"],e["id"]))
+            elif (eh in a and la==gh) or (ea in h and lh==ga): matched.append((gap,[flip(x) for x in e["lines"]],None))
+    if matched:
+        _,lines,oid=min(matched,key=lambda x:x[0]); return lines,oid
     return [], None
 
 
@@ -93,6 +105,72 @@ def odds(sport: str, day: date) -> list[dict]:
     url = f"{multibook_free.BASE}/{sport}?bookIds={multibook_free.REQUEST_IDS}&period=game" + ("" if sport == "ncaaf" else f"&division=D1&date={day:%Y%m%d}")
     data = multibook_free._get(url, fresh=True, ttl=0)
     return multibook_free.parse_games(data, sport=sport) if data else []
+
+
+def league_reports(sport, games, now):
+    """Optional live ESPN injury rows. Never interpret a missing feed as healthy."""
+    by_id = {str(g[s]["id"]): g[s]["abbr"] for g in games for s in ("home","away")}
+    by_abbr = set(by_id.values())
+    out = defaultdict(list)
+    try:
+        payload = http.get(f"{espn.SITE}/{SPORTS[sport]['path']}/injuries", timeout=3)
+        for group in payload.get("injuries") or []:
+            for it in group.get("injuries") or []:
+                a = it.get("athlete") or {}; t = a.get("team") or group.get("team") or {}
+                ab = by_id.get(str(t.get("id"))) or t.get("abbreviation")
+                if ab not in by_abbr: continue
+                row = {"team":ab,"player":a.get("displayName"),"position":(a.get("position") or {}).get("abbreviation") or "",
+                       "status":it.get("status") or "", "detail":(it.get("details") or {}).get("type") if isinstance(it.get("details"),dict) else "",
+                       "date":it.get("date"),"source":"espn"}
+                if row["player"] and availability.probability(row) and availability.fresh(row,now):
+                    out[ab].append(row)
+    except Exception as e:
+        print(f"WARNING: {sport} availability feed unavailable: {e!r}")
+    return out
+
+
+def combine_reports(games, curated, league, now):
+    out = {}
+    for g in games:
+        checked = curated.get(g["id"])
+        rows = list(checked or [])
+        seen = {(x["team"],availability.key(x["player"])):i for i,x in enumerate(rows)}
+        for side in ("home","away"):
+            for x in league.get(g[side]["abbr"],[]):
+                k = (x["team"],availability.key(x["player"]))
+                if k not in seen:
+                    seen[k]=len(rows); rows.append(x)
+                elif not availability.fresh(rows[seen[k]],now):
+                    old=rows[seen[k]]
+                    rows[seen[k]]={**x,**({"starting_qb":True} if old.get("starting_qb") else {})}
+        if rows or checked is not None: out[g["id"]] = rows
+    return out
+
+
+def historical_boxes(sport, games, reports, r, now):
+    """Fetch a bounded batch of already-final prior-game summaries, only for affected teams."""
+    if r is None: return {}
+    targets = {}
+    for g in games:
+        if g["start"] <= now: continue
+        for side in ("home","away"):
+            t = g[side]
+            rows = [x for x in reports.get(g["id"],[]) if x["team"]==t["abbr"] and availability.probability(x) and availability.fresh(x, now)]
+            if rows:
+                targets[t["id"]] = max(targets.get(t["id"],0), 2 if any(x.get("starting_qb") for x in rows) else 1)
+    ids = sorted(targets,key=lambda t:(-targets[t],t))
+    candidates = {t:list(r.prior_games.loc[(r.prior_games.h==t)|(r.prior_games.a==t),"gid"].head(5)) for t in ids}
+    # Prioritize starting QBs; at most 24 distinct summaries in one refresh.
+    queue = list(dict.fromkeys(gid for i in range(5) for t in ids for gid in candidates[t][i:i+1]))[:24]
+    def fetch(gid):
+        try: return gid,http.get(f"{espn.SITE}/{SPORTS[sport]['path']}/summary",params={"event":gid},timeout=3,cache_seconds=7*86400)
+        except Exception: return gid,{}
+    with ThreadPoolExecutor(max_workers=8) as pool:
+        fetched = dict(pool.map(fetch,queue))
+    def parse(gid,tid):
+        try: return availability.parse_box(sport,fetched.get(gid) or {},tid)
+        except (ValueError,TypeError,AttributeError,KeyError): return None
+    return {t:[parse(gid,t) for gid in candidates[t]] for t in ids}
 
 
 # ---------- Cards ----------
@@ -122,41 +200,31 @@ def markets(lines: list[MarketLine], abbr: tuple[str, str], pm: float, pt: float
     return out
 
 
-def drivers(sport: str, g: dict, r: ratings.CollegeRating, missing: list[dict] | None, moved: tuple[float, float]) -> list[str]:
+def drivers(sport: str, g: dict, r: ratings.CollegeRating, missing: list[dict] | None, audit: dict) -> list[str]:
     a, h = (r.m.get(g[x]["id"], r.m[ratings.OTHER]) for x in ("away", "home")); d = h - a; best, other = (g["home"], g["away"]) if d >= 0 else (g["away"], g["home"])
     out = [f"{best['short']} rates {abs(d):.1f} points better than {other['short']} this season, after schedule strength.",
            "Neutral site, so neither team gets a home edge." if g["neutral"] else f"{g['home']['short']} gets {r.set['home']:.1f} points for playing at home."]
-    if missing:
-        d, t = moved; gain, lose = (g["home"], g["away"]) if d >= 0 else (g["away"], g["home"]); names = [x["player"] for x in missing if x.get("starting_qb") and absences.WEIGHT[x["status"]]]
+    applied = [x for x in audit["players"] if x["status"] == "estimated"]; d, t = audit["margin_delta"], audit["total_delta"]
+    if applied:
+        gain = g["home"] if d >= 0 else g["away"]; qb = [x["player"] for x in missing or [] if x.get("starting_qb")]
         bits = ([f"{abs(d):.1f} points toward {gain['short']}"] if abs(d) >= .05 else []) + ([f"{abs(t):.1f} points {'lower' if t < 0 else 'higher'} on the total"] if abs(t) >= .05 else [])
-        out.insert(0, (f"Missing players move our number {' and '.join(bits)}." if bits else "The players listed out don't change our number.") + (f" The biggest is quarterback {' and '.join(names)}." if names else ""))
-        out.append(f"Player news: {', '.join(sorted({n for x in missing for n in x['source'].split(', ')}))}. At least two of them named each player.")
-    elif sport == "ncaaf" and g["note"]:
-        out.append(f"{g['note']}. " + ("No absences that two sources agree on." if missing is not None else "We couldn't check who is sitting out."))
+        out.insert(0, f"Missing players move our number {' and '.join(bits) or 'very little'}." + (f" The biggest is quarterback {' and '.join(qb)}." if qb else "") + ("" if audit.get("tested") else " These sizes are estimates we haven't tested yet."))
+    elif missing is None:
+        out.append("We couldn't check who is sitting out, so our number doesn't allow for anyone missing." if sport == "ncaaf" and g["note"] else "Injuries aren't in this number: we have no report for this game.")
     else:
-        out.append("Injuries aren't in our college numbers yet.")
+        out.append("The players listed out don't change our number." if missing else "Nobody is listed out by two sources.")
+    sites = sorted({n for x in missing or [] for n in str(x.get("source") or "").split(", ") if n in absences.SITES})
+    if sites: out.append(f"Player news: {', '.join(sites)}. At least two of them named each player.")
     return out
 
 
-def absent(g: dict, news: dict | None) -> tuple[list[dict] | None, tuple[float, float]]:
-    """Players missing from this game and the points they move. None means we have no news to go on."""
-    if not news: return None, (0.0, 0.0)
-    side = {s: [dict(x) for x in news["players"].get(g[s]["abbr"], [])] for s in ("away", "home")}
-    cost = {s: absences.cost(side[s], news["usage"].get(g[s]["id"])) for s in side}
-    return side["away"] + side["home"], absences.shift(cost["home"], cost["away"])
-
-
-def bowl_news(state: dict, sport: str, games: list[dict], today: date, raw: pd.DataFrame, g: pd.DataFrame, now: datetime) -> dict | None:
-    """Only for football's postseason. The pages we read are kept in college.json so they aren't fetched every few minutes."""
-    if sport != "ncaaf" or today.month not in (12, 1) or not any(x["note"] and x["start"] > now for x in games): return None
-    season = ratings.season_for(sport, today); info = team_info(sport, raw, ratings.read("ncaab", ratings.season_for("ncaab", today))); listed = set(ratings.load_state()["ncaaf"]["m"])
-    state["news"] = absences.refresh(state.get("news") or {}, season, [v for k, v in info.items() if k in listed], now.timestamp())
-    if len(state["news"]) < 2: return None
-    return {"players": absences.agree(state["news"]), "usage": absences.usage(absences.read_box(season), dict(zip(g["gid"], g["day"])))}
-
-
-def build(sport: str, g: dict, lines: list[MarketLine], odds_id, r: ratings.CollegeRating, old: dict | None, now: datetime, news: dict | None = None) -> dict:
-    pm, pt = r.predict(g["home"]["id"], g["away"]["id"], g["neutral"]); missing, moved = absent(g, news); pm, pt = pm + moved[0], pt + moved[1]; sd = SPORTS[sport]["sd"]; stamp = now.isoformat(timespec="seconds")
+def build(sport: str, g: dict, lines: list[MarketLine], odds_id, r: ratings.CollegeRating, old: dict | None, now: datetime, missing: list[dict] | None = None, histories: dict | None = None, use: dict | None = None) -> dict:
+    pm, pt = r.predict(g["home"]["id"], g["away"]["id"], g["neutral"]); sd = SPORTS[sport]["sd"]; stamp = now.isoformat(timespec="seconds")
+    if sport == "ncaaf":
+        missing = None if missing is None else [dict(x) for x in missing]; pm, pt, audit = absences.apply(g, pm, pt, missing, use or {})
+    else: pm,pt,audit=availability.apply(sport,g,pm,pt,missing,histories or {},now)
+    audit["baseline"]["home_win_prob"]=round(phi(audit["baseline"]["margin_home"]/sd[0]),4)
+    sd=tuple(math.hypot(v,audit["sd_extra"]) for v in sd)
     few = [x["short"] for x in (g["away"], g["home"]) if r.games.get(x["id"], 0) < MIN_GAMES]
     med = lambda name: (lambda v: statistics.median(v) if v else None)([getattr(x, name) for x in lines if getattr(x, name) is not None])
     ms = markets(lines, (g["away"]["abbr"], g["home"]["abbr"]), pm, pt, sd, now); by = {m["market"]: m["consensus"] for m in ms}
@@ -164,10 +232,11 @@ def build(sport: str, g: dict, lines: list[MarketLine], odds_id, r: ratings.Coll
     if by["spread"]["line"] is not None and by["total"]["line"] is not None and (not history or (history[-1]["spread"], history[-1]["total"]) != (by["spread"]["line"], by["total"]["line"])):
         history = (history + [{"t": stamp[:16], "spread": by["spread"]["line"], "total": by["total"]["line"]}])[-12:]
     side = lambda x: {k: x[k] for k in ("abbr", "name", "short", "record", "rank", "colors")}
+    limits = [x for x in audit["limitations"] if sport == "ncaaf" and g["note"] or x != "no verified player availability report"]      # normal for college, and said in the notes
     return {"sport": sport, "event_id": g["id"], "odds_id": odds_id, "model_version": VERSION, "away": side(g["away"]), "home": side(g["home"]), "neutral": g["neutral"], "note": g["note"],
             "start_time_et": dashboard._fmt_start(g["start"].isoformat()), "start_utc": g["start"].isoformat(), "status": g["status"], "result": None,
-            "data_quality_badge": "missing_odds" if not lines else "degraded" if few else "good", "data_quality_reasons": [f"only a few games to judge {' and '.join(few)} by"] if few else [],
-            "top_tier": "none", "markets": ms, "alerts": [], "suspects": [], "scenarios": [], "context_chips": [], "drivers": drivers(sport, g, r, missing, moved), "injury_report": missing,
+            "data_quality_badge": "missing_odds" if not lines else "degraded" if few or limits else "good", "data_quality_reasons": ([f"only a few games to judge {' and '.join(few)} by"] if few else []) + limits,
+            "top_tier": "none", "markets": ms, "alerts": [], "suspects": [], "scenarios": [], "context_chips": [], "drivers": drivers(sport, g, r, missing, audit), "injury_report": missing, "availability_adjustment": audit,
             "uncertainty": {"source": "sigma_prior", "margin_home": quantiles(pm, sd[0]), "total": quantiles(pt, sd[1]), "home_win_prob_ci80": None},
             "movement": {"spread_open": med("open_spread_home"), "spread_now": by["spread"]["line"], "total_open": med("open_total"), "total_now": by["total"]["line"]},
             "snapshot_captured_at": stamp, "model_weight": {"moneyline": 0, "spread": 0, "total": 0}, "line_history": history,
@@ -183,13 +252,28 @@ def settle(card: dict, g: dict) -> None:
 
 def trim(card: dict) -> dict:
     """What finished games need, in the same shape as the other sports."""
-    return {**{k: card.get(k) for k in ("sport", "event_id", "start_utc", "status", "result", "snapshot_captured_at")},
+    return {**{k: card.get(k) for k in ("sport", "event_id", "start_utc", "status", "result", "snapshot_captured_at", "model_version", "availability_adjustment")},
             **{s: {k: card[s].get(k) for k in ("abbr", "name", "short", "rank", "colors")} for s in ("away", "home")},
             "proj": {k: (card.get("proj") or {}).get(k) for k in ("margin_home", "total", "home_win_prob")},
             "markets": [{"market": m["market"], "side_labels": m["side_labels"], "consensus": {k: m["consensus"].get(k) for k in ("line", "fair_prob_a", "fair_prob_b")}} for m in card.get("markets") or []]}
 
 
-def update(sport: str, saved: dict, games: list[dict], events: list[dict], r: ratings.CollegeRating | None, today: date, now: datetime, news: dict | None = None) -> dict:
+def same_people(a, b) -> bool:
+    who = lambda x: None if x is None else sorted((p["team"], p["player"], p["status"]) for p in x)
+    return who(a) == who(b)
+
+
+def bowl_news(state: dict, sport: str, games: list[dict], today: date, raw: pd.DataFrame, now: datetime) -> dict[str, list[dict]]:
+    """Game id -> players at least two trackers name. Only for football's postseason. The pages are kept in college.json so they aren't fetched every few minutes."""
+    if sport != "ncaaf" or today.month not in (12, 1) or not any(x["note"] and x["start"] > now for x in games): return {}
+    season = ratings.season_for(sport, today); info = team_info(sport, raw, ratings.read("ncaab", ratings.season_for("ncaab", today))); listed = set(ratings.load_state()["ncaaf"]["m"])
+    state["news"] = absences.refresh(state.get("news") or {}, season, [v for k, v in info.items() if k in listed], now.timestamp())
+    if len(state["news"]) < 2: return {}
+    named = absences.agree(state["news"]); print(f"Bowl news: {', '.join(state['news'])}; {sum(map(len, named.values()))} players two sites agree on")
+    return {x["id"]: named.get(x["away"]["abbr"], []) + named.get(x["home"]["abbr"], []) for x in games if x["note"]}
+
+
+def update(sport: str, saved: dict, games: list[dict], events: list[dict], r: ratings.CollegeRating | None, today: date, now: datetime, missing: dict | None = None, histories: dict | None = None, use: dict | None = None) -> dict:
     """saved: {"date", "cards", "recent"}. Pregame cards are rebuilt; started games keep their last pregame card."""
     old = {c["event_id"]: c for c in saved.get("cards") or []}; recent = {c["event_id"]: c for c in saved.get("recent") or []}
     if saved.get("date") != today.isoformat():
@@ -204,8 +288,13 @@ def update(sport: str, saved: dict, games: list[dict], events: list[dict], r: ra
         if g["start"] > now and r is not None:
             lines, oid = match(g, events)
             if lines or sport == "ncaaf" or c:
-                if not lines and c: c = {**c, "start_utc": g["start"].isoformat(), "status": g["status"]}        # prices missing for a moment: keep the last card, with its own time stamp
-                else: c = build(sport, g, lines, oid, r, c, now, news)
+                report=(missing or {}).get(g["id"])
+                if not lines and c and same_people(c.get("injury_report"),report) and c.get("model_version")==VERSION:
+                    c = {**c, "start_utc": g["start"].isoformat(), "status": g["status"]}
+                else:
+                    # New availability information must not be held back by a quote outage.
+                    # Rebuild without odds rather than falsely retimestamp old prices.
+                    c = build(sport,g,lines,oid,r,c,now,report,histories,use)
             else: c = None
         if c is None: continue
         settle(c, g); cards.append(c)
@@ -318,11 +407,16 @@ def main(argv=None) -> None:
             continue
         try:
             games = scoreboard(sport, today); events = odds(sport, today) if any(x["start"] > now for x in games) else []
-            news = None
-            try: news = bowl_news(state, sport, games, today, raw, g, now)
+            news = {}
+            try: news = bowl_news(state, sport, games, today, raw, now)
             except Exception as e: print(f"WARNING: no player news: {e!r}")
-            if news: print(f"Bowl news: {', '.join(state['news'])}; {sum(map(len, news['players'].values()))} players two sites agree on")
-            state[sport] = update(sport, state.get(sport) or {}, games, events, r, today, now, news)
+            reports=combine_reports(games,news,league_reports(sport,[g for g in games if g["start"]>now],now),now)
+            use, histories = {}, {}
+            if sport == "ncaab": histories=historical_boxes(sport,games,reports,r,now)
+            elif any(reports.values()):
+                try: use = absences.usage(absences.read_box(season), dict(zip(g["gid"], g["day"])))
+                except Exception as e: print(f"WARNING: no football box scores: {e!r}")
+            state[sport] = update(sport,state.get(sport) or {},games,events,r,today,now,reports,histories,use)
             waiting = {when(c["start_utc"]).astimezone(ET).date() for c in state[sport]["recent"] if not c.get("result")}
             for day in sorted(waiting):
                 done = {x["id"]: x for x in scoreboard(sport, day)}
@@ -343,8 +437,14 @@ def main(argv=None) -> None:
     if a.teams: return
     merge(dash, state, upcoming, today.isoformat())
     dash["meta"].setdefault("automation", {}).setdefault("feeds", []).extend(feeds)
+    ledger_path=a.data_dir/"college_availability_results.json"
+    ledger=json.loads(ledger_path.read_text()) if ledger_path.exists() else {}
+    ledger=availability.grade(ledger,[c for sp in SPORTS for part in ("cards","recent") for c in (state.get(sp) or {}).get(part,[])])
+    dash["college_availability_validation"]=availability.validation(ledger)
+    write(ledger_path,ledger,indent=None)
     write(path, state, indent=None); write(a.dashboard, dash)
 
 
 if __name__ == "__main__":
     main()
+

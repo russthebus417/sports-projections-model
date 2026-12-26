@@ -27,6 +27,7 @@ SITES = {"Sports Betting Dime": lambda y: f"https://www.sportsbettingdime.com/ne
          "Covers": lambda y: "https://www.covers.com/ncaaf/bowl-game-opt-out-tracker"}
 EVERY, KEEP = 3 * 3600, 36 * 3600         # seconds between reads, and how long the last good copy of a page may stand in
 QB_MARGIN, SKILL_MARGIN, QB_TOTAL, SKILL_TOTAL, USUAL = 3.85, 8.0, -2.1, -7.8, 0.107      # USUAL: share of yards missing in an ordinary game
+VERSION = "college_absences_v1"
 FADE, QB_SHARE = 0.85, 0.40               # older games count less; the regular quarterback has at least this share of recent passes
 WEIGHT = {"Out": 1.0, "Doubtful": .75, "In portal": .75, "Questionable": 0.0}       # a judgement: most portal players sit, some don't
 COACH = re.compile(r"^(HC|OC|DC|AC|STC|GM|QBC|Co-?.*|.*coach.*)$", re.I)
@@ -145,7 +146,7 @@ def agree(pages: dict) -> dict[str, list[dict]]:
         r = max(seen.values(), key=lambda r: len(r["name"])); reasons = [x["why"] for x in seen.values() if x["why"]]
         if reasons.count("Suspended") < 2: reasons = [x for x in reasons if x != "Suspended"]      # never on one site's word
         out[team].append({"team": team, "player": r["name"], "position": r["pos"], "status": status, "detail": (max(reasons, key=reasons.count) if reasons else "Reason not given") + (", not confirmed for this game" if status == "In portal" else ""),
-                          "source": ", ".join(sorted(seen))})
+                          "date": datetime.fromtimestamp(max(pages[s].get("at", 0) for s in seen), timezone.utc).isoformat(timespec="seconds"), "source": ", ".join(sorted(seen))})
     rank = {"Out": 0, "Doubtful": 1, "In portal": 2, "Questionable": 3}
     return {t: sorted(v, key=lambda x: (x["position"] != "QB", rank[x["status"]], x["player"])) for t, v in out.items()}
 
@@ -175,20 +176,36 @@ def read_box(season: int) -> pd.DataFrame:
     return pd.read_csv(io.BytesIO(http.get(BOX.format(season=season), as_json=False, cache_seconds=6 * 3600)), usecols=lambda c: c in want, low_memory=False)
 
 
-def cost(players: list[dict], use: list[tuple] | None) -> tuple[float, float]:
-    """(regular quarterback missing, share of yards missing) for one team, and marks the quarterback on his row."""
-    qb = skill = 0.0
-    if not use: return qb, skill
+def cost(players: list[dict], use: list[tuple] | None) -> tuple[float, float, dict[str, tuple[float, float]]]:
+    """(regular quarterback missing, share of yards missing) for one team, each player's part, and marks the quarterback on his row."""
+    qb = skill = 0.0; part: dict[str, tuple[float, float]] = {}
+    if not use: return qb, skill, part
     lead = max(use, key=lambda u: u[1]); top = {u[0] for u in sorted(use, key=lambda u: -u[2])[:6]}
     for x in players:
-        w = WEIGHT.get(x["status"], 0); k = person(x["player"]); hit = [u for u in use if person(u[0]) == k]
-        if len(hit) != 1: continue
-        if hit[0] is lead and lead[1] > QB_SHARE: x["starting_qb"] = True; qb = w * lead[1]
-        elif hit[0][0] in top: skill += w * hit[0][2]
-    return qb, skill
+        w = weight(x["status"]); k = person(x["player"]); hit = [u for u in use if person(u[0]) == k]; x.pop("starting_qb", None)
+        if len(hit) != 1 or x["player"] in part: continue
+        if hit[0] is lead and lead[1] > QB_SHARE: x["starting_qb"] = True; qb = w * lead[1]; part[x["player"]] = (qb, 0.0)
+        elif hit[0][0] in top: skill += w * hit[0][2]; part[x["player"]] = (0.0, w * hit[0][2])
+    return qb, skill, part
 
 
-def shift(home: tuple[float, float], away: tuple[float, float]) -> tuple[float, float]:
-    """Points to add to the home margin and to the total."""
-    extra = sum(max(0.0, x[1] - USUAL) for x in (home, away))
-    return QB_MARGIN * (away[0] - home[0]) + SKILL_MARGIN * (away[1] - home[1]), QB_TOTAL * (home[0] + away[0]) + SKILL_TOTAL * extra
+weight = lambda status: {k.lower(): v for k, v in WEIGHT.items()}.get(str(status).lower(), 0.0)
+
+
+def apply(game: dict, margin: float, total: float, report: list[dict] | None, use: dict) -> tuple[float, float, dict]:
+    """Adjusted margin and total, with the same before-and-after record as models/college_availability.py so both are shown and graded alike.
+
+    Each player's effect is split into points his team loses and points the opponent gains; the parts add up to the tested margin and total effects."""
+    h0, a0 = (total + margin) / 2, (total - margin) / 2; loss = {}; rows = []; limits = []
+    if report is None: limits.append("no verified player availability report")
+    for side in ("home", "away"):
+        t = game[side]; mine = [x for x in report or [] if x["team"] == t["abbr"]]; u = use.get(str(t["id"]))
+        if any(weight(x["status"]) for x in mine) and not u: limits.append(f"no box scores to size {t['abbr']}'s absences")
+        qb, skill, part = cost(mine, u); m = QB_MARGIN * qb + SKILL_MARGIN * skill; low = -QB_TOTAL * qb - SKILL_TOTAL * max(0.0, skill - USUAL); loss[side] = ((m + low) / 2, (m - low) / 2)
+        for x in mine:
+            q, y = part.get(x["player"], (0.0, 0.0)); pm = QB_MARGIN * q + SKILL_MARGIN * y; pl = -QB_TOTAL * q - SKILL_TOTAL * (max(0.0, skill - USUAL) * y / skill if skill else 0.0)
+            why = ("regular quarterback" if q else f"{y / weight(x['status']):.0%} of the team's recent rushing and receiving yards" if y else "not a recent runner, receiver or regular quarterback, so no tested effect") + (", counted at 75% because he may play" if (q or y) and weight(x["status"]) < 1 else "")
+            rows.append({"team": t["abbr"], "player": x["player"], "status": "estimated" if pm >= .05 else "no_extra_adjustment", "offense_loss": round((pm + pl) / 2, 2), "defense_loss": round((pm - pl) / 2, 2), "reason": why, "p_out": weight(x["status"])})
+    h, a = max(0.0, h0 - loss["home"][0] + loss["away"][1]), max(0.0, a0 - loss["away"][0] + loss["home"][1]); score = lambda x, y: {"home_score": round(x, 2), "away_score": round(y, 2)}
+    return h - a, h + a, {"version": VERSION, "baseline": {**score(h0, a0), "margin_home": round(margin, 2), "total": round(total, 2)}, "adjusted": score(h, a), "margin_delta": round(h - a - margin, 2), "total_delta": round(h + a - total, 2),
+                          "players": sorted(rows, key=lambda x: -x["offense_loss"] - x["defense_loss"]), "limitations": limits, "sd_extra": 0.0, "validated": False, "tested": True}
