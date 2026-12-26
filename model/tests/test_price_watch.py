@@ -72,6 +72,35 @@ class PriceWatchTests(unittest.TestCase):
         self.assertTrue(pw.beat_close(b("total", "a", 44.5, 46))); self.assertTrue(pw.beat_close(b("total", "b", 46, 44.5)))
         self.assertFalse(pw.beat_close(b("spread", "b", -3.5, -3.5)))
 
+    def test_lifetime_game_accuracy_and_no_hindsight(self):
+        ledger = {"bets": [], "updated_at": NOW.isoformat()}
+        d = dash(FAIR)
+        g = d["slate"][0]
+        g["snapshot_captured_at"] = NOW.isoformat()
+        g["proj"] = {"margin_home": 5, "total": 44, "home_win_prob": .6}
+        g["markets"][0]["consensus"] = {"line": -3.5}
+        pw.update_games(ledger, d, NOW)
+        g["snapshot_captured_at"] = (NOW + timedelta(hours=1)).isoformat()
+        g["proj"]["margin_home"] = 7
+        pw.update_games(ledger, d, NOW + timedelta(hours=1))
+        g["snapshot_captured_at"] = (NOW + timedelta(hours=3)).isoformat()
+        g["proj"]["margin_home"] = 100
+        g["result"] = {"home_score": 24, "away_score": 20}
+        pw.update_games(ledger, d, NOW + timedelta(hours=4))
+        pw.update_games(ledger, {"slate": [], "recent": []}, NOW + timedelta(days=20))
+        r = pw.performance(ledger)["sports"]["nfl"]
+        self.assertEqual((r["first"]["spread"]["model_error"], r["last"]["spread"]["model_error"]), (1, 3))
+        self.assertEqual(r["last"]["graded"], 1)
+
+    def test_clv_excludes_same_refresh_and_old_observation(self):
+        led = self.flag()
+        g = dash([book("X",120,-140),book("Y",120,-140),book("Z",118,-135)])
+        pw.update(led, g, NOW + timedelta(hours=1, minutes=30))
+        pw.update(led, dash([], result={"home_score":27,"away_score":20}, where="recent"), NOW + timedelta(days=1))
+        self.assertEqual(pw.closing_metrics(led["bets"])["n"], 1)
+        led["bets"][0]["close"]["captured_at"] = NOW.isoformat()
+        self.assertEqual(pw.closing_metrics(led["bets"])["n"], 0)
+
     def test_files(self):
         with tempfile.TemporaryDirectory() as td:
             td = Path(td); src = td / "d.json"
@@ -99,3 +128,4 @@ class PriceWatchTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+

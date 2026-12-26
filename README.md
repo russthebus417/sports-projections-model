@@ -97,3 +97,20 @@ The V2.5 engine is in `model/`. The workflow `.github/workflows/free-projections
 A Render gateway is optional: configure the free gateway with a private writer token, put `LIVE_BASE_URL` and `PUBLISH_TOKEN` in GitHub Actions secrets, then configure its URL in `data/live-config.json`. Until then the app reads the automatically generated branch. Render free hosting may sleep, so it is a delivery option, not a guaranteed always-on engine. It does not make the underlying free upstream feeds instant.
 
 **History:** the source ZIP did not include the prior SQLite database or the V2.3 backtest report. The new prospective model records are started cleanly and cached in GitHub Actions for best-effort persistence; cache eviction can interrupt historical continuity. Caches and data branches contain only public sports data, never credentials. The existing V2.5 historical audit report remains separate. The offline test suite has two artifact-dependent tests that require the missing source artifacts; all other supplied suites passed in the local compatibility environment.
+
+
+
+### Prospective performance and update health
+
+Results now includes lifetime game accuracy (first recorded and latest pregame snapshots,
+paired with the market on the same snapshot), player-stat mean absolute error, price-flag
+closing-line comparisons, and update health. Game snapshots are stored in the existing
+`model-data/price_watch.json` ledger independent of runner cache retention. Only snapshots with
+a recorded pre-start capture timestamp qualify. The player prop ledger accumulates paired
+errors and preserves newly graded picks even after detailed player boxes age out.
+Historical snapshots already recorded before kickoff can seed game accuracy; no historical
+predictions are recreated. Prop category metrics begin with newly graded games.
+Closing-line value for price flags and first-observed player prop flags uses a strictly later, two-book-or-more fair quote within 60 minutes of
+start and distinguishes same-line price advantage from line movement. It is not an official
+closing-price feed. The dashboard shows separate publication and grading timestamps; GitHub
+Actions history remains the authoritative job monitor. No new paid service is required.

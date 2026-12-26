@@ -113,8 +113,11 @@ class PropTests(unittest.TestCase):
         self.assertIsNone(go(r, empty, late, lambda s, e: self.summary(s, e, final=False))["games"]["nba:9"]["final"])
         final = go(r, empty, late, self.summary)["games"]["nba:9"]["final"]
         self.assertEqual((final["Nic Claxton"]["pts"], final["Bench Guy"], "Nobody" in final), (11, "dnp", False))
+        self.assertEqual(r["accuracy"]["by_sport"]["nba"]["pts"]["n"], 1)
+        self.assertAlmostEqual(r["accuracy"]["by_sport"]["nba"]["pts"]["model_abs"], 1.2)
         go(r, empty, late, never)                                      # graded once
         self.assertEqual(go(r, empty, START + timedelta(days=15), never)["games"], {})
+        self.assertEqual(r["accuracy"]["by_sport"]["nba"]["pts"]["n"], 1)
 
     def test_top_props_follow_the_tested_rule(self):
         quote = lambda b, o, u, ln=25.5: {"book": b, "line": ln, "over": o, "under": u}
@@ -142,7 +145,21 @@ class PropTests(unittest.TestCase):
             r = go(r, {"games": {}, "top": {}}, START + timedelta(hours=3))
         self.assertEqual([x["status"] for x in r["games"]["nba:9"]["top"]], ["W", "P", "V"])
         self.assertEqual(r["record"]["by_sport"]["nba"]["w"], 1)
+        self.assertEqual(r["graded_picks"]["nba:9"]["top"][0]["status"], "W")
         self.assertEqual({k: r["record"][k] for k in ("w", "l", "p", "units")}, {"w": 1, "l": 0, "p": 1, "units": 1.5})
+
+    def test_prop_clv_requires_later_near_start_quote(self):
+        g = {"start": START.isoformat(), "final": {"A": {"pts": 10}}}
+        row = {"A": {"stats": {"pts": {"line": 9.5, "p_over": .55, "n": 3}}}}
+        pick = {"player": "A", "stat": "pts", "side": "over", "line": 9.5, "price": 100}
+        props.track_prop_prices(g, row, [pick], NOW)
+        saved = {}
+        props.grade_prop_prices(saved, g, "nba")
+        self.assertNotIn("clv", saved)
+        props.track_prop_prices(g, row, [], START-timedelta(minutes=30))
+        props.grade_prop_prices(saved, g, "nba")
+        self.assertEqual(saved["clv"]["nba"]["positive"], 1)
+        self.assertAlmostEqual(saved["clv"]["nba"]["sum"], .1)
 
     def test_nhl_uses_game_logs_and_shots(self):
         head = {"competitions": [{"status": {"type": {"name": "STATUS_FINAL", "completed": True}}}]}
@@ -207,3 +224,4 @@ class PropTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+

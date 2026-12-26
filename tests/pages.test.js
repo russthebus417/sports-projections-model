@@ -123,6 +123,12 @@ const finished = (h, a) => game({start_utc: new Date(Date.now() - 4 * HOUR).toIS
   assert.match(bd, /score second"><b>20<\/b><b>27<\/b>/); assert.equal(bd.match(/class="mark hit"/g).length, 2); assert.equal(bd.match(/class="mark miss"/g).length, 1);
   assert.match((await launch(snap([game()], []))).html(), /No plays right now/);
 
+  // Damaged data in one section never stops Results from opening.
+  for (const bad of [{performance: {updated_at: "x"}}, {price_watch: {latest: [null], all: null}}]) {
+    const x = await launch(snap([game()], [], bad)); x.click(view("results"));
+    assert.match(x.html(), /<h1>Results<\/h1>/); assert.match(x.html(), /couldn't load\. Tap Refresh/); assert.match(x.html(), /How the model did on past seasons/);
+  }
+
   // Yesterday's games stay available, with projections, below today's.
   const past = Object.assign(finished(27, 20), {event_id: "77", start_utc: new Date(Date.now() - 30 * HOUR).toISOString()});
   fc = (await launch(snap([game()], [], {recent: [past, Object.assign({}, past, {event_id: "78", proj: undefined})]}))).html();
@@ -148,6 +154,35 @@ const finished = (h, a) => game({start_utc: new Date(Date.now() - 4 * HOUR).toIS
   res.click({"data-act": "day", "data-id": shut[shut.length - 1].match(/day[\d-]+/g).pop(), "data-k": "1"}); assert.ok(res.html().includes('data-game="nfl:51"'));
   assert.match((await launch(snap([game()], []), {}, "#perf")).html(), /<h1>Results<\/h1>/);
 
+  const metric = {n: 20, w: 12, l: 8, model_error: 3.2, market_error: 4.5};
+  const lifetime = {games: 25, graded: 20, pending: 5, spread: metric, total: metric, winner: {...metric, model_error: .19, market_error: .22}};
+  const perf = await launch(snap([game()], [], {performance: {updated_at: new Date().toISOString(), sports: {nfl: {first:lifetime,last:lifetime}}, clv: {all: {n: 10, positive: 6, mean: .02, moved_n: 3, moved_positive: 2}}}}), {}, "#results");
+  assert.match(perf.html(), /Lifetime model performance/);
+  assert.match(perf.html(), /20 final games · 5 awaiting results/);
+  assert.match(perf.html(), /60.0%/);
+  assert.match(perf.html(), /Update health/);
+  perf.click({"data-act":"result-sport","data-k":"nhl"});
+  assert.match(perf.html(), /No paired final results yet/);
+
+  // Mobile matchup analysis: friendly ranges, separate movement scales, no repeated chart labels.
+  const mobile = await launch(snap([game({scenarios:[{player:"Injured Player",team:"CHI",status:"Day-To-Day",p_out:.5,plays:{proj_margin_home:5,proj_total:45,home_win_prob:.65},out:{proj_margin_home:-3,proj_total:43,home_win_prob:.4}}],
+    uncertainty:{margin_home:{q05:-15,q25:-1,q50:9,q75:19,q95:33},total:{q05:183,q25:202,q50:215,q75:228,q95:247}},
+    line_history:Array.from({length:12},(_,i)=>({t:new Date(Date.UTC(2026,11,26,6,24)+i*60000).toISOString().slice(0,16),spread:-3.5,total:i<6?215.5:216.5}))})],[]));
+  mobile.click({"data-act":"toggle","data-id":"nfl:1"});
+  mobile.click({"data-act":"game-tab","data-id":"nfl:1","data-k":"stats"});
+  assert.match(mobile.html(),/How injuries affect the game/);
+  assert.match(mobile.html(),/50% chance he misses the game/);
+  assert.match(mobile.html(),/GB by 1 to CHI by 19/);
+  assert.match(mobile.html(),/202 to 228/);
+  assert.match(mobile.html(),/No line movement/);
+  assert.match(mobile.html(),/Total rose 1/);
+  assert.match(mobile.html(),/Dec 26, 1:35 AM ET/);
+  assert.equal((mobile.html().match(/class="movement-plot"/g)||[]).length,1);
+  assert.doesNotMatch(mobile.html(),/Weighted Mix|stored P\(out\)/);
+  mobile.click({"data-act":"sc-mode","data-id":"nfl:1","data-mode":"out"});
+  assert.match(mobile.html(),/Projected score if he sits/);
+  assert.match(mobile.html(),/GB by 3.0/);
+
   // Bet logging is gone everywhere. Stored bets are left alone, and a break already started still counts.
   const mine = JSON.stringify([bet({book: "<img src=x>"})]);
   for (const h of ["", "#bets", "#props", "#results", "#stats", "#calc", "#audit"]) {
@@ -163,3 +198,4 @@ const finished = (h, a) => game({start_utc: new Date(Date.now() - 4 * HOUR).toIS
 
   console.log("Page tests passed: cards, results, sport tabs, badges, line comparison, changes, price watch, breaks, no bet logging.");
 })().catch(e => { console.error(e); process.exitCode = 1; });
+
