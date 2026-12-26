@@ -979,7 +979,7 @@
     var rows = Object.keys(all).filter(function (n) { return all[n].stats[k]; }).sort(function (a, b) { return all[b].stats[k].line - all[a].stats[k].line || a.localeCompare(b); });
     var full = !!state.open["pa:" + id], age = (Date.now() - Date.parse(state.props.generated_at)) / 60000;
     var html = '<section class="props"><h3>Player props</h3>' + (age > MAX_PRICE_AGE ? '<p class="warn-text small">These prices are over ' + Math.floor(age / 60) + (age < 120 ? " hour" : " hours") + " old. Check your book first.</p>" : "") +
-      '<p class="section-note">The best price for each player. Tap a player to compare books.' + (g.sport === "nba" ? " Our projection is for context: on past games it didn't beat these lines." : "") + "</p>" +
+      '<p class="section-note">The best number and price on each side. Tap a player to compare books.' + (g.sport === "nba" ? " Our projection is for context: on past games it didn't beat these lines." : "") + "</p>" +
       '<div class="seg" role="group" aria-label="Stat">' + stats.map(function (s) {
         return '<button type="button" data-act="prop-stat" data-id="' + esc(id) + '" data-k="' + s[0] + '" class="' + (s[0] === k ? "active" : "") + '" aria-pressed="' + (s[0] === k) + '">' + s[1] + "</button>";
       }).join("") + "</div>";
@@ -988,14 +988,18 @@
     return html + "</section>";
   }
   function propRow(g, name, p, k) {
-    var m = p.stats[k], key = "prop:" + gameKey(g) + ":" + k + ":" + name, same = m.books.filter(function (b) { return b.line === m.line; });
-    function top(side) { return same.reduce(function (a, b) { return !a || americanToDecimal(b[side]) > americanToDecimal(a[side]) ? b : a; }, null); }
+    var m = p.stats[k], key = "prop:" + gameKey(g) + ":" + k + ":" + name;
+    // A better number beats a slightly better price, as long as the price is no worse than -120. Otherwise compare at the shared line.
+    function top(side) {
+      var fits = m.books.filter(function (b) { return b.line === m.line || ((side === "over" ? b.line < m.line : b.line > m.line) && americanToDecimal(b[side]) >= 1.83); });
+      return fits.sort(function (a, b) { return (side === "over" ? a.line - b.line : b.line - a.line) || americanToDecimal(b[side]) - americanToDecimal(a[side]); })[0];
+    }
     var o = top("over"), u = top("under");
-    function cell(b, side) { return "<td" + (b.line === m.line && americanToDecimal(b[side]) === americanToDecimal(top(side)[side]) ? ' class="best"' : "") + ">" + lineFmt(b.line) + " " + american(b[side]) + "</td>"; }
-    var facts = [num(m.proj) ? "We project " + fixed(m.proj, 1) : "", num(m.avg) ? "last 10 games " + fixed(m.avg, 1) : "", p.sit >= 0.25 ? '<span class="warn-text">may sit out</span>' : ""].filter(Boolean).join(" · ");
+    function cell(b, side) { return "<td" + (b.line === (side === "over" ? o : u).line && americanToDecimal(b[side]) === americanToDecimal((side === "over" ? o : u)[side]) ? ' class="best"' : "") + ">" + lineFmt(b.line) + " " + american(b[side]) + "</td>"; }
+    var facts = [num(m.proj) ? "We project " + fixed(m.proj, 1) : "", num(m.avg) ? "last 10 games " + fixed(m.avg, 1) : "", p.sit >= 0.25 ? '<span class="warn-text">' + (p.sit >= 0.95 ? "listed as out" : "may sit out") + "</span>" : ""].filter(Boolean).join(" · ");
     return '<details class="prop"' + (state.open["m:" + key] ? " open" : "") + '><summary data-act="more" data-id="' + esc(key) + '"><span class="prop-who"><b>' + esc(name) + "</b>" + (p.team ? " <small>" + esc(p.team) + "</small>" : "") + '</span><span class="prop-line">' + lineFmt(m.line) + "</span>" +
       (facts ? '<span class="prop-facts">' + facts + "</span>" : "") +
-      '<span class="prop-price">Over <b>' + american(o.over) + "</b> <small>" + esc(o.book) + '</small></span><span class="prop-price">Under <b>' + american(u.under) + "</b> <small>" + esc(u.book) + "</small></span></summary>" +
+      '<span class="prop-price">Over ' + lineFmt(o.line) + " <b>" + american(o.over) + "</b> <small>" + esc(o.book) + '</small></span><span class="prop-price">Under ' + lineFmt(u.line) + " <b>" + american(u.under) + "</b> <small>" + esc(u.book) + "</small></span></summary>" +
       '<table class="data shop"><thead><tr><th>Book</th><th>Over</th><th>Under</th></tr></thead><tbody>' + m.books.map(function (b) { return "<tr><td>" + esc(b.book) + "</td>" + cell(b, "over") + cell(b, "under") + "</tr>"; }).join("") + "</tbody></table>" +
       '<p class="muted small">' + (m.n > 1 ? m.n + " books at " + lineFmt(m.line) + " put the chance of going over at " : "With the book's fee removed, the chance of going over is ") + pct(m.p_over, 0) + "." + (num(p.minutes) ? " We expect about " + fixed(p.minutes, 0) + " minutes." : "") + "</p></details>";
   }
@@ -1177,7 +1181,7 @@
     return '<details class="more"' + (state.open["m:help"] ? " open" : "") + '><summary data-act="more" data-id="help">How to read this</summary><dl>' +
       [["Edge", "The price pays more than the bet's real chance suggests it should."], ["Cautious edge", "The edge left after allowing for the model being wrong. This is the number to trust."],
         ["Price to watch", "One book pays more than the others suggest is fair. Promising on past games, not proven."], ["Good down to", "The worst odds worth taking. If your book is lower, skip it."], ["Best estimate", "Our most accurate projection. It follows the market closely, because on past games the market was closer than our model. It won't find edges by itself."], ["Model", "Our own projection from team and player stats."], ["Market", "The average chance across sportsbooks with their fee removed. It's hard to beat."],
-        ["Player props", "The number shown is the line most books use. Over and Under show the best price at that line."], ["No call", "The app is missing information, so it won't recommend anything on that game."]].map(function (x) { return "<dt>" + x[0] + "</dt><dd>" + x[1] + "</dd>"; }).join("") + "</dl></details>";
+        ["Player props", "The big number is the most common line. Over and Under show the best deal: a better line if the odds are -120 or better, otherwise the best price."], ["No call", "The app is missing information, so it won't recommend anything on that game."]].map(function (x) { return "<dt>" + x[0] + "</dt><dd>" + x[1] + "</dd>"; }).join("") + "</dl></details>";
   }
 
   function opt(v, label, cur) {
