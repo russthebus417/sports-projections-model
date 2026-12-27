@@ -1,10 +1,14 @@
 """Log and grade every "price to watch" automatically, and keep a pregame price history.
 
 Runs after the dashboard is generated. Reads and writes plain JSON on the model-data branch, so the record
-survives cache loss. Rules match priceWatch() in app.js:
+survives cache loss. Rules (pw_v2) match priceWatch() and propPriceWatch() in app.js:
 
-- At least two other books at the same line, fair price = logit mean of their no-vig prices.
-- One side per game and market, the biggest gap. 1-5% better than fair, decimal odds up to 3.
+- Power vig removal (matching quant_defaults.json) with tightened overround cap (<= 1.09).
+- Sharpness-weighted logit mean using BOOK_WEIGHTS from data/books.py (excluding synthetic Consensus).
+- Main lines: >= 2 other books at the same line, or conservatively shifted from within +/-0.5 pts using
+  sport distributions (0.65 peer weight; +0.5% EV haircut when no exact-line peer exists).
+- Main-line thresholds: 1-5% better than fair (1.5-5% if interpolated-only), decimal odds up to 3.0.
+- Player props (tracked separately in prop_bets): exact line only, >= 3 other books, 2-6% EV, decimal <= 2.6.
 - The first flagged price is the one graded. It is never replaced by a later, better or worse one.
 """
 from __future__ import annotations
@@ -13,21 +17,76 @@ import argparse
 import json
 import math
 import os
+import sys
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from zoneinfo import ZoneInfo
 
+_MODEL_DIR = Path(__file__).resolve().parent
+if str(_MODEL_DIR) not in sys.path:
+    sys.path.insert(0, str(_MODEL_DIR))
+
+try:
+    from data.books import book_weight as _book_weight, canonical_book as _canonical_book
+except Exception:  # pragma: no cover - standalone fallback
+    _FALLBACK_WEIGHTS = {
+        "pinnacle": 3.0, "betonline": 2.0, "betonlineag": 2.0,
+        "draftkings": 1.5, "fanduel": 1.5,
+        "betmgm": 1.0, "caesars": 1.0, "williamhill_us": 1.0, "betrivers": 1.0,
+    }
+
+    def _canonical_book(name: str | None) -> str:
+        return (name or "").strip().lower().replace(" (espn)", "")
+
+    def _book_weight(key: str | None) -> float:
+        return _FALLBACK_WEIGHTS.get(key or "", 1.0)
+
+from functools import lru_cache
+
+try:
+    from models.distributions import conditional_win_prob, game_pmfs, settle_spread, settle_total
+except Exception:  # pragma: no cover
+    game_pmfs = None
+    settle_spread = None
+    settle_total = None
+    conditional_win_prob = None
+
 # Early NBA totals (research/early_lines.py): our total at least this far from the opening total, bet at the opening number.
 # The edge was gone by the close, so a book must still offer the opening number, or up to a point better, at -115 or better.
 EARLY_GAP, EARLY_BETTER, EARLY_PRICE = 3.65, 1.0, -115
+RULE_VERSION = "pw_v2"
+LEGACY_RULE_VERSION = "pw_v1"
 MIN_EV, MAX_EV, MAX_DEC, MIN_OTHERS = 0.01, 0.05, 3.0, 2
+MAX_OVERROUND = 1.09
+INTERP_MAX_DIFF = 0.5
+INTERP_WEIGHT = 0.65
+INTERP_ONLY_HAIRCUT = 0.005
+
+PROP_MIN_EV, PROP_MAX_EV, PROP_MAX_DEC, PROP_MIN_OTHERS = 0.02, 0.06, 2.6, 3
+PROP_MAX_OVERROUND = 1.09
+
+# Sports supported for conservative +/-0.5 line comparison via models/distributions.py
+INTERP_SPORTS: dict[str, tuple[float, float, float, float]] = {
+    # sport: (margin_lo, margin_hi, total_lo, total_hi)
+    "nfl": (-30.0, 30.0, 24.0, 72.0),
+    "nba": (-30.0, 30.0, 175.0, 275.0),
+    "nhl": (-3.0, 3.0, 3.5, 9.5),
+    "mlb": (-3.5, 3.5, 5.0, 14.5),
+}
+SPORT_SD: dict[str, tuple[float, float]] = {
+    "nfl": (13.5, 13.5),
+    "nba": (14.5, 19.5),
+    "nhl": (2.4, 2.1),
+    "mlb": (3.1, 3.2),
+}
+
 COLLEGE = ("ncaaf", "ncaab")   # no price plays here: on past closing prices the rule was too rare and unproven (research/college_prices.py)
 VOID_AFTER_DAYS = 9          # results are published for 10 days
 ET = ZoneInfo("America/New_York")
 
 
 def dec(price):
-    if not isinstance(price, (int, float)) or abs(price) < 100:
+    if not isinstance(price, (int, float)) or isinstance(price, bool) or abs(price) < 100:
         return None
     return 1 + (price / 100 if price > 0 else 100 / -price)
 
@@ -40,22 +99,149 @@ def when(ts):
         return None
 
 
-def rows(market):
-    """Usable two-sided quotes: (book, b-side line, no-vig a-side probability, quote)."""
+def finite(x):
+    return isinstance(x, (int, float)) and not isinstance(x, bool) and math.isfinite(x)
+
+
+def book_weight_for(name: str | None) -> float:
+    return float(_book_weight(_canonical_book(name)))
+
+
+def is_synthetic_book(name: str | None) -> bool:
+    return (name or "").strip().lower() in ("consensus", "market consensus", "fair")
+
+
+def devig_power_2way(dec_a: float, dec_b: float, tol: float = 1e-10) -> tuple[float, float]:
+    """Power vig removal matching quant_defaults.json: find k so p_a**k + p_b**k = 1."""
+    pa, pb = 1.0 / dec_a, 1.0 / dec_b
+    if pa <= 0 or pb <= 0 or pa >= 1 or pb >= 1:
+        s = pa + pb
+        return (pa / s, pb / s) if s > 0 else (0.5, 0.5)
+    if pa + pb <= 1.0 + 1e-12:
+        s = pa + pb
+        return pa / s, pb / s
+    lo, hi = 0.01, 100.0
+    for _ in range(80):
+        k = 0.5 * (lo + hi)
+        s = (pa ** k) + (pb ** k)
+        if abs(s - 1.0) < tol:
+            break
+        if s > 1.0:
+            lo = k
+        else:
+            hi = k
+    k = 0.5 * (lo + hi)
+    qa, qb = pa ** k, pb ** k
+    s = qa + qb
+    return qa / s, qb / s
+
+
+def _norm_cdf(z: float) -> float:
+    return 0.5 * (1.0 + math.erf(z / math.sqrt(2.0)))
+
+
+def _norm_ppf(p: float) -> float:
+    p = min(1.0 - 1e-9, max(1e-9, p))
+    lo, hi = -6.0, 6.0
+    for _ in range(60):
+        mid = 0.5 * (lo + hi)
+        if _norm_cdf(mid) < p:
+            lo = mid
+        else:
+            hi = mid
+    return 0.5 * (lo + hi)
+
+
+def _dist_side_a_prob(sport: str, market: str, mu: float, line: float) -> float:
+    """Conditional no-push side-a probability from the sport's discrete distribution."""
+    if market == "spread":
+        ref_tot = {"nfl": 45.0, "nba": 225.0, "nhl": 6.0, "mlb": 8.5}[sport]
+        pmf = game_pmfs(sport, mu, ref_tot)["margin_pmf"]
+        w_home, _push, l_home = settle_spread(pmf, line)
+        # Side a (away) covers when home loses the spread
+        return float(conditional_win_prob(l_home, w_home))
+    pmf = game_pmfs(sport, 0.0, mu)["total_pmf"]
+    w_over, _push, l_over = settle_total(pmf, line)
+    return float(conditional_win_prob(w_over, l_over))
+
+
+@lru_cache(maxsize=4096)
+def _shift_prob_cached(sport: str, market: str, line_from: float, p_rounded: float, line_to: float) -> float | None:
+    bounds = INTERP_SPORTS.get(sport)
+    if not bounds:
+        return None
+    if game_pmfs is not None:
+        lo, hi = (bounds[0], bounds[1]) if market == "spread" else (bounds[2], bounds[3])
+        # Spread: side-a (away) prob decreases as mu_home increases.
+        # Total: side-a (over) prob increases as mu_total increases.
+        p_lo = _dist_side_a_prob(sport, market, lo, line_from)
+        p_hi = _dist_side_a_prob(sport, market, hi, line_from)
+        if not (min(p_lo, p_hi) <= p_rounded <= max(p_lo, p_hi)):
+            return None
+        for _ in range(26):
+            mid = 0.5 * (lo + hi)
+            p_mid = _dist_side_a_prob(sport, market, mid, line_from)
+            if (market == "spread" and p_mid > p_rounded) or (market == "total" and p_mid < p_rounded):
+                lo = mid
+            else:
+                hi = mid
+        mu = 0.5 * (lo + hi)
+        shifted = _dist_side_a_prob(sport, market, mu, line_to)
+        return min(0.99, max(0.01, shifted))
+    sds = SPORT_SD.get(sport)
+    if not sds:
+        return None
+    sigma = sds[0] if market == "spread" else sds[1]
+    z_to = _norm_ppf(p_rounded) - (line_to - line_from) / sigma
+    return min(0.99, max(0.01, _norm_cdf(z_to)))
+
+
+def shift_prob(sport: str, market: str, line_from: float, p_a_from: float, line_to: float) -> float | None:
+    """Conservatively translate side-a fair prob from line_from to line_to within +/-0.5 using sport distributions."""
+    sp = str(sport or "").lower()
+    if market not in ("spread", "total") or sp not in INTERP_SPORTS:
+        return None
+    if not (finite(line_from) and finite(line_to) and finite(p_a_from)):
+        return None
+    diff = line_to - line_from
+    if abs(diff) < 1e-9:
+        return p_a_from
+    if abs(diff) > INTERP_MAX_DIFF + 1e-9:
+        return None
+    if not (0.03 <= p_a_from <= 0.97):
+        return None
+    return _shift_prob_cached(sp, market, round(float(line_from), 2), round(float(p_a_from), 4), round(float(line_to), 2))
+
+
+def rows(market, max_overround: float = MAX_OVERROUND):
+    """Usable two-sided quotes: (book, b-side line, power-devigged a-side probability, quote)."""
     out = []
+    if not market or market.get("three_way"):
+        return out
     for q in market.get("books") or []:
+        if is_synthetic_book(q.get("book")):
+            continue
         a, b = dec((q.get("a") or {}).get("price")), dec((q.get("b") or {}).get("price"))
         if not a or not b or q.get("stale"):
             continue
-        total = 1 / a + 1 / b
-        if 1 <= total <= 1.12:
-            out.append((q["book"], 0 if market["market"] == "moneyline" else q["b"]["line"], 1 / a / total, q))
+        total = 1.0 / a + 1.0 / b
+        if 1.0 <= total <= max_overround:
+            pa, _ = devig_power_2way(a, b)
+            line = 0 if market["market"] == "moneyline" else (q.get("b") or {}).get("line")
+            if market["market"] != "moneyline" and not finite(line):
+                continue
+            out.append((q["book"], line, pa, q))
     return out
 
 
-def logit_mean(ps):
-    z = sum(math.log(p / (1 - p)) for p in ps) / len(ps)
-    return 1 / (1 + math.exp(-z))
+def logit_mean(ps, weights=None):
+    clipped = [min(1.0 - 1e-6, max(1e-6, float(p))) for p in ps]
+    if weights is None:
+        z = sum(math.log(p / (1.0 - p)) for p in clipped) / len(clipped)
+    else:
+        wsum = sum(weights)
+        z = sum(w * math.log(p / (1.0 - p)) for p, w in zip(clipped, weights)) / wsum
+    return 1.0 / (1.0 + math.exp(-z))
 
 
 def pregame(game, now):
@@ -64,24 +250,60 @@ def pregame(game, now):
                 and not any(x in str(game.get("status", "")).upper() for x in ("CANCEL", "POSTPON", "FINAL", "SUSPEND", "IN_PROGRESS")))
 
 
+def _peer_fair(sport: str, market_name: str, target_line, target_row, all_rows):
+    """Return (p_a_fair, total_peers, exact_peers, interp_peers) or None."""
+    ps, ws = [], []
+    exact = 0
+    interp = 0
+    for x in all_rows:
+        if x is target_row:
+            continue
+        w = book_weight_for(x[0])
+        if x[1] == target_line:
+            ps.append(x[2])
+            ws.append(w)
+            exact += 1
+        elif market_name in ("spread", "total"):
+            shifted = shift_prob(sport, market_name, x[1], x[2], target_line)
+            if shifted is not None:
+                ps.append(shifted)
+                ws.append(w * INTERP_WEIGHT)
+                interp += 1
+    if len(ps) < MIN_OTHERS:
+        return None
+    return logit_mean(ps, ws), len(ps), exact, interp
+
+
 def find(game):
     out = []
-    if game.get("sport") in COLLEGE:
+    sport = game.get("sport")
+    if sport in COLLEGE:
         return out
     for m in game.get("markets") or []:
         rs, best = rows(m), None
         for r in rs:
-            others = [x[2] for x in rs if x is not r and x[1] == r[1]]
-            if len(others) < MIN_OTHERS:
+            pf = _peer_fair(sport, m["market"], r[1], r, rs)
+            if pf is None:
                 continue
-            pa = logit_mean(others)
-            for k, p in (("a", pa), ("b", 1 - pa)):
+            pa, n_peers, exact_n, interp_n = pf
+            min_ev = MIN_EV if exact_n > 0 else (MIN_EV + INTERP_ONLY_HAIRCUT)
+            for k, p in (("a", pa), ("b", 1.0 - pa)):
                 quote = r[3][k]
-                ev = p * dec(quote["price"]) - 1
+                d = dec(quote["price"])
+                if not d:
+                    continue
+                ev = p * d - 1.0
                 if best is None or ev > best["ev"]:
-                    best = {"market": m["market"], "side": m["side_labels"][k], "k": k, "price": quote["price"], "ev": ev,
-                            "line": None if m["market"] == "moneyline" else quote["line"], "book": r[0], "p": p, "others": len(others)}
-        if best and MIN_EV <= best["ev"] <= MAX_EV and dec(best["price"]) <= MAX_DEC:
+                    best = {
+                        "market": m["market"], "side": m["side_labels"][k], "k": k,
+                        "price": quote["price"], "ev": ev,
+                        "line": None if m["market"] == "moneyline" else quote["line"],
+                        "book": r[0], "p": p, "others": n_peers,
+                        "exact_others": exact_n, "interp_others": interp_n,
+                        "rule_version": RULE_VERSION, "_min_ev": min_ev,
+                    }
+        if best and best["_min_ev"] <= best["ev"] <= MAX_EV and dec(best["price"]) <= MAX_DEC:
+            best.pop("_min_ev", None)
             out.append(best)
     return out
 
@@ -102,11 +324,147 @@ def find_early(game):
         return None
     _, _, book, q = max(found, key=lambda x: x[:2])
     return {"kind": "early_total", "market": "total", "side": "over" if k == "a" else "under", "k": k, "price": q["price"], "line": q["line"],
-            "book": book, "open": opened, "ours": round(ours, 1)}
+            "book": book, "open": opened, "ours": round(ours, 1), "rule_version": RULE_VERSION}
+
+
+def prop_rows(stat_entry, max_overround: float = PROP_MAX_OVERROUND):
+    """Usable two-sided prop quotes: (book, line, power-devigged over prob, raw_quote)."""
+    out = []
+    for q in (stat_entry or {}).get("books") or []:
+        if is_synthetic_book(q.get("book")):
+            continue
+        do, du = dec(q.get("over")), dec(q.get("under"))
+        line = q.get("line")
+        if not do or not du or not finite(line):
+            continue
+        total = 1.0 / do + 1.0 / du
+        if 1.0 <= total <= max_overround:
+            po, _ = devig_power_2way(do, du)
+            out.append((q["book"], float(line), po, q))
+    return out
+
+
+def find_props(props_board, dash, now):
+    """Find conservative player-prop price flags from props.json (exact same line, >=3 other books, 2-6% EV)."""
+    if not isinstance(props_board, dict) or not props_board.get("games"):
+        return []
+    slate = {f"{g['sport']}:{g['event_id']}": g for g in dash.get("slate") or [] if pregame(g, now)}
+    out = []
+    for game_key, players in (props_board.get("games") or {}).items():
+        g = slate.get(game_key)
+        if not g or g.get("sport") in COLLEGE or not isinstance(players, dict):
+            continue
+        matchup = f"{g['away']['abbr']} @ {g['home']['abbr']}"
+        for player_name, pdata in players.items():
+            team = (pdata or {}).get("team") or ""
+            for stat_key, stat_entry in ((pdata or {}).get("stats") or {}).items():
+                rs = prop_rows(stat_entry)
+                if len(rs) < PROP_MIN_OTHERS + 1:
+                    continue
+                best = None
+                for r in rs:
+                    peers = [x for x in rs if x is not r and x[1] == r[1]]
+                    if len(peers) < PROP_MIN_OTHERS:
+                        continue
+                    po = logit_mean([x[2] for x in peers], [book_weight_for(x[0]) for x in peers])
+                    for side, p, price in (("over", po, r[3]["over"]), ("under", 1.0 - po, r[3]["under"])):
+                        d = dec(price)
+                        if not d:
+                            continue
+                        ev = p * d - 1.0
+                        if best is None or ev > best["ev"]:
+                            best = {
+                                "kind": "prop_price", "game": game_key, "sport": g["sport"],
+                                "matchup": matchup, "start_utc": g["start_utc"],
+                                "player": player_name, "team": team, "stat": stat_key,
+                                "market": f"prop:{stat_key}", "side": side, "line": r[1],
+                                "price": price, "book": r[0], "ev": ev, "p": p,
+                                "others": len(peers), "rule_version": RULE_VERSION,
+                            }
+                if best and PROP_MIN_EV <= best["ev"] <= PROP_MAX_EV and dec(best["price"]) <= PROP_MAX_DEC:
+                    out.append(best)
+    return out
+
+
+def latest_prop_fair(props_board, bet):
+    """Current weighted fair over/under probability for a prop bet at its line (or most common line)."""
+    players = ((props_board or {}).get("games") or {}).get(bet["game"]) or {}
+    stat_entry = ((players.get(bet["player"]) or {}).get("stats") or {}).get(bet["stat"])
+    rs = prop_rows(stat_entry)
+    if len(rs) < 2:
+        return None
+    lines = [r[1] for r in rs]
+    line = bet["line"] if lines.count(bet["line"]) >= 2 else max(set(lines), key=lines.count)
+    same = [r for r in rs if r[1] == line]
+    if len(same) < 2:
+        return None
+    po = logit_mean([r[2] for r in same], [book_weight_for(r[0]) for r in same])
+    return {"line": line, "p": round(po if bet["side"] == "over" else 1.0 - po, 4), "books": len(same)}
+
+
+def grade_prop(bet, prop_results):
+    g = ((prop_results or {}).get("games") or {}).get(bet["game"]) or {}
+    final = g.get("final")
+    if not isinstance(final, dict):
+        return None, None
+    row = final.get(bet["player"])
+    val = row.get(bet["stat"]) if isinstance(row, dict) else None
+    if not finite(val):
+        return "void", None
+    diff = (float(val) - float(bet["line"])) * (1 if bet["side"] == "over" else -1)
+    status = "W" if diff > 0 else "L" if diff < 0 else "P"
+    return status, round(float(val), 2)
+
+
+def beat_prop_close(bet):
+    c = bet.get("close")
+    if not c:
+        return None
+    if c["line"] != bet["line"]:
+        return c["line"] > bet["line"] if bet["side"] == "over" else c["line"] < bet["line"]
+    d = dec(bet["price"])
+    return bool(d and c["p"] * d > 1.0)
+
+
+def update_props(ledger, props_board, prop_results, dash, now):
+    prop_bets = ledger.setdefault("prop_bets", [])
+    logged = {(b["game"], b["player"], b["stat"]) for b in prop_bets}
+    for f in find_props(props_board, dash, now):
+        k = (f["game"], f["player"], f["stat"])
+        if k in logged:
+            continue
+        logged.add(k)
+        prop_bets.append({
+            **f,
+            "flagged_at": now.isoformat(timespec="seconds"),
+            "ev": round(f["ev"], 4), "p": round(f["p"], 4),
+            "status": "open", "close": None, "result": None,
+        })
+    slate_starts = {f"{g['sport']}:{g['event_id']}": g.get("start_utc") for g in [*(dash.get("recent") or []), *(dash.get("slate") or [])]}
+    board_at = when((props_board or {}).get("generated_at")) or now
+    for b in prop_bets:
+        if b["status"] != "open":
+            continue
+        if b["game"] in slate_starts and when(slate_starts[b["game"]]):
+            b["start_utc"] = slate_starts[b["game"]]
+        start = when(b["start_utc"])
+        if start and start > now and props_board:
+            close = latest_prop_fair(props_board, b)
+            if close and board_at <= now and board_at < start:
+                prev_at = when((b.get("close") or {}).get("captured_at"))
+                if not prev_at or board_at >= prev_at:
+                    b["close"] = {**close, "captured_at": board_at.isoformat(timespec="seconds")}
+        status, val = grade_prop(b, prop_results)
+        if status:
+            b["status"] = status
+            b["result"] = val
+        elif start and now - start > timedelta(days=VOID_AFTER_DAYS):
+            b["status"] = "void"
+    return ledger
 
 
 def latest_fair(game, bet):
-    """Current fair number for the bet's side: at the bet's own line if two books still offer it, else at the most common line."""
+    """Current weighted fair number for the bet's side: at the bet's own line if two books still offer it, else at the most common line."""
     m = next((x for x in game.get("markets") or [] if x["market"] == bet["market"]), None)
     rs = rows(m) if m else []
     if len(rs) < 2:
@@ -114,11 +472,11 @@ def latest_fair(game, bet):
     side_line = lambda r: None if bet["market"] == "moneyline" else r[3][bet["k"]]["line"]
     lines = [side_line(r) for r in rs]
     line = bet["line"] if lines.count(bet["line"]) >= 2 else max(set(lines), key=lines.count)
-    ps = [r[2] for r, ln in zip(rs, lines) if ln == line]
-    if len(ps) < 2:
+    same = [r for r, ln in zip(rs, lines) if ln == line]
+    if len(same) < 2:
         return None
-    pa = logit_mean(ps)
-    return {"line": line, "p": round(pa if bet["k"] == "a" else 1 - pa, 4), "books": len(ps)}
+    pa = logit_mean([r[2] for r in same], [book_weight_for(r[0]) for r in same])
+    return {"line": line, "p": round(pa if bet["k"] == "a" else 1.0 - pa, 4), "books": len(same)}
 
 
 def grade(bet, game):
@@ -134,6 +492,8 @@ def grade(bet, game):
 
 
 def beat_close(bet):
+    if bet.get("kind") == "prop_price":
+        return beat_prop_close(bet)
     c = bet.get("close")
     if not c:
         return None
@@ -143,7 +503,7 @@ def beat_close(bet):
     return c["p"] * dec(bet["price"]) > 1
 
 
-def update(ledger, dash, now):
+def update(ledger, dash, now, props_board=None, prop_results=None):
     bets = ledger.setdefault("bets", [])
     slate = dash.get("slate") or []
     key = lambda g: f"{g['sport']}:{g['event_id']}"
@@ -183,6 +543,8 @@ def update(ledger, dash, now):
             b["score"] = f"{g['away']['abbr']} {g['result']['away_score']}, {g['home']['abbr']} {g['result']['home_score']}"
         elif start and now - start > timedelta(days=VOID_AFTER_DAYS):
             b["status"] = "void"
+    if props_board is not None or prop_results is not None or ledger.get("prop_bets"):
+        update_props(ledger, props_board, prop_results, dash, now)
     ledger["updated_at"] = now.isoformat(timespec="seconds")
     return ledger
 
@@ -195,10 +557,6 @@ def stats(bets):
     return {"graded": len(done), "w": sum(b["status"] == "W" for b in done), "l": sum(b["status"] == "L" for b in done),
             "p": sum(b["status"] == "P" for b in done), "units": round(profit, 2), "roi": round(profit / len(risked), 4) if risked else None,
             "beat_close": sum(closes), "close_n": len(closes)}
-
-
-def finite(x):
-    return isinstance(x, (int, float)) and not isinstance(x, bool) and math.isfinite(x)
 
 
 def capture_game(g, now):
@@ -305,12 +663,30 @@ def performance(ledger):
 def summary(ledger):
     bets = ledger["bets"]
     early = ledger.get("early") or []
-    public = ("sport", "matchup", "start_utc", "market", "side", "line", "price", "book", "ev", "status", "score", "flagged_at", "close")
-    return {"started_at": ledger.setdefault("started_at", ledger["updated_at"]), "open": sum(b["status"] == "open" for b in bets),
-            "all": stats(bets), "by_sport": {s: stats([b for b in bets if b["sport"] == s]) for s in sorted({b["sport"] for b in bets})},
-            "latest": [{**{k: b.get(k) for k in public}, "beat_close": beat_close(b) if b["status"] != "open" else None} for b in reversed(bets[-150:])],
-            "early": {**stats(early), "open": sum(b["status"] == "open" for b in early),
-                      "latest": [{**{k: b.get(k) for k in public if k != "ev"}, "open": b["open"], "ours": b["ours"], "beat_close": beat_close(b) if b["status"] != "open" else None} for b in reversed(early[-150:])]}}
+    prop_bets = ledger.get("prop_bets") or []
+    public = ("sport", "matchup", "start_utc", "market", "side", "line", "price", "book", "ev", "status", "score", "flagged_at", "close", "rule_version", "exact_others", "interp_others")
+    prop_public = ("sport", "matchup", "start_utc", "player", "team", "stat", "side", "line", "price", "book", "ev", "status", "result", "flagged_at", "close", "rule_version", "others")
+    versions = sorted({b.get("rule_version") or LEGACY_RULE_VERSION for b in bets})
+    return {
+        "rule_version": RULE_VERSION,
+        "started_at": ledger.setdefault("started_at", ledger["updated_at"]),
+        "open": sum(b["status"] == "open" for b in bets),
+        "all": stats(bets),
+        "by_sport": {s: stats([b for b in bets if b["sport"] == s]) for s in sorted({b["sport"] for b in bets})},
+        "by_version": {v: stats([b for b in bets if (b.get("rule_version") or LEGACY_RULE_VERSION) == v]) for v in versions},
+        "latest": [{**{k: b.get(k) for k in public}, "rule_version": b.get("rule_version") or LEGACY_RULE_VERSION,
+                    "beat_close": beat_close(b) if b["status"] != "open" else None} for b in reversed(bets[-150:])],
+        "early": {**stats(early), "open": sum(b["status"] == "open" for b in early),
+                  "latest": [{**{k: b.get(k) for k in public if k not in ("ev", "exact_others", "interp_others")},
+                              "open": b["open"], "ours": b["ours"],
+                              "beat_close": beat_close(b) if b["status"] != "open" else None} for b in reversed(early[-150:])]},
+        "props": {
+            "open": sum(b["status"] == "open" for b in prop_bets),
+            "all": stats(prop_bets),
+            "by_sport": {s: stats([b for b in prop_bets if b["sport"] == s]) for s in sorted({b["sport"] for b in prop_bets})},
+            "latest": [{**{k: b.get(k) for k in prop_public}, "beat_close": beat_prop_close(b) if b["status"] != "open" else None} for b in reversed(prop_bets[-150:])],
+        },
+    }
 
 
 def moment(game, now):
@@ -321,7 +697,9 @@ def moment(game, now):
         if rs:
             lines = [r[1] for r in rs]
             line = max(sorted(set(lines)), key=lines.count)
-            fair[m["market"]] = {"line": None if m["market"] == "moneyline" else line, "p_a": round(logit_mean([r[2] for r in rs if r[1] == line]), 4)}
+            same = [r for r in rs if r[1] == line]
+            fair[m["market"]] = {"line": None if m["market"] == "moneyline" else line,
+                                 "p_a": round(logit_mean([r[2] for r in same], [book_weight_for(r[0]) for r in same]), 4)}
     p = game.get("proj") or {}
     news = [c["text"] for c in game.get("context_chips") or [] if c.get("kind") in ("injury", "goalie", "pitcher")] + [str(x) for x in game.get("drivers") or [] if str(x).startswith(("OUT", "Q:", "G:", "SP:"))]
     return {"t": now.isoformat(timespec="seconds"), "fair": fair, "news": news, "data": game.get("data_quality_badge"),
@@ -359,18 +737,31 @@ def write(path, value, indent=1):
     os.replace(tmp, path)
 
 
+def _load_optional_json(path: Path | None):
+    if path and path.exists():
+        try:
+            return json.loads(path.read_text())
+        except ValueError:
+            return None
+    return None
+
+
 def main(argv=None):
     ap = argparse.ArgumentParser()
     ap.add_argument("--dashboard", type=Path, required=True)
     ap.add_argument("--data-dir", type=Path, required=True)
+    ap.add_argument("--props", type=Path, help="optional props.json for player-prop price watch")
+    ap.add_argument("--prop-results", type=Path, help="optional prop_results.json for grading prop price flags")
     ap.add_argument("--outbox", type=Path, help="where to leave new flags for alerts.py")
     args = ap.parse_args(argv)
     now = datetime.now(timezone.utc)
     dash = json.loads(args.dashboard.read_text())
     path = args.data_dir / "price_watch.json"
     ledger = json.loads(path.read_text()) if path.exists() else {"bets": []}   # a damaged ledger stops here, never overwritten
+    props_board = _load_optional_json(args.props or (args.data_dir / "props.json"))
+    prop_results = _load_optional_json(args.prop_results or (args.data_dir / "prop_results.json"))
     before, early_before = len(ledger["bets"]), len(ledger.get("early") or [])
-    dash["price_watch"] = summary(update(ledger, dash, now))
+    dash["price_watch"] = summary(update(ledger, dash, now, props_board=props_board, prop_results=prop_results))
     ledger.setdefault("performance_since", now.isoformat(timespec="seconds"))
     update_games(ledger, dash, now)
     dash["performance"] = performance(ledger)
@@ -383,9 +774,9 @@ def main(argv=None):
     if args.outbox:   # written last, so an alert is only sent for a flag that was saved
         write(args.outbox, {"flags": ledger["bets"][before:] + ledger["early"][early_before:], "welcome": welcome})
     s = dash["price_watch"]
-    print(f"Price watch: {s['open']} open, {s['all']['graded']} graded")
+    ps = s.get("props") or {}
+    print(f"Price watch ({RULE_VERSION}): {s['open']} open, {s['all']['graded']} graded | props: {ps.get('open', 0)} open, {(ps.get('all') or {}).get('graded', 0)} graded")
 
 
 if __name__ == "__main__":
     main()
-

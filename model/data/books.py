@@ -11,6 +11,7 @@ BOOK_DISPLAY = {
     "fanduel": "FanDuel",
     "betmgm": "BetMGM",
     "williamhill_us": "Caesars",
+    "betrivers": "BetRivers",
     "espn_draftkings": "DraftKings (ESPN)",
 }
 
@@ -24,11 +25,12 @@ BOOK_WEIGHTS = {
     "fanduel": 1.5,
     "betmgm": 1.0,
     "williamhill_us": 1.0,
+    "betrivers": 1.0,
     "espn_draftkings": 1.5,
 }
 
 # Books Russ can actually bet at (line shopping). Pinnacle is the sharp benchmark only.
-RETAIL_BOOKS = ("draftkings", "fanduel", "betmgm", "williamhill_us", "betonlineag", "espn_draftkings")
+RETAIL_BOOKS = ("draftkings", "fanduel", "betmgm", "williamhill_us", "betrivers", "betonlineag", "espn_draftkings")
 SHARP_BOOKS = ("pinnacle",)
 
 _ALIASES = {
@@ -38,6 +40,7 @@ _ALIASES = {
     "caesars": "williamhill_us", "williamhill_us": "williamhill_us", "william hill": "williamhill_us",
     "caesars sportsbook": "williamhill_us",
     "betonline": "betonlineag", "betonlineag": "betonlineag", "betonline.ag": "betonlineag",
+    "betrivers": "betrivers", "bet rivers": "betrivers", "br": "betrivers",
     "pinnacle": "pinnacle",
 }
 

@@ -105,6 +105,7 @@ jobs:
           node tests/football-challenger.test.js
           node tests/nba-challenger.test.js
           node tests/ice-diamond-challenger.test.js
+          node tests/price-watch-v2.test.js
       - name: Get previous public dashboard for safe fallback
         shell: bash
         run: |
@@ -161,11 +162,11 @@ jobs:
           (cd model && timeout 100 python football_challenger.py --dashboard "$RUNNER_TEMP/dashboard.json" --ledger "$dest/football_challenger.json") || echo "::warning::Football research challenger did not update"
           python model/ice_diamond_challenger.py --dashboard "$RUNNER_TEMP/dashboard.json" --ledger "$dest/ice_diamond_challenger.json" || echo "::warning::NHL/MLB research challenger did not update"
           python model/nba_challenger.py --dashboard "$RUNNER_TEMP/dashboard.json" --ledger "$dest/nba_challenger.json" || echo "::warning::NBA research challenger did not update"
-          python model/price_watch.py --dashboard "$RUNNER_TEMP/dashboard.json" --data-dir "$dest" --outbox "$RUNNER_TEMP/alerts.json" || echo "::warning::Price watch did not update"
-          python model/forecast_tracker.py --dashboard "$RUNNER_TEMP/dashboard.json" --ledger "$dest/forecast_tracker.json" || echo "::warning::Forecast tracker did not update"
-          cp "$RUNNER_TEMP/dashboard.json" "$dest/dashboard.json"
           # Also optional. The last props file stays up if this one fails, and the app hides games that have started.
           (cd model && timeout 240 python props.py --dashboard "$RUNNER_TEMP/dashboard.json" --out "$dest/props.json" --results "$dest/prop_results.json") || echo "::warning::Player props did not update"
+          python model/price_watch.py --dashboard "$RUNNER_TEMP/dashboard.json" --data-dir "$dest" --props "$dest/props.json" --prop-results "$dest/prop_results.json" --outbox "$RUNNER_TEMP/alerts.json" || echo "::warning::Price watch did not update"
+          python model/forecast_tracker.py --dashboard "$RUNNER_TEMP/dashboard.json" --ledger "$dest/forecast_tracker.json" || echo "::warning::Forecast tracker did not update"
+          cp "$RUNNER_TEMP/dashboard.json" "$dest/dashboard.json"
           (cd model && timeout 90 python team_stats.py --out "$dest/teams.json") || echo "::warning::Team stats did not update"
           (cd model && timeout 150 python team_pages.py --teams "$dest/teams.json" --dashboard "$dest/dashboard.json" --props "$dest/props.json" --out "$dest/teams") || echo "::warning::Team pages did not update"
           (cd model && timeout 120 python college.py --teams --dashboard "$dest/dashboard.json" --data-dir "$dest") || echo "::warning::College team pages did not update"
