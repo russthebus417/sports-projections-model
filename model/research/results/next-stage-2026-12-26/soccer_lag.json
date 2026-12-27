@@ -1,0 +1,242 @@
+{
+  "research_only": true,
+  "sport": "soccer_lag",
+  "through": "2026-12-26",
+  "scope": "Provider-reported xG (not independently shot-verified), free archive explicitly delayed 30 days; each past match xG becomes eligible only after delay. Same available archive fixture cohort, no closing-odds comparison. Newer incomplete feed measured, not used to fill missing xG.",
+  "source": "https://raw.githubusercontent.com/ddzyx/xgmind-football-xg-dataset/main/data/european_football_xg_matches.parquet",
+  "current_source": "https://raw.githubusercontent.com/oladeeayo/open-matchday/master/data/{league}/results_2627.csv",
+  "by_league": {
+    "EPL": {
+      "archive_matches": 1442,
+      "archive_latest": "2026-11-23",
+      "current_feed": {
+        "matches": 167,
+        "paired_xg": 10,
+        "latest": "2026-12-26",
+        "coverage": 0.0599
+      },
+      "paired": {
+        "n": 1302,
+        "goals": {
+          "brier": 0.592067,
+          "log_loss": 0.991798,
+          "accuracy": 0.519201
+        },
+        "delayed_xg": {
+          "brier": 0.592485,
+          "log_loss": 0.993275,
+          "accuracy": 0.522273
+        },
+        "tandem": {
+          "brier": 0.589863,
+          "log_loss": 0.989262,
+          "accuracy": 0.53149
+        }
+      }
+    },
+    "La Liga": {
+      "archive_matches": 1479,
+      "archive_latest": "2026-11-23",
+      "current_feed": {
+        "matches": 172,
+        "paired_xg": 7,
+        "latest": "2026-12-21",
+        "coverage": 0.0407
+      },
+      "paired": {
+        "n": 1314,
+        "goals": {
+          "brier": 0.585816,
+          "log_loss": 0.984558,
+          "accuracy": 0.525114
+        },
+        "delayed_xg": {
+          "brier": 0.586003,
+          "log_loss": 0.985563,
+          "accuracy": 0.534247
+        },
+        "tandem": {
+          "brier": 0.583581,
+          "log_loss": 0.981942,
+          "accuracy": 0.52968
+        }
+      }
+    },
+    "Serie A": {
+      "archive_matches": 1460,
+      "archive_latest": "2026-11-23",
+      "current_feed": {
+        "matches": 160,
+        "paired_xg": 8,
+        "latest": "2026-12-20",
+        "coverage": 0.05
+      },
+      "paired": {
+        "n": 1312,
+        "goals": {
+          "brier": 0.589014,
+          "log_loss": 0.98733,
+          "accuracy": 0.528201
+        },
+        "delayed_xg": {
+          "brier": 0.596559,
+          "log_loss": 0.997595,
+          "accuracy": 0.52439
+        },
+        "tandem": {
+          "brier": 0.590403,
+          "log_loss": 0.989063,
+          "accuracy": 0.533537
+        }
+      }
+    },
+    "Bundesliga": {
+      "archive_matches": 1179,
+      "archive_latest": "2026-11-22",
+      "current_feed": {
+        "matches": 126,
+        "paired_xg": 5,
+        "latest": "2026-12-20",
+        "coverage": 0.0397
+      },
+      "paired": {
+        "n": 1040,
+        "goals": {
+          "brier": 0.593594,
+          "log_loss": 0.995527,
+          "accuracy": 0.527885
+        },
+        "delayed_xg": {
+          "brier": 0.590462,
+          "log_loss": 0.992245,
+          "accuracy": 0.519231
+        },
+        "tandem": {
+          "brier": 0.589503,
+          "log_loss": 0.990283,
+          "accuracy": 0.527885
+        }
+      }
+    },
+    "Ligue 1": {
+      "archive_matches": 1207,
+      "archive_latest": "2026-11-22",
+      "current_feed": {
+        "matches": 126,
+        "paired_xg": 0,
+        "latest": "2026-12-13",
+        "coverage": 0.0
+      },
+      "paired": {
+        "n": 1078,
+        "goals": {
+          "brier": 0.601211,
+          "log_loss": 1.005276,
+          "accuracy": 0.51577
+        },
+        "delayed_xg": {
+          "brier": 0.60002,
+          "log_loss": 1.003802,
+          "accuracy": 0.514842
+        },
+        "tandem": {
+          "brier": 0.598266,
+          "log_loss": 1.001103,
+          "accuracy": 0.520408
+        }
+      }
+    }
+  },
+  "by_season": {
+    "2022": {
+      "n": 529,
+      "goals": {
+        "brier": 0.609153,
+        "log_loss": 1.017425,
+        "accuracy": 0.521739
+      },
+      "delayed_xg": {
+        "brier": 0.612206,
+        "log_loss": 1.02103,
+        "accuracy": 0.512287
+      },
+      "tandem": {
+        "brier": 0.608328,
+        "log_loss": 1.015986,
+        "accuracy": 0.516068
+      }
+    },
+    "2023": {
+      "n": 1642,
+      "goals": {
+        "brier": 0.590227,
+        "log_loss": 0.988773,
+        "accuracy": 0.529233
+      },
+      "delayed_xg": {
+        "brier": 0.593396,
+        "log_loss": 0.994487,
+        "accuracy": 0.516443
+      },
+      "tandem": {
+        "brier": 0.589345,
+        "log_loss": 0.98829,
+        "accuracy": 0.528624
+      }
+    },
+    "2024": {
+      "n": 1687,
+      "goals": {
+        "brier": 0.588592,
+        "log_loss": 0.986799,
+        "accuracy": 0.522822
+      },
+      "delayed_xg": {
+        "brier": 0.586236,
+        "log_loss": 0.984231,
+        "accuracy": 0.53112
+      },
+      "tandem": {
+        "brier": 0.585063,
+        "log_loss": 0.982201,
+        "accuracy": 0.533491
+      }
+    },
+    "2025": {
+      "n": 1701,
+      "goals": {
+        "brier": 0.597006,
+        "log_loss": 1.00084,
+        "accuracy": 0.513815
+      },
+      "delayed_xg": {
+        "brier": 0.596965,
+        "log_loss": 1.000542,
+        "accuracy": 0.515579
+      },
+      "tandem": {
+        "brier": 0.594667,
+        "log_loss": 0.997293,
+        "accuracy": 0.518519
+      }
+    },
+    "2026": {
+      "n": 487,
+      "goals": {
+        "brier": 0.572907,
+        "log_loss": 0.966123,
+        "accuracy": 0.540041
+      },
+      "delayed_xg": {
+        "brier": 0.579838,
+        "log_loss": 0.976921,
+        "accuracy": 0.560575
+      },
+      "tandem": {
+        "brier": 0.57374,
+        "log_loss": 0.968023,
+        "accuracy": 0.564682
+      }
+    }
+  }
+}

@@ -1,0 +1,64 @@
+name: Extended sports prospective shadow tracking
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - 'model/research/extended_shadow.py'
+      - 'model/tests/test_next_stage.py'
+      - '.github/workflows/extended-shadow.yml'
+  schedule:
+    - cron: '19 */6 * * *'
+permissions:
+  contents: write
+concurrency:
+  group: extended-shadow
+  cancel-in-progress: false
+jobs:
+  track:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    defaults:
+      run:
+        working-directory: model
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 1
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: pip install -r requirements.txt pyarrow
+      - run: python -m unittest discover -s tests -p test_next_stage.py
+      - name: Read live dashboard and previous paper ledger
+        working-directory: .
+        run: |
+          git fetch --no-tags origin refs/heads/model-data
+          git show FETCH_HEAD:dashboard.json > "$RUNNER_TEMP/dashboard.json"
+          if git ls-remote --exit-code origin refs/heads/extended-research-data; then
+            git fetch --no-tags origin refs/heads/extended-research-data
+            git show FETCH_HEAD:extended_shadow.json > "$RUNNER_TEMP/extended_shadow.json"
+          fi
+      - run: python -m research.extended_shadow --dashboard "$RUNNER_TEMP/dashboard.json" --ledger "$RUNNER_TEMP/extended_shadow.json"
+      - name: Publish research ledger only (never edits live data or main)
+        working-directory: .
+        run: |
+          git config user.name "sports-projections[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          dest="$RUNNER_TEMP/research"
+          if git ls-remote --exit-code origin refs/heads/extended-research-data; then
+            git fetch --no-tags origin refs/heads/extended-research-data
+            git worktree add --detach "$dest" FETCH_HEAD
+          else
+            git worktree add --detach "$dest" HEAD
+            git -C "$dest" switch --orphan extended-research-data
+          fi
+          cp "$RUNNER_TEMP/extended_shadow.json" "$dest/extended_shadow.json"
+          git -C "$dest" add -- extended_shadow.json
+          if ! git -C "$dest" diff --cached --quiet; then
+            git -C "$dest" commit -m "Record extended-sport forward research"
+            git -C "$dest" push origin HEAD:refs/heads/extended-research-data
+          fi
+      - uses: actions/upload-artifact@v4
+        with:
+          name: extended-shadow-ledger
+          path: ${{ runner.temp }}/extended_shadow.json

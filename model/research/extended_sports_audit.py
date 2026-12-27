@@ -235,7 +235,7 @@ def fight_key(r):
     # The stats archive lacks URL; normalized event+bout is common to both files.
     return norm(r["EVENT"]), norm(r["BOUT"])
 
-def ufc_replay(events, results, stats, through):
+def ufc_replay(events, results, stats, through, return_state=False):
     # Join on event and bout, never on a fighter's future career aggregate.
     dates = {norm(r["EVENT"]): pd.to_datetime(r["DATE"], errors="coerce").date()
              for r in events.to_dict("records") if pd.notna(pd.to_datetime(r["DATE"], errors="coerce"))}
@@ -267,7 +267,7 @@ def ufc_replay(events, results, stats, through):
                 defense_rest = a.defense()-b.defense() + a.layoff(day)-b.layoff(day)
                 record_def = sigmoid(record_logit + defense_rest)
                 blend = sigmoid(.75*record_logit + .25*math.log(max(1e-6,p)/max(1e-6,1-p)) + defense_rest)
-                rows.append({"year": day.year, "day":str(day), "actual": winner, "record_proxy": [record,1-record],
+                rows.append({"year": day.year, "day":str(day), "fighters": names, "actual": winner, "record_proxy": [record,1-record],
                              "record_defense": [record_def,1-record_def], "record_elo_defense": [blend,1-blend],
                              "elo": [p,1-p], "challenger": [full,1-full],
                              "defense_ready": min(a.minutes,b.minutes)>=15})
@@ -296,7 +296,7 @@ def ufc_replay(events, results, stats, through):
                     f.minutes += final if n==rounds else 5
                     f.landed += own[0][0]; f.absorbed += opp[0][0]; f.opp_attempt += opp[0][1]
                     f.opp_td_landed += opp[1][0]; f.opp_td_attempt += opp[1][1]
-    return rows
+    return (rows, dict(fighters)) if return_state else rows
 
 
 def ufc_audit(through):

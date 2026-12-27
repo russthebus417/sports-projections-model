@@ -1,0 +1,223 @@
+{
+  "research_only": true,
+  "sport": "ncaaf_qb",
+  "through": "2026-12-26",
+  "scope": "Historical inferred starter (previous game's competitive-pass leader), player EPA shrunk to league and compared with opponent-adjusted team passing efficiency; cannot infer confirmed current starter or actual injury changes. Same cohort for all candidates, upstream EPA estimated retrospectively.",
+  "source": "https://github.com/sportsdataverse/sportsdataverse-data/releases/download/espn_cfb_pbp/play_by_play_{season}.parquet",
+  "coverage": {
+    "2022": {
+      "games": 900,
+      "qb_game_team_rows": 1460,
+      "pass_snaps": 31714
+    },
+    "2023": {
+      "games": 911,
+      "qb_game_team_rows": 1504,
+      "pass_snaps": 31175
+    },
+    "2024": {
+      "games": 965,
+      "qb_game_team_rows": 1596,
+      "pass_snaps": 33075
+    },
+    "2025": {
+      "games": 958,
+      "qb_game_team_rows": 1581,
+      "pass_snaps": 33552
+    },
+    "2026": {
+      "games": 948,
+      "qb_game_team_rows": 1565,
+      "pass_snaps": 32540
+    }
+  },
+  "train_n": 896,
+  "validation_n": 395,
+  "holdout_n": 384,
+  "market_matches": 664,
+  "market_error": null,
+  "margin": {
+    "baseline": {
+      "n": 384,
+      "rmse": 16.2099,
+      "mae": 12.7207,
+      "bias": 0.0793
+    },
+    "team_efficiency": {
+      "settings": {
+        "ridge": 1.0,
+        "weight": 0.25
+      },
+      "validation": {
+        "n": 395,
+        "rmse": 15.1212,
+        "mae": 11.8374,
+        "bias": -1.9391
+      },
+      "holdout": {
+        "n": 384,
+        "rmse": 16.203,
+        "mae": 12.7099,
+        "bias": 0.0959
+      },
+      "gain_ci": [
+        -0.6481,
+        1.1656
+      ],
+      "paired_closing": {
+        "closing": {
+          "n": 335,
+          "rmse": 15.4573,
+          "mae": 12.2239,
+          "bias": 0.0149
+        },
+        "challenger": {
+          "n": 335,
+          "rmse": 16.5109,
+          "mae": 12.9721,
+          "bias": -0.2289
+        },
+        "baseline": {
+          "n": 335,
+          "rmse": 16.5203,
+          "mae": 12.9809,
+          "bias": -0.2483
+        }
+      }
+    },
+    "team_plus_qb": {
+      "settings": {
+        "ridge": 1.0,
+        "weight": 0.25
+      },
+      "validation": {
+        "n": 395,
+        "rmse": 15.1197,
+        "mae": 11.8377,
+        "bias": -1.9307
+      },
+      "holdout": {
+        "n": 384,
+        "rmse": 16.1969,
+        "mae": 12.7044,
+        "bias": 0.0969
+      },
+      "gain_ci": [
+        -0.5177,
+        1.4465
+      ],
+      "paired_closing": {
+        "closing": {
+          "n": 335,
+          "rmse": 15.4573,
+          "mae": 12.2239,
+          "bias": 0.0149
+        },
+        "challenger": {
+          "n": 335,
+          "rmse": 16.5034,
+          "mae": 12.9661,
+          "bias": -0.2295
+        },
+        "baseline": {
+          "n": 335,
+          "rmse": 16.5203,
+          "mae": 12.9809,
+          "bias": -0.2483
+        }
+      }
+    }
+  },
+  "total": {
+    "baseline": {
+      "n": 384,
+      "rmse": 15.1214,
+      "mae": 12.1646,
+      "bias": 1.047
+    },
+    "team_efficiency": {
+      "settings": {
+        "ridge": 1.0,
+        "weight": 0.25
+      },
+      "validation": {
+        "n": 395,
+        "rmse": 15.7842,
+        "mae": 12.5791,
+        "bias": -0.0505
+      },
+      "holdout": {
+        "n": 384,
+        "rmse": 15.1329,
+        "mae": 12.1907,
+        "bias": 1.1776
+      },
+      "gain_ci": [
+        -0.9589,
+        0.2836
+      ],
+      "paired_closing": {
+        "closing": {
+          "n": 335,
+          "rmse": 14.3366,
+          "mae": 11.403,
+          "bias": -0.0925
+        },
+        "challenger": {
+          "n": 335,
+          "rmse": 14.7261,
+          "mae": 11.8007,
+          "bias": 1.2713
+        },
+        "baseline": {
+          "n": 335,
+          "rmse": 14.7237,
+          "mae": 11.7808,
+          "bias": 1.1447
+        }
+      }
+    },
+    "team_plus_qb": {
+      "settings": {
+        "ridge": 1.0,
+        "weight": 0.25
+      },
+      "validation": {
+        "n": 395,
+        "rmse": 15.7848,
+        "mae": 12.5785,
+        "bias": -0.041
+      },
+      "holdout": {
+        "n": 384,
+        "rmse": 15.1268,
+        "mae": 12.186,
+        "bias": 1.1727
+      },
+      "gain_ci": [
+        -0.8403,
+        0.5099
+      ],
+      "paired_closing": {
+        "closing": {
+          "n": 335,
+          "rmse": 14.3366,
+          "mae": 11.403,
+          "bias": -0.0925
+        },
+        "challenger": {
+          "n": 335,
+          "rmse": 14.7192,
+          "mae": 11.7962,
+          "bias": 1.265
+        },
+        "baseline": {
+          "n": 335,
+          "rmse": 14.7237,
+          "mae": 11.7808,
+          "bias": 1.1447
+        }
+      }
+    }
+  }
+}
