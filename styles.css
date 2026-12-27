@@ -1815,3 +1815,76 @@ p > .league-logo, p > .league-soccer { margin-right: 5px; }
   .ufc-row .row-main > .cell.model-main { grid-column: 3; grid-row: 2; }
   .ufc-row .row-main > .cell.us { grid-column: 4; grid-row: 2; }
 }
+
+/* Results: short overview first, details below */
+.results-header { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 8px; margin-bottom: 10px; }
+.results-header h1 { margin: 0; }
+.results-header .results-mode { margin: 0; }
+.results-header .results-mode button { min-height: 40px; }
+.results-page .rc-results-sports { margin-bottom: 12px; }
+.results-overview, .results-accuracy { border: 1px solid var(--line); border-radius: 12px; padding: 14px; margin: 0 0 12px; background: var(--paper); }
+.results-overview-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.results-overview-grid > div { min-width: 0; display: flex; flex-direction: column; gap: 4px; }
+.results-overview-grid > div + div { border-left: 1px solid var(--line); padding-left: 16px; }
+.results-label { color: var(--muted); font-size: .86rem; font-weight: 600; }
+.results-number { font-family: var(--display); font-size: 2.65rem; line-height: 1.05; font-weight: 750; overflow-wrap: anywhere; }
+.results-sub { color: var(--muted); font-size: .9rem; line-height: 1.3; }
+.results-early { border-top: 1px solid var(--line); margin-top: 12px; padding-top: 10px; color: var(--muted); font-size: .8rem; line-height: 1.4; }
+.results-card-head { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; margin-bottom: 6px; }
+.results-page .rc-dashboard .results-card-head h2 { margin: 0; font-size: 1.6rem; }
+.results-card-head > span { color: var(--muted); font-size: .84rem; white-space: nowrap; }
+.results-compare-row { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 10px 0; border-bottom: 1px solid var(--line); font-size: .95rem; }
+.results-compare-row:last-child { border-bottom: 0; }
+.results-compare-value { display: flex; align-items: baseline; justify-content: flex-end; flex-wrap: wrap; gap: 2px 7px; text-align: right; }
+.results-compare-value b { font-size: 1.15rem; font-weight: 750; }
+.results-compare-value small { color: var(--muted); font-size: .8rem; }
+.results-accuracy > .rc-note { margin: 4px 0 0; }
+.results-compare-table { width: 100%; margin: 6px 0 8px; }
+.results-compare-table th, .results-compare-table td { padding: 10px 4px; }
+.results-compare-table th:first-child { padding-left: 0; }
+.results-compare-table td { font-size: 1rem; font-weight: 700; }
+.results-page .results-summary { margin-bottom: 0; }
+.results-main-chart { margin-top: 12px; }
+.results-main-chart .rc-card { margin-bottom: 0; }
+.results-main-chart .rc-controls { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); }
+.results-main-chart .rc-controls button { min-height: 38px; text-align: center; }
+.results-main-chart .rc-details > summary { min-height: 32px; }
+.results-college { color: var(--muted); font-size: .92rem; margin: 0 0 12px; }
+.results-filter-note { color: var(--muted); font-size: .85rem; margin-top: 10px; }
+.results-filter-note button { color: var(--blue); text-decoration: underline; padding: 6px 0; }
+.results-details { margin-top: 24px; }
+.results-details > h2 { margin: 0 0 10px; }
+.results-details .more { margin: 8px 0 0; border: 1px solid var(--line); border-radius: 10px; }
+.results-details > details:first-of-type { margin-top: 0; }
+.results-details > summary { min-height: 48px; }
+.results-details .fold > summary { gap: 12px; }
+.results-details .fold > summary span { padding: 9px 0; }
+.results-details .fold > summary small { display: none; }
+.results-details .fold > .fold-body { padding: 4px 10px 12px; min-width: 0; }
+.results-details .fold > .fold-body > h2:first-child { display: block; }
+.results-details .fold-body > h2 { margin-top: 8px; }
+.results-details .rc-dashboard { margin-bottom: 0; }
+.results-details .rc-market-filter { margin: 6px 0 14px; }
+.results-details .rc-history { margin-top: 0; }
+.results-details .fold-body > :last-child { margin-bottom: 0; }
+.results-details .fold-body > p:last-child { margin-top: 12px; }
+.results-details .proof { padding: 12px; }
+.results-details .proof-main b { font-size: 1.8rem; }
+.results-details table { max-width: 100%; }
+@media (max-width: 350px) {
+  .results-header h1 { font-size: 1.65rem; }
+  .results-header .results-mode button { padding-inline: 9px; }
+  .results-overview, .results-accuracy { padding: 12px; }
+  .results-overview-grid > div + div { padding-left: 12px; }
+  .results-number { font-size: 2.25rem; }
+  .results-compare-value { flex-direction: column; align-items: flex-end; }
+}
+
+.results-details .fold + .rc-dashboard { margin-top: 8px; }
+.results-details .rc-dashboard > details:first-child { margin-top: 0; }
+.results-details > .rc-dashboard + details { margin-top: 8px; }
+.results-details > .rc-dashboard > details + .rc-dashboard { margin-top: 8px; }
+.results-details .proof .kinds th:not(:first-child),
+.results-details .proof .kinds td:not(:first-child) { padding-left: 5px; }
+.results-details .proof .kinds th:last-child,
+.results-details .proof .kinds td:last-child { padding-left: 8px; }
