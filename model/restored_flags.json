@@ -1,0 +1,140 @@
+[
+ {
+  "game": "soccer:401878736",
+  "sport": "soccer",
+  "matchup": "CHE @ COV",
+  "start_utc": "2026-12-27T14:00:00+00:00",
+  "flagged_at": "2026-12-26T22:34:32+00:00",
+  "market": "total",
+  "side": "under",
+  "k": "b",
+  "price": 162.0,
+  "ev": 0.0405,
+  "line": 2.5,
+  "book": "Caesars",
+  "p": 0.3971,
+  "others": 3,
+  "status": "open",
+  "close": {
+   "line": 2.5,
+   "p": 0.4005,
+   "books": 5,
+   "captured_at": "2026-12-27T10:50:36+00:00"
+  }
+ },
+ {
+  "game": "soccer:401875014",
+  "sport": "soccer",
+  "matchup": "LAZ @ FIO",
+  "start_utc": "2027-01-02T14:00:00+00:00",
+  "flagged_at": "2026-12-26T22:34:32+00:00",
+  "market": "total",
+  "side": "over",
+  "k": "a",
+  "price": -141.0,
+  "ev": 0.0121,
+  "line": 2.5,
+  "book": "Caesars",
+  "p": 0.5921,
+  "others": 4,
+  "status": "open",
+  "close": {
+   "line": 2.5,
+   "p": 0.5813,
+   "books": 5,
+   "captured_at": "2026-12-27T10:50:36+00:00"
+  }
+ },
+ {
+  "game": "soccer:401882749",
+  "sport": "soccer",
+  "matchup": "GET @ RMA",
+  "start_utc": "2027-01-03T15:15:00+00:00",
+  "flagged_at": "2026-12-26T22:34:32+00:00",
+  "market": "spread",
+  "side": "GET",
+  "k": "a",
+  "price": 104.0,
+  "ev": 0.0158,
+  "line": 2.5,
+  "book": "FanDuel",
+  "p": 0.4979,
+  "others": 4,
+  "status": "open",
+  "close": {
+   "line": 2.5,
+   "p": 0.4933,
+   "books": 5,
+   "captured_at": "2026-12-27T10:50:36+00:00"
+  }
+ },
+ {
+  "game": "soccer:401875126",
+  "sport": "soccer",
+  "matchup": "MON @ GEN",
+  "start_utc": "2027-01-05T17:30:00+00:00",
+  "flagged_at": "2026-12-26T22:34:32+00:00",
+  "market": "total",
+  "side": "under",
+  "k": "b",
+  "price": -111.0,
+  "ev": 0.0466,
+  "line": 2.5,
+  "book": "Caesars",
+  "p": 0.5506,
+  "others": 3,
+  "status": "open",
+  "close": {
+   "line": 2.5,
+   "p": 0.538,
+   "books": 4,
+   "captured_at": "2026-12-27T10:50:36+00:00"
+  }
+ },
+ {
+  "game": "soccer:401879188",
+  "sport": "soccer",
+  "matchup": "SUN @ MAN",
+  "start_utc": "2026-12-30T19:30:00+00:00",
+  "flagged_at": "2026-12-26T23:30:09+00:00",
+  "market": "total",
+  "side": "over",
+  "k": "a",
+  "price": -123.0,
+  "ev": 0.019,
+  "line": 2.5,
+  "book": "Caesars",
+  "p": 0.5621,
+  "others": 4,
+  "status": "open",
+  "close": {
+   "line": 2.5,
+   "p": 0.5603,
+   "books": 5,
+   "captured_at": "2026-12-27T10:50:36+00:00"
+  }
+ },
+ {
+  "game": "soccer:401879195",
+  "sport": "soccer",
+  "matchup": "NFO @ MAN",
+  "start_utc": "2026-12-27T16:30:00+00:00",
+  "flagged_at": "2026-12-27T09:17:16+00:00",
+  "market": "total",
+  "side": "under",
+  "k": "b",
+  "price": 137.0,
+  "ev": 0.0182,
+  "line": 2.5,
+  "book": "Caesars",
+  "p": 0.4296,
+  "others": 4,
+  "status": "open",
+  "close": {
+   "line": 2.5,
+   "p": 0.4227,
+   "books": 5,
+   "captured_at": "2026-12-27T10:50:36+00:00"
+  }
+ }
+]

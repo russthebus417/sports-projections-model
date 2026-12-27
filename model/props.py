@@ -512,7 +512,7 @@ def grade_posted(saved, key, game, sport):
     plays = list(game.get("clv_picks", {}).values())
     if not plays or key in saved.setdefault("posted", {}):
         return
-    record = saved.setdefault("posted_record", {}).setdefault(sport, {"w": 0, "l": 0, "p": 0, "units": 0.0, "beat": 0, "closed": 0})
+    main = saved.setdefault("posted_record", {}).setdefault(sport, {"w": 0, "l": 0, "p": 0, "units": 0.0, "beat": 0, "closed": 0})
     for t in plays:
         r = (game.get("final") or {}).get(t["player"])
         value = r.get(t["stat"]) if isinstance(r, dict) else None
@@ -522,7 +522,9 @@ def grade_posted(saved, key, game, sport):
         diff = (value - t["line"]) * (1 if t["side"] == "over" else -1)
         t["status"], t["result"], t["beat"] = "W" if diff > 0 else "L" if diff < 0 else "P", value, beat_close(t, when(game["start"]))
         if t.get("held"):
-            continue
+            record = saved.setdefault("held_record", {}).setdefault(f"{sport}:{t['stat']}", {"w": 0, "l": 0, "p": 0, "units": 0.0, "beat": 0, "closed": 0})
+        else:
+            record = main
         record[t["status"].lower()] += 1
         record["units"] = round(record["units"] + (dec(t["price"]) - 1 if diff > 0 else -1 if diff < 0 else 0), 4)
         if t["beat"] is not None:

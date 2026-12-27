@@ -15,7 +15,7 @@ function loadApp() {
   vm.runInNewContext(
     src.replace(
       /\}\)\(\)\;\s*$/,
-      "globalThis.test={state,SPORTS,sportStyle,unitOf,matchupName,renderSlate,board,analyzer,renderStats,renderSoccerClub,rcData,gradeGame,behindNews,newStarters,narrative,laterCard,slateUpcoming,soccerLeagueStrip};})();"
+      "globalThis.test={state,SPORTS,sportStyle,unitOf,matchupName,renderSlate,board,analyzer,renderStats,renderSoccerClub,rcData,gradeGame,behindNews,asideRecord,ledger,playLog,strengthRecord,newStarters,narrative,laterCard,slateUpcoming,soccerLeagueStrip};})();"
     ),
     sandbox
   );
@@ -245,4 +245,14 @@ test("a switched quarterback says who, and how far our number moved", () => {
   assert.equal(t.newStarters(g("ATL QB Daniel Jones expected to start, going by sportsbooks' player lines (-0.5 points)"))[0].text, "We switched to Daniel Jones at quarterback for ATL, because sportsbooks expect him to start. That moves our number 0.5 points toward TB, to TB by 0.3.");
   assert.match(t.narrative(g("ATL QB Daniel Jones expected to start, going by sportsbooks' player lines (+1.0 points)")), /1\.0 points toward ATL/);
   assert.equal(t.newStarters(g("NE QB Tommy DeVito (Questionable: -1.2pts)")).length, 0);
+});
+
+test("records that aren't plays are shown with the reason, and count in the full total", () => {
+  const { t } = loadApp();
+  t.state.data = { meta: {}, slate: [], price_watch: { aside: { by_kind: { "price:soccer": { w: 1, l: 3, p: 0, units: -1.6, open: 2, why: "untested" } }, latest: [{ sport: "soccer", kind: "price", why: "untested", matchup: "CHE @ COV", market: "total", side: "under", line: 2.5, price: 162, book: "Caesars", status: "L", start_utc: "2026-12-27T14:00:00Z" }] } } };
+  t.state.propResults = { record: { w: 15, l: 15, p: 0, units: .35 }, held_record: { "nba:pts": { w: 2, l: 8, p: 0, units: -6 } } };
+  const flat = t.asideRecord("all", { w: 10, l: 5, p: 0, units: 4 }).replace(/<[^>]+>/g, "|").replace(/\|+/g, "|");
+  assert.match(flat, /top picks at game time\|.*?\|15-15\|\+1\.2%/); assert.match(flat, /NBA points\|Paused for losing to the closing price\|2-8\|-60\.0%/);
+  assert.match(flat, /Soccer better prices\|Never tested, so not shown as plays, 2 waiting\|1-3\|-40\.0%/); assert.match(flat, /Plays plus everything tracked\|13-16\|/);
+  const log = t.ledger("all"); assert.equal(log.length, 1); assert.match(t.playLog(log), /Not a play, untested/); assert.doesNotMatch(t.strengthRecord("all", log), /0-1/);
 });

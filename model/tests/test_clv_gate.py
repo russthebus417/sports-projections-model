@@ -51,6 +51,7 @@ class GateTest(unittest.TestCase):
         props.grade_posted(saved, "nba:1", g, "nba")
         self.assertEqual([t["stat"] for t in saved["posted"]["nba:1"]["plays"]], ["reb"]); self.assertEqual(saved["paused_plays"]["nba:1"]["plays"][0]["status"], "L")
         self.assertEqual((saved["posted_record"]["nba"]["w"], saved["posted_record"]["nba"]["l"]), (1, 0))
+        self.assertEqual(saved["held_record"]["nba:pts"]["l"], 1)
 
     def test_paused_prices_are_not_shown_or_alerted(self):
         b = {"sport": "nba", "matchup": "A @ B", "start_utc": T0.isoformat(), "market": "total", "side": "over", "k": "a", "line": 5, "price": 100, "status": "open", "close": None, "flagged_at": T0.isoformat(), "book": "X", "ev": .02}

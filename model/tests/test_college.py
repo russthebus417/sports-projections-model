@@ -77,7 +77,7 @@ def test_cards():
     # dashboard: replaces only college rows, and never makes a play
     dash = {"meta": {"sports": ["nba"]}, "slate": [{"sport": "nba", "event_id": "9", "start_utc": soon.isoformat()}, {"sport": "ncaaf", "event_id": "old", "start_utc": ""}], "recent": [], "upcoming": []}
     C.merge(dash, {"ncaaf": s}, [], TODAY.isoformat()); assert [x["event_id"] for x in dash["slate"]] == ["9", "1", "2"] and dash["meta"]["sports"] == ["nba", "ncaaf", "ncaab"]
-    odd = copy.deepcopy(a); odd["markets"][0]["books"][0]["a"]["price"] = 185; assert price_watch.find({**odd, "sport": "nba"}) and not price_watch.find(odd)
+    odd = copy.deepcopy(a); odd["markets"][0]["books"][0]["a"]["price"] = 185; assert price_watch.find({**odd, "sport": "nba"}) and all(b["held"] for b in price_watch.update({"bets": []}, {"slate": [odd]}, NOW)["bets"])
     led = {"bets": []}; price_watch.update_games(led, {"slate": [a], "recent": []}, NOW); price_watch.update_games(led, {"slate": [], "recent": [{**C.trim(a), "result": {"home_score": 30, "away_score": 20}}]}, later)
     assert price_watch.game_metrics(list(led["games"].values()), "last")["graded"] == 1
     return r, g, t

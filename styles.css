@@ -1296,3 +1296,6 @@ p > .league-logo, p > .league-soccer { margin-right: 5px; }
 .row-detail .slip:has(> .slip-stub[class*=" s"]) .slip-stub::after {
   background: radial-gradient(circle, var(--sunk) 6px, var(--slip-edge) 6.5px, var(--slip-edge) 8px, transparent 8.5px);
 }
+.aside td:first-child { white-space: normal; } .aside td small { display: block; font-weight: 450; color: var(--muted); }
+.aside-tag { display: inline-block; margin: 2px 0; padding: 1px 8px; border: 1px solid var(--line2); border-radius: 99px; font-size: .74rem; font-style: normal; color: var(--muted); }
+.record td:first-child { white-space: normal; }

@@ -82,6 +82,12 @@ class RatingTest(unittest.TestCase):
             return canonical_ensemble_blend("nfl", p, elo, W).proj_margin_home
         self.assertAlmostEqual(blend({"qb_elo_margin": 4.0}, up), .5 * 6 + .5 * up["proj_margin"], 1); self.assertAlmostEqual(blend({}, flat), .3 * 6 + .7 * flat["proj_margin"], 1)
 
+    def test_designed_runs_count_but_kneels_and_trick_passes_do_not(self):
+        play = lambda **k: {"season": 2026, "week": 1, "posteam": "AAA", "epa": .5, "pass": 0, "rush": 1, "passer_player_id": None, "rusher_player_id": "QB", "qb_scramble": 0, "qb_kneel": 0, "play_type": "run", **k}
+        throw = lambda q: play(**{"pass": 1, "rush": 0, "passer_player_id": q, "rusher_player_id": None, "play_type": "pass"})
+        d = N.dropbacks(pd.DataFrame([throw("QB")] * 10 + [throw("WR"), play(), play(qb_scramble=1), play(qb_kneel=1, play_type="qb_kneel"), play(rusher_player_id="RB"), play(rusher_player_id="WR")]))
+        self.assertEqual(dict(zip(d["qb"], d["n"])), {"QB": 12.0, "WR": 1.0})
+
     def test_state_file(self):
         s = N._state(); self.assertEqual(s["season"], 2025); self.assertGreater(len(s["qb"]), 60)
 
