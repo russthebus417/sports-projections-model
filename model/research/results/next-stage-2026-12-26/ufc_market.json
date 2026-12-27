@@ -1,0 +1,292 @@
+{
+  "research_only": true,
+  "sport": "ufc_market",
+  "through": "2026-12-26",
+  "scope": "Exact date and names, UFCStats chronological model vs archived two-sided closing moneylines (book and timestamp not directly supplied; archive maintainer crosschecked closing provenance). No wager returns or full production profile comparison.",
+  "odds_source": "https://raw.githubusercontent.com/AnthonyOlakangil/fightline-ml/main/data/raw/odds_snapshot_2026-10-09/odds_master.parquet",
+  "latest_matched": "2026-03-28",
+  "matched": 3979,
+  "eligible": 5030,
+  "paired_defense_history": {
+    "n": 3705,
+    "record_proxy": {
+      "brier": 0.482959,
+      "log_loss": 0.675878,
+      "accuracy": 0.581916
+    },
+    "record_defense": {
+      "brier": 0.478222,
+      "log_loss": 0.671003,
+      "accuracy": 0.585155
+    },
+    "record_elo_defense": {
+      "brier": 0.479167,
+      "log_loss": 0.671938,
+      "accuracy": 0.582996
+    },
+    "elo": {
+      "brier": 0.492408,
+      "log_loss": 0.68549,
+      "accuracy": 0.553576
+    },
+    "closing": {
+      "brier": 0.425123,
+      "log_loss": 0.613191,
+      "accuracy": 0.662888
+    }
+  },
+  "by_year": {
+    "2018": {
+      "n": 261,
+      "record_proxy": {
+        "brier": 0.484951,
+        "log_loss": 0.677942,
+        "accuracy": 0.559387
+      },
+      "record_defense": {
+        "brier": 0.478432,
+        "log_loss": 0.671453,
+        "accuracy": 0.586207
+      },
+      "record_elo_defense": {
+        "brier": 0.479066,
+        "log_loss": 0.672068,
+        "accuracy": 0.59387
+      },
+      "elo": {
+        "brier": 0.493434,
+        "log_loss": 0.686495,
+        "accuracy": 0.505747
+      },
+      "closing": {
+        "brier": 0.435006,
+        "log_loss": 0.621902,
+        "accuracy": 0.624521
+      }
+    },
+    "2019": {
+      "n": 251,
+      "record_proxy": {
+        "brier": 0.501815,
+        "log_loss": 0.69471,
+        "accuracy": 0.517928
+      },
+      "record_defense": {
+        "brier": 0.500154,
+        "log_loss": 0.693455,
+        "accuracy": 0.541833
+      },
+      "record_elo_defense": {
+        "brier": 0.499498,
+        "log_loss": 0.692804,
+        "accuracy": 0.545817
+      },
+      "elo": {
+        "brier": 0.505523,
+        "log_loss": 0.698667,
+        "accuracy": 0.486056
+      },
+      "closing": {
+        "brier": 0.441915,
+        "log_loss": 0.629905,
+        "accuracy": 0.645418
+      }
+    },
+    "2020": {
+      "n": 230,
+      "record_proxy": {
+        "brier": 0.48435,
+        "log_loss": 0.67729,
+        "accuracy": 0.53913
+      },
+      "record_defense": {
+        "brier": 0.475107,
+        "log_loss": 0.667327,
+        "accuracy": 0.556522
+      },
+      "record_elo_defense": {
+        "brier": 0.47454,
+        "log_loss": 0.666865,
+        "accuracy": 0.569565
+      },
+      "elo": {
+        "brier": 0.487547,
+        "log_loss": 0.680636,
+        "accuracy": 0.6
+      },
+      "closing": {
+        "brier": 0.42242,
+        "log_loss": 0.612451,
+        "accuracy": 0.691304
+      }
+    },
+    "2021": {
+      "n": 292,
+      "record_proxy": {
+        "brier": 0.482359,
+        "log_loss": 0.675248,
+        "accuracy": 0.571918
+      },
+      "record_defense": {
+        "brier": 0.474984,
+        "log_loss": 0.66731,
+        "accuracy": 0.592466
+      },
+      "record_elo_defense": {
+        "brier": 0.475183,
+        "log_loss": 0.667578,
+        "accuracy": 0.592466
+      },
+      "elo": {
+        "brier": 0.489131,
+        "log_loss": 0.682213,
+        "accuracy": 0.571918
+      },
+      "closing": {
+        "brier": 0.447421,
+        "log_loss": 0.638193,
+        "accuracy": 0.623288
+      }
+    },
+    "2022": {
+      "n": 299,
+      "record_proxy": {
+        "brier": 0.48046,
+        "log_loss": 0.673291,
+        "accuracy": 0.591973
+      },
+      "record_defense": {
+        "brier": 0.479853,
+        "log_loss": 0.672987,
+        "accuracy": 0.591973
+      },
+      "record_elo_defense": {
+        "brier": 0.481565,
+        "log_loss": 0.674698,
+        "accuracy": 0.591973
+      },
+      "elo": {
+        "brier": 0.492492,
+        "log_loss": 0.68566,
+        "accuracy": 0.58194
+      },
+      "closing": {
+        "brier": 0.436066,
+        "log_loss": 0.624585,
+        "accuracy": 0.668896
+      }
+    },
+    "2023": {
+      "n": 243,
+      "record_proxy": {
+        "brier": 0.487326,
+        "log_loss": 0.680285,
+        "accuracy": 0.563786
+      },
+      "record_defense": {
+        "brier": 0.483457,
+        "log_loss": 0.676866,
+        "accuracy": 0.563786
+      },
+      "record_elo_defense": {
+        "brier": 0.484972,
+        "log_loss": 0.678314,
+        "accuracy": 0.555556
+      },
+      "elo": {
+        "brier": 0.498871,
+        "log_loss": 0.692009,
+        "accuracy": 0.518519
+      },
+      "closing": {
+        "brier": 0.406546,
+        "log_loss": 0.593893,
+        "accuracy": 0.699588
+      }
+    },
+    "2024": {
+      "n": 253,
+      "record_proxy": {
+        "brier": 0.464545,
+        "log_loss": 0.65716,
+        "accuracy": 0.648221
+      },
+      "record_defense": {
+        "brier": 0.455519,
+        "log_loss": 0.647069,
+        "accuracy": 0.624506
+      },
+      "record_elo_defense": {
+        "brier": 0.460584,
+        "log_loss": 0.652348,
+        "accuracy": 0.608696
+      },
+      "elo": {
+        "brier": 0.492762,
+        "log_loss": 0.685769,
+        "accuracy": 0.517787
+      },
+      "closing": {
+        "brier": 0.395795,
+        "log_loss": 0.582467,
+        "accuracy": 0.72332
+      }
+    },
+    "2025": {
+      "n": 320,
+      "record_proxy": {
+        "brier": 0.472785,
+        "log_loss": 0.665501,
+        "accuracy": 0.609375
+      },
+      "record_defense": {
+        "brier": 0.461279,
+        "log_loss": 0.653388,
+        "accuracy": 0.6125
+      },
+      "record_elo_defense": {
+        "brier": 0.463721,
+        "log_loss": 0.655984,
+        "accuracy": 0.60625
+      },
+      "elo": {
+        "brier": 0.490369,
+        "log_loss": 0.683453,
+        "accuracy": 0.55625
+      },
+      "closing": {
+        "brier": 0.405643,
+        "log_loss": 0.592006,
+        "accuracy": 0.6875
+      }
+    },
+    "2026": {
+      "n": 61,
+      "record_proxy": {
+        "brier": 0.456709,
+        "log_loss": 0.649314,
+        "accuracy": 0.704918
+      },
+      "record_defense": {
+        "brier": 0.447841,
+        "log_loss": 0.640509,
+        "accuracy": 0.688525
+      },
+      "record_elo_defense": {
+        "brier": 0.453316,
+        "log_loss": 0.645982,
+        "accuracy": 0.704918
+      },
+      "elo": {
+        "brier": 0.486349,
+        "log_loss": 0.679357,
+        "accuracy": 0.557377
+      },
+      "closing": {
+        "brier": 0.340579,
+        "log_loss": 0.518964,
+        "accuracy": 0.786885
+      }
+    }
+  }
+}

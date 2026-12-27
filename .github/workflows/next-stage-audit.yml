@@ -1,0 +1,36 @@
+name: Extended sports next-stage historical audit
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - 'model/research/next_stage.py'
+      - 'model/tests/test_next_stage.py'
+      - '.github/workflows/next-stage-audit.yml'
+permissions:
+  contents: read
+jobs:
+  audit:
+    runs-on: ubuntu-latest
+    timeout-minutes: 35
+    strategy:
+      fail-fast: false
+      matrix:
+        sport: [ufc_market, soccer_lag, ncaaf_qb]
+    env:
+      OPENBLAS_NUM_THREADS: '1'
+      OMP_NUM_THREADS: '1'
+    defaults:
+      run:
+        working-directory: model
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: pip install -r requirements.txt pyarrow
+      - run: python -m unittest discover -s tests -p test_next_stage.py
+      - run: python -m research.next_stage --sport ${{ matrix.sport }} --output research/output/${{ matrix.sport }}.json
+      - uses: actions/upload-artifact@v4
+        with:
+          name: next-stage-${{ matrix.sport }}
+          path: model/research/output/${{ matrix.sport }}.json
