@@ -4461,6 +4461,36 @@
     return lvl === "higher" ? 4 : lvl === "moderate" ? 3 : 2;
   }
   function liRankMetric(f) { return num(f && f.norm_move) ? f.norm_move : (num(f && f.score) ? f.score / 25 : 0); }
+  function liLeanBox(g, f, k) {
+    var ln = f && f.lean;
+    if (!ln && f && f.direction && f.direction_text) {
+      ln = { kind: "market", side: null, team: null, label: "Possible lean: " + f.direction_text, detail: "", move_text: "", strong: false, swings: null };
+    }
+    if (!ln || ln.kind === "neutral") return '<div class="li-lean-neutral">Could go either way</div>';
+    var icon = "";
+    if (k === "total") {
+      icon = '<span class="li-lean-tot" aria-hidden="true">' + (ln.side === "over" ? "↑" : "↓") + "</span>";
+    } else if (ln.side === "away" || ln.side === "home") {
+      icon = matchLogo(g, ln.side === "away" ? g.away : g.home, "li-lean-logo");
+    }
+    var swHtml = "";
+    var sw = ln.swings;
+    if (sw && (sw.a_val > 0 || sw.b_val > 0)) {
+      var tot = (sw.a_val || 0) + (sw.b_val || 0);
+      var pa = tot > 0 ? Math.max(12, Math.min(88, Math.round((sw.a_val / tot) * 100))) : 50;
+      var pb = 100 - pa;
+      var aBig = sw.a_val > sw.b_val, bBig = sw.b_val > sw.a_val;
+      swHtml = '<div class="li-swing" aria-label="Possible swing by side"><div class="li-swing-bar">' +
+        '<span class="li-swing-seg' + (aBig ? " is-big" : "") + '" style="width:' + pa + '%"></span>' +
+        '<span class="li-swing-seg' + (bBig ? " is-big" : "") + '" style="width:' + pb + '%"></span></div>' +
+        '<div class="li-swing-lbls"><span>' + (aBig ? "<b>" : "") + esc(sw.a_label) + " " + esc(sw.a_text) + (aBig ? "</b>" : "") + "</span>" +
+        "<span>" + (bBig ? "<b>" : "") + esc(sw.b_label) + " " + esc(sw.b_text) + (bBig ? "</b>" : "") + "</span></div></div>";
+    }
+    return '<div class="li-lean-box' + (ln.strong ? " li-lean-strong" : "") + '"><div class="li-lean-main">' + icon +
+      '<div class="li-lean-copy"><div class="li-lean-head"><span class="li-lean-title">→ ' + esc(ln.label) + "</span>" +
+      (ln.move_text ? '<span class="li-lean-size">' + esc(ln.move_text) + "</span>" : "") + "</div>" +
+      (ln.detail ? '<div class="li-lean-detail">' + esc(ln.detail) + "</div>" : "") + "</div></div>" + swHtml + "</div>";
+  }
   function liMoveKey() {
     return '<div class="strength-key li-move-key" role="img" aria-label="Potential move size, from dark red for smaller to dark green for largest"><span>Smaller</span>' + [1, 2, 3, 4, 5].map(function (n) { return '<i class="s' + n + '"></i>'; }).join("") + "<span>Largest move</span></div>";
   }
@@ -4505,10 +4535,10 @@
       var pillTxt = f.est_move_text ? (tLbl + " · " + f.est_move_text) : (tLbl + " potential");
       var closeLbl = f.projected_close && f.projected_close.kind === "conditional" ? "Possible scenarios (est.): " : "Possible close (est.): ";
       var closeHtml = f.projected_close && f.projected_close.text ? '<span>' + closeLbl + "<b>" + esc(f.projected_close.text) + "</b></span>" : "";
-      var leanHtml = f.direction && f.direction_text ? '<span>Possible lean: <b>' + esc(f.direction_text) + "</b></span>" : "";
       return '<li class="li-item li-s' + tNum + '"><div class="li-item-top"><button type="button" class="li-game" data-act="note" data-id="' + esc(gameKey(g)) + '"><span class="li-number">' + (i + 1) + "</span><span><b>" + esc(name) + "</b><small>" + esc(sportLabel(g.sport)) + " · " + esc(formatET(g.start_utc)) + "</small></span></button>" +
         '<span class="li-tier li-s' + tNum + '">' + esc(pillTxt) + "</span></div>" +
-        '<div class="li-line"><span>' + esc(label) + ": <b>" + esc(f.line_text) + "</b></span>" + closeHtml + leanHtml + "</div>" +
+        liLeanBox(g, f, k) +
+        '<div class="li-line"><span>' + esc(label) + ": <b>" + esc(f.line_text) + "</b></span>" + closeHtml + "</div>" +
         '<ul class="li-signals">' + sig.slice(0, 2).map(item).join("") + "</ul>" +
         (sig.length > 2 ? liMore("li-rank:" + gameKey(g) + ":" + k, (sig.length - 2) + " more reason" + (sig.length === 3 ? "" : "s"), '<ul class="li-signals">' + sig.slice(2).map(item).join("") + "</ul>") : "") +
         "</li>";

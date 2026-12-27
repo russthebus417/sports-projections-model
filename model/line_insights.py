@@ -1863,6 +1863,7 @@ def forecast(rec, g, market, now, team_stats=None, props=None):
     # Possible closing scenarios / ranges (never a single-point forecast, since point estimates lost to stay-put).
     # Range width stays consistent with est_move.
     projected_close = None
+    cond_who, cond_single, cond_dir = None, False, 0
     if substantive and est_move > 0:
         pend_major = [(r, imp) for r, imp in pending if imp["tier"] in ("star", "key")]
         pend_teams = {r["team"] for r, _ in pend_major}
@@ -1877,14 +1878,14 @@ def forecast(rec, g, market, now, team_stats=None, props=None):
                 lo, hi = min(sit_val, play_val), max(sit_val, play_val)
                 top_names = [r["player"] for r, _ in pend_major if r["team"] == ptm]
                 if len(top_names) == 1:
-                    who = top_names[0]
-                    txt = f"If {who} sits: ~{line_text(g, market, sit_val)}; plays: ~{line_text(g, market, play_val)}"
+                    cond_who, cond_single, cond_dir = top_names[0], True, sit_dir
+                    txt = f"If {cond_who} sits: ~{line_text(g, market, sit_val)}; plays: ~{line_text(g, market, play_val)}"
                 else:
+                    cond_who, cond_single, cond_dir = f"{ptm} players", False, sit_dir
                     txt = f"If {ptm} questionable players sit: ~{line_text(g, market, sit_val)}; play: ~{line_text(g, market, play_val)}"
                 projected_close = {"kind": "conditional", "value": None, "low": lo, "high": hi, "text": txt}
         if projected_close is None:
             if direction:
-                # Keep current line inside range, tilted toward directional lean, total width = est_move.
                 fwd = snap_move(sport, market, 0.75 * est_move)
                 back = snap_move(sport, market, max(0.0, est_move - fwd)) if est_move > fwd else 0.0
                 a = snap_line(sport, market, cur - direction * back)
@@ -1897,15 +1898,70 @@ def forecast(rec, g, market, now, team_stats=None, props=None):
                 step = snap_move(sport, market, 0.5 * th)
                 lo, hi = snap_line(sport, market, cur - step), snap_line(sport, market, cur + step)
             projected_close = {"kind": "range", "value": None, "low": lo, "high": hi, "text": f"{line_text(g, market, lo)} to {line_text(g, market, hi)}"}
-        # Keep displayed est_move consistent with the scenario/range width.
         span = round(abs(projected_close["high"] - projected_close["low"]), 2)
         if span > 0:
             est_move = snap_move(sport, market, span)
 
+    # Structured lean & two-sided swing summary for prominent UI display.
+    lean = None
+    if projected_close:
+        lo_p, hi_p = projected_close["low"], projected_close["high"]
+        if market == "total":
+            side_a, label_a, sw_a = "under", "Under", max(0.0, round(cur - lo_p, 2))
+            side_b, label_b, sw_b = "over", "Over", max(0.0, round(hi_p - cur, 2))
+        elif market == "spread":
+            side_a, label_a, sw_a = "away", team(g, "away"), max(0.0, round(hi_p - cur, 2))
+            side_b, label_b, sw_b = "home", team(g, "home"), max(0.0, round(cur - lo_p, 2))
+        else:
+            side_a, label_a, sw_a = "away", team(g, "away"), max(0.0, round(cur - lo_p, 2))
+            side_b, label_b, sw_b = "home", team(g, "home"), max(0.0, round(hi_p - cur, 2))
+        swings = {
+            "a_side": side_a, "a_label": label_a, "a_val": sw_a,
+            "a_text": format_move_size(sport, market, snap_move(sport, market, sw_a)) if sw_a > 1e-9 else "0",
+            "b_side": side_b, "b_label": label_b, "b_val": sw_b,
+            "b_text": format_move_size(sport, market, snap_move(sport, market, sw_b)) if sw_b > 1e-9 else "0",
+        }
+        if direction:
+            if market == "total":
+                l_side = "over" if direction > 0 else "under"
+            elif market == "spread":
+                l_side = "away" if direction > 0 else "home"
+            else:
+                l_side = "home" if direction > 0 else "away"
+            l_lbl = label_a if l_side == side_a else label_b
+            l_sw = sw_a if l_side == side_a else sw_b
+            l_norm = round(l_sw / th, 2) if th > 0 else 0.0
+            detail = f"Bigger swing if {cond_who} {'sits' if cond_single else 'sit'}" if (cond_who and cond_dir == direction) else ""
+            lean = {
+                "kind": "market", "side": l_side, "team": l_lbl, "direction": direction,
+                "label": f"Leans {l_lbl}" if market == "total" else f"Leans toward {l_lbl}",
+                "detail": detail,
+                "move_text": f"up to {format_move_size(sport, market, snap_move(sport, market, l_sw))}" if l_sw > 1e-9 else "",
+                "norm_lean": l_norm, "strong": bool(l_norm >= 1.5), "swings": swings,
+            }
+        elif projected_close["kind"] == "conditional" and abs(sw_a - sw_b) + 1e-9 >= 0.4 * th:
+            l_side = side_a if sw_a > sw_b else side_b
+            l_lbl = label_a if l_side == side_a else label_b
+            l_sw = max(sw_a, sw_b)
+            l_norm = round(l_sw / th, 2) if th > 0 else 0.0
+            lean = {
+                "kind": "conditional", "side": l_side, "team": l_lbl, "direction": cond_dir,
+                "label": f"Bigger swing toward {l_lbl}",
+                "detail": f"Bigger swing if {cond_who} {'sits' if cond_single else 'sit'}" if cond_who else "",
+                "move_text": f"up to {format_move_size(sport, market, snap_move(sport, market, l_sw))}",
+                "norm_lean": l_norm, "strong": bool(l_norm >= 1.5), "swings": swings,
+            }
+        else:
+            lean = {
+                "kind": "neutral", "side": None, "team": None, "direction": 0,
+                "label": "Could go either way", "detail": "", "move_text": "",
+                "norm_lean": 0.0, "strong": False, "swings": swings,
+            }
+
     return {
         "market": market, "line": cur, "line_text": line_text(g, market, cur), "score": score, "level": level,
         "tier": tier, "tier_label": tier_label, "est_move": est_move, "est_move_text": format_move_size(sport, market, est_move),
-        "norm_move": norm_move, "projected_close": projected_close,
+        "norm_move": norm_move, "projected_close": projected_close, "lean": lean,
         "direction": direction, "direction_text": direction_text(g, market, direction),
         "signals": signals, "substantive": substantive,
     }

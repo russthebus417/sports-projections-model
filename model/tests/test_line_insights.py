@@ -298,6 +298,9 @@ class LineInsightsTest(unittest.TestCase):
         self.assertGreaterEqual(fc["tier"], 3)
         self.assertGreater(fc["norm_move"], 0)
         self.assertEqual(fc["projected_close"]["kind"], "conditional")
+        self.assertEqual(fc["lean"]["kind"], "conditional")
+        self.assertEqual(fc["lean"]["team"], "TB")
+        self.assertIn("Bigger swing if Star Quarterback sits", fc["lean"]["detail"])
         self.assertIn("If Star Quarterback sits:", fc["projected_close"]["text"])
         span = abs(fc["projected_close"]["high"] - fc["projected_close"]["low"])
         self.assertAlmostEqual(fc["est_move"], L.snap_move("nfl", "spread", span), places=2)
@@ -308,6 +311,8 @@ class LineInsightsTest(unittest.TestCase):
         _, out2 = self.run_steps([(0, g_dir)])
         fc2 = out2["games"]["nfl:1"]["forecasts"]["spread"]
         self.assertEqual(fc2["projected_close"]["kind"], "range")
+        self.assertEqual(fc2["lean"]["kind"], "market")
+        self.assertEqual(fc2["lean"]["team"], "ATL")
         self.assertLessEqual(fc2["projected_close"]["low"], -3.0)
         self.assertGreaterEqual(fc2["projected_close"]["high"], -3.0)
 
