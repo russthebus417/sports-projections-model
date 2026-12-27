@@ -3167,7 +3167,7 @@
       : "—";
     var reason = num(gap) ? "Biggest Russdex vs market gap" : "Next upcoming matchup";
     var day = etDay(g.start_utc) === etDay(Date.now()) ? "Today" : dayName(g.start_utc);
-    return '<section class="feature-card" aria-label="Featured matchup">' +
+    return '<section class="feature-card" aria-label="Featured matchup"><span class="feature-neon" aria-hidden="true"><span></span></span>' +
       '<div class="feature-top"><span class="feature-kicker">Featured matchup</span><span class="feature-time">' + sportTag(g.sport, g) + ' ' + esc(day + " · " + clock(g.start_utc) + " ET") + '</span></div>' +
       '<div class="feature-teams">' + competitor(g.away) + '<span class="feature-vs">' + (isUfc(g.sport) ? "VS" : "@") + '</span>' + competitor(g.home) + '</div>' +
       '<div class="feature-compare"><div class="feature-reason"><span>' + reason + '</span>' +

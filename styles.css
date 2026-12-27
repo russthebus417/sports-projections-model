@@ -1069,3 +1069,131 @@ p > .league-logo, p > .league-soccer { margin-right: 5px; }
 
 .club-crest.media-ready > .club-fallback { visibility: hidden; }
 .club-crest.media-ready { background: #e8edf8; border-radius: 50%; }
+
+/* ===== Neon borders and holographic movement ===== */
+.feature-card {
+  border-color: #6685e8;
+  box-shadow: 0 0 0 1px rgba(98,200,255,.12), 0 0 18px rgba(54,151,255,.30),
+    0 0 38px rgba(151,76,255,.22), 0 18px 45px -25px rgba(40,100,255,.65);
+}
+.feature-card::before { display: none; }
+.feature-neon {
+  position: absolute; inset: 0; border-radius: 17px; padding: 2px;
+  overflow: hidden; pointer-events: none; z-index: 2;
+  -webkit-mask: linear-gradient(#fff 0 0) content-box, linear-gradient(#fff 0 0);
+  -webkit-mask-composite: xor;
+  mask: linear-gradient(#fff 0 0) content-box, linear-gradient(#fff 0 0);
+  mask-composite: exclude;
+}
+.feature-neon > span {
+  position: absolute; inset: 0 auto 0 0; width: 200%;
+  background: linear-gradient(100deg, #20c5ff 0%, #6c8cff 12%, #b66cff 25%, #f08cff 34%, #8b7cff 42%, #20c5ff 50%, #6c8cff 62%, #b66cff 75%, #f08cff 84%, #8b7cff 92%, #20c5ff 100%);
+  animation: russdex-neon-border 7s linear infinite;
+}
+.feature-card::after {
+  content: ""; position: absolute; top: -20%; bottom: -20%; left: 0; width: 55%;
+  pointer-events: none; z-index: -1;
+  background: linear-gradient(105deg, transparent 0%, rgba(55,190,255,.06) 20%, rgba(98,200,255,.22) 40%, rgba(230,225,255,.20) 50%, rgba(190,120,255,.23) 60%, rgba(151,76,255,.06) 80%, transparent 100%);
+  transform: translateX(-150%) skewX(-16deg);
+  animation: russdex-holo-sweep 6.5s ease-in-out infinite;
+}
+@keyframes russdex-neon-border {
+  from { transform: translate3d(0,0,0); }
+  to { transform: translate3d(-50%,0,0); }
+}
+@keyframes russdex-holo-sweep {
+  0% { transform: translateX(-150%) skewX(-16deg); opacity: 0; }
+  8% { opacity: 1; }
+  55% { opacity: 1; }
+  65%, 100% { transform: translateX(280%) skewX(-16deg); opacity: 0; }
+}
+
+/* Main panels: static, subtle gradient borders. */
+.sheet, .pulse, .rc-card, .hero-head,
+#app > .card, #app > section > .card:not(.hero-card),
+.rc-kpi, .rc-game, .slip {
+  border: 1px solid transparent;
+  background:
+    linear-gradient(145deg, #0e1b3c, #0a122a) padding-box,
+    linear-gradient(120deg, rgba(65,190,255,.62), rgba(105,105,220,.40) 48%, rgba(183,116,255,.62)) border-box;
+  box-shadow: 0 0 12px -5px rgba(75,130,255,.38), 0 10px 28px -20px rgba(0,0,0,.85);
+}
+.pulse, .hero-head {
+  background:
+    linear-gradient(120deg, #102653, #211544 70%, #101735) padding-box,
+    linear-gradient(120deg, rgba(65,190,255,.75), rgba(183,116,255,.75)) border-box;
+}
+.card .card, .card .rc-card, .rc-card .rc-card, .sheet .slip,
+.row-detail .slip, .pulse .card {
+  border-color: var(--line);
+  background: linear-gradient(145deg, rgba(15,27,60,.98), rgba(10,18,42,.98));
+  box-shadow: none;
+}
+
+/* A quieter sweep on a few large panels only. */
+.pulse, .hero-head { position: relative; isolation: isolate; overflow: hidden; }
+.pulse::after, .hero-head::after {
+  content: ""; position: absolute; top: -20%; bottom: -20%; left: 0; width: 45%;
+  pointer-events: none; z-index: -1;
+  background: linear-gradient(105deg, transparent, rgba(98,200,255,.10) 40%, rgba(190,130,255,.13) 55%, transparent);
+  transform: translateX(-150%) skewX(-16deg);
+  animation: russdex-holo-sweep 10s ease-in-out 1.5s infinite;
+}
+
+.brand img {
+  box-shadow: 0 0 0 1px rgba(98,200,255,.65), 0 0 12px rgba(54,170,255,.48), 0 0 26px rgba(151,76,255,.38);
+}
+.lines-ticker {
+  border-bottom-color: rgba(110,130,255,.65);
+  box-shadow: 0 3px 12px -5px rgba(100,100,255,.65);
+}
+.ticker-label { box-shadow: 3px 0 12px -3px rgba(120,100,255,.65); }
+.tab.active {
+  background: linear-gradient(180deg, rgba(65,170,255,.08), rgba(151,76,255,.16));
+  box-shadow: inset 0 -2px 0 #8c9cff;
+  border-radius: 8px;
+}
+.pill.active {
+  text-shadow: 0 0 10px rgba(98,200,255,.55);
+  border-color: #62c8ff;
+  box-shadow: inset 0 -1px 0 var(--violet), 0 4px 10px -6px rgba(151,76,255,.9);
+}
+.btn.primary, .feature-open {
+  border: 1px solid rgba(150,180,255,.65);
+  box-shadow: 0 0 12px -2px rgba(75,150,255,.55), 0 0 22px -6px rgba(165,85,255,.55);
+}
+#refreshBtn {
+  border-color: #6685d8;
+  box-shadow: 0 0 10px -3px rgba(110,110,255,.65);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .feature-neon > span { animation: none !important; transform: none !important; }
+  .feature-card::after, .pulse::after, .hero-head::after {
+    animation: none !important; display: none;
+  }
+}
+
+@media (max-width: 859px) {
+  .tab.active {
+    border-radius: 0 0 8px 8px;
+    background: linear-gradient(180deg, rgba(98,160,255,.20), rgba(151,76,255,.06));
+    box-shadow: inset 0 2px 0 #8c9cff, inset 0 6px 12px -8px rgba(98,200,255,.8);
+  }
+}
+.rc-kpi, .rc-game, .rc-card {
+  box-shadow: 0 0 14px -4px rgba(90,120,255,.48), 0 10px 28px -20px rgba(0,0,0,.85);
+}
+
+/* Subtle holographic sweep on the first Results summary cards. */
+.rc-kpi:nth-child(-n+2) { position: relative; isolation: isolate; overflow: hidden; }
+.rc-kpi:nth-child(-n+2)::after {
+  content: ""; position: absolute; top: -20%; bottom: -20%; left: 0; width: 70%;
+  pointer-events: none; z-index: -1;
+  background: linear-gradient(105deg, transparent, rgba(98,200,255,.13) 40%, rgba(190,130,255,.16) 55%, transparent);
+  transform: translateX(-150%) skewX(-16deg);
+  animation: russdex-holo-sweep 10s ease-in-out infinite;
+}
+@media (prefers-reduced-motion: reduce) {
+  .rc-kpi:nth-child(-n+2)::after { animation: none !important; display: none; }
+}
