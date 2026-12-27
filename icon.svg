@@ -1,6 +1,6 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" role="img" aria-label="Projections">
-  <rect width="64" height="64" rx="14" fill="#0d6b4f"/>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" role="img" aria-label="The Russdex">
+  <rect width="64" height="64" rx="14" fill="#475569"/>
   <path d="M12 19h40v8a5 5 0 0 0 0 10v8H12v-8a5 5 0 0 0 0-10z" fill="#fff"/>
-  <path d="M40 22v20" stroke="#0d6b4f" stroke-width="2.500" stroke-dasharray="3 3.200"/>
-  <path d="M19 33l5 5 10-12" fill="none" stroke="#0d6b4f" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"/>
+  <path d="M40 22v20" stroke="#475569" stroke-width="2.500" stroke-dasharray="3 3.200"/>
+  <path d="M19 33l5 5 10-12" fill="none" stroke="#475569" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"/>
 </svg>
