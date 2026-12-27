@@ -212,7 +212,20 @@ test("Day picker separates today from later games and opens upcoming previews", 
   html = e.renderGame();
   assert.match(html, /145\.8/);
   assert.match(html, /142\.5/);
+  // A forecast for a coming day opens the full game page, and never becomes one of today's games or plays.
+  const full = Object.assign(game("nfl"), { event_id: "n9", start_utc: tomorrow + "T23:00:00Z", snapshot_captured_at: new Date().toISOString(), ahead: true, data_quality_badge: "good" });
+  e.state.ahead = { games: [full] };
+  e.state.game = "nfl:n9";
+  html = e.renderGame();
+  assert.doesNotMatch(html, /published a forecast for this game yet/);
+  assert.match(html, /Early forecast, made/);
+  assert.match(html, /data-act="game-tab"/);
+  assert.equal(e.plays("all").filter((p) => p.g.event_id === "n9").length, 0);
   e.state.view = "slate";
+  assert.match(e.renderSlate(), /data-game="nfl:n9"/);
+  e.state.slateDay = "";
+  assert.doesNotMatch(e.renderSlate(), /data-game="nfl:n9"/);
+  e.state.slateDay = tomorrow;
   e.state.sport = "ufc";
   e.state.slateDay = e.etDay(future.start_utc);
   assert.match(e.renderSlate(), /data-game="ufc:ufc1"/);

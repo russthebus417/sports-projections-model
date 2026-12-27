@@ -118,6 +118,7 @@ jobs:
           python -m tests.test_soccer_xg
           python -m tests.test_matchup
           python -m tests.test_line_insights
+          python -m tests.test_ahead
       - name: Test mixed-sport UI probability and filter regressions
         run: |
           node tests/publication-qc.test.js
@@ -196,6 +197,8 @@ jobs:
           python model/forecast_tracker.py --dashboard "$RUNNER_TEMP/dashboard.json" --ledger "$dest/forecast_tracker.json" || echo "::warning::Forecast tracker did not update"
           (cd model && timeout 90 python line_insights.py --dashboard "$RUNNER_TEMP/dashboard.json" --data-dir "$dest" --props "$dest/props.json") || echo "::warning::Line insights did not update"
           cp "$RUNNER_TEMP/dashboard.json" "$dest/dashboard.json"
+          # Forecasts for the coming days, for the day picker. Separate from the record; the last file stays up if this fails.
+          (cd model && POSTED_PROPS="$dest/props.json" timeout 420 python ahead.py --dashboard "$dest/dashboard.json" --out "$dest/ahead.json") || echo "::warning::Coming days did not update"
           (cd model && timeout 90 python team_stats.py --out "$dest/teams.json") || echo "::warning::Team stats did not update"
           (cd model && timeout 150 python team_pages.py --teams "$dest/teams.json" --dashboard "$dest/dashboard.json" --props "$dest/props.json" --out "$dest/teams") || echo "::warning::Team pages did not update"
           (cd model && timeout 120 python college.py --teams --dashboard "$dest/dashboard.json" --data-dir "$dest") || echo "::warning::College team pages did not update"
@@ -212,7 +215,7 @@ jobs:
           else
             timeout 15 python model/pregame_archive.py --dashboard "$dest/dashboard.json" --previous "$RUNNER_TEMP/previous-dashboard.json" --out-dir "$dest/pregame_analysis" || echo "::warning::Pregame analysis did not update"
           fi
-          git -C "$dest" add -A -- dashboard.json $(cd "$dest" && ls -d college.json college_ahead.json ufc.json soccer.json soccer_xg.json line_insights.json line_insights_state.json college_availability_results.json forecast_tracker.json football_challenger.json nba_challenger.json ice_diamond_challenger.json weight_challenger.json price_watch.json prices props.json prop_results.json pregame_analysis teams.json teams 2>/dev/null || true)
+          git -C "$dest" add -A -- dashboard.json $(cd "$dest" && ls -d college.json college_ahead.json college_preview.json ahead.json ufc.json soccer.json soccer_xg.json line_insights.json line_insights_state.json college_availability_results.json forecast_tracker.json football_challenger.json nba_challenger.json ice_diamond_challenger.json weight_challenger.json price_watch.json prices props.json prop_results.json pregame_analysis teams.json teams 2>/dev/null || true)
           if ! git -C "$dest" diff --cached --quiet; then
             git -C "$dest" commit -m "Update automated projection snapshot"
             git -C "$dest" push origin HEAD:refs/heads/model-data

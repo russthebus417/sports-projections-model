@@ -1883,12 +1883,12 @@
   }
   function loadGameExtras() {
     if (state.view === "slate") {
-      lazyFile("college_ahead.json", function (x) { return Array.isArray(x.games); }, function (x) { state.collegeAhead = x; });
+      loadAhead();
     }
     if (state.view !== "game" || !state.game) return;
     var sport = String(state.game).split(":")[0];
     var g = gameFor(state.game) || (state.data.recent || []).filter(function (x) { return gameKey(x) === state.game; })[0];
-    if (!g) lazyFile("college_ahead.json", function (x) { return Array.isArray(x.games); }, function (x) { state.collegeAhead = x; });
+    if (!g || g.ahead) loadAhead();
     if (!g || (!gameFor(state.game) && !(state.data.recent || []).some(function (x) { return gameKey(x) === state.game; }))) {
       if (!state.teamFiles[sport]) loadTeamFile(sport, 18e5);
     }
@@ -1915,7 +1915,7 @@
       var picks = allSignals().filter(function (s) { return gameKey(s) === id && verdict(s).level === "pick"; });
       var mine = plays("all").filter(function (p) { return p.g === g; });
       var bare = isUfc(g.sport) && !(g.markets || []).some(function (m) { return (m.books || []).length || num((m.consensus || {}).fair_prob_b); });      // no odds posted yet
-      html = headsUp(g) + safely("Matchup differences", function () { return matchupDiscrepancies(g, mine, picks); }) + safely("My pick", function () { return gamePickBar(g); }) + forecastComparison(g, false) + (mine.length || picks.length ? "<h3>Odds</h3>" : "") +
+      html = (g.ahead ? '<p class="section-note">Early forecast, made ' + esc(clock(g.snapshot_captured_at)) + ". Injuries, starters and prices can still change it. Plays are picked on game day.</p>" : "") + headsUp(g) + safely("Matchup differences", function () { return matchupDiscrepancies(g, mine, picks); }) + safely("My pick", function () { return gamePickBar(g); }) + forecastComparison(g, false) + (mine.length || picks.length ? "<h3>Odds</h3>" : "") +
         (bare ? "" : oddsGrid(g)) + (isSoccer(g.sport) ? safely("Win, draw, win", function () { return soccerThreeWay(g); }) : "") +
         (quality === "good" || bare ? "" : '<p class="card-verdict warn-text">Incomplete data: ' + esc(dqText(g) || "some inputs are missing") + ".</p>") +
         projectionExplanation(g) + (availabilityReport(g).length || (Array.isArray(g.injury_report) && !COLLEGE[g.sport]) ? injuryLine(g) : "") + safely("Worth knowing", function () { return notesBlock(g); });
@@ -2068,7 +2068,22 @@
   }
 
   function started(g) { var t = Date.parse(g && g.start_utc); return isFinite(t) && t <= Date.now(); }
-  function gameFor(k) { return games().filter(function (g) { return gameKey(g) === k; })[0] || null; }
+  function gameFor(k) { return games().concat(aheadGames()).filter(function (g) { return gameKey(g) === k; })[0] || null; }
+  // Forecasts for the days after today (model/ahead.py and preview() in model/college.py). Kept apart from games(), so they never count as today's games or plays.
+  function aheadGames() {
+    var today = etDay(Date.now()), have = Object.create(null);
+    games().forEach(function (g) { have[gameKey(g)] = true; });
+    return [].concat((state.ahead && state.ahead.games) || [], (state.collegePreview && state.collegePreview.games) || []).filter(function (g) {
+      if (!g || !g.away || !g.home || have[gameKey(g)] || !(etDay(g.start_utc) > today)) return false;
+      g.ahead = true; g.pricedAt = Date.parse(g.snapshot_captured_at) || 1; return true;      // these prices are as old as the forecast, not as the rest of the page
+    });
+  }
+  function loadAhead() {
+    var ok = function (x) { return Array.isArray(x.games); };
+    lazyFile("ahead.json", ok, function (x) { state.ahead = x; });
+    lazyFile("college_preview.json", ok, function (x) { state.collegePreview = x; });
+    lazyFile("college_ahead.json", ok, function (x) { state.collegeAhead = x; });
+  }
 
   // Signals the model quarantined are published on each game card. Show them as held, with the reason.
   function allSignals() {
@@ -3031,7 +3046,7 @@
   }
   function scheduledGames() {
     var by = Object.create(null);
-    games().forEach(function (g) { if (g && g.away && g.home) by[gameKey(g)] = g; });
+    games().concat(aheadGames()).forEach(function (g) { if (g && g.away && g.home) by[gameKey(g)] = g; });
     ((state.data && state.data.recent) || []).forEach(function (g) {
       if (g && g.away && g.home && !by[gameKey(g)]) by[gameKey(g)] = g;
     });
@@ -3170,7 +3185,7 @@
     }
     if (rows.length) html += '<section class="analysis-card"><h3>Early preview</h3><table class="odds"><thead><tr><th></th><th scope="col">Russdex</th><th scope="col">Market</th></tr></thead><tbody>' +
       rows.map(function (r) { return '<tr><th scope="row">' + esc(r[0]) + "</th><td>" + esc(r[1]) + "</td><td>" + esc(r[2]) + "</td></tr>"; }).join("") + "</tbody></table></section>";
-    else html += '<section class="analysis-card"><h3>Early preview</h3><p>Russdex hasn\'t published a forecast for this game yet. Check back closer to the start.</p></section>';
+    else html += '<section class="analysis-card"><h3>Early preview</h3><p>Russdex hasn\'t published a forecast for this game yet. ' + (isUfc(sport) ? "We add fights once the full card is set." : sport === "ncaab" ? "Smaller college games get one once sportsbooks post a line." : "It should show up within the hour.") + '</p></section>';
 
     var mv = g.movement || {}, moves = [];
     if (num(mv.spread_open) && num(mv.spread_now)) moves.push("Spread opened at " + favLine(g, mv.spread_open) + (mv.spread_open === mv.spread_now ? " and hasn't changed." : " and is now " + favLine(g, mv.spread_now) + "."));
