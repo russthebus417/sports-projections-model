@@ -341,6 +341,19 @@ class NBAEngine(ProjectionEngine):
         except Exception as e:      # an extra, never a reason to lose the projection
             print(f"NBA matchup skipped: {type(e).__name__}"); return None
 
+    def _referees(self, day, away: str, home: str) -> dict | None:
+        """Tonight's crew and what it does to the total. Nothing until the crew is posted."""
+        import nba_refs
+        try:
+            if getattr(self, "_crews_for", None) != day:
+                self._crews_for, self._crews, self._ref_state = day, {}, None
+                if day == datetime.now(ZoneInfo(config.LOCAL_TZ)).date():
+                    self._crews = nba_refs.crews(day); self._ref_state = nba_refs.load(day) if self._crews else None
+            crew = self._crews.get((away, home))
+            return nba_refs.effect(self._ref_state, crew) if crew and self._ref_state else None
+        except Exception as e:      # an extra, never a reason to lose the projection
+            print(f"WARNING: referees not used: {e!r}"); self._crews = {}; return None
+
     def _rest_info(self, ab: str, game_date, is_home: bool, recent: dict[str, list[dict]]) -> tuple[float, dict]:
         dates = sorted({x["date"] for x in recent.get(ab, []) if x["date"] < game_date}, reverse=True)
         rest_days = (game_date - dates[0]).days - 1 if dates else 2
@@ -509,6 +522,10 @@ class NBAEngine(ProjectionEngine):
         a_pts -= 0.70 * a_inj
         h_pts += 0.30 * a_inj
 
+        crew = self._referees(gdate, a_ab, h_ab)
+        if crew:
+            h_pts += 0.5 * crew["delta_total"]; a_pts += 0.5 * crew["delta_total"]
+
         proj_margin = h_pts - a_pts
         proj_total = max(185.0, min(265.0, h_pts + a_pts))
 
@@ -532,9 +549,10 @@ class NBAEngine(ProjectionEngine):
                     notes_.update({f"season_{s}": how.said(f"{views[t]['season']:+.1f} points per 100 possessions this season", how.place(n("season"), t)), f"recent_{s}": how.said(f"{views[t]['recent']:+.1f} per 100 lately", how.place(n("recent"), t)),
                                    f"talent_{s}": how.said("healthy rotation ranks " + how.place(talent, t)), f"missing_{s}": how.said(*how.names(det, most=5)), f"tired_{s}": how.said("back-to-back" if r["b2b"] else "third game in four nights" if r["three_in_4"] else ""),
                                    f"attack_{s}": how.said(f"scores {me['ortg']:.1f} per 100 possessions", how.place(rate("ortg"), t)), f"defense_{s}": how.said(f"allows {me['drtg']:.1f} per 100 possessions", how.place(rate("drtg"), t, False)), f"pace_{s}": how.said(f"{me['pace']:.1f} possessions a game", how.place(rate("pace"), t) and "pace " + how.place(rate("pace"), t))})
+                if crew: notes_["refs"] = how.said(", ".join(crew["crew"]), f"whose games see {abs(crew['extra_free_throws']):.1f} {'more' if crew['extra_free_throws'] >= 0 else 'fewer'} free throws than usual")
                 how_lineup = {"pieces": nba_lineup.pieces(hv, av, h_rest, a_rest, game.neutral_site, h_ab, (views[h_ab]["lineup"], views[a_ab]["lineup"]), middle), "notes": notes_,
                               "total": {"start": 2 * lg_ortg * lg_pace / 100, "pieces": [(k + s, v) for s, x, pen, r in (("_home", hr, h_inj, h_rest_d), ("_away", ar, a_inj, a_rest_d)) for k, v in
-                                        (("attack", (x["ortg"] - lg_ortg) * game_pace / 100), ("defense", (x["drtg"] - lg_ortg) * game_pace / 100), ("pace", 2 * lg_ortg * .65 * .5 * (x["pace"] - lg_pace) / 100), ("missing", -.4 * pen), ("tired", r))]}}
+                                        (("attack", (x["ortg"] - lg_ortg) * game_pace / 100), ("defense", (x["drtg"] - lg_ortg) * game_pace / 100), ("pace", 2 * lg_ortg * .65 * .5 * (x["pace"] - lg_pace) / 100), ("missing", -.4 * pen), ("tired", r))] + ([("refs", crew["delta_total"])] if crew else [])}}
             except Exception as e:
                 print(f"NBA breakdown skipped: {type(e).__name__}")
         except Exception as e:  # the older method still gives a usable number, but say so
@@ -592,6 +610,7 @@ class NBAEngine(ProjectionEngine):
             confidence=conf,
             adjustments={
                 "method": method,
+                "referees": crew, "shared_total": {"key": "refs", "delta": crew["delta_total"]} if crew else None,
                 "how": how_lineup,
                 "matchup": self._matchup(h_ab, a_ab),
                 "nba_research": {"rotation": rotation_research, "travel": travel_research, "baseline_pace": game_pace,

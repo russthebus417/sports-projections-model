@@ -58,6 +58,10 @@ except Exception:  # pragma: no cover
 EARLY_GAP, EARLY_BETTER, EARLY_PRICE = 3.65, 1.0, -115
 EARLY_GAPS = {"nba": EARLY_GAP, "ncaab": 5.0}      # college (research/cbb_live.py): recorded only, until earned() says otherwise
 EARN = {"early:ncaab": 0.01}      # did well on past games: becomes a play once clv_gate has judged it (100 closed plays, 7 days) at this much value or more
+# NFL unders in the wind (research/wind_check.py). With the forecast for kickoff at 10 mph or more, the under at the closing number won 60.5% of 266 games
+# since 2021 (+16% at real prices). Measured wind says the same back to 2006: 54.9% of 709, then 57.8% of 379. A day-old forecast did worse (56.9% of 160),
+# so it waits for the last six hours. It beats the closing line itself, so clv_gate can't judge it; it stops if it loses more than it wins over 60 games.
+WIND_MPH, WIND_HOURS, WIND_PRICE, WIND_TRIAL = 10.0, 6, -115, 60
 RULE_VERSION = "pw_v2"
 LEGACY_RULE_VERSION = "pw_v1"
 MIN_EV, MAX_EV, MAX_DEC, MIN_OTHERS = 0.01, 0.05, 3.0, 2
@@ -339,6 +343,26 @@ def find_early(game):
             "book": book, "open": opened, "ours": round(ours, 1), "rule_version": RULE_VERSION}
 
 
+def find_wind(game, now):
+    """At most one under per NFL game: outdoors, windy, close to kickoff, at the best number that is no worse than the usual one. Same rule as windyUnder() in app.js."""
+    w, start = (game.get("line_context") or {}).get("weather") or {}, when(game.get("start_utc"))
+    if game["sport"] != "nfl" or w.get("indoor") is not False or w.get("roof") != "open" or not finite(w.get("wind_speed_10m")) or w["wind_speed_10m"] < WIND_MPH or not start or start - now > timedelta(hours=WIND_HOURS):
+        return None
+    m = next((x for x in game.get("markets") or [] if x["market"] == "total"), None); usual = ((m or {}).get("consensus") or {}).get("line")
+    if not m or not finite(usual) or m["side_labels"].get("b") != "under":
+        return None
+    found = [(r[3]["b"]["line"], dec(r[3]["b"]["price"]), r[0], r[3]["b"]) for r in rows(m) if finite(r[3]["b"].get("line")) and r[3]["b"]["line"] >= usual and dec(r[3]["b"]["price"]) >= dec(WIND_PRICE)]
+    if not found:
+        return None
+    line, _, book, q = max(found, key=lambda x: x[:2])
+    return {"kind": "wind", "market": "total", "side": "under", "k": "b", "price": q["price"], "line": line, "book": book, "wind": round(w["wind_speed_10m"], 1), "rule_version": RULE_VERSION}
+
+
+def wind_stopped(bets) -> bool:
+    done = [b["status"] for b in bets or [] if b["status"] in ("W", "L")]
+    return len(done) >= WIND_TRIAL and done.count("W") <= done.count("L")
+
+
 def prop_rows(stat_entry, max_overround: float = PROP_MAX_OVERROUND):
     """Usable two-sided prop quotes: (book, line, power-devigged over prob, raw_quote)."""
     out = []
@@ -551,7 +575,12 @@ def update(ledger, dash, now, props_board=None, prop_results=None, ahead=None):
         if f:
             early.append({"game": key(g), "sport": g["sport"], "matchup": f"{g['away']['abbr']} @ {g['home']['abbr']}", "start_utc": g["start_utc"],
                           "flagged_at": now.isoformat(timespec="seconds"), **f, "status": "open", "close": None, **held(f"early:{g['sport']}")})
-    for b in [*bets, *early]:
+    windy = ledger.setdefault("wind", []); blown = {b["game"] for b in windy}; stop = {"held": True, "why": "paused"} if wind_stopped(windy) else {}
+    for g in slate:
+        f = find_wind(g, now) if pregame(g, now) and key(g) not in blown else None
+        if f:
+            windy.append({"game": key(g), "sport": g["sport"], "matchup": f"{g['away']['abbr']} @ {g['home']['abbr']}", "start_utc": g["start_utc"], "flagged_at": now.isoformat(timespec="seconds"), **f, "status": "open", "close": None, **stop})
+    for b in [*bets, *early, *windy]:
         if b["status"] != "open":
             continue
         g, start = games.get(b["game"]), when(b["start_utc"])
@@ -691,7 +720,8 @@ def performance(ledger):
 
 
 def summary(ledger):
-    aside = [(name, b) for k, name in (("bets", "price"), ("early", "early"), ("prop_bets", "prop_price")) for b in ledger.get(k) or [] if b.get("held")]
+    aside = [(name, b) for k, name in (("bets", "price"), ("early", "early"), ("wind", "wind"), ("prop_bets", "prop_price")) for b in ledger.get(k) or [] if b.get("held")]
+    windy = [b for b in ledger.get("wind") or [] if not b.get("held")]
     bets, early, prop_bets = ([b for b in ledger.get(k) or [] if not b.get("held")] for k in ("bets", "early", "prop_bets"))
     public = ("sport", "matchup", "start_utc", "market", "side", "line", "price", "book", "ev", "status", "score", "flagged_at", "close", "rule_version", "exact_others", "interp_others")
     prop_public = ("sport", "matchup", "start_utc", "player", "team", "stat", "side", "line", "price", "book", "ev", "status", "result", "flagged_at", "close", "rule_version", "others")
@@ -713,6 +743,8 @@ def summary(ledger):
                   "latest": [{**{k: b.get(k) for k in public if k not in ("ev", "exact_others", "interp_others")},
                               "open": b["open"], "ours": b["ours"],
                               "beat_close": beat_close(b) if b["status"] != "open" else None} for b in reversed(early[-500:])]},
+        "wind": {**stats(windy), "open": sum(b["status"] == "open" for b in windy), "stopped": wind_stopped(ledger.get("wind")),
+                 "latest": [{**{k: b.get(k) for k in public if k not in ("ev", "exact_others", "interp_others")}, "wind": b["wind"], "beat_close": beat_close(b) if b["status"] != "open" else None} for b in reversed(windy[-500:])]},
         "props": {
             "open": sum(b["status"] == "open" for b in prop_bets),
             "all": stats(prop_bets),
@@ -796,7 +828,7 @@ def main(argv=None):
     prop_results = _load_optional_json(args.prop_results or (args.data_dir / "prop_results.json"))
     ahead = _load_optional_json(args.data_dir / "college_ahead.json") or {}
     fresh = when(ahead.get("checked_at")) and now - when(ahead["checked_at"]) < timedelta(minutes=20)      # only at prices we have just seen
-    before, early_before = len(ledger["bets"]), len(ledger.get("early") or [])
+    before, early_before, wind_before = len(ledger["bets"]), len(ledger.get("early") or []), len(ledger.get("wind") or [])
     dash["price_watch"] = summary(update(ledger, dash, now, props_board=props_board, prop_results=prop_results, ahead=ahead.get("games") if fresh else None))
     ledger.setdefault("performance_since", now.isoformat(timespec="seconds"))
     update_games(ledger, dash, now)
@@ -808,7 +840,7 @@ def main(argv=None):
     write(path, ledger)
     write(args.dashboard, dash, indent=2)
     if args.outbox:   # written last, so an alert is only sent for a flag that was saved
-        write(args.outbox, {"flags": [b for b in ledger["bets"][before:] + ledger["early"][early_before:] if not b.get("held")], "welcome": welcome})
+        write(args.outbox, {"flags": [b for b in ledger["bets"][before:] + ledger["early"][early_before:] + ledger["wind"][wind_before:] if not b.get("held")], "welcome": welcome})
     s = dash["price_watch"]
     ps = s.get("props") or {}
     print(f"Price watch ({RULE_VERSION}): {s['open']} open, {s['all']['graded']} graded | props: {ps.get('open', 0)} open, {(ps.get('all') or {}).get('graded', 0)} graded")

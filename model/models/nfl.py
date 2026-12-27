@@ -687,6 +687,7 @@ class NFLEngine(ProjectionEngine):
                     "net_home_margin_delta": round(margin_inj_delta, 2),
                 },
                 "weather": wx,
+                "shared_total": {"key": "weather", "delta": wx["delta_total"]},
                 "football_research": {"pre_weather_total": pre_weather_total, "baseline_weather_delta": wx["delta_total"],
                                       "home": hr.get("style"), "away": ar.get("style"), "home_plays": h_plays, "away_plays": a_plays,
                                       "home_games": hr["games"], "away_games": ar["games"]},

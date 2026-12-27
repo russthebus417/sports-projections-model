@@ -477,7 +477,7 @@ def build_card(con, g: dict, snap: dict | None, downgrade: bool, results: dict) 
     line_ctx = {}
     if isinstance(ctx.get("weather"), dict) and ctx.get("weather"):
         line_ctx["weather"] = {k: ctx["weather"].get(k) for k in (
-            "indoor", "roof", "wind_speed_10m", "wind_mph", "precipitation_probability", "temperature_2m", "temperature_f"
+            "indoor", "roof", "wind_speed_10m", "wind_mph", "precipitation_probability", "precipitation_4h", "temperature_2m", "temperature_f"
         ) if k in ctx["weather"]}
     if sport == "mlb":
         extra = ctx.get("extra") or {}
