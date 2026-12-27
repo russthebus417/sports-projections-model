@@ -15,7 +15,7 @@ function loadApp() {
   vm.runInNewContext(
     src.replace(
       /\}\)\(\)\;\s*$/,
-      "globalThis.test={state,SPORTS,sportStyle,unitOf,matchupName,renderSlate,board,analyzer,renderStats,renderSoccerClub,rcData,gradeGame,behindNews,howBlock,headsUp,matchupDiscrepancies,earlyCollege,earlyTotal,scoreHero,versusBlock,gameDetail,gameSetting,asideRecord,ledger,playLog,strengthRecord,newStarters,laterCard,slateUpcoming,soccerLeagueStrip};})();"
+      "globalThis.test={state,windyUnder,SPORTS,sportStyle,unitOf,matchupName,renderSlate,board,analyzer,renderStats,renderSoccerClub,rcData,gradeGame,behindNews,howBlock,headsUp,matchupDiscrepancies,earlyCollege,earlyTotal,scoreHero,versusBlock,gameDetail,gameSetting,asideRecord,ledger,playLog,strengthRecord,newStarters,laterCard,slateUpcoming,soccerLeagueStrip};})();"
     ),
     sandbox
   );
@@ -329,4 +329,13 @@ test("every sport explains its winner and its total, one team at a time", () => 
   nfl.proj.total = 44; assert.doesNotMatch(t.howBlock(nfl), /Average game/);      // a total we aren't showing is never explained
   const ufc = { ...base, sport: "ufc", proj: { home_win_prob: 0.45, total: 1.66 }, markets: [], how: { kind: "win", margin_home: -5, pieces: [["striking", -4], ["reach", -1]], notes: {} } };
   const u = t.howBlock(ufc); assert.match(u, /We start at 50-50/); assert.match(u, /Strikes landed/); assert.match(u, /\+4\.0%/); assert.match(u, /55% to win/);
+});
+
+test("a windy NFL game close to kickoff gets one under", () => {
+  const { t } = loadApp(), at = (h) => new Date(Date.now() + h * 36e5).toISOString(), q = (book, line, over, under) => ({ book, a: { line, price: over }, b: { line, price: under } });
+  const g = (wind, hours, roof = "open") => ({ sport: "nfl", event_id: "9", start_utc: at(hours), pricedAt: Date.now(), home: { abbr: "BUF" }, away: { abbr: "NYJ" }, line_context: { weather: { indoor: false, roof, wind_speed_10m: wind } },
+    markets: [{ market: "total", side_labels: { a: "over", b: "under" }, consensus: { line: 41 }, books: [q("A", 41, -110, -110), q("B", 41.5, -108, -112), q("C", 42, 100, -120)] }] });
+  t.state.data = { price_watch: {}, slate: [], meta: {} }; const w = t.windyUnder(g(13, 3)); assert.equal(w.line, 41.5); assert.equal(w.book, "B");
+  for (const x of [g(9, 3), g(13, 8), g(13, 3, "retractable"), g(13, -1)]) assert.equal(t.windyUnder(x), null);
+  t.state.data.price_watch = { wind: { stopped: true } }; assert.equal(t.windyUnder(g(13, 3)), null);
 });

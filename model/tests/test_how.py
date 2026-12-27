@@ -1,4 +1,5 @@
 """The pieces must add up to the published number."""
+import json
 import unittest
 from datetime import datetime, timezone
 
@@ -67,6 +68,17 @@ class HowTest(unittest.TestCase):
         from models.simulator import _game_input_from_projection as build, simulate_game
         for sport, h, a in (("nhl", 3.2, 2.7), ("mlb", 4.9, 4.1)):
             r = simulate_game(build(O(sport=sport, event_id="1"), O(sport=sport, proj_margin_home=h - a, proj_total=h + a, proj_home_score=h, proj_away_score=a), n_sims=60000)); self.assertAlmostEqual(float(r.total.mean()), h + a, delta=.05); self.assertAlmostEqual(float(r.margin.mean()), h - a, delta=.06)
+
+    def test_weather_counts_in_full_and_shows_up(self):
+        from models.adjustments import nfl_weather_delta as W
+        calm, gale = W({"roof": "open", "wind_speed_10m": 4}), W({"roof": "open", "wind_speed_10m": 16, "precipitation_4h": .1}); self.assertEqual((calm["delta_total"], W({"roof": "dome", "indoor": True})["delta_total"]), (.97, .97)); self.assertAlmostEqual(gale["delta_total"], .97 - 4.11 - 1.46, 2)
+        self.assertEqual(W({"roof": "open", "wind_speed_10m": 45, "precipitation_4h": 2})["delta_total"], -9.5); self.assertEqual(W(None)["delta_total"], 0); self.assertEqual(W({"roof": "open"})["applied"], False); self.assertEqual(gale["note"], "16 mph wind and 0.10 inches of rain in the forecast")
+        e = EloRatingEngine("nfl"); self.assertAlmostEqual(e.predict("A", "B", player_total_delta=-4)["proj_total"], e.predict("A", "B")["proj_total"] - 4)
+
+    def test_referees(self):
+        import nba_refs as R
+        s = R.add({"season": 2026, "n": 400, "usual": 45.0, "refs": {}}, [(60.0, ["Al Whistle", "Bo Quiet"])] * 40 + [(45.0, ["Bo Quiet", "Cy New"])] * 5); up = R.effect(s, ["Al Whistle", "Bo Quiet", "Cy New"]); self.assertGreater(up["delta_total"], 0); self.assertLessEqual(up["delta_total"], R.CAP); self.assertIsNone(R.effect(s, ["Al Whistle", "Who", "Else"]))
+        real = json.loads(R.STATE.read_text()); self.assertGreater(len(real["refs"]), 80); self.assertLess(max(abs(R.effect(real, [a, a, a])["delta_total"]) for a in real["refs"]), 1.5)
 
     def test_no_player_ids(self):
         from models.nfl import how_names

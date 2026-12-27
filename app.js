@@ -817,7 +817,7 @@
     missing: ["Injuries", "Players listed out or questionable."], qb: ["Quarterbacks", "How each has played, runs included. New starters count for more."], shots: ["Shot quality", "Scoring chances made and allowed at even strength."],
     special: ["Special teams", "Power play and penalty kill."], finishing: ["Finishing", "Scoring more or less than their chances say they should."], goalie: ["Goalies", "Goals saved above expected."],
     home: ["Home field", "Playing at home."], rest: ["Rest", "Days off and back-to-backs."], other: ["Everything else", "Rounding, overtime and other small effects."],
-    altitude: ["Altitude", "Thin air is harder on visitors."], mismatch: ["Lopsided matchup", "Big favorites tend to win by more than ratings alone say."], level: ["Scoring lately", "Games have run over or under our forecasts across the sport."], weather: ["Weather", "Wind, cold and rain at game time."], park: ["Ballpark", "Some parks give up more runs than others."],
+    altitude: ["Altitude", "Thin air is harder on visitors."], mismatch: ["Lopsided matchup", "Big favorites tend to win by more than ratings alone say."], level: ["Scoring lately", "Games have run over or under our forecasts across the sport."], weather: ["Weather", "Wind and rain at game time."], refs: ["Referees", "Some crews call more fouls, and free throws are points."], park: ["Ballpark", "Some parks give up more runs than others."],
     record: ["Record", "Wins and losses as a pro."], experience: ["Experience", "Number of pro fights."], striking: ["Strikes landed", "Punches and kicks landed a minute."], accuracy: ["Accuracy", "Share of strikes that land."], takedowns: ["Takedowns", "How often they score, and how often they work."], submissions: ["Submission threat", "Submission tries."], age: ["Age", "Fighters tend to slip after 35."], reach: ["Reach", "The longer fighter has a small edge."], strikepace: ["Striking pace", "Busier fighters finish sooner."], knockouts: ["Knockout power", "Knockout artists end fights early."]
   };
   // Pieces that belong to one team: its name, then what the piece is.
@@ -975,9 +975,13 @@
       var t = sport === "all" || sport === "nba" || sport === "ncaab" ? earlyTotal(g) : null;
       if (t) out.push({ id: gameKey(g) + ":early", g: g, kind: "early", title: nick(g.sport, g.away) + " at " + nick(g.sport, g.home), pick: titleCase(t.side) + " " + lineFmt(t.line), price: t.price, book: t.book, floor: americanToDecimal(EARLY.price), us: null, need: 1 / americanToDecimal(t.price),
         why: "We project " + fixed(g.proj.total, 1) + ". It opened at " + lineFmt(t.open) + "." });
+      var w = sport === "all" || sport === "nfl" ? windyUnder(g) : null;
+      if (w) out.push({ id: gameKey(g) + ":wind", g: g, kind: "wind", title: nick(g.sport, g.away) + " at " + nick(g.sport, g.home), pick: "Under " + lineFmt(w.line), price: w.price, book: w.book, floor: americanToDecimal(WIND.price), us: null, need: 1 / w.d,
+        why: "The forecast has " + Math.round(w.mph) + " mph wind at kickoff. Books don't lower totals enough for it." });
     });
     priceWatch().forEach(function (x) {
       if (sport !== "all" && x.sport !== sport) return;
+      if (x.market === "total" && x.side === "over" && windyUnder(gameFor(gameKey(x)) || {})) return;      // never both sides of one total
       var g = gameFor(gameKey(x)), t = g && (x.side === g.home.abbr ? g.home : x.side === g.away.abbr ? g.away : null);
       var whyGap = x.interp ? "Includes " + x.interp + " half-point adjusted " + (x.interp === 1 ? "book." : "books.") : "";
       if (g) out.push({ id: gameKey(x) + ":" + x.market + ":" + x.side, g: g, kind: "gap", title: t ? nick(g.sport, t) : g.away.abbr + " at " + g.home.abbr, team: t && t.abbr, pick: x.market === "moneyline" ? "To win" : x.market === "total" ? titleCase(x.side) + " " + lineFmt(x.line) : spreadFmt(x.line) + " spread", price: x.price, book: x.book,
@@ -1008,7 +1012,7 @@
   function pausedKind(k) { return (playKinds()[k] || {}).status === "paused"; }
   function kindName(k) {
     var p = k.split(":"), s = sportLabel(p[1]);
-    return p[0] === "price" ? s + " better prices" : p[0] === "early" ? "Early " + s + " totals" : p[0] === "prop_price" ? s + " better prop prices" : sportLabel(p[0]) + " " + (p[1] === "pra" ? "pts+reb+ast" : statName(p[1]));
+    return p[0] === "price" ? s + " better prices" : p[0] === "early" ? "Early " + s + " totals" : p[0] === "wind" ? "Windy " + s + " unders" : p[0] === "prop_price" ? s + " better prop prices" : sportLabel(p[0]) + " " + (p[1] === "pra" ? "pts+reb+ast" : statName(p[1]));
   }
   function kindsTable(sport) {
     var K = playKinds(), keys = Object.keys(K).filter(function (k) { return K[k].n && (sport === "all" || k.split(":").indexOf(sport) >= 0); }).sort(function (a, b) { return K[b].n - K[a].n; });
@@ -1017,6 +1021,18 @@
       var x = K[k], left = x.status === "learning" ? "Too early" : x.status === "paused" ? '<b class="down">Paused</b>' : '<b class="up">Holding up</b>';
       return "<tr><td>" + esc(kindName(k)) + "</td><td>" + x.n + '</td><td class="' + (x.status === "learning" ? "" : x.avg > 0 ? "up" : x.avg < 0 ? "down" : "") + '">' + signedPct(x.avg) + "</td><td>" + left + "</td></tr>";
     }).join("") + '</tbody></table><p class="muted small">Each kind is judged after ' + K[keys[0]].need[0] + " closed plays over " + K[keys[0]].need[1] + " days. If it's clearly losing to the closing price, it stops being a play. Its record stays right here, we keep tracking it, and it comes back if it recovers." + "</p>";
+  }
+  // NFL unders in the wind. The rule, and what it was tested on, is find_wind() in model/price_watch.py.
+  var WIND = { mph: 10, hours: 6, price: -115 };
+  function windyUnder(g) {
+    var w = (g.line_context || {}).weather || {}, m = marketOf(g, "total"), usual = (m.consensus || {}).line, left = Date.parse(g.start_utc) - Date.now(), age = g.pricedAt ? (Date.now() - g.pricedAt) / 6e4 : snapshotAge(), best = null;
+    if (g.sport !== "nfl" || ((state.data.price_watch || {}).wind || {}).stopped || started(g) || isFinal(g) || g.carried_snapshot || w.indoor !== false || w.roof !== "open" || !num(w.wind_speed_10m) || w.wind_speed_10m < WIND.mph || !(left <= WIND.hours * 36e5) || !num(usual) || age == null || age > WATCH.age || !totalOrderKnown(m)) return null;
+    (m.books || []).forEach(function (q) {
+      var x = q.b || {}, a = q.a && americanToDecimal(q.a.price), d = americanToDecimal(x.price), fee = a && d ? 1 / a + 1 / d : 0;
+      if (q.stale || !mine(q.book) || fee < 1 || fee > 1.09 || !num(x.line) || x.line < usual || d < americanToDecimal(WIND.price)) return;
+      if (!best || x.line > best.line || (x.line === best.line && d > best.d)) best = { line: x.line, d: d, price: x.price, book: q.book, mph: w.wind_speed_10m };
+    });
+    return best;
   }
   function earlyTotal(g) {
     if (pausedKind("early:" + g.sport)) return null;
@@ -1042,6 +1058,10 @@
       var e = (state.data.price_watch || {}).early;
       return "New and unproven. Our total is far from the opening total, and this book still has the opening number. Once the line moves our way, the play is gone. In testing, a simpler version of Russdex returned +4% on the newest 270 bets like this, with a likely range from −5% to +14%, and broke even on 700 older ones." + (e && e.graded ? " Since we started grading: " + recordText(e) + "." : "");
     }
+    if (k === "wind") {
+      var w = (state.data.price_watch || {}).wind;
+      return "New. Outdoor NFL game, 10 mph wind or more forecast for kickoff. Since 2021 the under won 60.5% of 266 games like this at the closing number (+16%, with a likely range from +7% to +26%), and from 2006 to 2019 it won 54.9% of 709 using recorded wind. It did worse on a day-old forecast, so it only shows up in the last six hours." + (w && w.graded ? " Since we started grading: " + recordText(w) + "." : "");
+    }
     if (k === "gap") {
       var W = state.data.price_watch || {}, a = W.all;
       return "This book pays more than the sharpness-weighted fair price from other books (power devig, v2 rules). On 1,015 past bets like this the return was +2%, with a likely range from −3% to +8%." + (a && a.graded ? " Since we started grading: " + recordText(a) + "." : "");
@@ -1059,10 +1079,11 @@
   function strength(p) {
     if (p.kind === "nhl" && num(p.us)) { var ev = p.us * americanToDecimal(p.price) - 1; return ev >= 0.06 ? 5 : ev >= 0.04 ? 4 : ev >= 0.03 ? 3 : ev >= 0.025 ? 2 : 1; }
     if (p.kind === "nba" && num(p.gap)) return p.gap >= 0.16 ? 5 : p.gap >= 0.06 ? 3 : 2;
-    return 3;
+    return p.kind === "wind" ? 4 : 3;
   }
   function strengthNote(p) {
     var n = strength(p);
+    if (p.kind === "wind") return "Windy unders did best of anything we've tested, but there are only about 45 a season, so they get Strong and not Strongest. More wind than 10 mph didn't pay more.";
     if (p.kind === "nhl") return n >= 4 ? "Our edge here is big. Bigger edges on NHL shots paid more in testing." : n === 3 ? "Our edge here is average for an NHL play." : "Our edge here is small. NHL plays this thin lost a little in testing.";
     if (p.kind === "nba") return n === 5 ? "Our gap to the line is among the biggest. Gaps this size returned about 9% to 10% in testing, the best of any NBA group." : n === 3 ? "A normal-sized gap to the line. In testing, plays in this range all did about the same." : "A small gap to the line, close to the least we accept.";
     return p.kind === "early" ? "Every early total gets Medium, because a bigger gap didn't reliably pay more in testing." : p.kind === "prop_gap" ? "Every better-price prop gets Medium and is tracked separately from main-line better prices." : "Every better-price play gets Medium, because a bigger discount didn't pay more in testing.";
@@ -1422,7 +1443,7 @@
   // Markets already shown as an official play for this game (early totals, or a consolidated pick on a game market).
   function mdOfficialMarkets(minePlays, picks) {
     var seen = {};
-    (minePlays || []).forEach(function (p) { if (p && p.kind === "early") seen.total = true; });
+    (minePlays || []).forEach(function (p) { if (p && (p.kind === "early" || p.kind === "wind")) seen.total = true; });
     (picks || []).forEach(function (s) { if (s && ["total", "spread", "moneyline"].indexOf(s.market) >= 0) seen[s.market] = true; });
     return seen;
   }
@@ -1496,7 +1517,7 @@
       return [topLine(x), x.price, x.book, x.status, num(x.result) ? "He finished with " + x.result : x.status === "V" ? "He didn't play" : ""];
     });
     var W = state.data.price_watch || {};
-    (W.latest || []).concat((W.early || {}).latest || []).forEach(function (b) {
+    (W.latest || []).concat((W.early || {}).latest || [], (W.wind || {}).latest || []).forEach(function (b) {
       if (b.sport === g.sport && b.matchup === g.away.abbr + " @ " + g.home.abbr && etDay(b.start_utc) === etDay(g.start_utc)) done.push([pickName(b), b.price, b.book, b.status, ""]);
     });
     return done.length ? "<h3>Our plays</h3><ul class=\"lines\">" + done.map(function (x) {
@@ -3288,9 +3309,9 @@
         }); });
       });
     }
-    [[W.latest, "gap"], [(W.early || {}).latest, "early"]].forEach(function (z) {
+    [[W.latest, "gap"], [(W.early || {}).latest, "early"], [(W.wind || {}).latest, "wind"]].forEach(function (z) {
       (z[0] || []).forEach(function (b) { take(function () {
-        if (sport === "all" || b.sport === sport) out.push({ kind: z[1], strength: 3, start: b.start_utc, name: (b.market === "total" ? String(b.matchup || "").replace(" @ ", " at ") + " " : "") + pickName(b), price: b.price, book: b.book, at: b.flagged_at, line: b.line, market: b.market, close: b.close, status: b.status === "open" ? "" : b.status === "void" ? "V" : b.status, beat: b.beat_close, note: b.score || "" });
+        if (sport === "all" || b.sport === sport) out.push({ kind: z[1], strength: z[1] === "wind" ? 4 : 3, start: b.start_utc, name: (b.market === "total" ? String(b.matchup || "").replace(" @ ", " at ") + " " : "") + pickName(b), price: b.price, book: b.book, at: b.flagged_at, line: b.line, market: b.market, close: b.close, status: b.status === "open" ? "" : b.status === "void" ? "V" : b.status, beat: b.beat_close, note: b.score || "" });
       }); });
     });
     (((W.props || {}).latest) || []).forEach(function (b) { take(function () {
@@ -3298,7 +3319,7 @@
     }); });
     // Tracked, but not plays: the log shows them with the reason.
     (((W.aside || {}).latest) || []).forEach(function (b) { take(function () {
-      if (sport === "all" || b.sport === sport) out.push({ aside: b.why === "paused" ? "Paused kind" : "Not a play, untested", kind: b.kind === "prop_price" ? "prop_gap" : b.kind === "early" ? "early" : "gap", strength: 0, start: b.start_utc, name: b.player ? b.player + " " + titleCase(b.side) + " " + lineFmt(b.line) + " " + statName(b.stat) : String(b.matchup || "").replace(" @ ", " at ") + " " + pickName(b), price: b.price, book: b.book, at: b.flagged_at, line: b.line, market: b.market, close: b.close, status: b.status === "open" ? "" : b.status === "void" ? "V" : b.status, beat: b.beat_close, note: b.score || "" });
+      if (sport === "all" || b.sport === sport) out.push({ aside: b.why === "paused" ? "Paused kind" : "Not a play, untested", kind: b.kind === "prop_price" ? "prop_gap" : b.kind === "early" || b.kind === "wind" ? b.kind : "gap", strength: 0, start: b.start_utc, name: b.player ? b.player + " " + titleCase(b.side) + " " + lineFmt(b.line) + " " + statName(b.stat) : String(b.matchup || "").replace(" @ ", " at ") + " " + pickName(b), price: b.price, book: b.book, at: b.flagged_at, line: b.line, market: b.market, close: b.close, status: b.status === "open" ? "" : b.status === "void" ? "V" : b.status, beat: b.beat_close, note: b.score || "" });
     }); });
     Object.keys((R || {}).paused_plays || {}).forEach(function (k) {
       var s = k.split(":")[0], g = R.paused_plays[k]; if (sport !== "all" && s !== sport) return;
@@ -3311,6 +3332,7 @@
     var fromWatch = function (x) { return x ? { w: x.w, l: x.l, p: x.p, units: x.units, beat: x.beat_close || 0, closed: x.close_n || 0 } : zero; };
     ["nba", "nhl"].forEach(function (k) { if (sport === "all" || sport === k) rows.push([sportLabel(k) + " props", (R.posted_record || {})[k] || zero]); });
     if (sport === "all" || sport === "nba" || (sport === "ncaab" && earnedKind("early:ncaab"))) rows.push([earnedKind("early:ncaab") ? "Early totals" : "Early NBA totals", fromWatch(W.early)]);
+    if (W.wind && (sport === "all" || sport === "nfl")) rows.push(["Windy NFL unders", fromWatch(W.wind)]);
     rows.push(["Better prices", fromWatch(sport === "all" ? W.all : (W.by_sport || {})[sport])]);
     var wp = W.props || {};
     if (wp.open || (wp.all && wp.all.graded)) rows.push(["Better prop prices", fromWatch(sport === "all" ? wp.all : (wp.by_sport || {})[sport])]);
@@ -3346,12 +3368,12 @@
     list.forEach(function (x) {
       if (x.aside) return;
       if (!x.status) { wait[x.strength] = (wait[x.strength] || 0) + 1; return; }
-      if (x.kind === "gap" || x.kind === "early" || x.kind === "prop_gap" || !/^[WLP]$/.test(x.status)) return;      // those two are added below from their full record
+      if (x.kind === "gap" || x.kind === "early" || x.kind === "wind" || x.kind === "prop_gap" || !/^[WLP]$/.test(x.status)) return;      // those two are added below from their full record
       var r = row(x.strength), d = americanToDecimal(x.price) || 1; r[x.status.toLowerCase()]++; r.units += x.status === "W" ? d - 1 : x.status === "L" ? -1 : 0;
       if (x.beat === true || x.beat === false) { r.closed++; if (x.beat) r.beat++; }
     });
-    [sport === "all" ? W.all : (W.by_sport || {})[sport], sport === "all" ? (W.props || {}).all : ((W.props || {}).by_sport || {})[sport], sport === "all" || sport === "nba" ? W.early : null].forEach(function (x) {
-      if (!x) return; var r = row(3); r.w += x.w || 0; r.l += x.l || 0; r.p += x.p || 0; r.units += x.units || 0; r.beat += x.beat_close || 0; r.closed += x.close_n || 0;
+    [sport === "all" ? W.all : (W.by_sport || {})[sport], sport === "all" ? (W.props || {}).all : ((W.props || {}).by_sport || {})[sport], sport === "all" || sport === "nba" ? W.early : null, sport === "all" || sport === "nfl" ? W.wind : null].forEach(function (x, i) {
+      if (!x) return; var r = row(i === 3 ? 4 : 3); r.w += x.w || 0; r.l += x.l || 0; r.p += x.p || 0; r.units += x.units || 0; r.beat += x.beat_close || 0; r.closed += x.close_n || 0;
     });
     var html = [5, 4, 3, 2, 1].concat(by[0] || wait[0] ? [0] : []).map(function (n) {
       var r = by[n] || { w: 0, l: 0, p: 0, units: 0, beat: 0, closed: 0 }, k = r.w + r.l; total += k + r.p;
@@ -4314,7 +4336,7 @@
   // Price Watch flags recorded by the publisher for this game.
   function watchFlags(g) {
     var W = (state.data && state.data.price_watch) || {}, name = matchupName(g), day = etDay(g.start_utc);
-    return (W.latest || []).concat((W.early || {}).latest || []).filter(function (b) {
+    return (W.latest || []).concat((W.early || {}).latest || [], (W.wind || {}).latest || []).filter(function (b) {
       return b && (b.status !== "open" || mine(b.book)) && b.sport === g.sport && b.matchup === name && (!b.start_utc || etDay(b.start_utc) === day);
     });
   }
@@ -4644,7 +4666,7 @@
     var close = list.filter(function (g) { return num(numbers(g).mwin); }).sort(function (a, b) { return Math.abs(numbers(a).mwin - 0.5) - Math.abs(numbers(b).mwin - 0.5); })[0];
     var high = list.filter(function (g) { return num(numbers(g).tline) && (g.sport === "nba" || g.sport === "ncaab" || g.sport === "cbb"); }).sort(function (a, b) { return numbers(b).tline - numbers(a).tline; })[0]
       || list.filter(function (g) { return num((g.proj || {}).total); }).sort(function (a, b) { return (b.proj.total / (numbers(b).tline || b.proj.total)) - (a.proj.total / (numbers(a).tline || a.proj.total)); })[0];
-    var W = state.data.price_watch || {}, openFlags = (W.latest || []).concat((W.early || {}).latest || []).filter(function (b) {
+    var W = state.data.price_watch || {}, openFlags = (W.latest || []).concat((W.early || {}).latest || [], (W.wind || {}).latest || []).filter(function (b) {
       return b && b.status === "open" && mine(b.book) && (state.sport === "all" || b.sport === state.sport) &&
         list.some(function (g) { return g.sport === b.sport && matchupName(g) === b.matchup && (!b.start_utc || etDay(b.start_utc) === etDay(g.start_utc)); });
     });

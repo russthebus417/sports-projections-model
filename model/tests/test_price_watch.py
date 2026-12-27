@@ -87,6 +87,19 @@ class PriceWatchTests(unittest.TestCase):
         self.assertEqual((s["early"]["latest"][0]["open"], s["early"]["latest"][0]["status"]), (233.5, "W"))
         self.assertEqual(pw.summary({"bets": [], "updated_at": "x"})["early"]["graded"], 0)
 
+    def windy(self, wind=14.0, roof="open", hours=3, books=None, **k):
+        d = dash(books or [book("A", -110, -110, 44.5), book("B", -108, -112, 44.5), book("C", -110, -110, 45), book("D", 100, -120, 45.5)], hours=hours, market="total", **k); g = (d["slate"] or d["recent"])[0]
+        g["markets"][0]["consensus"] = {"line": 44.5}; g["line_context"] = {"weather": {"indoor": False, "roof": roof, "wind_speed_10m": wind}}; return d
+
+    def test_windy_unders(self):
+        l = pw.update({"bets": []}, self.windy(), NOW); self.assertEqual([(b["side"], b["line"], b["book"], b["price"], b["wind"]) for b in l["wind"]], [("under", 45, "C", -110, 14.0)])      # the best number, but not at -120
+        pw.update(l, self.windy(wind=20.0), NOW); self.assertEqual(len(l["wind"]), 1)
+        for k in (dict(wind=9.9), dict(roof="retractable"), dict(roof="canopy"), dict(hours=7), dict(wind=None)): self.assertEqual(pw.update({"bets": []}, self.windy(**k), NOW)["wind"], [], k)
+        pw.update(l, self.windy(where="recent", hours=-4, result={"home_score": 20, "away_score": 17}), NOW + timedelta(hours=8)); s = pw.summary(l); self.assertEqual((l["wind"][0]["status"], s["wind"]["w"], s["wind"]["latest"][0]["wind"], s["all"]["graded"]), ("W", 1, 14.0, 0)); self.assertNotIn("wind:nfl", l["kinds"])
+
+    def test_windy_unders_stop_if_they_lose(self):
+        mk = lambda w, l: [{"status": "W"}] * w + [{"status": "L"}] * l; self.assertFalse(pw.wind_stopped(mk(20, 39))); self.assertTrue(pw.wind_stopped(mk(30, 30))); self.assertFalse(pw.wind_stopped(mk(31, 30)))
+
     def test_missing_result_is_voided_not_counted(self):
         led = pw.update(self.flag(), {"slate": [], "recent": []}, NOW + timedelta(days=10))
         self.assertEqual((led["bets"][0]["status"], pw.summary(led)["all"]["graded"]), ("void", 0))

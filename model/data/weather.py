@@ -37,6 +37,8 @@ def at_time(fc: dict, when_utc: datetime) -> dict | None:
     for k in HOURLY:
         vals = h.get(k) or []
         out[k] = vals[best] if best < len(vals) else None
+    rain = [x for x in (h.get("precipitation") or [])[best:best + 4] if x is not None]
+    out["precipitation_4h"] = round(sum(rain), 3) if rain else None      # kickoff to the final whistle
     return out
 
 
