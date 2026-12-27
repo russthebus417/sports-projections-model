@@ -105,11 +105,14 @@ def main():
     p.add_argument("--dashboard",type=Path,required=True)
     p.add_argument("--ledger",type=Path,required=True)
     p.add_argument("--historical",type=Path)
+    p.add_argument("--park-historical",type=Path)
     a=p.parse_args()
     d=json.loads(a.dashboard.read_text()); l=json.loads(a.ledger.read_text()) if a.ledger.exists() else {}
     d,l=update(d,l,datetime.now(timezone.utc))
     if a.historical and a.historical.exists():
         d["nfl_weight_audit"]=json.loads(a.historical.read_text())
+    if a.park_historical and a.park_historical.exists():
+        d["mlb_park_audit"]=json.loads(a.park_historical.read_text())
     write(a.ledger,l);write(a.dashboard,d)
     print("Internal weight research:",len(l["records"]),"frozen forecasts")
 if __name__=="__main__":main()

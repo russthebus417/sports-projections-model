@@ -5,6 +5,7 @@ from datetime import datetime, timezone
 import json
 from pathlib import Path
 from forecast_tracker import finite, iso, write
+from models.player_factor_context import internal_weight
 
 VERSION="ice_diamond_context_v1"
 
@@ -27,6 +28,13 @@ def candidates(game):
         add("nhl_goalies",delta("away_goalie"),delta("home_goalie"))
         st=x.get("special_teams") or {}
         add("nhl_special_teams",st.get("home"),st.get("away"))
+        for name,k in (("nhl_skaters","skaters"),("nhl_recent_form","recent_form")):
+            info=x.get(k) or {}
+            effects={}
+            for metric in ("margin","total"):
+                d=info.get(metric+"_delta"); w=internal_weight(game,metric)
+                if finite(d) and finite(w):effects[metric]=w*cap(d,.8)
+            if len(effects)==2:out[name]=effects
     elif game.get("sport")=="mlb":
         add("mlb_lineups",delta("home_lineup"),delta("away_lineup"))
         add("mlb_bullpen",delta("away_bullpen"),delta("home_bullpen"))

@@ -13,12 +13,16 @@ on:
       - 'model/tests/test_football_challenger.py'
       - 'model/nba_challenger.py'
       - 'model/ice_diamond_challenger.py'
+      - 'model/models/player_factor_context.py'
+      - 'model/models/nhl_form.py'
+      - 'model/tests/test_player_factors.py'
       - 'model/weight_challenger.py'
       - 'model/weight_research.py'
       - 'model/models/park_research.py'
       - 'model/models/elo.py'
       - 'model/tests/test_weight_research.py'
       - 'data/nfl_weight_audit.json'
+      - 'data/mlb_park_audit.json'
       - 'model/models/ice_diamond_context.py'
       - 'model/models/mlb_context.py'
       - 'model/models/nhl.py'
@@ -104,6 +108,7 @@ jobs:
           python -m tests.test_nba_challenger
           python -m tests.test_ice_diamond_challenger
           python -m tests.test_weight_research
+          python -m tests.test_player_factors
           python -m tests.test_ufc
           python -m tests.test_soccer
           python -m tests.test_pregame
@@ -114,6 +119,7 @@ jobs:
           node tests/nba-challenger.test.js
           node tests/ice-diamond-challenger.test.js
           node tests/weight-research.test.js
+          node tests/player-factors.test.js
       - name: Get previous public dashboard for safe fallback
         shell: bash
         run: |
@@ -168,7 +174,7 @@ jobs:
           (cd model && timeout 180 python soccer.py --dashboard "$RUNNER_TEMP/dashboard.json" --data-dir "$dest") || echo "::warning::Soccer matches did not update"
           python model/publication_qc.py --dashboard "$RUNNER_TEMP/dashboard.json"
           (cd model && timeout 100 python football_challenger.py --dashboard "$RUNNER_TEMP/dashboard.json" --ledger "$dest/football_challenger.json") || echo "::warning::Football research challenger did not update"
-          python model/weight_challenger.py --dashboard "$RUNNER_TEMP/dashboard.json" --ledger "$dest/weight_challenger.json" --historical data/nfl_weight_audit.json || echo "::warning::Weight research did not update"
+          python model/weight_challenger.py --dashboard "$RUNNER_TEMP/dashboard.json" --ledger "$dest/weight_challenger.json" --historical data/nfl_weight_audit.json --park-historical data/mlb_park_audit.json || echo "::warning::Weight research did not update"
           python model/ice_diamond_challenger.py --dashboard "$RUNNER_TEMP/dashboard.json" --ledger "$dest/ice_diamond_challenger.json" || echo "::warning::NHL/MLB research challenger did not update"
           python model/nba_challenger.py --dashboard "$RUNNER_TEMP/dashboard.json" --ledger "$dest/nba_challenger.json" || echo "::warning::NBA research challenger did not update"
           python model/price_watch.py --dashboard "$RUNNER_TEMP/dashboard.json" --data-dir "$dest" --outbox "$RUNNER_TEMP/alerts.json" || echo "::warning::Price watch did not update"

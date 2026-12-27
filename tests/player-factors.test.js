@@ -1,0 +1,14 @@
+"use strict";
+const assert=require("node:assert/strict"),vm=require("node:vm"),fs=require("node:fs"),path=require("node:path");
+let s=fs.readFileSync(path.join(__dirname,"../app.js"),"utf8");
+const entry='  if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", boot);';
+assert(s.includes(entry));s=s.replace(entry,'  globalThis.qc={nbaChallengerBlock,nbaChallengerResults,iceDiamondChallengerBlock,iceDiamondChallengerResults,state};\n'+entry);
+const ctx={document:{readyState:"loading",addEventListener(){}},console,Date,Intl};vm.createContext(ctx);vm.runInContext(s,ctx);
+const {nbaChallengerBlock,iceDiamondChallengerBlock,iceDiamondChallengerResults,state}=ctx.qc;
+const g={sport:"nhl",home:{abbr:"H"},away:{abbr:"A"},ice_diamond_challenger:{inputs:{skaters:{home:{players:[{name:"Test Skater"}]}},recent_form:{home:{recent_games:8},away:{recent_games:7}}},variants:{nhl_skaters:{total:{baseline:6,challenger:5.8}}}}};
+let h=iceDiamondChallengerBlock(g);assert(h.includes("Test Skater")&&h.includes("MoneyPuck.com")&&h.includes("7 / 8")&&h.includes("Skater availability"));
+let n={sport:"nba",home:{abbr:"H"},away:{abbr:"A"},nba_challenger:{player_split:{home:{rated_minutes_pct:95},away:{rated_minutes_pct:90}},variants:{player_split_lineup:{total:{baseline:225,challenger:223}}}}};
+assert(nbaChallengerBlock(n).includes("90% / 95%")&&nbaChallengerBlock(n).includes("Player offense / defense"));
+state.data={ice_diamond_challenger_results:{variants:{nhl_recent_form:{total:{graded:1,pending:0,active:1,baseline:1,challenger:.5,market:.7}}}}};
+assert(iceDiamondChallengerResults("nhl").includes("Recent 5-on-5 form"));
+console.log("Player factor UI tests passed.");
