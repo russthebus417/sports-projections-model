@@ -24,7 +24,7 @@ jobs:
           restore-keys: study-props-
       - run: test -s research/data/props_nhl.csv.gz || python -m research.props_fetch nhl
         working-directory: model
-      - run: test -s research/data/props_nba.csv.gz || python -m research.wind_check
+      - run: test -s research/data/props_nba.csv.gz || python -m research.final_fit
         working-directory: model
-      - run: python -m research.wind_check
+      - run: python -m research.final_fit
         working-directory: model
