@@ -188,7 +188,7 @@ const finished = (h, a) => game({start_utc: new Date(Date.now() - 4 * HOUR).toIS
   const day = (id, days, h, w) => Object.assign(finished(h, w), {event_id: id, start_utc: new Date(Date.now() - days * 24 * HOUR).toISOString()});
   const res = await launch(snap([finished(27, 20)], [], {recent: [day("50", 1, 20, 24), day("51", 2, 27, 20)]}), {}, "#results");
   assert.match(res.html(), /NFL<\/b><\/td><td>2-1<\/td><td>1-2<\/td><td>2-1/);
-  assert.match(res.html(), /Margin<\/td><td class="best">4\.7<\/td><td class="">4\.8/); assert.match(res.html(), /3 games is too few|3 games are too few/);
+  assert.match(res.html(), /Winning margin.*NFL<small>3 games, in points<\/small><\/th><td class="best">4\.7<\/td><td class="">4\.8/); assert.match(res.html(), /Only 3 games so far/);
   assert.ok(!res.html().includes('data-game="nfl:1"') && !res.html().includes('data-game="nfl:51"')); assert.match(res.html(), /<details class="more fold"><summary data-act="more" data-id="plays"/);
   const shut = res.html().match(/data-act="day" data-id="day[\d-]+" data-k="1"/g);
   res.click({"data-act": "day", "data-id": shut[shut.length - 1].match(/day[\d-]+/g).pop(), "data-k": "1"}); assert.ok(res.html().includes('data-game="nfl:51"'));
