@@ -5,6 +5,10 @@ on:
     paths:
       - 'model/research/extended_shadow.py'
       - 'model/tests/test_next_stage.py'
+      - 'model/research/ufc_opposition.py'
+      - 'model/research/results/ufc-opposition-2026-12-27.json'
+      - 'model/tests/test_ufc_opposition_nhl_roster.py'
+      - 'model/research/nhl_roster_study.py'
       - '.github/workflows/extended-shadow.yml'
   schedule:
     - cron: '19 */6 * * *'
@@ -28,7 +32,9 @@ jobs:
         with:
           python-version: '3.12'
       - run: pip install -r requirements.txt pyarrow
-      - run: python -m unittest discover -s tests -p test_next_stage.py
+      - run: |
+          python -m unittest discover -s tests -p test_next_stage.py
+          python -m unittest discover -s tests -p test_ufc_opposition_nhl_roster.py
       - name: Read live dashboard and previous paper ledger
         working-directory: .
         run: |
