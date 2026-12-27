@@ -64,7 +64,7 @@ const finished = (h, a) => game({start_utc: new Date(Date.now() - 4 * HOUR).toIS
 
   // Uploaded images replace only the matching badge; other files are ignored.
   const im = await launch(snap([game({drivers: ["OUT: GB Sam O'Neil-Jones (-2.3pts)"]})], []), {}, "", ["images/NFL-GB.png", "images/nfl-sam-oneil-jones.jpg", "images/README.md", "images/nfl-chi.html"]);
-  openGame(im, "nfl:1", "stats");
+  openGame(im, "nfl:1", "main");
   assert.match(im.html(), /src="\.\/images\/NFL-GB\.png"/); assert.match(im.html(), /face" src="\.\/images\/nfl-sam-oneil-jones\.jpg"/);
   assert.match(im.html(), /color:#fff">CHI</); assert.doesNotMatch(im.html(), /chi\.html/);
 
@@ -172,7 +172,7 @@ const finished = (h, a) => game({start_utc: new Date(Date.now() - 4 * HOUR).toIS
   // Yesterday's games stay available, with projections, below today's.
   const past = Object.assign(finished(27, 20), {event_id: "77", start_utc: new Date(Date.now() - 30 * HOUR).toISOString()});
   fc = (await launch(snap([game()], [], {recent: [past, Object.assign({}, past, {event_id: "78", proj: undefined})]}))).html();
-  assert.match(fc, /Results from \w+day<\/h2>.*<b>1-0<\/b> on spreads/); assert.match(fc, /data-game="nfl:77"/); assert.doesNotMatch(fc, /data-game="nfl:78"/);
+  assert.match(fc, /Results from \w+day \(1\)<\/summary>.*<b>1-0<\/b> on spreads/); assert.match(fc, /data-game="nfl:77"/); assert.doesNotMatch(fc, /data-game="nfl:78"/);
 
   // Every sport keeps its tab. An idle one says when it's back instead of vanishing.
   const up = {upcoming: [{sport: "nhl", event_id: "5", matchup: "TB @ FLA", start_time_et: "Sat Dec 26 06:00 PM ET"}]};
@@ -212,10 +212,9 @@ const finished = (h, a) => game({start_utc: new Date(Date.now() - 4 * HOUR).toIS
   assert.match(mobile.html(),/50% chance he misses the game/);
   assert.match(mobile.html(),/GB by 1 to CHI by 19/);
   assert.match(mobile.html(),/202 to 228/);
-  assert.match(mobile.html(),/No line movement/);
-  assert.match(mobile.html(),/Total rose 1/);
-  assert.match(mobile.html(),/Dec 26, 1:35 AM ET/);
-  assert.equal((mobile.html().match(/class="movement-plot"/g)||[]).length,1);
+  mobile.click({"data-act":"game-tab","data-id":"nfl:1","data-k":"books"}); mobile.click({"data-act":"line-kind","data-id":"nfl:1","data-k":"total"});
+  assert.match(mobile.html(),/Moved from 215\.5 to /); assert.equal((mobile.html().match(/class="intraday-plot"/g)||[]).length,1);
+  mobile.click({"data-act":"game-tab","data-id":"nfl:1","data-k":"stats"});
   assert.doesNotMatch(mobile.html(),/Weighted Mix|stored P\(out\)/);
   mobile.click({"data-act":"sc-mode","data-id":"nfl:1","data-mode":"out"});
   assert.match(mobile.html(),/Projected score if he sits/);

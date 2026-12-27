@@ -53,11 +53,13 @@ async function launch(data, storage = {}) {
   assert.doesNotMatch(a.app.innerHTML,/Range of results/);
   a.action({"data-act":"toggle","data-id":"nfl:123"});
   a.action({"data-act":"game-tab","data-id":"nfl:123","data-k":"stats"});
-  assert.match(a.app.innerHTML,/Range of results/);
+  assert.match(a.app.innerHTML,/data-k="stats" aria-pressed="true">Matchup/);
   a.action({"data-act":"game-tab","data-id":"nfl:123","data-k":"books"});
+  assert.doesNotMatch(a.app.innerHTML,/Over 47\.75<\/td>/);      // one market at a time
+  const spreadTab=a.app.innerHTML; a.action({"data-act":"line-kind","data-id":"nfl:123","data-k":"total"});
   assert.match(a.app.innerHTML,/Over 47\.75<\/td><td>55%/);
-  assert.match(a.app.innerHTML,/CHI −3\.75<\/td><td>56%/);
-  assert.match(a.app.innerHTML,/GB \+3\.75<\/td><td>44%/);
+  assert.match(spreadTab,/CHI −3\.75<\/td><td>56%/);
+  assert.match(spreadTab,/GB \+3\.75<\/td><td>44%/);
   a.action({"data-act":"game-filter","data-sport":"nfl","data-scope":"all"});
   assert.match(a.app.innerHTML,/data-game="nfl:123"/);
   assert.doesNotMatch(a.app.innerHTML,/data-game="nba:123"/);
@@ -85,11 +87,11 @@ async function launch(data, storage = {}) {
   correct.slate[0].markets[2].model.prob_a=.5519;
   correct.slate[0].markets[2].model.prob_b=.4481;
   const c = await launch(correct);
-  c.action({"data-act":"toggle","data-id":"nfl:123"});c.action({"data-act":"game-tab","data-id":"nfl:123","data-k":"books"});
+  c.action({"data-act":"toggle","data-id":"nfl:123"});c.action({"data-act":"game-tab","data-id":"nfl:123","data-k":"books"});c.action({"data-act":"line-kind","data-id":"nfl:123","data-k":"total"});
   assert.match(c.app.innerHTML,/Over 47\.75<\/td><td>55%/);
   const unknown = clone(base);unknown.meta.dashboard_revision="future";
   const d = await launch(unknown);
-  d.action({"data-act":"toggle","data-id":"nfl:123"});d.action({"data-act":"game-tab","data-id":"nfl:123","data-k":"books"});
+  d.action({"data-act":"toggle","data-id":"nfl:123"});d.action({"data-act":"game-tab","data-id":"nfl:123","data-k":"books"});d.action({"data-act":"line-kind","data-id":"nfl:123","data-k":"total"});
   assert.match(d.app.innerHTML,/Side order unverified/);
   assert.doesNotMatch(d.app.innerHTML,/Over 47/);
   a.setData({});await a.reload();

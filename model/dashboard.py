@@ -498,6 +498,8 @@ def build_card(con, g: dict, snap: dict | None, downgrade: bool, results: dict) 
             **{k: {p: (ensemble.get(k) or {}).get(p) for p in ("weights", "temperature", "mode")} for k in ("ml", "total")},
             "fallback_weights_used": ensemble.get("fallback_weights_used", False),
         }
+    if adj.get("matchup"):
+        card["matchup"] = adj["matchup"]
     if adj.get("how_final") and isinstance(proj.get("proj_margin_home"), (int, float)):
         card["how"] = how.settle(adj["how_final"], proj["proj_margin_home"])
     if sport == "nfl":

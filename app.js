@@ -45,7 +45,7 @@
     priceDays: {},
     sessionLines: {},
     lineKind: {},
-    pulseView: "story"
+    pulseView: "games"
   };
 
 
@@ -445,8 +445,8 @@
   }
 
   // One table per market: what the model thinks, what the market thinks, and where the best price is.
-  function marketCards(g) {
-    return (g.markets || []).map(function (m) {
+  function marketCards(g, only) {
+    return (g.markets || []).filter(function (m) { return !only || m.market === only; }).map(function (m) {
       var model = m.model || {}, cons = m.consensus || {}, L = m.side_labels || {}, ok = totalOrderKnown(m) && (m.market === "moneyline" || num(cons.line));
       var label = { moneyline: "Who wins", spread: "Spread", total: "Total points" }[m.market] || marketLabel(m.market);
       if (m.market === "total" && (g.sport === "nhl" || g.sport === "mlb")) label = g.sport === "nhl" ? "Total goals" : "Total runs";
@@ -541,57 +541,12 @@
       (outer ? '<div class="range-labels outer-range"><span>Middle 90%</span><b>' + esc(value(q.q05) + ' to ' + value(q.q95)) + '</b></div>' : '') + '</section>';
   }
 
-  function movementChart(g) {
-    var hist = g.line_history || [], mv = g.movement || {};
-    // Legacy exporter truncated the UTC capture timestamp to minutes, removing its zone.
-    function historyTime(t) { return /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(?::\d{2}(?:\.\d+)?)?$/.test(String(t)) ? t + "Z" : t; }
-    function display(key,v) {
-      return key === "spread" ? (v === 0 ? "Pick’em" : (v < 0 ? g.home.abbr : g.away.abbr) + " −" + lineFmt(Math.abs(v))) : lineFmt(v);
-    }
-    function draw(key,label) {
-      var series = hist.filter(function(h){return num(h[key]);}).map(function(h){return {t:historyTime(h.t),v:h[key]};});
-      var history = series.length >= 2;
-      if (!history) {
-        series = [];
-        if (num(mv[key+"_open"])) series.push({t:"Opening line",v:mv[key+"_open"]});
-        if (num(mv[key+"_now"])) series.push({t:"Current line",v:mv[key+"_now"]});
-      }
-      if (!series.length) return "";
-      var first = series[0], last = series[series.length-1], changed = series.some(function(p){return p.v !== first.v;});
-      function timeLabel(t) { return isFinite(Date.parse(t)) ? formatET(t) : ""; }
-      var chart = "";
-      if (changed && series.length > 1) {
-        var vals = series.map(function(p){return p.v;});
-        var lo = Math.min.apply(null,vals), hi = Math.max.apply(null,vals), pad = (hi-lo)*.17;
-        var times = series.map(function(p){return Date.parse(p.t);}), dateAxis = times.every(isFinite) && times[times.length-1] > times[0] && times.every(function(t,i){return !i || t>=times[i-1];});
-        var path = series.map(function(p,i){var x = 8 + 304*(dateAxis ? (times[i]-times[0])/(times[times.length-1]-times[0]) : i/(series.length-1)); var y = 8 + 54*(hi+pad-p.v)/(hi-lo+2*pad); return (i ? "L" : "M")+x.toFixed(1)+" "+y.toFixed(1);}).join(" ");
-        chart = '<svg class="movement-plot" viewBox="0 0 320 70" role="img" aria-label="' + esc(label + " movement from " + display(key,first.v) + " to " + display(key,last.v)) + '"><path d="M8 35 H312" stroke="var(--line)" stroke-dasharray="4 4" fill="none"/><path d="' + path + '" stroke="var(--blue)" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" fill="none" vector-effect="non-scaling-stroke"/></svg>';
-      }
-      var delta = last.v-first.v;
-      var note = series.length === 1 ? "Only one line available" : !changed ? "No line movement" : delta === 0 ? "Moved, then returned to the first line" : key === "total" ? "Total " + (delta>0?"rose ":"fell ") + lineFmt(Math.abs(delta)) : "Spread moved " + lineFmt(Math.abs(delta));
-      function point(name,p) { return '<div><span>' + name + '</span><b>' + esc(display(key,p.v)) + '</b>' + (history && timeLabel(p.t) ? '<small>' + esc(timeLabel(p.t)) + '</small>' : '') + '</div>'; }
-      return '<section class="analysis-card movement-card"><div class="range-title"><h4>' + label + '</h4><span>' + esc(note) + '</span></div><div class="movement-points">' + point(history?"First saved":first.t,first) +
-        (series.length>1 ? '<span aria-hidden="true">→</span>' + point(history?"Latest saved":last.t,last) : '') + '</div>' + chart +
-        (history ? '<p class="muted small">' + series.length + ' saved snapshots</p>' : '') + safely("Line movement explanation", function () { return liWhy(g, key, changed); }) + '</section>';
-    }
-    return draw("spread","Spread") + draw("total","Total");
-  }
 
   function detailBlock(g) {
     var u = g.uncertainty || {};
     var ranges = quantileChart(u.margin_home, "Winning margin", g) + quantileChart(u.total, "Total score");
-    var movement = movementChart(g);
-    var chips = (g.context_chips || []).filter(function (c) { return c.kind !== "line_move" && c.kind !== "injury"; }).map(function (c) {
-      return '<span class="chip ' + esc(c.tone || "") + '">' + esc(c.text) + "</span>";
-    }).join("");
-    var drivers = (g.drivers || []).map(function (d) { return "<li>" + esc(brandText(d)) + "</li>"; }).join("");
-    return '<div class="detail">' + keyPlayers(g) + (chips ? '<div class="chips">' + chips + "</div>" : "") +
-      '<details class="more"' + (state.open["m:" + gameKey(g)] ? " open" : "") + '><summary data-act="more" data-id="' + esc(gameKey(g)) + '">Deeper numbers</summary>' +
-      ((g.scenarios || []).length ? scenarioBlock(g) : "") +
-      '<h3>Range of results</h3>' + (ranges ? '<p class="muted small analysis-intro">These are simulated outcomes for the current forecast, not guaranteed results.</p>' + ranges : '<p class="muted small">No simulation range available for this game.</p>') +
-      (movement ? '<h3>Line movement</h3><p class="muted small analysis-intro">How sportsbook lines changed in the saved snapshots.</p>' + movement : "") +
-      (drivers ? "<h3>What moved the projection</h3>" + '<ul class="drivers">' + drivers + "</ul>" : "") +
-      '<p class="muted small">Prices are from the last update, not live. Russdex ' + esc(g.model_version || "") + ".</p></details></div>";
+    var chips = (g.context_chips || []).filter(function (c) { return c.kind !== "line_move" && c.kind !== "injury"; }).map(function (c) { return '<span class="chip ' + esc(c.tone || "") + '">' + esc(c.text) + "</span>"; }).join("");
+    return '<div class="detail">' + (chips ? '<div class="chips">' + chips + "</div>" : "") + (ranges ? foldIn(gameKey(g), "Range of results", '<p class="muted small analysis-intro">Simulated outcomes for our forecast. Not guaranteed results.</p>' + ranges) : "") + "</div>";
   }
 
   function possessive(x) { return x + (/s$/.test(x) ? "'" : "'s"); }
@@ -671,13 +626,13 @@
       var label = k === "moneyline" ? "" : k === "total" ? (side === "over" ? "O " : "U ") + lineFmt(q.line) : spreadFmt(q.line);
       return "<td>" + (label ? "<b>" + label + "</b><small>" + american(q.price) + "</small>" : "<b>" + american(q.price) + "</b>") + "</td>";
     }
-    function team(t, ou) { return '<tr class="team"><th scope="row"><span class="teamname">' + teamLink(g.sport, t.abbr, teamBadge(g.sport, t.abbr) + "<b>" + esc(nick(g.sport, t)) + teamRecord(g.sport, t.abbr) + "</b>", "inline-team") + "</span></th>" + cell("spread", t.abbr) + cell("total", ou) + cell("moneyline", t.abbr) + "</tr>"; }
+    function team(t, ou) { return '<tr class="team"><th scope="row"><span class="teamname">' + teamLink(g.sport, t.abbr, teamBadge(g.sport, t.abbr) + "<b>" + esc(nick(g.sport, t)) + (isSoccer(g.sport) ? (t.record ? "<small>" + esc(t.record) + "</small>" : "") : teamRecord(g.sport, t.abbr)) + "</b>", "inline-team") + "</span></th>" + cell("spread", t.abbr) + cell("total", ou) + cell("moneyline", t.abbr) + "</tr>"; }
     function row(name, cls, a, b, c) { return '<tr class="' + cls + '"><th scope="row">' + name + "</th><td>" + a + "</td><td>" + b + "</td><td>" + c + "</td></tr>"; }
     var moved = (num(mv.spread_open) && num(n.line) && mv.spread_open !== n.line) || (num(mv.total_open) && num(n.tline) && mv.total_open !== n.tline);
     return '<table class="odds"><thead><tr><th></th><th scope="col">Spread</th><th scope="col">Total</th><th scope="col">To win</th></tr></thead><tbody>' + team(g.away, "over") + team(g.home, "under") +
       row("Russdex", "ours", esc(favLine(g, num(n.margin) ? -n.margin : null)), halfPoint(n.total), esc(favChance(g, n.win))) +
       row(started(g) ? "Last line" : "Line now", "", esc(favLine(g, n.line)), lineFmt(n.tline), esc(favChance(g, n.mwin))) +
-      (moved ? row("Opened", "", esc(favLine(g, mv.spread_open)), lineFmt(mv.total_open), "") : "") + "</tbody></table>" + safely("Line movement explanation", function () { return liGameDetail(g); });
+      (moved ? row("Opened", "", esc(favLine(g, mv.spread_open)), lineFmt(mv.total_open), "") : "") + "</tbody></table>";
   }
 
   // What happened against the line, and whether the side our number pointed to would have won.
@@ -767,16 +722,16 @@
     var counts = [out?out+" listed out":"",uncertain?uncertain+" uncertain":"",active.length-out-uncertain?(active.length-out-uncertain)+" other status":""].filter(Boolean).join(" · ");
     var oldCount = !report && (g.context_chips||[]).find(function(c){return c.kind==="injury" && /listed Out\/IR/.test(c.text||"");});
     var noData = !active.length ? (report?"No unresolved entries in this saved report. This does not confirm starting lineups.": "No detailed injury report saved for this game.") : "";
-    return '<section class="analysis-card availability-card"><div class="analysis-heading"><h3>Player availability</h3><span class="muted small">' + esc(report?"Saved report":"Available Russdex notes") + '</span></div>' +
+    return '<section class="analysis-card availability-card"><div class="analysis-heading"><h3>Injuries</h3></div>' +
       (counts?'<p class="availability-counts">'+esc(counts)+'</p>':'') +
       (oldCount?'<p class="muted small">'+esc(oldCount.text)+' in the report; older snapshots may omit names.</p>':'') +
-      (active.length?'<details class="availability-list"' + (state.open["m:availability:"+gameKey(g)]?" open":"") + '><summary data-act="more" data-id="availability:'+esc(gameKey(g))+'">View '+active.length+' player '+(active.length===1?"status":"statuses")+'</summary><ul>'+active.map(function(r){
+      (active.length?'<details class="availability-list"' + (state.open["m:availability:"+gameKey(g)]?" open":"") + '><summary data-act="more" data-id="availability:'+esc(gameKey(g))+'">See who</summary><ul>'+active.map(function(r){
         var sc=r.scenario, desc=[r.position,r.detail].filter(Boolean).join(" · ");
         return '<li><div class="player-line">'+playerLink(g.sport,r.team,r.player,playerPicture(g.sport,r.team,r.player)+'<span><b>'+esc(r.player)+'</b><small>'+esc(r.team+(desc?" · "+desc:""))+'</small></span>', "player-row-link", true)+'</div><span class="availability-tag '+(r.group==="out"?"out":r.group==="uncertain"?"uncertain":"")+'">'+esc(r.label)+'</span>'+
           (sc&&num(sc.p_out)?'<small class="availability-impact">Russdex estimates '+pct(sc.p_out,0)+' chance of missing the game. '+esc(scenarioImpact(g,sc))+'</small>':'')+
           (r.date&&isFinite(Date.parse(r.date))?'<small class="availability-impact muted">Report updated '+esc(formatET(r.date))+'</small>':'')+'</li>';
       }).join("")+'</ul></details>':'<p class="muted small">'+esc(noData)+'</p>')+
-      '<p class="muted small">'+(g.snapshot_captured_at&&isFinite(Date.parse(g.snapshot_captured_at))?'Russdex snapshot: '+esc(formatET(g.snapshot_captured_at))+'. ':'')+'Status is not a confirmed starting lineup. Check for changes before tipoff or kickoff.</p></section>';
+      '<p class="muted small">'+(g.snapshot_captured_at&&isFinite(Date.parse(g.snapshot_captured_at))?'Checked '+esc(formatET(g.snapshot_captured_at))+'. ':'')+'Lineups can change right up to the start.</p></section>';
   }
   function collegeAvailabilityBlock(g) {
     var r=g.availability_adjustment;
@@ -826,11 +781,6 @@
     return '<div class="how"><p class="how-intro">Each arrow points to the team that factor helps, and by how many ' + (lowScoring(g) ? "goals" : "points") + '.</p><div class="how-ends">' + end(g.away, false) + end(g.home, true) + "</div><ul>" +
       shown.map(function (p) { return row(howName(g, p.k), howNote(g, p.k) || HOW[p.k][1], p.v); }).join("") + (Math.abs(rest) >= (d === 2 ? 0.005 : 0.05) ? row("Small pieces", "Everything too small to list.", rest) : "") +
       '</ul><p class="how-total"><span>Our number</span><span>' + (even ? "<b>Even</b>" : by(n.margin)) + "</span></p>" + (num(n.line) && g.sport !== "nhl" ? '<p class="how-total how-books"><span>Sportsbooks</span><span>' + (Math.abs(n.line) < 0.05 ? "<b>Even</b>" : by(-n.line, true)) + "</span></p>" : "") + "</div>";
-  }
-  // The two biggest pieces, for the closed card.
-  function howShort(g) {
-    var p = howParts(g).filter(function (x) { return !x.small && x.k !== "other"; }).slice(0, 2), d = lowScoring(g) ? 2 : 1; if (!p.length) return "";
-    return "Biggest " + (p.length > 1 ? "reasons" : "reason") + " for our number: " + p.map(function (x) { return howName(g, x.k).toLowerCase() + " (" + x.team.abbr + " +" + fixed(Math.abs(x.v), d) + ")"; }).join(" and ") + ".";
   }
   // Kickoff weather, and where hockey's chance data comes from.
   function gameSetting(g) {
@@ -1027,7 +977,7 @@
     } else {
       cells = live ? (g.now ? pair(g.now.a, g.now.h, "score" + (g.now.h > g.now.a ? " second" : g.now.h < g.now.a ? " first" : "")) : pair("–", "–", "score")) + pair(esc(favLine(g, n.line)), lineFmt(n.tline)) : pair(esc(favLine(g, num(n.margin) ? -n.margin : null)), halfPoint(n.total), "model-main") + pair(esc(favLine(g, n.line)), lineFmt(n.tline), "us");
     }
-    return '<article class="row' + (open ? " open" : "") + (live ? " live" : "") + '" data-game="' + esc(id) + '"><button class="row-main" type="button" data-act="toggle" data-id="' + esc(id) + '" aria-expanded="' + open + '"><span class="row-time"><b>' + esc(time) + "</b>" + rowLeague(g) + (count ? '<em>' + count + (count === 1 ? " play" : " plays") + "</em>" : "") + '</span><span class="row-teams">' + [g.away, g.home].map(function (t) { return "<span>" + teamLink(g.sport, t.abbr, matchLogo(g, t, "row-logo") + (t.rank ? '<i class="rank" aria-label="Ranked ' + esc(t.rank) + '">' + esc(t.rank) + "</i>" : "") + "<b>" + esc(nick(g.sport, t)) + "</b>", "row-team") + "</span>"; }).join("") + "</span>" + cells + "</button>" + (open ? gameDetail(g, ended, live) + safely("Deep dive", function () { return analyzer(g); }) : "") + (open ? "" : safely("Preview", function () { return previewStrip(g); })) + (open || !(live || ended) ? "" : safely("Live tracker", function () { return liveTracker(g, true); })) + "</article>";
+    return '<article class="row' + (open ? " open" : "") + (live ? " live" : "") + '" data-game="' + esc(id) + '"><button class="row-main" type="button" data-act="toggle" data-id="' + esc(id) + '" aria-expanded="' + open + '"><span class="row-time"><b>' + esc(time) + "</b>" + rowLeague(g) + (count ? '<em>' + count + (count === 1 ? " play" : " plays") + "</em>" : "") + '</span><span class="row-teams">' + [g.away, g.home].map(function (t) { return "<span>" + teamLink(g.sport, t.abbr, matchLogo(g, t, "row-logo") + (t.rank ? '<i class="rank" aria-label="Ranked ' + esc(t.rank) + '">' + esc(t.rank) + "</i>" : "") + "<b>" + esc(nick(g.sport, t)) + "</b>", "row-team") + "</span>"; }).join("") + "</span>" + cells + "</button>" + (open ? gameDetail(g, ended, live) : "") + (open ? "" : safely("Preview", function () { return previewStrip(g); })) + (open || !live ? "" : safely("Live tracker", function () { return liveTracker(g, true); })) + "</article>";
   }
   function clubCrest(t, large) {
     var name = (t && (t.name || t.abbr)) || "?";
@@ -1062,7 +1012,7 @@
       [g.away, g.home].map(function (t) {
         return "<span>" + teamLink(g.sport, t.abbr, clubCrest(t, false) + '<span class="sc-tname"><b>' + esc(t.short_name || t.name || t.abbr) + "</b>" + (t.record ? '<span class="sc-rec">' + (t.rank ? "#" + t.rank + " · " : "") + esc(t.record) + "</span>" : "") + "</span>", "row-team") + "</span>";
       }).join("") + "</span>" + col1 + col2 + "</button>" +
-      (open ? gameDetail(g, ended, live) + safely("Deep dive", function () { return analyzer(g); }) : "") +
+      (open ? gameDetail(g, ended, live) : "") +
       (open ? "" : safely("Preview", function () { return soccerPreviewStrip(g); })) + "</article>";
   }
   function soccerPreviewStrip(g) {
@@ -1091,8 +1041,7 @@
           '<span class="sc-prob-draw" style="width:' + (pd * 100).toFixed(1) + '%"></span>' +
           '<span class="sc-prob-home" style="width:' + (pb * 100).toFixed(1) + '%"></span>' +
         "</div>" +
-        (oddsLine ? '<div class="sc-odds-line muted">' + oddsLine + "</div>" : "") +
-      "</div>";
+              "</div>";
     }
     return '<div class="preview" style="--sport:' + sportStyle("soccer")[1] + '"><div class="preview-top">' + bar +
       '<button type="button" class="pin" data-act="save" data-id="' + esc(gameKey(g)) + '" aria-pressed="' + (!!state.saved[gameKey(g)]) + '" aria-label="Save fixture">' + (state.saved[gameKey(g)] ? "★" : "☆") + "</button></div></div>";
@@ -1134,7 +1083,7 @@
       '<span class="row-teams">' + [g.away, g.home].map(function (t) {
         return "<span>" + teamLink(g.sport, t.abbr, fighterAvatar(t, false) + '<span class="ufc-fname"><b>' + esc(t.name || t.abbr) + "</b>" + (t.record ? '<span class="ufc-rec">' + esc(t.record) + "</span>" : "") + "</span>", "row-team") + "</span>";
       }).join("") + "</span>" + col1 + col2 + "</button>" +
-      (open ? gameDetail(g, ended, live) + safely("Deep dive", function () { return analyzer(g); }) : "") +
+      (open ? gameDetail(g, ended, live) : "") +
       (open ? "" : safely("Preview", function () { return ufcPreviewStrip(g); })) + "</article>";
   }
   function ufcPreviewStrip(g) {
@@ -1145,7 +1094,7 @@
     var note = (g.drivers || [])[0] || "";
     return '<div class="preview" style="--sport:' + sportStyle("ufc")[1] + '"><div class="preview-top">' + bar +
       '<button type="button" class="pin" data-act="save" data-id="' + esc(gameKey(g)) + '" aria-pressed="' + saved + '" aria-label="' + (saved ? "Remove from watchlist: " : "Add to watchlist: ") + esc(matchupName(g)) + '">' + (saved ? "★" : "☆") + "</button></div>" +
-      (note ? '<p class="story">' + esc(brandText(note)) + "</p>" : "") + "</div>";
+      "</div>";
   }
   function board(title, list, kind) {
     if (list.length && list.every(function (g) { return isUfc(g.sport); })) list = list.slice().sort(function (a, b) { return ((a.ufc || {}).card_order ?? 99) - ((b.ufc || {}).card_order ?? 99); });
@@ -1196,19 +1145,26 @@
     if(park&&(sport==="all"||sport==="mlb")){var seasons=park.seasons||{},n=0,old=0,alt=0;Object.keys(seasons).forEach(function(y){var x=seasons[y].all;if(x&&x.variants){n+=x.n;old+=x.n*x.variants.existing.mae;alt+=x.n*x.variants.park_neutral_training.mae;}});if(n)history+='<p class="muted small">MLB 2024–26 park replay · '+n+' games · Existing '+fixed(old/n,3)+' runs average total error · Park-neutral '+fixed(alt/n,3)+'. Elo-only, historical sensitivity.</p>';}
     return '<section class="card"><h2>Internal weighting research</h2><p class="section-note">Lower average error is better. Scores use the same saved pregame games; winner uses probability error. No auto-promotion.</p>'+history+(rows.length?'<div class="table-scroll"><table class="data"><thead><tr><th>Test</th><th>Current</th><th>65% / context</th><th>Books</th></tr></thead><tbody>'+rows.map(function(row){var m=row[1],z=row[2],v=z.scores||{};return '<tr><th scope="row">'+esc(row[0].toUpperCase()+" "+weightMetricName(m))+'<small>'+z.graded+' graded · '+z.pending+' pending</small></th><td>'+fmt(m,v.incumbent)+'</td><td>'+fmt(m,m==="park_total"?v.park_neutral_elo:m==="qb_margin"?v.qb_passthrough:v.a_65)+'</td><td>'+fmt(m,v.market)+'</td></tr>';}).join("")+'</tbody></table></div><details><summary>All candidate weights</summary><div class="table-scroll"><table class="data"><thead><tr><th>Forecast</th><th>Elo only</th><th>25%</th><th>50%</th><th>80%</th><th>Detailed only</th></tr></thead><tbody>'+rows.filter(function(r){return r[1]!=="park_total"&&r[1]!=="qb_margin";}).map(function(r){var m=r[1],v=r[2].scores||{};return '<tr><th scope="row">'+esc(r[0].toUpperCase()+" "+weightMetricName(m))+'</th>'+["a_0","a_25","a_50","a_80","a_100"].map(function(k){return '<td>'+fmt(m,v[k])+'</td>';}).join("")+'</tr>';}).join("")+'</tbody></table></div></details>':'<p class="muted small">Waiting for eligible pregame forecasts.</p>')+'</section>';
   }
+  // Four tabs, and nothing shows up in two of them: the quick read, the matchup, player lines, and prices.
   function gameDetail(g, ended, live) {
-    var id = gameKey(g), done = ended && propDone(g), all = propsFor(g), past = !!g.past, tabs = [["main", ended ? "Result" : live ? "Now" : "Forecast"]];
+    var id = gameKey(g), done = ended && propDone(g), all = propsFor(g), past = !!g.past, before = !ended && !live, tabs = [["main", ended ? "Result" : live ? "Now" : "Overview"]];
+    if (!past) tabs.push(["stats", "Matchup"]);
     if (all || done) tabs.push(["players", "Players"]);
-    if (!past) tabs.push(["books", ended || live ? "Last prices" : "Books"], ["stats", "Stats"]);
+    if (!past) tabs.push(["books", before ? "Odds" : "Last prices"]);
     var cur = (tabs.filter(function (t) { return t[0] === state.gameTab[id]; })[0] || tabs[0])[0], html = "", quality = g.data_quality_badge || "unknown", saved = !!state.saved[id];
-    if (cur === "main") {
-      var picks = ended || live ? [] : allSignals().filter(function (s) { return gameKey(s) === id && verdict(s).level === "pick"; });
-      var mine = ended || live ? [] : plays("all").filter(function (p) { return p.g === g; });
-      html = (ended || live ? "" : forecastComparison(g,false)) + (mine.length ? "<h3>" + (mine.length === 1 ? "Play" : mine.length + " plays") + '</h3><div class="slips">' + strongest(mine).map(function (p) { return slip(p, "game"); }).join("") + "</div><h3>Odds</h3>" : "") + (ended ? finalBlock(g) : live && g.now ? nowBlock(g) : oddsGrid(g)) + (picks.length ? '<p class="card-verdict yes">Edge: ' + picks.map(function (s) { return esc(pickName(s)) + " " + american(s.price); }).join(", ") + "</p>" : "") +
-        (ended || live || quality === "good" ? "" : '<p class="card-verdict warn-text">Incomplete data: ' + esc(dqText(g) || "some inputs are missing") + ".</p>") + (ended || live ? "" : projectionExplanation(g) + (COLLEGE[g.sport] && !Array.isArray(g.injury_report) ? "" : injuryLine(g))) + (ended || live ? donePlays(g) : "") + (ended ? "" : safely("Worth knowing", function () { return notesBlock(g); })) + (ended || live ? "" : keyBlock(g, all));
-    } else if (cur === "players") html = done ? propResultsBlock(g) : propsBlock(g);
-    else if (cur === "books") html = '<div class="market-cards">' + marketCards(g) + "</div>";
-    else html = matchup(g) + detailBlock(g);
+    if (cur === "main" && before) {
+      var picks = allSignals().filter(function (s) { return gameKey(s) === id && verdict(s).level === "pick"; });
+      var mine = plays("all").filter(function (p) { return p.g === g; });
+      html = headsUp(g) + forecastComparison(g, false) + (mine.length ? "<h3>" + (mine.length === 1 ? "Play" : mine.length + " plays") + '</h3><div class="slips">' + strongest(mine).map(function (p) { return slip(p, "game"); }).join("") + "</div><h3>Odds</h3>" : "") +
+        oddsGrid(g) + (isSoccer(g.sport) ? safely("Win, draw, win", function () { return soccerThreeWay(g); }) : "") +
+        (picks.length ? '<p class="card-verdict yes">Edge: ' + picks.map(function (s) { return esc(pickName(s)) + " " + american(s.price); }).join(", ") + "</p>" : "") +
+        (quality === "good" ? "" : '<p class="card-verdict warn-text">Incomplete data: ' + esc(dqText(g) || "some inputs are missing") + ".</p>") +
+        projectionExplanation(g) + (availabilityReport(g).length || (Array.isArray(g.injury_report) && !COLLEGE[g.sport]) ? injuryLine(g) : "") + safely("Worth knowing", function () { return notesBlock(g); });
+    } else if (cur === "main") {
+      html = (live ? safely("Live tracker", function () { return liveTracker(g, false); }) : "") + (ended ? finalBlock(g) : g.now ? nowBlock(g) : oddsGrid(g)) + donePlays(g) + (ended ? "" : safely("Worth knowing", function () { return notesBlock(g); }));
+    } else if (cur === "players") html = done ? propResultsBlock(g) : propsBlock(g) || keyBlock(g, all);
+    else if (cur === "books") html = oddsTab(g, before);
+    else html = safely("Strength against weakness", function () { return versusBlock(g); }) + (safely("Matchup breakdown", function () { return matchupBreakdown(g); }) || matchup(g)) + (before && (g.scenarios || []).length ? scenarioBlock(g) : "") + teamPageLinks(g) + detailBlock(g);
     return '<div class="row-detail"><div class="detail-matchup">' +
       '<span>' + matchLogo(g, g.away, "detail-logo") + '<b>' + esc(matchName(g, g.away)) + '</b></span>' +
       '<small>' + (isUfc(g.sport) ? "VS" : "@") + '</small>' +
@@ -1307,9 +1263,9 @@
     return out.sort(function (x, y) { return y.w - x.w; });
   }
   function notesBlock(g) {
-    var list = gameNotes(g).slice(0, 8);
-    return list.length ? '<h3>Worth knowing</h3><ul class="lines notes">' + list.map(function (x) { return "<li><span><b>" + esc(x.t) + "</b><small>" + esc(x.d) + "</small></span></li>"; }).join("") + '</ul><p class="muted small">Background, not picks. The line usually accounts for these already. ' +
-      [g.away, g.home].map(function (t) { return '<button type="button" class="text-link" data-act="team" data-k="' + g.sport + '" data-id="' + esc(t.abbr) + '">' + esc(nick(g.sport, t)) + "</button>"; }).join(" and ") + " have full team pages.</p>" : "";
+    var list = gameNotes(g).slice(0, 8), item = function (x) { return "<li><span><b>" + esc(x.t) + "</b><small>" + esc(x.d) + "</small></span></li>"; };
+    if (list.length) return '<h3>Worth knowing</h3><ul class="lines notes">' + list.slice(0, 3).map(item).join("") + "</ul>" + (list.length > 3 ? foldIn("notes:" + gameKey(g), (list.length - 3) + " more", '<ul class="lines notes">' + list.slice(3).map(item).join("") + "</ul>") : "") + '<p class="muted small">Background, not picks. The line usually accounts for these already.</p>';
+    return "";
   }
   // The most notable fact from each upcoming game, at most two of a kind.
   function aroundBlock(list) {
@@ -1860,7 +1816,7 @@
     }
     if (act === "note") {
       if (state.view === "moves") { state.view = "slate"; state.scope = "all"; if (/^ncaab:/.test(id)) state.sport = "ncaab"; try { history.pushState(null, "", "#slate"); } catch (e) {} }
-      state.open[id] = true; state.gameTab[id] = "main"; render();
+      state.pulseView = "games"; state.open[id] = true; state.gameTab[id] = "main"; render();
       var row = document.querySelector('[data-game="' + id + '"]'); if (row && row.scrollIntoView) row.scrollIntoView({ block: "start" });
       return true;
     }
@@ -2155,13 +2111,6 @@
   function injuries(g) {
     return availabilityReport(g).filter(function(r){return r.group!=="available";}).slice(0,6).map(function(r){return [r.team,r.player,r.label];});
   }
-  function keyPlayers(g) {
-    var list = injuries(g);
-    if (!list.length) return "";
-    return '<ul class="players" aria-label="Key injuries">' + list.map(function (p) {
-      return "<li>" + playerLink(g.sport, p[0], p[1], playerPicture(g.sport,p[0],p[1]) + "<span><b>" + esc(p[1]) + "</b><small>" + esc(p[0]) + " · " + esc(p[2]) + "</small></span>", "player-row-link", true) + "</li>";
-    }).join("") + "</ul>";
-  }
 
 
   // The most recent finished day before today.
@@ -2280,19 +2229,19 @@
     if (!plain || all.some(function (g) { return state.saved[gameKey(g)]; })) tabs.push(["all", "saved", "Saved"]);
     var n = plays(state.sport).length, html = pills(tabs.map(function (t) { return [t[2], 'data-act="game-filter" data-sport="' + t[0] + '" data-scope="' + t[1] + '"', state.sport === t[0] && state.scope === t[1]]; }));
     if (state.sport === "soccer") html += soccerLeagueStrip(all.filter(function (g) { return isSoccer(g.sport); }), state.soccerLeague, "soccer-league");
-    html += safely("Featured matchup", function () { return featuredMatchup(groups[0][1]); });
+    // Three views of the day, one at a time: the games, the best prices, and what's going on.
+    var view = plain && /^(lines|story)$/.test(state.pulseView) ? state.pulseView : "games";
+    if (plain) html += pulseToggle();
+    if (view === "lines") return html + (safely("Best lines", function () { return bestLinesBlock(); }) || '<div class="empty">No lines to compare right now.</div>') + safely("Lines that could move", function () { return liTeaser(); }) + HELPLINE;
+    if (view === "story") return html + safely("Featured matchup", function () { return featuredMatchup(groups[0][1]); }) + safely("Around the games", function () { return aroundBlock(groups[0][1]); }) + safely("Slate pulse", function () { return pulseBlock(); }) + safely("Lines that could move", function () { return liTeaser(); }) + HELPLINE;
     html += safely("Watchlist", function () { return watchlistStrip(); });
-    if (plain) html += safely("Slate view toggle", function () { return pulseToggle(); });
-    if (plain && state.pulseView === "lines") html += safely("Best lines", function () { return bestLinesBlock(); });
-    else if (plain) html += safely("Slate pulse", function () { return pulseBlock(); });
-    if (plain) html += safely("Lines that could move", function () { return liTeaser(); });
     if (plain && ncaa && shown.length) html += '<header class="lead"><h1>' + titleCase(ncaa) + "</h1><p>Our independent projections come first. Compare them with the sportsbooks' lines. College predictions are still being validated.</p></header>" + booksLine(state.sport);
-    else if (plain && groups[0][1].length) html += '<header class="lead"><h1>' + "Game projections" + "</h1><p>" + (n ? 'Our independent forecasts are shown first. These plays fit tested rules, but none is proven yet. <button type="button" class="text-link" data-act="view" data-v="results">See the record</button>' : (propsMinutes() > MAX_PRICE_AGE ? "The prices we have are too old to trust. Tap Refresh to try again." : "Our independent forecasts are shown first. No tested plays right now.")) + "</p></header>" + booksLine(state.sport) + playsBlock(state.sport, 6);
+    else if (plain && groups[0][1].length) html += n ? '<header class="lead"><h1>Today\'s plays</h1><p>They fit rules we tested, but none is proven yet. <button type="button" class="text-link" data-act="view" data-v="results">See the record</button></p></header>' + playsBlock(state.sport, 3) + booksLine(state.sport) : '<header class="lead"><h1>Today\'s games</h1><p>' + (propsMinutes() > MAX_PRICE_AGE ? "The prices we have are too old to trust. Tap Refresh to try again." : "No tested plays right now.") + "</p></header>" + booksLine(state.sport);
     if (!shown.length) html += plain && state.sport !== "all" ? noGames(state.sport) : '<div class="empty">' + (plain ? "No games today." : "No saved games today.") + "</div>";
-    [1, 0, 2].forEach(function (i) { if (i === 0 && plain) html += safely("Around the games", function () { return aroundBlock(groups[0][1]); }); if (groups[i][1].length) html += longBoard(groups[i][0] === "Upcoming" ? "Games" : groups[i][0], groups[i][1], groups[i][0]); });
+    [1, 0, 2].forEach(function (i) { if (groups[i][1].length) html += longBoard(groups[i][0] === "Upcoming" ? "Games" : groups[i][0], groups[i][1], groups[i][0]); });
     if (college) html += '<p class="more-games"><button class="btn" type="button" data-act="game-filter" data-sport="ncaab" data-scope="all">' + college + " college basketball " + (college === 1 ? "game" : "games") + "</button></p>";
     Object.keys(ahead).forEach(function (s) { html += '<p class="more-games"><button class="btn" type="button" data-act="game-filter" data-sport="' + s + '" data-scope="all">' + ahead[s] + " upcoming " + (isUfc(s) ? "UFC " + (ahead[s] === 1 ? "fight" : "fights") : "soccer " + (ahead[s] === 1 ? "match" : "matches")) + "</button></p>"; });
-    if (last.length) html += longBoard("Results from " + esc(dayName(last[0].start_utc)), last, "Final");
+    if (last.length) html += foldIn("last", "Results from " + dayName(last[0].start_utc) + " (" + last.length + ")", longBoard("", last, "Final"));
     var up = plain ? (state.data.upcoming || []).filter(function (u) { return state.sport === "all" || u.sport === state.sport; }) : [];
     if (up.length) html += '<details class="more upcoming"' + (state.open["m:up"] ? " open" : "") + '><summary data-act="more" data-id="up">Coming up next (' + up.length + ")</summary><ul>" + up.map(function (u) {
       return "<li>" + matchBadges(u) + "<span>" + esc(u.matchup) + "<small>" + sportLabel(u.sport) + ", " + esc(u.start_time_et || "") + "</small></span></li>";
@@ -3742,10 +3691,10 @@
     else if (act === "soccer-league") { state.soccerLeague = t.getAttribute("data-league") || "all"; render(); }
     else if (act === "soccer-stats-league") { state.soccerStatsLeague = t.getAttribute("data-league") || "all"; render(); }
     else if (act === "scope") { state.scope = t.getAttribute("data-scope"); render(); }
-    else if (act === "pulse-view") { state.pulseView = t.getAttribute("data-k") === "lines" ? "lines" : "story"; render(); }
+    else if (act === "pulse-view") { var pv = t.getAttribute("data-k"); state.pulseView = pv === "lines" || pv === "story" ? pv : "games"; render(); }
     else if (act === "li-market") { var lm = t.getAttribute("data-k"); state.liMarket = ["spread", "total", "moneyline"].indexOf(lm) >= 0 ? lm : "all"; state.liAll = false; render(); }
     else if (act === "li-expand") { state.liAll = !state.liAll; render(); }
-    else if (act === "line-kind") { state.lineKind[t.getAttribute("data-id")] = t.getAttribute("data-k") === "total" ? "total" : "spread"; render(); }
+    else if (act === "line-kind") { var lk = t.getAttribute("data-k"); state.lineKind[t.getAttribute("data-id")] = lk === "total" || lk === "moneyline" ? lk : "spread"; render(); }
     else if (act === "save") { var key = t.getAttribute("data-id"); if (state.saved[key]) delete state.saved[key]; else state.saved[key] = true; saveSaved(); render(); }
     else if (act === "toggle") {
       var id = t.getAttribute("data-id");
@@ -3956,39 +3905,13 @@
     if (state.saved[gameKey(g)]) tags.push(["saved", "★ Watchlist"]);
     return tags;
   }
+  var TAG_ORDER = ["Our number is behind", "New starting QB", "Star questionable", "Big line move", "Russdex disagrees"];
+  // The two that matter most for a closed row. Our number being behind the news always comes first.
   function tagsHtml(g) {
-    var t = gameTags(g);
+    var t = gameTags(g).filter(function (x) { return TAG_ORDER.indexOf(x[1]) >= 0; }).sort(function (x, y) { return TAG_ORDER.indexOf(x[1]) - TAG_ORDER.indexOf(y[1]); }).slice(0, 2);
     return t.length ? '<div class="gtags">' + t.map(function (x) { return '<span class="gtag ' + x[0] + '">' + esc(x[1]) + "</span>"; }).join("") + "</div>" : "";
   }
 
-  // Plain-English readout built only from fields on this game.
-  function narrative(g) {
-    var n = numbers(g), bits = [], unit = unitOf(g.sport), mv = g.movement || {}, gap = disagreeGap(g);
-    if (num(n.mwin)) {
-      var fav = n.mwin >= 0.5 ? g.home : g.away, fp = Math.max(n.mwin, 1 - n.mwin);
-      bits.push(fp < 0.56 ? "The market sees a toss-up (" + fav.abbr + " " + pct(fp, 0) + ")." : "The market makes " + nick(g.sport, fav) + " " + pct(fp, 0) + " to win.");
-    }
-    if (num(gap) && Math.abs(gap) >= 0.03 && num(n.win)) {
-      var side = gap > 0 ? g.home : g.away;
-      var mp = gap > 0 ? n.win : 1 - n.win, kp = gap > 0 ? n.mwin : 1 - n.mwin;
-      bits.push("Russdex gives " + side.abbr + " " + pct(mp, 0) + " against the market's " + pct(kp, 0) + ".");
-    } else if (num(gap)) bits.push("Russdex and the market nearly agree on the winner.");
-    var m = moveOf(g);
-    if (behindNews(g)) bits.unshift("The line has moved " + lineFmt(Math.abs(m.spread)) + " points and our number hasn't caught up, so the market probably knows something we don't. Trust the line here.");
-    if (num(m.spread) && Math.abs(m.spread) >= 0.5 && num(mv.spread_open) && num(n.line)) bits.push("The spread opened " + favLine(g, mv.spread_open) + " and is now " + favLine(g, n.line) + ".");
-    else if (num(m.total) && Math.abs(m.total) >= (g.sport === "nhl" || g.sport === "mlb" ? 0.5 : 1.5) && num(mv.total_open) && num(n.tline)) bits.push("The total moved from " + lineFmt(mv.total_open) + " to " + lineFmt(n.tline) + ".");
-    var drivers = (g.drivers || []).filter(function (d) { return typeof d === "string"; });
-    var pts = drivers.map(function (d) { var x = /(-?\d+(?:\.\d+)?)pts/.exec(d); return x ? { d: d, v: Math.abs(parseFloat(x[1])) } : null; }).filter(Boolean).sort(function (a, b) { return b.v - a.v; })[0];
-    if (pts) bits.push("Biggest listed injury impact: " + pts.d.replace(/^(Q|OUT|GTD|D):\s*/, "") + ".");
-    else {
-      var gs = drivers.filter(function (d) { return /^G:/.test(d); }).map(function (d) { return d.replace(/^G:\s*/, ""); });
-      if (gs.length) bits.push("Goalies: " + gs.join("; ") + ".");
-      else if (drivers.length && /^(OUT|Q|[A-Z]{2,4} )/.test(drivers[0])) bits.push("Injury notes: " + drivers.slice(0, 2).join("; ") + ".");
-    }
-    var lead = newStarters(g).map(function (x) { return x.text; }), short = howShort(g);
-    if (short) bits.splice(behindNews(g) ? 2 : 1, 0, short);
-    return lead.concat(bits).slice(0, 3).join(" ");
-  }
 
   function tugBar(g, compact) {
     var n = numbers(g);
@@ -4017,12 +3940,13 @@
       '<div class="hs-team right"><b>' + fixed(p.home_score, d) + "</b>" + teamLink(g.sport, g.home.abbr, "<span>" + esc(g.home.abbr) + "</span>" + teamBadge(g.sport, g.home.abbr), "hs-link") + "</div></div>" + total;
   }
 
+  // Closed rows stay short: who's likelier to win, and at most two things to know. The rest is one tap away.
   function previewStrip(g) {
     if (!upcomingOnly(g)) return "";
-    var story = narrative(g), saved = !!state.saved[gameKey(g)];
-    return '<div class="preview" style="--sport:' + sportStyle(g.sport)[1] + '"><div class="preview-top">' + forecastComparison(g,true) +
-      '<button type="button" class="pin" data-act="save" data-id="' + esc(gameKey(g)) + '" aria-pressed="' + saved + '" aria-label="' + (saved ? "Remove from watchlist: " : "Add to watchlist: ") + esc(matchupName(g)) + '">' + (saved ? "★" : "☆") + "</button></div>" +
-      tagsHtml(g) + (story ? '<p class="story">' + esc(story) + "</p>" : "") + "</div>";
+    var saved = !!state.saved[gameKey(g)], n = numbers(g);
+    var wins = [["Russdex", n.win], ["Books", n.mwin]].filter(function (x) { return num(x[1]); }).map(function (x) { return '<span class="' + (x[0] === "Russdex" ? "model-main" : "") + '">' + x[0] + " <b>" + esc(favChance(g, x[1])) + "</b></span>"; }).join("");
+    return '<div class="preview slim" style="--sport:' + sportStyle(g.sport)[1] + '"><div class="slim-text">' + (wins ? '<p class="slim-win">' + wins + "</p>" : "") + tagsHtml(g) + "</div>" +
+      '<button type="button" class="pin" data-act="save" data-id="' + esc(gameKey(g)) + '" aria-pressed="' + saved + '" aria-label="' + (saved ? "Remove from watchlist: " : "Add to watchlist: ") + esc(matchupName(g)) + '">' + (saved ? "★" : "☆") + "</button></div>";
   }
 
   // ----- Quantile math: piecewise-linear interpolation of the published simulated quantiles -----
@@ -4209,22 +4133,40 @@
     return items.length ? '<section class="analysis-card"><div class="analysis-heading"><h3>Injuries and context</h3></div><div class="ctx-pills">' + items.join("") + "</div></section>" : "";
   }
 
-  function analyzer(g) {
-    if (isFinal(g) || g.past) return scoreNow(g) ? '<section class="analyzer" aria-label="Deep dive">' + safely("Live tracker", function () { return liveTracker(g, false); }) + "</section>" : "";
-    if (started(g)) return '<section class="analyzer" aria-label="Deep dive"><div class="analyzer-head"><h3>Deep dive</h3>' + sportTag(g.sport, g) + "</div>" + safely("Live tracker", function () { return liveTracker(g, false); }) + safely("Matchup breakdown", function () { return matchupBreakdown(g); }) + "</section>";
-    var flags = watchFlags(g);
-    return '<section class="analyzer" aria-label="Deep dive">' +
-      '<div class="analyzer-head"><h3>Deep dive</h3>' + sportTag(g.sport, g) + "</div>" +
-      (narrative(g) ? '<p class="story big">' + esc(narrative(g)) + "</p>" : "") +
-      (flags.length ? '<div class="watch-flags">' + flags.map(function (b) { return '<span class="gtag watch">Price Watch: ' + esc(pickName(b)) + " " + american(b.price) + " · " + esc(b.book || "") + " · " + esc(b.status === "open" ? "open" : b.status) + "</span>"; }).join("") + "</div>" : "") +
-      safely("Matchup breakdown", function () { return matchupBreakdown(g); }) +
-      safely("Line movement", function () { return intradayChart(g); }) +
-      safely("Line shopper", function () { return shopGrid(g); }) +
-      ((g.scenarios || []).length ? '<div class="scenario-inline">' + scenarioBlock(g) + "</div>" : "") +
-      safely("What-if", function () { return whatIf(g); }) +
-      safely("Context", function () { return contextPills(g); }) +
-      "</section>";
+  // Prices, one market at a time: how the line moved, then who has the best number.
+  function oddsTab(g, before) {
+    var id = gameKey(g), kinds = (isUfc(g.sport) ? [["moneyline", "To win"], ["total", "Rounds"]] : isSoccer(g.sport) ? [["moneyline", "To win"], ["spread", "Spread"], ["total", "Total"]] : [["spread", "Spread"], ["total", "Total"], ["moneyline", "To win"]]).filter(function (k) { return k[0] === "moneyline" || (g.markets || []).some(function (m) { return m.market === k[0]; }); });
+    var kind = (kinds.filter(function (k) { return k[0] === state.lineKind[id]; })[0] || kinds[0])[0], flags = before ? watchFlags(g) : [];
+    return (kinds.length > 1 ? '<div class="seg odds-kinds" role="group" aria-label="Market">' + kinds.map(function (k) { return '<button type="button" data-act="line-kind" data-id="' + esc(id) + '" data-k="' + k[0] + '" aria-pressed="' + (k[0] === kind) + '">' + k[1] + "</button>"; }).join("") + "</div>" : "") +
+      (flags.length ? '<div class="watch-flags">' + flags.map(function (b) { return '<span class="gtag watch">Price Watch: ' + esc(pickName(b)) + " " + american(b.price) + " · " + esc(b.book || "") + " · " + esc(b.status) + "</span>"; }).join("") + "</div>" : "") +
+      '<div class="market-cards">' + marketCards(g, kind) + "</div>" + (before ? safely("Line movement", function () { return kind === "moneyline" ? liWhy(g, "moneyline", false) : intradayChart(g); }) : "") +
+      (before ? foldIn("whatif:" + id, "Try your own line", safely("What-if", function () { return whatIf(g); })) : "");
   }
+  // Said before anything else: the line ran past our number, so something is missing from ours.
+  function headsUp(g) {
+    return behindNews(g) ? '<p class="heads-up"><b>Trust the line here.</b> It has moved ' + lineFmt(Math.abs(moveOf(g).spread)) + " points and our number hasn't caught up, so the market probably knows something we don't.</p>" : "";
+  }
+  function foldIn(key, title, body) { return body ? '<details class="more game-fold"' + (state.open["m:" + key] ? " open" : "") + '><summary data-act="more" data-id="' + esc(key) + '">' + esc(title) + "</summary>" + body + "</details>" : ""; }
+  function teamPageLinks(g) {
+    return '<p class="team-links">' + [g.away, g.home].map(function (t) { return '<button type="button" class="text-link" data-act="team" data-k="' + g.sport + '" data-id="' + esc(t.abbr) + '">' + esc(nick(g.sport, t)) + " page</button>"; }).join("") + "</p>";
+  }
+  // Each side's strength against what the other side allows, by league rank (model/matchup.py). 1 is best.
+  function versusBlock(g) {
+    var m = g.matchup; if (!m || !num(m.of) || !m.of) return "";
+    var third = function (r) { return !num(r) ? "" : r <= m.of / 3 ? "top" : r > m.of * 2 / 3 ? "low" : "mid"; }, rank = function (r) { return '<b class="vs-rank ' + third(r) + '">#' + r + "</b>"; };
+    var verdict = function (t, o, d) { var gap = (d - o) / m.of; return gap >= .25 ? ["good", "Good spot for " + t.abbr] : gap <= -.25 ? ["bad", "Tough spot for " + t.abbr] : ["", "Even"]; };
+    var card = function (t, other, rows) {
+      return (rows || []).length ? '<section class="analysis-card vs-card"><div class="vs-head"><h3>' + esc(g.sport === "nhl" || isSoccer(g.sport) ? "When " + nick(g.sport, t) + " attack" : "When " + nick(g.sport, t) + " have the ball") + '</h3></div><div class="vs-cols"><span>' + esc(t.abbr) + " offense</span><span></span><span>" + esc(other.abbr) + " defense</span></div>" + rows.map(function (x) {
+        var v = verdict(t, x[1], x[2]); return '<div class="vs-row">' + rank(x[1]) + "<span>" + esc(x[0]) + '<small class="' + v[0] + '">' + esc(v[1]) + "</small></span>" + rank(x[2]) + "</div>";
+      }).join("") + "</section>" : "";
+    };
+    var more = (m.more || []).length ? foldIn("versus:" + gameKey(g), "More numbers", '<table class="data vs-more"><thead><tr><th></th><th>' + esc(g.away.abbr) + "</th><th>" + esc(g.home.abbr) + "</th></tr></thead><tbody>" + m.more.map(function (x) {
+      var c = function (v, r) { return "<td>" + esc(v) + (num(r) ? '<small class="' + third(r) + '">#' + r + "</small>" : "") + "</td>"; }; return '<tr><th scope="row">' + esc(x[0]) + "</th>" + c(x[1], x[2]) + c(x[3], x[4]) + "</tr>";
+    }).join("") + "</tbody></table>") : "";
+    return '<p class="muted small vs-note">Ranks out of ' + m.of + ", 1 is best. " + esc(m.note || "") + "</p>" + card(g.away, g.home, m.away) + card(g.home, g.away, m.home) + more;
+  }
+  // Kept for games under way: the score against our number.
+  function analyzer(g) { return scoreNow(g) ? '<section class="analyzer" aria-label="Live">' + safely("Live tracker", function () { return liveTracker(g, false); }) + "</section>" : ""; }
 
   // ----- Slate pulse -----
   function pulseBlock() {
@@ -4422,29 +4364,6 @@
     }
     return "";
   }
-  function liGameDetail(g) {
-    var x = liGame(g);
-    if (!x || !x.explanations) return "";
-    var moved = ["spread", "total", "moneyline"].filter(function (k) { return x.explanations[k] && x.explanations[k].moved; });
-    if (!moved.length) return "";
-    var anyEarly = moved.some(function (k) { return !!x.explanations[k].early_timing; });
-    var extraBlocks = moved.map(function (k) {
-      var e = x.explanations[k], lbl = { spread: "Spread", total: "Total", moneyline: "Win chance" }[k];
-      var extraReasons = (e.reasons || []).slice(1);
-      var notes = (e.market_notes || []).concat(e.context || []);
-      if (!extraReasons.length && !notes.length) return "";
-      return '<div class="li-detail-item"><p><b>' + esc(lbl) + " — book &amp; other context</b></p>" +
-        liList(extraReasons) + liList(notes) + "</div>";
-    }).filter(Boolean).join("");
-    return '<div class="li-why li-detail"><h4>Why these lines may have moved</h4><p class="muted small">Possible reasons, not proven causes.' +
-      (anyEarly ? " Some reports predate saved line history (opening time unknown)." : "") + "</p>" +
-      moved.map(function (k) {
-        var e = x.explanations[k], lbl = { spread: "Spread", total: "Total", moneyline: "Win chance" }[k];
-        var rng = liMoveRange(g, k, e);
-        return "<p><b>" + esc(lbl) + (rng ? " (" + esc(rng) + ")" : "") + ":</b> " + esc(liShort(g, k)) + "</p>";
-      }).join("") +
-      (extraBlocks ? liMore("li-detail:" + gameKey(g), "More movement details", extraBlocks) : "") + "</div>";
-  }
   function liTierNum(f) {
     if (num(f && f.tier) && f.tier >= 1 && f.tier <= 5) return Math.round(f.tier);
     var lvl = String((f && f.level) || "").toLowerCase();
@@ -4612,10 +4531,7 @@
   function intradayChart(g) {
     var kind = state.lineKind[gameKey(g)] === "total" ? "total" : "spread";
     var s = lineSeries(g, kind), pts = s.pts;
-    var toggle = '<div class="seg" role="group" aria-label="Line chart market">' + [["spread", "Spread"], ["total", "Total"]].map(function (x) {
-      return '<button type="button" data-act="line-kind" data-id="' + esc(gameKey(g)) + '" data-k="' + x[0] + '" aria-pressed="' + (kind === x[0]) + '">' + x[1] + "</button>";
-    }).join("") + "</div>";
-    var head = '<div class="analysis-heading"><h3>Line movement today</h3>' + toggle + "</div>";
+    var head = '<div class="analysis-heading"><h3>Line movement today</h3></div>';
     if (!pts.length && s.open == null) return '<section class="analysis-card intraday">' + head + '<p class="muted small">No saved ' + kind + ' lines for this game yet.</p>' + liWhy(g, "moneyline", false) + "</section>";
     var first = s.open != null ? s.open : pts.length ? pts[0].v : null;
     var last = pts.length ? pts[pts.length - 1].v : s.open;
@@ -4683,7 +4599,7 @@
     return { text: w + "-" + l + (t ? "-" + t : ""), v: (w + t * 0.5) / last.length, n: last.length };
   }
 
-  function soccerBreakdown(g) {
+  function soccerThreeWay(g) {
     var a = g.away || {}, h = g.home || {}, p = g.proj || {}, sc = g.soccer || {};
     var ml = (g.markets || []).filter(function (m) { return m.market === "moneyline"; })[0];
     var cons = (ml && ml.consensus) || {};
@@ -4693,9 +4609,9 @@
     var pd = num(p.draw_prob) ? p.draw_prob : null;
     var pb = num(p.home_win_prob) ? p.home_win_prob : null;
 
-    var probTable = '<div class="sc-3way-card"><div class="sc-3way-head"><h4>3-Way Win / Draw / Win</h4>' +
-      (num(p.away_score) && num(p.home_score) ? '<span class="muted small">Projected xG: ' + esc(a.abbr) + " " + fixed(p.away_score, 2) + " – " + fixed(p.home_score, 2) + " " + esc(h.abbr) + " (" + fixed(p.total, 2) + " goals)</span>" : "") +
-      '</div><table class="data sc-3way-table"><thead><tr><th>Outcome</th><th>Russdex</th><th>Books Fair</th><th>Best Odds</th></tr></thead><tbody>' +
+    var probTable = '<div class="sc-3way-card"><div class="sc-3way-head"><h4>Win, draw or win</h4>' +
+      (num(p.away_score) && num(p.home_score) ? '<span class="muted small">Projected goals: ' + esc(a.abbr) + " " + fixed(p.away_score, 2) + " – " + fixed(p.home_score, 2) + " " + esc(h.abbr) + " (" + fixed(p.total, 2) + " total)</span>" : "") +
+      '</div><table class="data sc-3way-table"><thead><tr><th>Outcome</th><th>Russdex</th><th>Books</th><th>Best price</th></tr></thead><tbody>' +
       [
         [esc(a.short_name || a.name || a.abbr) + " Win", pa, cons.fair_prob_a, bestMap[a.abbr]],
         ["Draw", pd, cons.fair_prob_draw, bestMap.DRAW],
@@ -4704,17 +4620,20 @@
         return "<tr><td><b>" + r[0] + "</b></td><td>" + pct(r[1], 1) + "</td><td>" + (num(r[2]) ? pct(r[2], 1) : "—") + "</td><td>" + (r[3] ? american(r[3].price) + ' <small class="muted">' + esc(r[3].book_display || r[3].book || "") + "</small>" : "—") + "</td></tr>";
       }).join("") + "</tbody></table></div>";
 
+    return probTable;
+  }
+  function soccerBreakdown(g) {
+    var a = g.away || {}, h = g.home || {}, sc = g.soccer || {};
     var rows = [
-      ["League", null, null, sc.league_name || sc.league_code || "Soccer", sc.league_name || sc.league_code || "Soccer"],
       ["Table rank", a.rank ? -a.rank : null, h.rank ? -h.rank : null, a.rank ? "#" + a.rank : "—", h.rank ? "#" + h.rank : "—"],
       ["Record (W-D-L)", a.points, h.points, a.record || "—", h.record || "—"],
       ["Points (PPG)", a.ppg, h.ppg, num(a.points) ? a.points + " (" + fixed(a.ppg, 2) + ")" : "—", num(h.points) ? h.points + " (" + fixed(h.ppg, 2) + ")" : "—"],
       ["Goals for / against", a.gd, h.gd, num(a.gp) && a.gp > 0 ? a.gf + " / " + a.ga + " (" + (a.gd > 0 ? "+" : "") + a.gd + ")" : "—", num(h.gp) && h.gp > 0 ? h.gf + " / " + h.ga + " (" + (h.gd > 0 ? "+" : "") + h.gd + ")" : "—"]
     ];
-    var formTable = '<div class="breakdown"><h4>Club form comparison</h4><table class="data"><thead><tr><th>Metric</th><th>' + esc(a.abbr) + "</th><th>" + esc(h.abbr) + "</th></tr></thead><tbody>" +
+    var formTable = '<div class="breakdown"><h4>Season so far</h4><table class="data"><thead><tr><th>Metric</th><th>' + esc(a.abbr) + "</th><th>" + esc(h.abbr) + "</th></tr></thead><tbody>" +
       rows.map(function (r) { return "<tr><td>" + esc(r[0]) + "</td><td>" + esc(r[3]) + "</td><td>" + esc(r[4]) + "</td></tr>"; }).join("") +
       "</tbody></table></div>";
-    return probTable + formTable;
+    return formTable;
   }
   function matchupBreakdown(g) {
     if (isUfc(g.sport)) return ufcTaleOfTape(g);
@@ -4780,10 +4699,10 @@
     var missing = [];
     if (!la || !lh) missing.push("game logs");
     if (!weather && (g.sport === "nfl" || g.sport === "ncaaf")) missing.push("weather");
-    return '<section class="analysis-card h2h"><div class="analysis-heading"><h3>Matchup breakdown</h3><span class="muted small">' + esc(g.away.abbr) + " vs " + esc(g.home.abbr) + "</span></div>" +
+    return '<section class="analysis-card h2h"><div class="analysis-heading"><h3>Season so far</h3><span class="muted small">' + esc(g.away.abbr) + " vs " + esc(g.home.abbr) + "</span></div>" +
       '<div class="h2h-head"><span>' + teamLink(g.sport, g.away.abbr, teamBadge(g.sport, g.away.abbr, true) + " <b>" + esc(g.away.abbr) + "</b>", "inline-team", true) + "</span><span>" + teamLink(g.sport, g.home.abbr, "<b>" + esc(g.home.abbr) + "</b> " + teamBadge(g.sport, g.home.abbr, true), "inline-team", true) + "</span></div>" +
       body + (weather ? '<p class="small h2h-weather">Weather: ' + esc(weather.text) + "</p>" : "") +
-      '<p class="muted small">Season stats from the published team file' + (la && lh ? ", recent form and rest from each team's game log" : "") + "." + (missing.length ? " Not published for this game: " + missing.join(", ") + "." : "") + "</p></section>";
+(missing.indexOf("game logs") >= 0 ? '<p class="muted small">Recent games aren\'t loaded for both teams.</p>' : "") + "</section>";
   }
 
   function scoreNow(g) {
@@ -4944,8 +4863,8 @@
       (list.length ? '<div class="bl-list">' + list.slice(0, all ? 200 : 12).map(function (x) { return bestLinesCard(x[0], x[1]); }).join("") + "</div>" + (list.length > 12 ? '<button type="button" class="btn" data-act="open" data-id="shopAll">' + (all ? "Show fewer" : "Show all " + list.length + " games") + "</button>" : "") : '<div class="empty">No prices on upcoming games right now.</div>') + "</section>";
   }
   function pulseToggle() {
-    var v = state.pulseView === "lines" ? "lines" : "story";
-    return '<div class="seg pulse-toggle" role="group" aria-label="Slate view">' + [["story", "Storylines"], ["lines", "Best Lines"]].map(function (x) {
+    var v = /^(lines|story)$/.test(state.pulseView) ? state.pulseView : "games";
+    return '<div class="seg pulse-toggle" role="group" aria-label="Slate view">' + [["games", "Games"], ["lines", "Best lines"], ["story", "Storylines"]].map(function (x) {
       return '<button type="button" data-act="pulse-view" data-k="' + x[0] + '" aria-pressed="' + (v === x[0]) + '">' + x[1] + "</button>";
     }).join("") + "</div>";
   }

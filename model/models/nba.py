@@ -323,8 +323,23 @@ class NBAEngine(ProjectionEngine):
                 "games": float(r["GamesPlayed"]),
             }
 
-        self._ratings = {"teams": teams, "lg_ortg": lg_ortg, "lg_pace": lg_pace}
+        box: dict[str, dict[str, float]] = {}
+        for _, r in df.iterrows():
+            v = lambda k: float(r[k]) if k in df.columns and pd.notna(r[k]) else float("nan")
+            shots, gp = max(v("FG2A") + v("FG3A"), 1), max(v("GamesPlayed"), 1)
+            box[str(r["TeamAbbreviation"]).upper()] = {"three": v("FG3M") / max(v("FG3A"), 1), "three_share": v("FG3A") / shots, "rim": v("AtRimFGM") / max(v("AtRimFGA"), 1), "rim_share": v("AtRimFGA") / shots, "second": v("SecondChancePoints") / gp, "tov": v("Turnovers") / gp}
+        self._ratings = {"teams": teams, "lg_ortg": lg_ortg, "lg_pace": lg_pace, "box": box}
         return self._ratings
+
+    def _matchup(self, home: str, away: str) -> dict | None:
+        import matchup
+        try:
+            teams = (self._ratings or {}).get("teams") or {}; box = (self._ratings or {}).get("box") or {}; c = lambda k: matchup.column(teams, k); b = lambda k: matchup.column(box, k); pct, one = lambda v: f"{v:.1%}", lambda v: f"{v:.1f}"
+            return matchup.build(home, away, [("Scoring", c("ortg"), c("drtg"))],
+                                 [("Points per 100 possessions", c("ortg"), True, one), ("Allowed per 100 possessions", c("drtg"), False, one), ("Three-point shooting", b("three"), True, pct), ("Shots that are threes", b("three_share"), None, pct), ("Shooting at the rim", b("rim"), True, pct),
+                                  ("Shots at the rim", b("rim_share"), None, pct), ("Second-chance points a game", b("second"), True, one), ("Turnovers a game", b("tov"), False, one), ("Pace (possessions a game)", c("pace"), None, one)], "Recent games count more in the first two.")
+        except Exception as e:      # an extra, never a reason to lose the projection
+            print(f"NBA matchup skipped: {type(e).__name__}"); return None
 
     def _rest_info(self, ab: str, game_date, is_home: bool, recent: dict[str, list[dict]]) -> tuple[float, dict]:
         dates = sorted({x["date"] for x in recent.get(ab, []) if x["date"] < game_date}, reverse=True)
@@ -569,6 +584,7 @@ class NBAEngine(ProjectionEngine):
             adjustments={
                 "method": method,
                 "how": how_lineup,
+                "matchup": self._matchup(h_ab, a_ab),
                 "nba_research": {"rotation": rotation_research, "travel": travel_research, "baseline_pace": game_pace,
                                  "player_split": player_split_research, "injury_split": injury_split_research,
                                  "baseline_injury_total": research_old_injury_total, "points_per_possession": (h_ortg_exp + a_ortg_exp)/100},

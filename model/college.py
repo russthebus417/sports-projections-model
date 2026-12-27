@@ -25,6 +25,7 @@ import college_outs as absences
 import college_rosters as rosters
 import dashboard
 import how
+import matchup
 from data import espn, http, multibook_free
 from data.types import MarketLine
 from models import college_rating as ratings
@@ -241,17 +242,33 @@ def hoops_rating(season: int, g: pd.DataFrame, today: str, begin: dict | None):
     """The fuller basketball rating. Raises if last season's ratings or this season's box scores can't be used."""
     prior = hoops.load_state()
     if prior["season"] != season - 1: raise RuntimeError("last season's basketball ratings aren't stored")
-    full = hoops.enrich(g, hoops.read_team_box(season)); share = full.loc[full["day"] < today, "pos"].notna().mean()
+    box = hoops.read_team_box(season); full = hoops.enrich(g, box); share = full.loc[full["day"] < today, "pos"].notna().mean()
     if share < .8: raise RuntimeError(f"box scores for only {share:.0%} of games")
     out = {}
     try: out = rosters.sat_out(season, g, today)
     except Exception as e: print(f"WARNING: basketball lineups not read: {e!r}")
-    r = hoops.HoopsRating(full, today, prior, begin, out); f = config.CACHE_DIR / f"hoops_level_{today}.json"
+    r = hoops.HoopsRating(full, today, prior, begin, out)
+    try: r.stats = hoops.season_stats(g, box, today)
+    except Exception as e: print(f"WARNING: no basketball season stats: {e!r}")
+    f = config.CACHE_DIR / f"hoops_level_{today}.json"
     try: r.level = json.loads(f.read_text())["level"]
     except (OSError, ValueError, KeyError):
         r.level = hoops.scoring_level(full, today, lambda day: hoops.HoopsRating(full, day, prior, begin)); f.parent.mkdir(parents=True, exist_ok=True); f.write_text(json.dumps({"level": r.level}))
     print(f"Basketball rating: box scores for {share:.0%} of games, {sum(map(len, out.values()))} rotation players sat their last game, totals running {r.level:+.1f}")
     return r
+
+
+def versus(sport: str, g: dict, r) -> dict | None:
+    """Strength against weakness for the Matchup tab."""
+    h, a = g["home"]["id"], g["away"]["id"]; few = ratings.SET[sport]["few"] / 2; teams = [t for t in r.m if t != ratings.OTHER and (r.games.get(t, 0) >= few or t in (h, a))]
+    try:
+        if hasattr(r, "O"):
+            s = {t: v for t, v in getattr(r, "stats", {}).items() if t in r.O}; c = lambda k: matchup.column(s, k); pct = lambda v: f"{v:.1%}"
+            return matchup.build(h, a, [("Scoring, adjusted for schedule", {t: r.O[t] for t in teams}, {t: r.D[t] for t in teams}, True, True), ("Shooting", c("shoot"), c("o_shoot")), ("Turnovers", c("tov"), c("o_tov"), False, True), ("Offensive rebounds", c("orb"), c("o_orb")), ("Getting to the line", c("line"), c("o_line"))],
+                                 [("Points per 100 possessions", {t: r.me + r.O[t] for t in teams}, True, lambda v: f"{v:.0f}"), ("Allowed per 100 possessions", {t: r.me - r.D[t] for t in teams}, False, lambda v: f"{v:.0f}"), ("Three-point shooting", c("three"), True, pct), ("Shots that are threes", c("three_share"), None, pct), ("Pace (possessions a game)", {t: r.mp + 2 * r.P[t] for t in teams}, None, lambda v: f"{v:.0f}")], "Only the scoring rows are adjusted for schedule.", 50)
+        return matchup.build(h, a, [("Scoring, adjusted for schedule", {t: r.t[t] + r.m[t] for t in teams}, {t: r.t[t] - r.m[t] for t in teams})], [("Overall rating", {t: r.m[t] for t in teams}, True, lambda v: f"{v:+.1f}")], "", 50)
+    except Exception as e:      # an extra, never a reason to lose the card
+        print(f"WARNING: no {sport} matchup: {e!r}"); return None
 
 
 def build(sport: str, g: dict, lines: list[MarketLine], odds_id, r: ratings.CollegeRating, old: dict | None, now: datetime, missing: list[dict] | None = None, histories: dict | None = None, use: dict | None = None) -> dict:
@@ -277,7 +294,7 @@ def build(sport: str, g: dict, lines: list[MarketLine], odds_id, r: ratings.Coll
     return {"sport": sport, "event_id": g["id"], "odds_id": odds_id, "model_version": getattr(r, "version", VERSIONS[sport]), "total_probability_order": "over_under", "football_venue": g.get("football_venue") if sport == "ncaaf" else None, "away": side(g["away"]), "home": side(g["home"]), "neutral": g["neutral"], "note": g["note"],
             "start_time_et": dashboard._fmt_start(g["start"].isoformat()), "start_utc": g["start"].isoformat(), "status": g["status"], "result": None,
             "data_quality_badge": "missing_odds" if not lines else "degraded" if few or limits else "good", "data_quality_reasons": ([f"only a few games to judge {' and '.join(few)} by"] if few else []) + limits,
-            "top_tier": "none", "markets": ms, "alerts": [], "suspects": [], "scenarios": [], "context_chips": [], "drivers": drivers(sport, g, r, missing, audit), "how": why, "injury_report": missing, "availability_adjustment": audit,
+            "top_tier": "none", "markets": ms, "alerts": [], "suspects": [], "scenarios": [], "context_chips": [], "drivers": drivers(sport, g, r, missing, audit), "how": why, "matchup": versus(sport, g, r), "injury_report": missing, "availability_adjustment": audit,
             "uncertainty": {"source": "sigma_prior", "margin_home": quantiles(pm, sd[0]), "total": quantiles(pt, sd[1]), "home_win_prob_ci80": None},
             "movement": {"spread_open": med("open_spread_home"), "spread_now": by["spread"]["line"], "total_open": med("open_total"), "total_now": by["total"]["line"]},
             "snapshot_captured_at": stamp, "model_weight": {"moneyline": 0, "spread": 0, "total": 0}, "line_history": history,

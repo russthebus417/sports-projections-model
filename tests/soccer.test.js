@@ -15,7 +15,7 @@ function loadApp() {
   vm.runInNewContext(
     src.replace(
       /\}\)\(\)\;\s*$/,
-      "globalThis.test={state,SPORTS,sportStyle,unitOf,matchupName,renderSlate,board,analyzer,renderStats,renderSoccerClub,rcData,gradeGame,behindNews,howBlock,howShort,gameDetail,gameSetting,asideRecord,ledger,playLog,strengthRecord,newStarters,narrative,laterCard,slateUpcoming,soccerLeagueStrip};})();"
+      "globalThis.test={state,SPORTS,sportStyle,unitOf,matchupName,renderSlate,board,analyzer,renderStats,renderSoccerClub,rcData,gradeGame,behindNews,howBlock,headsUp,versusBlock,gameDetail,gameSetting,asideRecord,ledger,playLog,strengthRecord,newStarters,laterCard,slateUpcoming,soccerLeagueStrip};})();"
     ),
     sandbox
   );
@@ -164,10 +164,10 @@ test("Soccer fixture card renders club crests, league pill, 3-way prob bar, and 
 test("Soccer Deep Dive renders 3-way Model vs Books table and club form comparison", () => {
   const m = sampleSoccerMatch(false, "EPL", "700101");
   t.state.data = { meta: { sports: ["soccer"] }, slate: [m], recent: [] };
-  const html = t.analyzer(m);
-  assert.ok(html.includes("3-Way Win / Draw / Win"));
-  assert.ok(html.includes("Projected xG"));
-  assert.ok(html.includes("Club form comparison"));
+  const tab = (k) => { t.state.gameTab["soccer:700101"] = k; return t.gameDetail(m, false, false); }, html = tab("main") + tab("stats"); t.state.gameTab = {};
+  assert.ok(html.includes("Win, draw or win"));
+  assert.ok(html.includes("Projected goals"));
+  assert.ok(html.includes("Season so far"));
   assert.ok(html.includes("DraftKings"));
   assert.ok(html.includes("+265"));
   assert.ok(!/\b(paper|bankroll|stake)\b/i.test(html));
@@ -236,6 +236,7 @@ test("later soccer matches wait in their own tab, and a line that ran past our n
   t.state.data = { meta: {}, slate: [m("later", 72)] }; t.state.sport = "all"; t.state.scope = "all";
   assert.equal(t.slateUpcoming().length, 0); t.state.sport = "soccer"; assert.equal(t.slateUpcoming().length, 1);
   const nfl = (margin) => ({ sport: "nfl", proj: { margin_home: margin }, movement: { spread_open: 6.5 }, markets: [{ market: "spread", consensus: { line: -2.5 } }] });
+  assert.match(t.headsUp(nfl(-3.4)), /Trust the line here.*moved 9 points/); assert.equal(t.headsUp(nfl(1.5)), "");
   assert.equal(t.behindNews(nfl(-3.4)), true); assert.equal(t.behindNews(nfl(1.5)), false); assert.equal(t.behindNews(nfl(6)), false);
 });
 
@@ -243,7 +244,6 @@ test("a switched quarterback says who, and how far our number moved", () => {
   const { t } = loadApp(), g = (d) => ({ sport: "nfl", home: { abbr: "ATL" }, away: { abbr: "TB" }, proj: { margin_home: -0.31 }, markets: [], drivers: [d] });
   t.state.data = { meta: {}, slate: [] };
   assert.equal(t.newStarters(g("ATL QB Daniel Jones expected to start, going by sportsbooks' player lines (-0.5 points)"))[0].text, "We switched to Daniel Jones at quarterback for ATL, because sportsbooks expect him to start. That moves our number 0.5 points toward TB, to TB by 0.3.");
-  assert.match(t.narrative(g("ATL QB Daniel Jones expected to start, going by sportsbooks' player lines (+1.0 points)")), /1\.0 points toward ATL/);
   assert.equal(t.newStarters(g("NE QB Tommy DeVito (Questionable: -1.2pts)")).length, 0);
 });
 
@@ -264,7 +264,7 @@ test("the breakdown adds up to our line, and never explains a different one", ()
   const row = (name) => t.howBlock(g).split("<li ").filter((x) => x.includes("<b>" + name))[0], side = (name) => row(name).split('class="how-side">').map((x) => /\+[\d.]+/.exec(x.split("how-what")[0]));
   assert.match(row("Quarterbacks"), /to-away.*◀.*TB <\/span>\+3\.5.*Baker &lt;b&gt;Mayfield against Daniel Jones\./); assert.match(row("Home field"), /to-home.*ATL <\/span>\+1\.9<i[^>]*>▶/); assert.match(row("Results this season"), /TB are 7-7, ATL are 5-9\./);
   assert.ok(side("Quarterbacks")[1] && !side("Quarterbacks")[2]); assert.ok(!side("Home field")[1] && side("Home field")[2]);
-  assert.match(flat, /Our number\|.*TB by 2\.9\|Sportsbooks\|.*TB by 3\.5/); assert.equal(t.howShort(g), "Biggest reasons for our number: quarterbacks (TB +3.5) and home field (ATL +1.9).");
+  assert.match(flat, /Our number\|.*TB by 2\.9\|Sportsbooks\|.*TB by 3\.5/);
   g.proj.margin_home = -1; assert.equal(t.howBlock(g), "");
 });
 
@@ -280,4 +280,16 @@ test("a game page has no test tables or model jargon", () => {
 test("soccer shows how we got our number in goals", () => {
   const { t } = loadApp(), g = { sport: "soccer", home: { abbr: "MAN" }, away: { abbr: "NFO" }, proj: { margin_home: 0.53 }, markets: [{ market: "spread", consensus: { line: -0.5 } }], how: { margin_home: 0.53, pieces: [["home", 0.41], ["chances", 0.12]], notes: {} } };
   const html = t.howBlock(g); assert.match(html, /how many goals/); assert.match(html, /Chances and goals/); assert.match(html, /MAN by 0\.53/); assert.match(html, /MAN by 0\.5</);
+});
+
+test("strength against weakness: ranks, plain verdicts, and nothing when we have none", () => {
+  const { t } = loadApp(), g = { sport: "nfl", event_id: "1", home: { abbr: "MIA", name: "Dolphins" }, away: { abbr: "LAC", name: "Chargers" }, matchup: { of: 32, away: [["Passing", 3, 30], ["Running", 15, 16]], home: [["Passing", 28, 4]], more: [["Plays <b>a game", "60", null, "64", 2]], note: "Adjusted." } };
+  const html = t.versusBlock(g); assert.match(html, /When Chargers have the ball.*#3<.*Good spot for LAC.*#30<.*Even.*When Dolphins have the ball.*Tough spot for MIA/); assert.match(html, /Ranks out of 32, 1 is best/); assert.match(html, /Plays &lt;b&gt;a game/); assert.equal(t.versusBlock({ ...g, matchup: null }), "");
+});
+test("no section shows up in two tabs of a game", () => {
+  const { t } = loadApp(), q = { q05: -20, q25: -8, q50: 1, q75: 9, q95: 21 }, side = (l) => ({ line: l, price: -110 }), book = (n, l) => ({ book: n, a: side(-l), b: side(l) });
+  const g = { sport: "nfl", event_id: "1", start_utc: "2099-01-01T18:00:00Z", home: { abbr: "ATL", name: "Falcons" }, away: { abbr: "TB", name: "Buccaneers" }, proj: { margin_home: -2.91, total: 44, away_score: 23.5, home_score: 20.5, home_win_prob: 0.41 }, uncertainty: { margin_home: q, total: { q05: 25, q25: 36, q50: 44, q75: 52, q95: 64 } }, drivers: [], injury_report: [{ team: "TB", player: "A B", status: "Out", position: "WR" }], movement: { spread_open: 1 }, matchup: { of: 32, away: [["Passing", 3, 30]], home: [["Passing", 28, 4]], more: [] },
+    markets: [{ market: "spread", side_labels: { a: "TB", b: "ATL" }, model: {}, consensus: { line: 3.5 }, books: [book("X", 3.5), book("Y", 3)] }], how: { margin_home: -2.91, pieces: [["qb", -2.91]], notes: {} } };
+  const heads = ["main", "stats", "books"].map((k) => { t.state.gameTab["nfl:1"] = k; return [...t.gameDetail(g, false, false).matchAll(/<h3[^>]*>(.*?)<\/h3>/g)].map((x) => x[1]); });
+  assert.ok(heads.every((h) => h.length)); const all = heads.flat(); assert.equal(new Set(all).size, all.length, all.join(" | "));
 });

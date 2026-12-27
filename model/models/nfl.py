@@ -382,6 +382,17 @@ class NFLEngine(ProjectionEngine):
                          notes={"qb": {"home": label(game.home.abbr), "away": label(game.away.abbr)}})
         return None if out is None else (out + other[a_nf] - other[h_nf], who)
 
+    @staticmethod
+    def _matchup(teams: dict, home: str, away: str) -> dict | None:
+        import matchup
+        try:
+            style = {t: r["style"] for t, r in teams.items()}; s = lambda k: matchup.column(style, k); c = lambda k: matchup.column(teams, k)
+            return matchup.build(home, away, [("Passing", s("off_pass"), s("def_pass")), ("Running", s("off_rush"), s("def_rush")), ("Moving the ball steadily", c("off_sr"), c("def_sr"))],
+                                 [("Successful plays", c("off_sr"), True, lambda v: f"{v:.0%}"), ("Successful plays allowed", c("def_sr"), False, lambda v: f"{v:.0%}"), ("How often they pass", s("pass_share"), None, lambda v: f"{v:.0%}"), ("Plays a game", c("plays_off"), None, lambda v: f"{v:.0f}")],
+                                 "Adjusted for opponents. Recent games count more.")
+        except Exception as e:      # an extra, never a reason to lose the projection
+            print(f"NFL matchup skipped: {type(e).__name__}"); return None
+
     def _rest_delta(self, home_nf: str, away_nf: str, week: int | None) -> tuple[float, dict]:
         """Look up rest days from nflverse schedule and return (home_margin_delta, detail)."""
         g = self._get_games()
@@ -646,6 +657,7 @@ class NFLEngine(ProjectionEngine):
                 "hfa": hfa,
                 "margin_source": "rating" if newer else "play_by_play",
                 "how": how_parts or None,
+                "matchup": self._matchup(ratings["teams"], h_nf, a_nf),
                 "internal_weight_research": weight_research,
                 "home_injury_details": h_det, "away_injury_details": a_det,
                 "rest": rest_info,

@@ -2,7 +2,7 @@
 const assert=require("node:assert/strict"),fs=require("node:fs"),vm=require("node:vm"),path=require("node:path");
 const source=fs.readFileSync(path.join(__dirname,"../app.js"),"utf8");
 const sandbox={document:{readyState:"loading",addEventListener(){}},console,Date,Intl};
-vm.runInNewContext(source.replace(/\}\)\(\);\s*$/, "globalThis.test = {state,liRanked,liRankSection,liTeaser,renderMoves,companionClick,liWhy,liGameDetail,liLeanBox,intradayChart,movementChart,oddsGrid}; })();"),sandbox);
+vm.runInNewContext(source.replace(/\}\)\(\);\s*$/, "globalThis.test = {state,liRanked,liRankSection,liTeaser,renderMoves,companionClick,liWhy,liLeanBox,intradayChart,oddsGrid}; })();"),sandbox);
 const t=sandbox.test;
 const future=new Date(Date.now()+3*3600000).toISOString(), past=new Date(Date.now()-3600000).toISOString();
 function game(id,start){return {sport:"nba",event_id:id,away:{abbr:"AAA",name:"Away"},home:{abbr:"HHH",name:"Home"},start_utc:start,status:"STATUS_SCHEDULED",
@@ -44,12 +44,8 @@ t.state.liMarket="all";
 const whyHtml=t.liWhy(a,"spread",true);
 assert.match(whyHtml,/AAA is missing Star Guard/);
 assert.match(whyHtml,/Some reports predate saved line history/);
-const detailHtml=t.liGameDetail(a);
-assert.match(detailHtml,/Spread \(HHH -2 → HHH -3\):/);
-assert.equal((detailHtml.match(/AAA is missing Star Guard/g)||[]).length,1);
 assert.match(t.intradayChart(a),/Why this line may have moved/);
-assert.match(t.movementChart(a),/Why this line may have moved/);
-assert.match(t.oddsGrid(a),/Why these lines may have moved/);
+assert.doesNotMatch(t.oddsGrid(a),/may have moved/);      // it has one home: the Odds tab
 assert.equal(t.liWhy(b,"total",false),"");
 // Totals use the same prominent callout; team logos load eagerly and retain an abbreviation fallback.
 {

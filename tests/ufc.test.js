@@ -15,7 +15,7 @@ const sandbox = {
 vm.runInNewContext(
   source.replace(
     /\}\)\(\)\;\s*$/,
-    "globalThis.test={state,SPORTS,sportStyle,sportTag,unitOf,matchupName,board,ufcBoardRow,analyzer,ufcTaleOfTape,ufcWhatIf,renderUfcFighter,renderStats,rcData,rcStats,gradeGame};})();"
+    "globalThis.test={state,SPORTS,sportStyle,sportTag,unitOf,matchupName,board,ufcBoardRow,analyzer,gameDetail,ufcTaleOfTape,ufcWhatIf,renderUfcFighter,renderStats,rcData,rcStats,gradeGame};})();"
   ),
   sandbox
 );
@@ -107,7 +107,7 @@ test("UFC fight card renders headshots, records, win prob bar, and omits spreads
 test("UFC Deep Dive renders Tale of the Tape, moneyline shopper, and What-If without spread slider", () => {
   const bout = sampleUfcBout(false);
   t.state.data = { meta: { sports: ["ufc"] }, slate: [bout], recent: [] };
-  const html = t.analyzer(bout);
+  const key = "ufc:" + bout.event_id, tab = (k) => { t.state.gameTab[key] = k; return t.gameDetail(bout, false, false); }, html = tab("stats") + tab("books"); t.state.gameTab = {};
   assert.ok(html.includes("Tale of the tape"));
   assert.ok(html.includes("Sig. strikes / min"));
   assert.ok(html.includes("5.46"));
