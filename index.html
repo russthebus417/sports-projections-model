@@ -3,24 +3,23 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<meta name="theme-color" content="#e8edef" media="(prefers-color-scheme: light)">
-<meta name="theme-color" content="#0e1619" media="(prefers-color-scheme: dark)">
+<meta name="theme-color" content="#050a1c">
 <meta name="description" content="Tested plays, projections, odds and results for the NFL, NBA, NHL, MLB, NCAAF, NCAAB and UFC.">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="mobile-web-app-capable" content="yes">
-<meta name="apple-mobile-web-app-status-bar-style" content="default">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <meta name="apple-mobile-web-app-title" content="The Russdex">
 <title>The Russdex</title>
-<link rel="manifest" href="./manifest.json?v=grok-ui-13">
-<link rel="icon" href="./icon-96.png?v=grok-ui-13" type="image/png" sizes="96x96">
-<link rel="apple-touch-icon" href="./apple-touch-icon.png?v=grok-ui-13">
+<link rel="manifest" href="./manifest.json?v=grok-ui-14">
+<link rel="icon" href="./icon-96.png?v=grok-ui-14" type="image/png" sizes="96x96">
+<link rel="apple-touch-icon" href="./apple-touch-icon.png?v=grok-ui-14">
 <link rel="preload" href="./fonts/archivo.woff" as="font" type="font/woff" crossorigin>
-<link rel="stylesheet" href="./styles.css?v=grok-ui-13">
+<link rel="stylesheet" href="./styles.css?v=grok-ui-14">
 </head>
 <body>
 <header class="topbar">
   <div class="brand">
-    <img src="./icon-96.png?v=grok-ui-13" alt="" width="32" height="32">
+    <img src="./icon-192.png?v=grok-ui-14" alt="" width="52" height="52">
     <div>
       <h1>The Russdex</h1>
       <div class="sub" id="updated">Loading data…</div>
@@ -30,6 +29,7 @@
     <button id="refreshBtn" type="button" aria-label="Get the latest scores, odds and props">Refresh</button>
   </div>
 </header>
+<div id="linesTicker" class="lines-ticker" role="region" aria-label="Current betting lines" hidden></div>
 
 <nav class="tabs" aria-label="Views">
   <button class="tab active" data-view="slate" type="button"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6h16v4a2 2 0 0 0 0 4v4H4v-4a2 2 0 0 0 0-4z"/><path d="M14 6v12" stroke-dasharray="2 2.6"/></svg>Today</button>
@@ -43,7 +43,7 @@
 </main>
 
 <noscript><p style="padding:16px">This app needs JavaScript to show the projections.</p></noscript>
-<script src="./app.js?v=grok-ui-13"></script>
+<script src="./app.js?v=grok-ui-14"></script>
 </body>
 </html>
 

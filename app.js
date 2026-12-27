@@ -958,13 +958,14 @@
     } else {
       cells = live ? (g.now ? pair(g.now.a, g.now.h, "score" + (g.now.h > g.now.a ? " second" : g.now.h < g.now.a ? " first" : "")) : pair("–", "–", "score")) + pair(esc(favLine(g, n.line)), lineFmt(n.tline)) : pair(esc(favLine(g, num(n.margin) ? -n.margin : null)), halfPoint(n.total), "model-main") + pair(esc(favLine(g, n.line)), lineFmt(n.tline), "us");
     }
-    return '<article class="row' + (open ? " open" : "") + (live ? " live" : "") + '" data-game="' + esc(id) + '"><button class="row-main" type="button" data-act="toggle" data-id="' + esc(id) + '" aria-expanded="' + open + '"><span class="row-time"><b>' + esc(time) + "</b>" + sportLabel(g.sport) + (count ? '<em>' + count + (count === 1 ? " play" : " plays") + "</em>" : "") + '</span><span class="row-teams">' + [g.away, g.home].map(function (t) { return "<span>" + teamLink(g.sport, t.abbr, teamBadge(g.sport, t.abbr, true) + (t.rank ? '<i class="rank" aria-label="Ranked ' + esc(t.rank) + '">' + esc(t.rank) + "</i>" : "") + "<b>" + esc(nick(g.sport, t)) + "</b>", "row-team") + "</span>"; }).join("") + "</span>" + cells + "</button>" + (open ? gameDetail(g, ended, live) + safely("Deep dive", function () { return analyzer(g); }) : "") + (open ? "" : safely("Preview", function () { return previewStrip(g); })) + (open || !(live || ended) ? "" : safely("Live tracker", function () { return liveTracker(g, true); })) + "</article>";
+    return '<article class="row' + (open ? " open" : "") + (live ? " live" : "") + '" data-game="' + esc(id) + '"><button class="row-main" type="button" data-act="toggle" data-id="' + esc(id) + '" aria-expanded="' + open + '"><span class="row-time"><b>' + esc(time) + "</b>" + sportLabel(g.sport) + (count ? '<em>' + count + (count === 1 ? " play" : " plays") + "</em>" : "") + '</span><span class="row-teams">' + [g.away, g.home].map(function (t) { return "<span>" + teamLink(g.sport, t.abbr, matchLogo(g, t, "row-logo") + (t.rank ? '<i class="rank" aria-label="Ranked ' + esc(t.rank) + '">' + esc(t.rank) + "</i>" : "") + "<b>" + esc(nick(g.sport, t)) + "</b>", "row-team") + "</span>"; }).join("") + "</span>" + cells + "</button>" + (open ? gameDetail(g, ended, live) + safely("Deep dive", function () { return analyzer(g); }) : "") + (open ? "" : safely("Preview", function () { return previewStrip(g); })) + (open || !(live || ended) ? "" : safely("Live tracker", function () { return liveTracker(g, true); })) + "</article>";
   }
   function clubCrest(t, large) {
     var name = (t && (t.name || t.abbr)) || "?";
     var abbr = (t && t.abbr) || name.slice(0, 3).toUpperCase();
     var cls = "club-crest" + (large ? " lg" : "");
     var url = t && t.logo && /^https:\/\/a\.espncdn\.com\//i.test(t.logo) ? t.logo : "";
+    if (!url && t && t.team_id && /^\d+$/.test(String(t.team_id))) url = "https://a.espncdn.com/i/teamlogos/soccer/500/" + t.team_id + ".png";
     var fallback = '<span class="' + cls + ' club-fallback" aria-hidden="true">' + esc(abbr.slice(0, 3)) + "</span>";
     if (!url) return fallback;
     return '<span class="media-icon ' + cls + '" aria-hidden="true">' + fallback + '<img class="own-img" src="' + esc(url) + '" alt="" loading="lazy" decoding="async" referrerpolicy="no-referrer" onload="this.classList.add(\'ok\')" onerror="this.remove()"></span>';
@@ -1102,7 +1103,10 @@
     } else if (cur === "players") html = done ? propResultsBlock(g) : propsBlock(g);
     else if (cur === "books") html = '<div class="market-cards">' + marketCards(g) + "</div>";
     else html = matchup(g) + detailBlock(g);
-    return '<div class="row-detail">' + (tabs.length > 1 ? '<div class="subtabs" role="group" aria-label="Game detail">' + tabs.map(function (t) { return '<button type="button" data-act="game-tab" data-id="' + esc(id) + '" data-k="' + t[0] + '" aria-pressed="' + (t[0] === cur) + '">' + t[1] + "</button>"; }).join("") +
+    return '<div class="row-detail"><div class="detail-matchup">' +
+      '<span>' + matchLogo(g, g.away, "detail-logo") + '<b>' + esc(matchName(g, g.away)) + '</b></span>' +
+      '<small>' + (isUfc(g.sport) ? "VS" : "@") + '</small>' +
+      '<span>' + matchLogo(g, g.home, "detail-logo") + '<b>' + esc(matchName(g, g.home)) + '</b></span></div>' + (tabs.length > 1 ? '<div class="subtabs" role="group" aria-label="Game detail">' + tabs.map(function (t) { return '<button type="button" data-act="game-tab" data-id="' + esc(id) + '" data-k="' + t[0] + '" aria-pressed="' + (t[0] === cur) + '">' + t[1] + "</button>"; }).join("") +
       (past ? "" : '<button class="save-game" data-act="save" data-id="' + esc(id) + '" aria-pressed="' + saved + '" aria-label="' + (saved ? "Unsave " : "Save ") + esc(g.away.abbr + " at " + g.home.abbr) + '" type="button">' + (saved ? "★" : "☆") + "</button>") + "</div>" : "") + html + "</div>";
   }
   // Plays we made on this game once it has started: props and better prices, with results when they're in.
@@ -1579,6 +1583,44 @@
   // Returns true when it handled the action.
   function companionClick(act, t) {
     var k = t.getAttribute("data-k"), id = t.getAttribute("data-id");
+    if (act === "ticker-toggle") {
+      tickerPaused = !tickerPaused;
+      var ticker = $("#linesTicker");
+      if (ticker) ticker.classList.toggle("paused", tickerPaused);
+      t.setAttribute("aria-pressed", String(tickerPaused));
+      t.setAttribute("aria-label", (tickerPaused ? "Resume" : "Pause") + " scrolling lines");
+      t.textContent = tickerPaused ? "▶" : "Ⅱ";
+      return true;
+    }
+    if (act === "russdex-open") {
+      var target = gameFor(id);
+      if (!target) return true;
+      function findRow() {
+        return Array.prototype.slice.call(document.querySelectorAll("#app [data-game]")).filter(function (el) { return el.getAttribute("data-game") === id; })[0];
+      }
+      state.open[id] = true;
+      state.gameTab[id] = "main";
+      if (state.view !== "slate") {
+        state.sport = target.sport;
+        state.scope = "all";
+        state.soccerLeague = "all";
+        setView("slate");
+      } else render();
+      var targetRow = findRow();
+      if (!targetRow) {
+        state.sport = target.sport;
+        state.scope = "all";
+        state.soccerLeague = "all";
+        render();
+        targetRow = findRow();
+      }
+      if (!targetRow && COLLEGE[target.sport]) {
+        var more = document.querySelector('#app .more-games [data-act="open"]');
+        if (more) { state.open[more.getAttribute("data-id")] = true; render(); targetRow = findRow(); }
+      }
+      if (targetRow && targetRow.scrollIntoView) targetRow.scrollIntoView({ block: "start", behavior: reducedMotion() ? "auto" : "smooth" });
+      return true;
+    }
     if (act === "view") { setView(t.getAttribute("data-v")); return true; }
     if (act === "more") { state.open["m:" + id] = !state.open["m:" + id]; return true; }
     if (act === "log-tab") { state.logTab = k; state.open.donelist = false; render(); return true; }
@@ -1660,7 +1702,7 @@
     var name = (f && (f.name || f.abbr)) || "TBD", parts = String(name).trim().split(/\s+/);
     var ini = ((parts[0] || "")[0] || "") + ((parts[parts.length - 1] || "")[0] || "");
     var url = f && f.headshot && /^https:\/\//.test(String(f.headshot)) ? f.headshot : "";
-    return '<span class="fighter-ava' + (large ? " lg" : "") + '" aria-hidden="true">' + esc(ini.toUpperCase()) + (url ? '<img src="' + esc(url) + '" alt="" loading="lazy" decoding="async" onerror="this.remove()">' : "") + "</span>";
+    return '<span class="fighter-ava' + (large ? " lg" : "") + '" aria-hidden="true">' + esc(ini.toUpperCase()) + (url ? '<img src="' + esc(url) + '" alt="" loading="lazy" decoding="async" onload="this.parentElement.classList.add(\'fighter-ready\')" onerror="this.parentElement.classList.remove(\'fighter-ready\');this.remove()">' : "") + "</span>";
   }
   // Images the site owner uploads to /images replace the badges. One request lists the folder.
   var IMAGE_LIST = "https://api.github.com/repos/russthebus417/sports-projections-model/git/trees/main?recursive=1";
@@ -1703,8 +1745,45 @@
   function remoteImage(url,cls) {
     return url && !mediaFailed[url] ? '<img class="' + cls + '" src="' + esc(url) + '" alt="" loading="lazy" decoding="async" referrerpolicy="no-referrer">' : "";
   }
+  // ESPN college team IDs, matched to published college teams by name or unique abbreviation.
+  var COLLEGE_LOGO_IDS = (function () {
+    var packed = {
+    ncaaf: "AFA:2005 AKR:2006 ALA:333 APP:2026 ARIZ:12 ARK:8 ARMY:349 ARST:2032 ASU:9 AUB:2 BALL:2050 BAY:239 BC:103 BGSU:189 BOIS:68 BUFF:2084 BYU:252 CAL:25 CCU:324 CIN:2132 CLEM:228 CLT:2429 CMU:2117 COLO:38 CONN:41 CSU:36 DEL:48 DUKE:150 ECU:151 EMU:2199 FAU:2226 FIU:2229 FLA:57 FRES:278 FSU:52 GASO:290 GAST:2247 GT:59 HAW:62 HOU:248 ILL:356 IOWA:2294 ISU:66 IU:84 JMU:256 JXST:55 KENN:338 KENT:2309 KSU:2306 KU:2305 LIB:2335 LOU:97 LSU:99 LT:2348 M-OH:193 MASS:113 MD:120 MEM:235 MIA:2390 MICH:130 MINN:135 MISS:145 MIZ:142 MOST:2623 MRSH:276 MSST:344 MSU:127 MTSU:2393 NAVY:2426 NCSU:152 ND:87 NDSU:2449 NEB:158 NEV:2440 NIU:2459 NMSU:166 NU:77 ODU:295 OHIO:195 OKST:197 ORE:2483 ORST:204 OSU:194 OU:201 PITT:221 PSU:213 PUR:2509 RICE:242 RUTG:164 SAC:16 SC:2579 SDSU:21 SHSU:2534 SJSU:23 SMU:2567 STAN:24 SYR:183 TA&M:245 TCU:2628 TEM:218 TENN:2633 TEX:251 TLSA:202 TOL:2649 TROY:2653 TTU:2641 TULN:2655 TXST:326 UAB:5 UCF:2116 UCLA:26 UGA:61 UK:96 UL:309 ULM:2433 UNC:153 UNLV:2439 UNM:167 UNT:249 USA:6 USC:30 USF:58 USM:2572 USU:328 UTAH:254 UTEP:2638 UTSA:2636 UVA:258 VAN:238 VT:259 WAKE:154 WASH:264 WIS:275 WKU:98 WMU:2711 WSU:265 WVU:277 WYO:2751",
+    ncaab: "AAMU:2010 ACU:2000 AF:2005 AKR:2006 ALA:333 ALCN:2016 ALST:2011 AMCC:357 AMER:44 APP:2026 APSU:2046 ARIZ:12 ARK:8 ARMY:349 ARST:2032 ASU:9 AUB:2 BALL:2050 BAY:239 BC:103 BCU:2065 BEL:2057 BELL:91 BGSU:189 BING:2066 BOIS:68 BRAD:71 BRWN:225 BRY:2803 BTLR:2086 BU:104 BUCK:2083 BUF:2084 BYU:252 CAL:25 CAM:2097 CAN:2099 CARK:2110 CBU:2856 CCSU:2115 CCU:324 CHSO:2127 CHST:2130 CIN:2132 CIT:2643 CLE:325 CLEM:228 CLT:2429 CMU:2117 COFC:232 COLG:2142 COLO:38 COLU:171 CONN:41 COPP:2154 COR:172 CP:13 CREI:156 CSU:36 CSUB:2934 CSUF:2239 CSUN:2463 DART:159 DAV:2166 DAY:2168 DEL:48 DEN:2172 DEP:305 DETM:2174 DREX:2182 DRKE:2181 DSU:2169 DUKE:150 DUQ:2184 ECU:151 EIU:2197 EKU:2198 ELON:2210 EMU:2199 ETAM:2837 ETSU:2193 EVAN:339 EWU:331 FAIR:2217 FAMU:50 FAU:2226 FDU:161 FGCU:526 FIU:2229 FLA:57 FOR:2230 FRES:278 FSU:52 FUR:231 GASO:290 GAST:2247 GB:2739 GCU:2253 GMU:2244 GONZ:2250 GRAM:2755 GT:59 GTWN:46 GW:45 GWEB:2241 HALL:2550 HAMP:2261 HARV:108 HAW:62 HC:107 HCU:2277 HOF:2275 HOU:248 HOW:47 HPU:2272 IDHO:70 IDST:304 ILL:356 ILST:2287 INST:282 IONA:314 IOWA:2294 ISU:66 IU:84 IUIN:85 JAX:294 JKST:2296 JMU:256 JOES:2603 JXST:55 KC:140 KENN:338 KENT:2309 KSU:2306 KU:2305 L-MD:2352 LAF:322 LAM:2320 LAS:2325 LBSU:299 LEH:2329 LEM:2330 LIB:2335 LIN:2815 LIP:288 LIU:112358 LMU:2351 LONG:2344 LOU:97 LR:2031 LSU:99 LT:2348 LUC:2350 M-OH:193 MAN:2363 MARQ:269 MASS:113 MCN:2377 MD:120 ME:311 MEM:235 MER:2382 MERC:2385 MIA:2390 MICH:130 MILW:270 MINN:135 MISS:145 MIZ:142 MONM:2405 MONT:149 MORE:2413 MORG:2415 MOST:2623 MRMK:2771 MRSH:276 MRST:2368 MSM:116 MSST:344 MSU:127 MTST:147 MTSU:2393 MUR:93 MVSU:2400 NAU:2464 NAVY:2426 NCAT:2448 NCCU:2428 NCSU:152 ND:87 NDSU:2449 NE:111 NEB:158 NEV:2440 NHVN:2441 NIA:315 NICH:2447 NIU:2459 NJIT:2885 NKU:94 NMSU:166 NOLA:2443 NORF:2450 NU:77 NWST:2466 OAK:2473 ODU:295 OHIO:195 OKST:197 OMA:2437 ORE:2483 ORST:204 ORU:198 OSU:194 OU:201 PAC:279 PENN:219 PEPP:2492 PFW:2870 PITT:221 PORT:2501 PRES:2506 PRIN:163 PROV:2507 PRST:2502 PSU:213 PUR:2509 PV:2504 QUC:2511 QUIN:2514 RAD:2515 RGV:292 RICE:242 RICH:257 RID:2520 RMU:2523 RUTG:164 SAC:16 SAM:2535 SBU:179 SC:2579 SCST:2569 SCU:2541 SDAK:233 SDST:2571 SDSU:21 SEA:2547 SELA:2545 SEMO:2546 SF:2539 SFA:2617 SHSU:2534 SHU:2529 SIE:2561 SIU:79 SIUE:2565 SJSU:23 SJU:2599 SLU:139 SMC:2608 SMU:2567 SOU:2582 SPU:2612 STAN:24 STBK:2619 STET:56 STMN:2900 STO:284 SUU:253 SYR:183 TA&M:245 TAR:2627 TCU:2628 TEM:218 TENN:2633 TEX:251 TLSA:202 TNST:2634 TNTC:2635 TOL:2649 TOW:119 TROY:2653 TTU:2641 TULN:2655 TXSO:2640 TXST:326 UAB:5 UALB:399 UAPB:2029 UCD:302 UCF:2116 UCI:300 UCLA:26 UCR:27 UCSB:2540 UCSD:28 UGA:61 UIC:82 UIW:2916 UK:96 UL:309 ULM:2433 UMBC:2378 UMES:2379 UML:2349 UNA:2453 UNC:153 UNCA:2427 UNCG:2430 UNCO:2458 UNCW:350 UND:155 UNF:2454 UNH:160 UNI:2460 UNLV:2439 UNM:167 UNT:249 UPST:2908 URI:227 USA:6 USC:30 USD:301 USF:58 USI:88 USM:2572 USU:328 UTA:250 UTAH:254 UTC:236 UTEP:2638 UTM:2630 UTSA:2636 UTU:3101 UVA:258 UVM:261 UVU:3084 UWF:2697 VAL:2674 VAN:238 VCU:2670 VILL:222 VMI:2678 VT:259 W&M:2729 WAG:2681 WAKE:154 WASH:264 WCU:2717 WEB:2692 WGA:2698 WICH:2724 WIN:2737 WIS:275 WIU:2710 WKU:98 WMU:2711 WOF:2747 WRST:2750 WSU:265 WVU:277 WYO:2751 XAV:2752 YALE:43 YSU:2754"
+  }, out = {};
+    Object.keys(packed).forEach(function (sp) {
+      out[sp] = Object.create(null);
+      packed[sp].split(" ").forEach(function (pair) { var p = pair.split(":"); out[sp][p[0]] = p[1]; });
+    });
+    return out;
+  })();
+  function publishedTeamMedia(sport, abbr) {
+    var t = teamStats(sport, abbr);
+    if (t && (t.logo || t.headshot || t.team_id)) return t;
+    var all = games().concat((state.data || {}).recent || []);
+    for (var i = 0; i < all.length; i++) {
+      var g = all[i];
+      if (g.sport !== sport) continue;
+      if (g.away && g.away.abbr === abbr) return g.away;
+      if (g.home && g.home.abbr === abbr) return g.home;
+    }
+    return t || {};
+  }
+  function safeLogo(url) { return typeof url === "string" && /^https:\/\/a\.espncdn\.com\//i.test(url) ? url : ""; }
   function logoURL(sport, abbr) {
-    if (COLLEGE[sport] || !knownTeam(sport,abbr)) return "";
+    var a = String(abbr || "").toUpperCase();
+    if (isUfc(sport)) {
+      var f = publishedTeamMedia(sport, abbr);
+      return safeLogo(f.headshot);
+    }
+    if (isSoccer(sport) || COLLEGE[sport]) {
+      var t = publishedTeamMedia(sport, abbr), direct = safeLogo(t.logo);
+      if (direct) return direct;
+      var id = t.team_id || (COLLEGE[sport] && COLLEGE_LOGO_IDS[sport] && COLLEGE_LOGO_IDS[sport][a]);
+      if (id && /^\d+$/.test(String(id))) return "https://a.espncdn.com/i/teamlogos/" + (isSoccer(sport) ? "soccer" : "ncaa") + "/500/" + id + ".png";
+      return "";
+    }
+    if (!knownTeam(sport,abbr)) return "";
     return "https://a.espncdn.com/i/teamlogos/" + sport + "/500/" + mediaTeam(sport,abbr).toLowerCase() + ".png";
   }
   function teamBadge(sport, abbr, small) {
@@ -1768,6 +1847,7 @@
     }
   }
   function hydrateMedia() {
+    document.querySelectorAll(".fighter-ava img").forEach(function(img){if(img.complete && img.naturalWidth>0) img.parentElement.classList.add("fighter-ready");});
     document.querySelectorAll(".media-icon img").forEach(function(img){if(img.complete && img.naturalWidth>0) img.parentElement.classList.add("media-ready");});
     var seen = Object.create(null);
     document.querySelectorAll(".player-media[data-roster]").forEach(function(el){
@@ -1860,8 +1940,9 @@
     var tabs = ["all"].concat(sportList()).map(function (x) { return [x, "all", x === "all" ? "All" : sportLabel(x)]; });
     if (!plain || all.some(function (g) { return state.saved[gameKey(g)]; })) tabs.push(["all", "saved", "Saved"]);
     var n = plays(state.sport).length, html = pills(tabs.map(function (t) { return [t[2], 'data-act="game-filter" data-sport="' + t[0] + '" data-scope="' + t[1] + '"', state.sport === t[0] && state.scope === t[1]]; }));
-    html = safely("Watchlist", function () { return watchlistStrip(); }) + html;
     if (state.sport === "soccer") html += soccerLeagueStrip(all.filter(function (g) { return isSoccer(g.sport); }), state.soccerLeague, "soccer-league");
+    html += safely("Featured matchup", function () { return featuredMatchup(groups[0][1]); });
+    html += safely("Watchlist", function () { return watchlistStrip(); });
     if (plain) html += safely("Slate view toggle", function () { return pulseToggle(); });
     if (plain && state.pulseView === "lines") html += safely("Best lines", function () { return bestLinesBlock(); });
     else if (plain) html += safely("Slate pulse", function () { return pulseBlock(); });
@@ -2485,7 +2566,7 @@
     list.forEach(function (g) {
       var h = g.result.home_score, a = g.result.away_score;
       function team(t, score) {
-        return teamLink(g.sport, t.abbr, teamBadge(g.sport, t.abbr, true) + "<b>" + esc(t.abbr) + '</b><span class="rc-score">' + esc(score) + "</span>", "rc-team");
+        return teamLink(g.sport, t.abbr, matchLogo(g, t, "row-logo") + "<b>" + esc(t.abbr) + '</b><span class="rc-score">' + esc(score) + "</span>", "rc-team");
       }
       html += '<article class="rc-game"><div class="rc-game-head">' + sportTag(g.sport) + "<span>" + esc(formatET(g.start_utc)) + '</span><span class="rc-final">Final</span></div><div class="rc-teams">' + team(g.away, a) + '<span class="rc-at">at</span>' + team(g.home, h) + "</div>";
       html += '<table class="rc-table rc-game-table"><thead><tr><th scope="col">Market</th><th scope="col">Russdex</th><th scope="col">Books</th><th scope="col">Actual</th></tr></thead><tbody>';
@@ -2949,10 +3030,194 @@
     return html;
   }
 
+  // ----- Russdex featured matchup, lines ticker, and entrance effects -----
+  function matchLogo(g, t, size) {
+    if (!t) return "";
+    var sport = g.sport, inner;
+    if (isUfc(sport)) {
+      var known = teamStats(sport, t.abbr) || {};
+      inner = fighterAvatar(Object.assign({}, known, t, { headshot: t.headshot || known.headshot }), false);
+    } else if (isSoccer(sport)) {
+      var club = teamStats(sport, t.abbr) || {};
+      inner = clubCrest(Object.assign({}, club, t, { logo: t.logo || club.logo }), false);
+    } else {
+      inner = teamBadge(sport, t.abbr, false);
+    }
+    if (size === "feature-logo") inner = inner.replace(/loading="lazy"/g, 'loading="eager"');
+    return '<span class="match-logo ' + (size || "") + '" aria-hidden="true">' + inner + "</span>";
+  }
+  function matchName(g, t) {
+    if (isUfc(g.sport)) return String(t.name || t.abbr || "TBD");
+    if (isSoccer(g.sport)) return String(t.short_name || t.short || t.name || t.abbr || "");
+    return nick(g.sport, t);
+  }
+  function marketLines(g) {
+    var n = numbers(g), out = [];
+    if (!isUfc(g.sport) && !isSoccer(g.sport) && num(n.line)) out.push({ label: "Spread", value: favLine(g, n.line) });
+    if (!isUfc(g.sport) && num(n.tline)) out.push({ label: "Total", value: lineFmt(n.tline) });
+    var ml = marketOf(g, "moneyline"), best = ml.best || [];
+    if (isUfc(g.sport) || isSoccer(g.sport) || !out.length) {
+      var sides = isSoccer(g.sport) ? [g.away.abbr, "DRAW", g.home.abbr] : [g.away.abbr, g.home.abbr];
+      sides.forEach(function (side) {
+        var q = best.filter(function (b) { return b.side === side && num(b.price); })[0];
+        if (q) out.push({ label: side === "DRAW" ? "Draw" : side, value: american(q.price) });
+      });
+    }
+    return out;
+  }
+  function featuredGame(list) {
+    var upcoming = (list || []).filter(function (g) {
+      return g && g.away && g.home && upcomingOnly(g) && Date.parse(g.start_utc) > Date.now();
+    });
+    var today = etDay(Date.now());
+    var todays = upcoming.filter(function (g) { return etDay(g.start_utc) === today; });
+    var pool = todays.length ? todays : upcoming;
+    pool = pool.slice().sort(function (a, b) {
+      var ga = disagreeGap(a), gb = disagreeGap(b);
+      var va = num(ga) ? Math.abs(ga) : -1, vb = num(gb) ? Math.abs(gb) : -1;
+      return vb - va || Date.parse(a.start_utc) - Date.parse(b.start_utc);
+    });
+    return pool[0] || null;
+  }
+  function featuredMatchup(list) {
+    var g = featuredGame(list);
+    if (!g) return "";
+    var n = numbers(g), p = g.proj || {}, gap = disagreeGap(g);
+    var side = num(gap) ? (gap >= 0 ? "home" : "away") : (num(n.win) && n.win < .5 ? "away" : "home");
+    // Soccer is three-way: show the home win chance that the featured gap measures.
+    if (isSoccer(g.sport)) side = "home";
+    var chosen = g[side];
+    var rw = num(n.win) ? (side === "home" ? n.win : 1 - n.win) : null;
+    var mw = num(n.mwin) ? (side === "home" ? n.mwin : 1 - n.mwin) : null;
+    function competitor(t) {
+      return '<div class="feature-team">' + matchLogo(g, t, "feature-logo") +
+        '<strong>' + esc(matchName(g, t)) + '</strong>' +
+        (t.record ? '<small>' + esc(t.record) + '</small>' : '') + '</div>';
+    }
+    var lines = marketLines(g);
+    var projected = num(p.away_score) && num(p.home_score) && !isUfc(g.sport)
+      ? fixed(p.away_score, isSoccer(g.sport) || g.sport === "nhl" ? 1 : 0) + " – " + fixed(p.home_score, isSoccer(g.sport) || g.sport === "nhl" ? 1 : 0)
+      : "—";
+    var reason = num(gap) ? "Biggest Russdex vs market gap" : "Next upcoming matchup";
+    var day = etDay(g.start_utc) === etDay(Date.now()) ? "Today" : dayName(g.start_utc);
+    return '<section class="feature-card" aria-label="Featured matchup">' +
+      '<div class="feature-top"><span class="feature-kicker">Featured matchup</span><span class="feature-time">' + sportTag(g.sport) + ' ' + esc(day + " · " + clock(g.start_utc) + " ET") + '</span></div>' +
+      '<div class="feature-teams">' + competitor(g.away) + '<span class="feature-vs">' + (isUfc(g.sport) ? "VS" : "@") + '</span>' + competitor(g.home) + '</div>' +
+      '<div class="feature-compare"><div class="feature-reason"><span>' + reason + '</span>' +
+        (num(gap) ? '<b>' + fixed(Math.abs(gap) * 100, 1) + ' pts</b>' : '') + '</div>' +
+      '<div class="feature-probs"><div><small>Russdex · ' + esc(isUfc(g.sport) ? matchName(g, chosen).split(' ').slice(-1)[0] : chosen.abbr) + '</small><b class="feature-russdex">' + pct(rw, 0) + '</b></div>' +
+      '<div><small>Market · ' + esc(isUfc(g.sport) ? matchName(g, chosen).split(' ').slice(-1)[0] : chosen.abbr) + '</small><b>' + pct(mw, 0) + '</b></div>' +
+      '<div><small>' + (projected !== "—" ? "Russdex score" : "Russdex total") + '</small><b>' + esc(projected !== "—" ? projected : num(n.total) ? fixed(n.total, 1) : "—") + '</b></div></div></div>' +
+      '<div class="feature-bottom"><div class="feature-lines">' + (lines.length ? lines.map(function (l) { return '<span><small>' + esc(l.label) + '</small><b>' + esc(l.value) + '</b></span>'; }).join("") : '<span class="muted">Market lines unavailable</span>') + '</div>' +
+      '<button type="button" class="feature-open" data-act="russdex-open" data-id="' + esc(gameKey(g)) + '">View matchup <span aria-hidden="true">→</span></button></div>' +
+      '<p class="feature-note">Win chances shown for ' + esc(matchName(g, chosen)) + '. A gap is not a proven edge.</p></section>';
+  }
+
+  function tickerGames() {
+    var list = games().filter(function (g) { return g && g.away && g.home && upcomingOnly(g) && marketLines(g).length; });
+    list.sort(function (a, b) { return Date.parse(a.start_utc) - Date.parse(b.start_utc); });
+    // Interleave sports so the ticker represents the whole slate.
+    var groups = Object.create(null), order = [], out = [];
+    list.forEach(function (g) {
+      if (!groups[g.sport]) { groups[g.sport] = []; order.push(g.sport); }
+      groups[g.sport].push(g);
+    });
+    while (out.length < 18 && order.some(function (s) { return groups[s].length; })) {
+      for (var i = 0; i < order.length && out.length < 18; i++) {
+        if (groups[order[i]].length) out.push(groups[order[i]].shift());
+      }
+    }
+    return out;
+  }
+  var tickerSignature = "", tickerPaused = false;
+  function renderTicker() {
+    var el = $("#linesTicker");
+    if (!el) return;
+    var hidden = !state.data || (state.breakUntil > Date.now());
+    var list = hidden ? [] : tickerGames();
+    if (!list.length) { el.hidden = true; el.innerHTML = ""; tickerSignature = ""; return; }
+    function group(copy) {
+      return '<div class="ticker-group"' + (copy ? ' aria-hidden="true"' : '') + '>' + list.map(function (g) {
+        var name = isUfc(g.sport) ? matchName(g, g.away).split(" ").slice(-1)[0] + " vs " + matchName(g, g.home).split(" ").slice(-1)[0] : g.away.abbr + " @ " + g.home.abbr;
+        return '<button type="button" class="ticker-item" data-act="russdex-open" data-id="' + esc(gameKey(g)) + '"' + (copy ? ' tabindex="-1"' : '') + '>' +
+          '<span class="ticker-sport">' + esc(sportLabel(g.sport)) + '</span>' +
+          '<span class="ticker-logos">' + matchLogo(g, g.away, "ticker-logo") + matchLogo(g, g.home, "ticker-logo") + '</span>' +
+          '<b>' + esc(name) + '</b>' + marketLines(g).map(function (l) { return '<span class="ticker-line"><small>' + esc(l.label) + '</small> ' + esc(l.value) + '</span>'; }).join("") + '</button>';
+      }).join("") + '</div>';
+    }
+    var content = group(false) + group(true);
+    el.hidden = false;
+    if (content === tickerSignature) return;
+    tickerSignature = content;
+    el.innerHTML = '<span class="ticker-label">Lines</span><div class="ticker-window"><div class="ticker-track" style="--ticker-duration:' + Math.max(35, list.length * 6) + 's">' + content + '</div></div>' +
+      '<button type="button" class="ticker-toggle" data-act="ticker-toggle" aria-label="' + (tickerPaused ? "Resume" : "Pause") + ' scrolling lines" aria-pressed="' + tickerPaused + '">' + (tickerPaused ? "▶" : "Ⅱ") + '</button>';
+    el.classList.toggle("paused", tickerPaused);
+    hydrateMedia();
+  }
+
+  var visualView = "", visualAnimations = [];
+  function reducedMotion() {
+    return typeof window !== "undefined" && window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+  }
+  function animateView() {
+    if (typeof window === "undefined" || !window.requestAnimationFrame || !document.createTreeWalker) return;
+    var key = [state.view, state.view === "slate" ? state.sport + ":" + state.scope + ":" + state.soccerLeague : "", state.view === "team" && state.team ? state.team.sport + ":" + state.team.abbr : "", state.view === "player" && state.player ? JSON.stringify(state.player) : ""].join("|");
+    visualAnimations.forEach(function (a) { if (a.cancel) a.cancel(); });
+    visualAnimations = [];
+    if (key === visualView) return;
+    visualView = key;
+    if (reducedMotion()) return;
+    var app = $("#app");
+    if (!app) return;
+    var cards = Array.prototype.slice.call(app.querySelectorAll(".feature-card, .pulse, .card, .row, .rc-kpi, .rc-card, .rc-game, .prop, .hero-head, .kpi-card"));
+    var visible = cards.filter(function (el) {
+      var r = el.getBoundingClientRect();
+      return r.width > 0 && r.bottom > 0 && r.top < window.innerHeight;
+    }).slice(0, 14);
+    visible.forEach(function (el, i) {
+      if (!el.animate) return;
+      el.animate([{ opacity: 0, transform: "translateY(12px)" }, { opacity: 1, transform: "translateY(0)" }],
+        { duration: 420, delay: Math.min(i * 35, 210), easing: "cubic-bezier(.2,.7,.2,1)", fill: "backwards" });
+    });
+    var targets = app.querySelectorAll(".feature-probs b, .pc-total b, .rc-kpi .rc-value, .kpi-card b, .pi-num, .forecast-mini b, .row .model-main b, .rc-game .rc-score, .prop-value, .pulse b");
+    var count = 0;
+    Array.prototype.forEach.call(targets, function (el) {
+      if (count >= 40) return;
+      var walker = document.createTreeWalker(el, 4), node;
+      while ((node = walker.nextNode())) {
+        var original = node.nodeValue, m = /^(\s*[+−-]?)(\d+(?:\.\d+)?)(%?\s*)$/.exec(original);
+        if (!m) continue;
+        count++;
+        (function (textNode, finalText, match) {
+          var value = Number(match[2]), decimals = (match[2].split(".")[1] || "").length, start = null, done = false;
+          var last = finalText;
+          function restore() { if (textNode.nodeValue === last) textNode.nodeValue = finalText; done = true; }
+          var control = { cancel: restore };
+          visualAnimations.push(control);
+          function frame(now) {
+            if (done) return;
+            if (!textNode.isConnected || reducedMotion()) { restore(); return; }
+            if (textNode.nodeValue !== last) { done = true; return; }
+            if (start === null) start = now;
+            var progress = Math.min(1, (now - start) / 650);
+            if (progress >= 1) { restore(); return; }
+            var eased = 1 - Math.pow(1 - progress, 3);
+            last = match[1] + (value * eased).toFixed(decimals) + match[3];
+            textNode.nodeValue = last;
+            window.requestAnimationFrame(frame);
+          }
+          window.requestAnimationFrame(frame);
+        })(node, original, m);
+        break;
+      }
+    });
+  }
+
   function render() {
     var app = $("#app");
     if (state.error && !state.data) {
       app.innerHTML = '<div class="err">' + esc(state.error) + '</div><p><button class="btn primary" type="button" data-act="refresh">Try again</button></p>';
+      renderTicker();
       updateStamp();
       return;
     }
@@ -2967,7 +3232,9 @@
         state.view === "calc" ? renderCalc() : state.view === "audit" ? renderAudit() : renderResults();
     });
     app.innerHTML = '<div id="snapshotNotice">' + snapshotWarning() + "</div>" + html;
+    renderTicker();
     hydrateMedia();
+    animateView();
     document.querySelectorAll(".tab").forEach(function (t) {
       var active = t.getAttribute("data-view") === (state.view === "audit" ? "results" : state.view === "calc" || state.view === "team" || state.view === "player" ? "stats" : state.view);
       t.classList.toggle("active", active);
@@ -3303,8 +3570,10 @@
   function matchupName(g) { return isUfc(g.sport) ? (g.away.name || g.away.abbr) + " vs " + (g.home.name || g.home.abbr) : g.away.abbr + " @ " + g.home.abbr; }
   function matchupLinks(g) {
     if (!g || !g.away || !g.home) return esc(g ? matchupName(g) : "");
-    if (isUfc(g.sport)) return teamLink(g.sport, g.away.abbr, esc(g.away.name || g.away.abbr), "inline-team") + " vs " + teamLink(g.sport, g.home.abbr, esc(g.home.name || g.home.abbr), "inline-team");
-    return teamLink(g.sport, g.away.abbr, esc(g.away.abbr), "inline-team") + " @ " + teamLink(g.sport, g.home.abbr, esc(g.home.abbr), "inline-team");
+    return '<span class="linked-matchup">' + matchLogo(g, g.away, "ticker-logo") +
+      teamLink(g.sport, g.away.abbr, esc(isUfc(g.sport) ? (g.away.name || g.away.abbr) : g.away.abbr), "inline-team") +
+      (isUfc(g.sport) ? " vs " : " @ ") + matchLogo(g, g.home, "ticker-logo") +
+      teamLink(g.sport, g.home.abbr, esc(isUfc(g.sport) ? (g.home.name || g.home.abbr) : g.home.abbr), "inline-team") + '</span>';
   }
   function jumpBtn(g, cls, inner, label) {
     return '<button type="button" class="' + cls + '" data-act="note" data-id="' + esc(gameKey(g)) + '"' + (label ? ' aria-label="' + esc(label) + '"' : "") + ">" + inner + "</button>";
@@ -4023,7 +4292,7 @@
         var sc = scoreNow(g), n = numbers(g), live = !isFinal(g) && started(g);
         var when = sc ? (sc.final ? "Final " : "") + sc.a + "–" + sc.h : live ? "Live" : when0(g);
         var line = num(n.line) ? favLine(g, n.line) : num(n.tline) ? "O/U " + lineFmt(n.tline) : "";
-        return '<div class="watchchip">' + jumpBtn(g, "watchchip-main", '<span class="watchchip-logos">' + teamBadge(g.sport, g.away.abbr, true) + teamBadge(g.sport, g.home.abbr, true) + '</span><span class="watchchip-text"><b>' + matchupLinks(g) + "</b><small>" + esc(when) + (line ? " · " + esc(line) : "") + "</small></span>", "Open " + matchupName(g)) +
+        return '<div class="watchchip">' + jumpBtn(g, "watchchip-main", '<span class="watchchip-text"><b>' + matchupLinks(g) + "</b><small>" + esc(when) + (line ? " · " + esc(line) : "") + "</small></span>", "Open " + matchupName(g)) +
           '<button type="button" class="watchchip-x" data-act="save" data-id="' + esc(gameKey(g)) + '" aria-label="Unpin ' + esc(matchupName(g)) + '">×</button></div>';
       }).join("") + "</div></section>";
   }
@@ -4335,7 +4604,7 @@
     var a = canonTeam(sport, abbr), home = canonTeam(sport, g.home.abbr) === a, opp = home ? g.away : g.home, p = g.proj || {}, n = numbers(g), live = started(g) && !isFinal(g);
     var mine = home ? p.home_score : p.away_score, theirs = home ? p.away_score : p.home_score;
     return "<h2>" + esc(title || (live ? "Playing now" : "Next game")) + '</h2><section class="card next-game" data-game="' + esc(gameKey(g)) + '"><div class="ng-top">' + sportTag(sport) + "<span>" + esc(live ? "Live" : when0(g)) + "</span></div>" +
-      '<div class="ng-teams">' + teamLink(sport, g.away.abbr, teamBadge(sport, g.away.abbr, true) + "<b>" + esc(nick(sport, g.away)) + "</b>", "ng-team") + '<span class="ng-at">' + (g.neutral ? "vs" : "@") + "</span>" + teamLink(sport, g.home.abbr, teamBadge(sport, g.home.abbr, true) + "<b>" + esc(nick(sport, g.home)) + "</b>", "ng-team") + "</div>" +
+      '<div class="ng-teams">' + teamLink(sport, g.away.abbr, matchLogo(g, g.away, "row-logo") + "<b>" + esc(nick(sport, g.away)) + "</b>", "ng-team") + '<span class="ng-at">' + (g.neutral ? "vs" : "@") + "</span>" + teamLink(sport, g.home.abbr, matchLogo(g, g.home, "row-logo") + "<b>" + esc(nick(sport, g.home)) + "</b>", "ng-team") + "</div>" +
       '<p class="muted small">' + (home ? (g.neutral ? "Neutral site" : "Home") : g.neutral ? "Neutral site" : "On the road") + " against " + esc(nick(sport, opp)) + (num(mine) && num(theirs) ? " · projected " + esc(nick(sport, home ? g.home : g.away)) + " " + fixed(mine, 1) + ", " + esc(nick(sport, opp)) + " " + fixed(theirs, 1) : "") +
       (num(n.line) ? " · line " + esc(favLine(g, n.line)) : "") + (num(n.tline) ? " · total " + lineFmt(n.tline) : "") + "</p>" +
       '<button type="button" class="btn primary" data-act="note" data-id="' + esc(gameKey(g)) + '">Open game deep dive →</button></section>';
