@@ -41,6 +41,11 @@ def candidates(game):
     # These two alternatives overlap with the existing rotation scoring test.
     # Keep them separate; never stack them into the combined variant.
     w=internal_weight(game,"total")
+    # Same fixed pace delta tested historically; retain Elo component and
+    # avoid stacking with rotation-conditioned pace.
+    adjusted=x.get("adjusted_pace") or {}
+    if finite(w) and finite(ppp) and 1.4<=ppp<=3.5 and finite(adjusted.get("pace_delta")) and abs(adjusted["pace_delta"])<=2.5:
+        out["opponent_pace_v1"]={"total":w*cap(adjusted["pace_delta"]*ppp,6)}
     split=x.get("player_split") or {}
     hs,aas=split.get("home") or {},split.get("away") or {}
     if finite(w) and finite(pace) and 75<=pace<=125 and finite(old) and all(all(finite(r.get(k)) for k in ("off_delta","def_delta","games","rated_minutes_pct")) and r["games"]>=8 and r["rated_minutes_pct"]>=85 for r in (hs,aas)):
