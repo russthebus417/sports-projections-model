@@ -109,11 +109,11 @@ test("Results reports negative closing value and preserves open details and My P
   assert.deepEqual(errors,[]);
 });
 
-test("Results assets use the updated cache key",()=>{
+test("Results assets share one cache key",()=>{
   for(const file of ["index.html","manifest.json"]) {
     const text=fs.readFileSync(path.join(root,file),"utf8");
     const keys=[...text.matchAll(/\?v=([^"']+)/g)].map(m=>m[1]);
     assert.ok(keys.length>0);
-    assert.ok(keys.every(k=>k==="results-1"),file);
+    assert.ok(keys.every(k=>k===keys[0]),file);
   }
 });

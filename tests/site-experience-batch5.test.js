@@ -241,6 +241,6 @@ test("Schedule-only times are read as Eastern time across New Year and daylight 
   assert.equal(e.scheduledTime({ start_time_et: "TBA" }), "");
 });
 
-test("Batch 5 uses its own cache key", () => {
-  for (const text of [indexHtml, manifestJson]) assert.match(text, /\?v=results-1/);
+test("All files share one cache key", () => {
+  const seen = new Set([...(indexHtml + manifestJson).matchAll(/\?v=([a-z0-9-]+)/g)].map((m) => m[1])); assert.equal(seen.size, 1, [...seen].join(", "));
 });

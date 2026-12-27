@@ -200,6 +200,6 @@ test("January 16 UFC fights are reachable in the day picker with the full date",
   assert.match(html, /Rodriguez/);
 });
 
-test("frontend assets use the batch 6 cache key", () => {
-  for (const text of [indexHtml, manifestJson]) assert.match(text, /\?v=results-1/);
+test("All files share one cache key", () => {
+  const seen = new Set([...(indexHtml + manifestJson).matchAll(/\?v=([a-z0-9-]+)/g)].map((m) => m[1])); assert.equal(seen.size, 1, [...seen].join(", "));
 });

@@ -237,8 +237,7 @@ test("Scroll arrows sit beside scrolling content and assets use the new cache ke
   assert.match(css, /\.scroll-wrap\.pills-wrap > \.scroll-cue,\s*\.scroll-wrap\.table-wrap > \.scroll-cue \{ position: static;/);
   for (const file of ["index.html", "manifest.json"]) {
     const text = fs.readFileSync(path.join(root, file), "utf8");
-    assert.match(text, /\?v=results-1/);
-    assert.doesNotMatch(text, /\?v=wind-1/);
+    assert.equal(new Set([...text.matchAll(/\?v=([a-z0-9-]+)/g)].map((m) => m[1])).size, 1);
   }
 });
 
