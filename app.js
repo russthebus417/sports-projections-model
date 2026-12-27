@@ -3010,7 +3010,7 @@
     var put = function (k, x, why) {
       if (sport !== "all" && k.split(":").indexOf(sport) < 0) return;
       any = true; ["w", "l", "p", "units"].forEach(function (f) { sum[f] += x[f] || 0; });
-      rows.push(line(kindName(k), x, (why === "paused" ? "Paused for losing to the closing price" : "Never tested, so not shown as plays") + (x.open ? ", " + x.open + " waiting" : "")));
+      rows.push(line(kindName(k), x, (why === "paused" ? "Paused for losing to the closing price" : k === "early:ncaab" ? "Did well on past games. Being checked live before it counts as a play" : "Never tested, so not shown as plays") + (x.open ? ", " + x.open + " waiting" : "")));
     };
     Object.keys(H).forEach(function (k) { put(k, H[k], "paused"); }); Object.keys(A).forEach(function (k) { put(k, A[k], A[k].why); });
     if (any) rows.push(line("Plays plus everything tracked", sum));
@@ -3272,6 +3272,7 @@
     var order = ["nfl", "nba", "nhl", "mlb"].filter(function (k) { return sports[k]; });
     var html = '<h1>How Russdex tests out</h1><p><button class="details-link" type="button" data-act="view" data-v="results">‹ Back to results</button></p>' + '<section class="card"><h3>What past games showed</h3>' +
       "<p><b>Russdex:</b> it didn't reliably beat the market in any sport, so for now it doesn't pick bets by itself. For NHL and MLB we replayed Russdex in full on 10,277 games, goalies and starting pitchers included. The final price already knew what Russdex knew.</p>" +
+      "<p><b>College basketball:</b> Russdex now looks past the final score, at shooting luck, scoring per possession, pace, rest and players who sat out. On 9,000 games it hadn't seen, that made both the margin and the total more accurate, but the sportsbooks' line was still closer.</p>" +
       "<p><b>NBA lineups:</b> Russdex now works out who is likely to play and for how long. On 693 games it hadn't seen, that made it clearly more accurate, but the final price was still closer.</p>" +
       "<p><b>Still being tested:</b> whether Russdex beats earlier prices. The app is now saving prices through the day to find out.</p>" +
       "<p><b>Prices to watch:</b> 1,015 past NBA, NHL and MLB bets returned +2.1%, against −3.4% for ordinary prices. That's promising, not proven. The likely range runs from −3.5% to +8.4%, and the latest 225 lost 2.5%. There wasn't enough NFL price history to test.</p>" +
