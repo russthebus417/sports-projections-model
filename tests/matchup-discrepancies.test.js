@@ -174,7 +174,7 @@ test("degraded, stale, suspect and missing data are flagged or skipped", () => {
   g = game("soccer", { markets: [], data_quality_badge: "missing_odds" });
   x = setup(g);
   assert.equal(rows(x.t, g).length, 0);
-  assert.doesNotMatch(x.t.gameDetail(g, false, false), /md-section/);
+  assert.doesNotMatch(x.t.gameDetail(g, false, false), /md-card/);
 
   g = game();
   g.proj = { total: null, margin_home: null };

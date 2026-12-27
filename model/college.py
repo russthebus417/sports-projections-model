@@ -433,6 +433,31 @@ def merge(dash: dict, state: dict, upcoming: list[dict], today: str) -> None:
             card["total_probability_order"] = "over_under"
 
 
+AHEAD_DAYS, AHEAD_MINUTES = 6, 25
+
+
+def look_ahead(r, today: date, now: datetime, saved: dict) -> dict | None:
+    """Our number on basketball games in the coming days, as soon as sportsbooks post a total. price_watch.py records the early totals
+    worth recording. None if it was checked less than AHEAD_MINUTES ago."""
+    at = saved.get("checked_at")
+    if at and now - when(at) < timedelta(minutes=AHEAD_MINUTES): return None
+    out = []
+    for n in range(1, AHEAD_DAYS + 1):
+        day = today + timedelta(days=n)
+        try: games = scoreboard("ncaab", day); events = odds("ncaab", day) if games else []
+        except Exception as e: print(f"WARNING: no college games for {day}: {e!r}"); continue
+        then = r.on(day.isoformat())
+        for g in games:
+            if g["start"].astimezone(ET).date() != day or g["start"] <= now or any(x in g["status"].upper() for x in DEAD): continue
+            lines, oid = match(g, events)
+            if not lines: continue
+            c = build("ncaab", g, lines, oid, then, None, now)
+            if c["movement"]["total_open"] is None: continue
+            out.append({**{k: c[k] for k in ("sport", "event_id", "start_utc", "data_quality_badge", "movement", "model_version")}, "away": {"abbr": c["away"]["abbr"]}, "home": {"abbr": c["home"]["abbr"]}, "result": None, "status": g["status"],
+                        "proj": {"total": c["proj"]["total"]}, "markets": [m for m in c["markets"] if m["market"] == "total"]})
+    return {"checked_at": now.isoformat(timespec="seconds"), "games": out}
+
+
 def main(argv=None) -> None:
     ap = argparse.ArgumentParser()
     ap.add_argument("--dashboard", type=Path, required=True); ap.add_argument("--data-dir", type=Path, required=True)
@@ -482,6 +507,11 @@ def main(argv=None) -> None:
                 try: use = absences.usage(absences.read_box(season), dict(zip(g["gid"], g["day"])))
                 except Exception as e: print(f"WARNING: no football box scores: {e!r}")
             state[sport] = update(sport,state.get(sport) or {},games,events,r,today,now,reports,histories,use)
+            if sport == "ncaab" and hasattr(r, "on"):
+                try:
+                    f = a.data_dir / "college_ahead.json"; ahead = look_ahead(r, today, now, json.loads(f.read_text()) if f.exists() else {})
+                    if ahead is not None: write(f, ahead, indent=None); print(f"College look-ahead: {len(ahead['games'])} games with totals in the next {AHEAD_DAYS} days")
+                except Exception as e: print(f"WARNING: no college look-ahead: {e!r}")      # today's games come first
             waiting = {when(c["start_utc"]).astimezone(ET).date() for c in state[sport]["recent"] if not c.get("result")}
             for day in sorted(waiting):
                 done = {x["id"]: x for x in scoreboard(sport, day)}

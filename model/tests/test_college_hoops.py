@@ -68,6 +68,24 @@ class HoopsTest(unittest.TestCase):
         finally: P.rows = rows
         self.assertIn("ncaab", P.NO_PLAYS)
 
+    def test_days_ahead(self):
+        r = K.HoopsRating(self.full, "2026-12-27"); r.tired = {"1"}; later = r.on("2027-01-02"); self.assertEqual((later.tired, later.early, r.early, r.tired), (set(), False, True, {"1"})); self.assertAlmostEqual(r.home_points - later.home_points, K.MARGIN[3])
+        self.assertAlmostEqual(later.features("1", "2")[0][3], 0.); self.assertEqual(r.on("2026-12-30").home_points, r.home_points)
+        now = datetime(2026, 12, 27, 15, tzinfo=timezone.utc); r.version = "college_hoops_v1"; seen = []; side = lambda i: {"id": i, "abbr": f"T{i}", "name": f"Team {i}", "short": f"Team {i}", "record": "", "rank": None, "colors": ["111111", "222222"], "score": None}
+        from data.types import MarketLine
+        def board(sport, day): seen.append(day); return [{"id": f"g{day.day}", "start": datetime(day.year, day.month, day.day, 23, tzinfo=timezone.utc), "home": side("1"), "away": side("24"), "neutral": False, "note": "", "status": "STATUS_SCHEDULED", "final": False, "detail": ""}]
+        ln = lambda b: MarketLine(book=b, total=140.5, over_price=-110, under_price=-110, open_total=140.5, captured_utc=now.isoformat())
+        was = C.scoreboard, C.odds, C.match; C.scoreboard, C.odds, C.match = board, lambda s, d: ["x"], lambda g, e: ([ln("DraftKings"), ln("FanDuel"), ln("BetMGM")], 1)
+        try: out = C.look_ahead(r, now.date(), now, {}); again = C.look_ahead(r, now.date(), now + timedelta(minutes=5), out)
+        finally: C.scoreboard, C.odds, C.match = was
+        self.assertEqual((len(out["games"]), len(seen), again), (6, 6, None)); self.assertEqual(out["games"][0]["movement"]["total_open"], 140.5)
+        ledger = {}; dash = {"slate": [], "recent": []}; P.update(ledger, dash, now, ahead=[{**x, "proj": {"total": 150.0}} for x in out["games"]]); self.assertEqual(len(ledger["early"]), 6); b = ledger["early"][0]; self.assertEqual((b["held"], b["why"], b["side"], b["line"]), (True, "untested", "over", 140.5))
+        P.update(ledger, dash, now, ahead=[{**x, "proj": {"total": 150.0}} for x in out["games"]]); self.assertEqual(len(ledger["early"]), 6)      # once per game
+        self.assertEqual(P.summary({**ledger, "updated_at": now.isoformat()})["aside"]["latest"][0]["ours"], 150.0)
+
+    def test_becomes_a_play_only_when_earned(self):
+        k = lambda s, v: {"early:ncaab": {"status": s, "avg": v}}; self.assertTrue(P.earned(k("on", .015), "early:ncaab")); self.assertFalse(P.earned(k("on", .004), "early:ncaab")); self.assertFalse(P.earned(k("learning", .05), "early:ncaab")); self.assertFalse(P.earned(k("paused", .05), "early:ncaab")); self.assertFalse(P.earned({"price:soccer": {"status": "on", "avg": .05}}, "price:soccer")); self.assertFalse(P.earned(None, "early:ncaab"))
+
 
 if __name__ == "__main__":
     unittest.main()

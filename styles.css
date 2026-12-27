@@ -1447,3 +1447,4 @@ p > .league-logo, p > .league-soccer { margin-right: 5px; }
 .heads-up { margin: 12px 0; padding: 12px 14px; border: 1px solid var(--warn); border-radius: 12px; background: color-mix(in srgb, var(--warn) 10%, var(--paper)); }
 .pulse-toggle button, .odds-kinds button { text-align: center; justify-content: center; }
 .row-detail .more.game-fold > summary { padding: 0 14px; } .row-detail .more.game-fold[open] { padding: 0 12px 12px; } .row-detail .more.game-fold[open] > summary { margin: 0 -12px; }
+.md-close { margin: 4px 0 14px; color: var(--muted); } .hero-score.wide .hs-team b { font-size: 1.2rem; } .hero-score.wide .hs-team { gap: 5px; } .hero-score.wide { gap: 14px; } .early-college .lines .end { text-align: right; }

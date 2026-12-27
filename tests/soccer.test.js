@@ -15,7 +15,7 @@ function loadApp() {
   vm.runInNewContext(
     src.replace(
       /\}\)\(\)\;\s*$/,
-      "globalThis.test={state,SPORTS,sportStyle,unitOf,matchupName,renderSlate,board,analyzer,renderStats,renderSoccerClub,rcData,gradeGame,behindNews,howBlock,headsUp,versusBlock,gameDetail,gameSetting,asideRecord,ledger,playLog,strengthRecord,newStarters,laterCard,slateUpcoming,soccerLeagueStrip};})();"
+      "globalThis.test={state,SPORTS,sportStyle,unitOf,matchupName,renderSlate,board,analyzer,renderStats,renderSoccerClub,rcData,gradeGame,behindNews,howBlock,headsUp,matchupDiscrepancies,earlyCollege,earlyTotal,scoreHero,versusBlock,gameDetail,gameSetting,asideRecord,ledger,playLog,strengthRecord,newStarters,laterCard,slateUpcoming,soccerLeagueStrip};})();"
     ),
     sandbox
   );
@@ -292,4 +292,18 @@ test("no section shows up in two tabs of a game", () => {
     markets: [{ market: "spread", side_labels: { a: "TB", b: "ATL" }, model: {}, consensus: { line: 3.5 }, books: [book("X", 3.5), book("Y", 3)] }], how: { margin_home: -2.91, pieces: [["qb", -2.91]], notes: {} } };
   const heads = ["main", "stats", "books"].map((k) => { t.state.gameTab["nfl:1"] = k; return [...t.gameDetail(g, false, false).matchAll(/<h3[^>]*>(.*?)<\/h3>/g)].map((x) => x[1]); });
   assert.ok(heads.every((h) => h.length)); const all = heads.flat(); assert.equal(new Set(all).size, all.length, all.join(" | "));
+});
+
+test("every upcoming game says how far we are from the books", () => {
+  const { t } = loadApp(), g = (line, win, markets) => ({ sport: "nba", event_id: "1", start_utc: "2099-01-01T18:00:00Z", data_quality_badge: "good", home: { abbr: "ORL", name: "Magic" }, away: { abbr: "MIL", name: "Bucks" }, proj: { margin_home: 9.5, total: 220, home_win_prob: 0.75 }, markets: markets || [{ market: "spread", consensus: { line }, model: {} }, { market: "total", consensus: { line: 219.5 }, model: {} }, { market: "moneyline", consensus: { fair_prob_b: win, fair_prob_a: 1 - win }, model: {} }] });
+  t.state.data = { meta: {}, slate: [] };
+  assert.match(t.matchupDiscrepancies(g(-8, 0.74), [], []), /Where Russdex differs.*Not by much here\. We&#39;re 1\.5 points on the spread, 0\.5 points on the total and 1% on who wins away/);
+  assert.match(t.matchupDiscrepancies(g(0, 0, []), [], []), /No odds yet/); assert.match(t.scoreHero({ ...g(-8, 0.7), proj: { margin_home: 19.6, total: 223.6, away_score: 102, home_score: 121.6 } }, true), /hero-score wide/);
+});
+test("early college totals show as a test until they earn it", () => {
+  const { t } = loadApp(), b = { kind: "early", sport: "ncaab", status: "open", matchup: "ULM @ <OU>", start_utc: "2099-01-02T18:00:00Z", side: "over", line: 144.5, price: -110, book: "FanDuel", ours: 150.2, open: 144.5 };
+  t.state.data = { meta: {}, slate: [], price_watch: { aside: { latest: [b, { ...b, status: "W" }] }, kinds: {} } };
+  const html = t.earlyCollege(); assert.match(html, /ULM at &lt;OU&gt;: Over 144\.5/); assert.match(html, /we have 150\.2, it opened at 144\.5/); assert.match(html, /0 of 100 checked/); assert.equal(html.split("<li>").length, 2);
+  const q = (l) => ({ line: l, price: -110 }), g = { sport: "ncaab", event_id: "9", start_utc: "2099-01-02T18:00:00Z", data_quality_badge: "good", pricedAt: Date.now(), home: { abbr: "OU" }, away: { abbr: "ULM" }, movement: { total_open: 144.5 }, proj: { total: 150.2 }, markets: [{ market: "total", side_labels: { a: "over", b: "under" }, consensus: { line: 144.5 }, books: [{ book: "FanDuel", a: q(144.5), b: q(144.5) }] }] };
+  t.state.data.meta.total_probability_order = "over_under"; assert.equal(t.earlyTotal(g), null); t.state.data.price_watch.kinds = { "early:ncaab": { status: "on", avg: 0.02, n: 120, days: 9 } }; assert.equal(t.earlyTotal(g).side, "over");
 });

@@ -807,9 +807,9 @@
     var drivers=(g.drivers||[]).filter(function(d){return typeof d==="string"&&d.trim();}).slice(0,8);
     var q=g.data_quality_badge;
     var how = safely("Breakdown", function () { return howBlock(g); });
-    return '<section class="analysis-card explanation"><div class="analysis-heading"><h3>'+(how?"How we got our number":"Why our numbers differ")+'</h3><span class="muted small">'+(how?"":"Russdex vs. market")+'</span></div>'+how+
+    return '<section class="analysis-card explanation"><div class="analysis-heading"><h3>'+(how?"How we got our number":rows.length?"Why our numbers differ":"What we have so far")+'</h3><span class="muted small">'+(how||!rows.length?"":"Russdex vs. market")+'</span></div>'+how+
 
-      (how?"":rows.length?'<div class="explain-comparison"><div class="explain-cols"><span>Market</span><span>Russdex</span></div>'+rows.map(function(r){return '<div class="explain-row"><b>'+esc(r[0])+'</b><div class="explain-values"><span>'+esc(r[1])+'</span><strong>'+esc(r[2])+'</strong></div><small>'+esc(r[3])+'</small></div>';}).join("")+'</div>':'<p class="muted small">Market comparison unavailable.</p>')+
+      (how?"":rows.length?'<div class="explain-comparison"><div class="explain-cols"><span>Market</span><span>Russdex</span></div>'+rows.map(function(r){return '<div class="explain-row"><b>'+esc(r[0])+'</b><div class="explain-values"><span>'+esc(r[1])+'</span><strong>'+esc(r[2])+'</strong></div><small>'+esc(r[3])+'</small></div>';}).join("")+'</div>':'')+
       (drivers.length?(how?'':'<div class="driver-preview"><b>Russdex notes</b><ul>'+drivers.slice(0,2).map(function(d){return '<li>'+esc(brandText(d))+'</li>';}).join('')+'</ul></div>')+'<details class="explain-drivers"' + (state.open["m:drivers:"+gameKey(g)]?" open":"") + '><summary data-act="more" data-id="drivers:'+esc(gameKey(g))+'">All inputs noted by Russdex ('+drivers.length+')</summary><ul>'+drivers.map(function(d){return '<li>'+esc(brandText(d))+'</li>';}).join("")+'</ul></details>':'<p class="muted small">This snapshot does not include individual factor contributions.</p>')+
       (q&&q!=="good"?'<p class="warn-text small">Incomplete inputs: '+esc(dqText(g)||"the forecast is less reliable.")+'</p>':'')+
       collegeAvailabilityBlock(g) + gameSetting(g) + (how?'':'<p class="muted small">Differences are forecast comparisons, not proven edges. The background facts below are separate from Russdex adjustments.</p>') + '</section>';
@@ -857,7 +857,7 @@
       });
     });
     games().forEach(function (g) {
-      var t = sport === "all" || sport === "nba" ? earlyTotal(g) : null;
+      var t = sport === "all" || sport === "nba" || sport === "ncaab" ? earlyTotal(g) : null;
       if (t) out.push({ id: gameKey(g) + ":early", g: g, kind: "early", title: nick(g.sport, g.away) + " at " + nick(g.sport, g.home), pick: titleCase(t.side) + " " + lineFmt(t.line), price: t.price, book: t.book, floor: americanToDecimal(EARLY.price), us: null, need: 1 / americanToDecimal(t.price),
         why: "We project " + fixed(g.proj.total, 1) + ". It opened at " + lineFmt(t.open) + "." });
     });
@@ -881,6 +881,8 @@
   var EARLY = { gap: 3.65, better: 1, price: -115 };
   // Each kind of play is judged by what it was worth at the closing price (model/clv_gate.py). Kinds that keep losing are paused.
   function playKinds() { return Object.assign({}, (state.propResults || {}).kinds, ((state.data || {}).price_watch || {}).kinds); }
+  // Same rule as earned() in model/price_watch.py: 100 closed plays judged, worth at least 1% at the closing price.
+  function earnedKind(k) { var x = playKinds()[k] || {}; return x.status === "on" && x.avg >= 0.01; }
   function pausedKind(k) { return (playKinds()[k] || {}).status === "paused"; }
   function kindName(k) {
     var p = k.split(":"), s = sportLabel(p[1]);
@@ -897,7 +899,7 @@
   function earlyTotal(g) {
     if (pausedKind("early:" + g.sport)) return null;
     var opened = (g.movement || {}).total_open, ours = (g.proj || {}).total, m = marketOf(g, "total"), age = g.pricedAt ? (Date.now() - g.pricedAt) / 6e4 : snapshotAge();
-    if (g.sport !== "nba" || started(g) || isFinal(g) || g.carried_snapshot || !num(opened) || !num(ours) || Math.abs(ours - opened) < EARLY.gap || g.data_quality_badge !== "good" || age == null || age > WATCH.age || !totalOrderKnown(m)) return null;
+    if (!(g.sport === "nba" || (g.sport === "ncaab" && earnedKind("early:ncaab"))) || started(g) || isFinal(g) || g.carried_snapshot || !num(opened) || !num(ours) || Math.abs(ours - opened) < (g.sport === "ncaab" ? 5 : EARLY.gap) || g.data_quality_badge !== "good" || age == null || age > WATCH.age || !totalOrderKnown(m)) return null;
     var over = ours > opened, best = null;
     (m.books || []).forEach(function (q) {
       var x = q[over ? "a" : "b"], a = q.a && americanToDecimal(q.a.price), b = q.b && americanToDecimal(q.b.price), fee = a && b ? 1 / a + 1 / b : 0;
@@ -1300,6 +1302,15 @@
     return seen;
   }
 
+  // Every game gets an answer, even when the answer is that we agree or there's nothing to compare yet.
+  function mdClose(g) {
+    var n = numbers(g), unit = unitOf(g.sport), bits = [];
+    if (!num(n.line) && !num(n.tline) && !num(n.mwin)) return "No odds yet, so there's nothing to compare. We'll check once sportsbooks post them.";
+    if (num(n.margin) && num(n.line) && g.sport !== "nhl" && g.sport !== "mlb") bits.push(fixed(Math.abs(n.margin + n.line), 1) + " " + unit + " on the spread");
+    if (num(n.total) && num(n.tline)) bits.push(fixed(Math.abs(n.total - n.tline), 1) + " " + unit + " on the total");
+    if (num(n.win) && num(n.mwin)) bits.push(fixed(Math.abs(n.win - n.mwin) * 100, 0) + "% on who wins");
+    return bits.length ? "Not by much here. We're " + (bits.length > 1 ? bits.slice(0, -1).join(", ") + " and " + bits[bits.length - 1] : bits[0]) + " away from the books." : "There isn't enough to compare on this one yet.";
+  }
   function matchupDiscrepancies(g, minePlays, picks) {
     var status = String(g.status || "").toUpperCase();
     if (isFinal(g) || g.past || /CANCEL|POSTPON|FINAL|SUSPEND|IN_PROGRESS/.test(status)) return "";
@@ -1323,7 +1334,7 @@
         "A difference from the line is not by itself a recommended play.";
       html += '<section class="md-section" aria-label="Where Russdex differs from the line"><h3>Where Russdex differs</h3>' + (mdGameFlags(g).length ? '<p class="md-warning md-common">' + mdGameFlags(g).map(esc).join(" ") + '</p>' : '') + (rows.some(function (r) { return !r.flags.length; }) ? mdGapKey() : "") + '<div class="md-list">' +
         rows.map(function (r) { return mdRow(g, r, mdGameFlags(g)); }).join("") + '</div><p class="md-note">' + esc(note) + "</p></section>";
-    }
+    } else if (!Object.keys(shown).length) html += '<section class="md-section" aria-label="Where Russdex differs from the line"><h3>Where Russdex differs</h3><p class="md-close">' + esc(mdClose(g)) + "</p></section>";
     return html;
   }
 
@@ -1337,9 +1348,10 @@
     if (cur === "main" && before) {
       var picks = allSignals().filter(function (s) { return gameKey(s) === id && verdict(s).level === "pick"; });
       var mine = plays("all").filter(function (p) { return p.g === g; });
+      var bare = isUfc(g.sport) && !(g.markets || []).some(function (m) { return (m.books || []).length || num((m.consensus || {}).fair_prob_b); });      // no odds posted yet
       html = headsUp(g) + safely("Matchup differences", function () { return matchupDiscrepancies(g, mine, picks); }) + forecastComparison(g, false) + (mine.length || picks.length ? "<h3>Odds</h3>" : "") +
-        oddsGrid(g) + (isSoccer(g.sport) ? safely("Win, draw, win", function () { return soccerThreeWay(g); }) : "") +
-        (quality === "good" ? "" : '<p class="card-verdict warn-text">Incomplete data: ' + esc(dqText(g) || "some inputs are missing") + ".</p>") +
+        (bare ? "" : oddsGrid(g)) + (isSoccer(g.sport) ? safely("Win, draw, win", function () { return soccerThreeWay(g); }) : "") +
+        (quality === "good" || bare ? "" : '<p class="card-verdict warn-text">Incomplete data: ' + esc(dqText(g) || "some inputs are missing") + ".</p>") +
         projectionExplanation(g) + (availabilityReport(g).length || (Array.isArray(g.injury_report) && !COLLEGE[g.sport]) ? injuryLine(g) : "") + safely("Worth knowing", function () { return notesBlock(g); });
     } else if (cur === "main") {
       html = (live ? safely("Live tracker", function () { return liveTracker(g, false); }) : "") + (ended ? finalBlock(g) : g.now ? nowBlock(g) : oddsGrid(g)) + donePlays(g) + (ended ? "" : safely("Worth knowing", function () { return notesBlock(g); }));
@@ -2390,6 +2402,14 @@
   function pagePills(act, cur, all) {
     return pills((all ? ["all"] : []).concat(sportList()).map(function (x) { return [x === "all" ? "All" : sportLabel(x), 'data-act="' + act + '" data-k="' + x + '"', x === cur]; }));
   }
+  // College totals recorded days ahead, while the opening number is still up. Being tested, not plays.
+  function earlyCollege() {
+    var W = (state.data || {}).price_watch || {}, now = Date.now(), k = playKinds()["early:ncaab"] || {}, need = (k.need || [100])[0];
+    var list = (((W.aside || {}).latest) || []).filter(function (b) { return b.kind === "early" && b.sport === "ncaab" && b.status === "open" && Date.parse(b.start_utc) > now; }).sort(function (x, y) { return Date.parse(x.start_utc) - Date.parse(y.start_utc) || Math.abs(y.ours - y.open) - Math.abs(x.ours - x.open); });
+    if (!list.length) return "";
+    var item = function (b) { return "<li><span><b>" + esc(String(b.matchup || "").replace(" @ ", " at ")) + ": " + esc(titleCase(b.side)) + " " + lineFmt(b.line) + "</b><small>" + esc(dayName(b.start_utc)) + " · we have " + fixed(b.ours, 1) + ", it opened at " + lineFmt(b.open) + '</small></span><span class="end"><b>' + american(b.price) + "</b><small>" + esc(b.book || "") + "</small></span></li>"; };
+    return '<section class="card early-college"><h2>Early totals we\'re testing</h2><p class="section-note">Our total is 5 or more points from where the line opened. That won 56% to 60% in each of the last three seasons, if you got the opening number. These become plays if they hold up at prices we can really get: ' + Math.min(k.n || 0, need) + " of " + need + ' checked so far.</p><ul class="lines">' + list.slice(0, 5).map(item).join("") + "</ul>" + (list.length > 5 ? foldIn("early-college", (list.length - 5) + " more", '<ul class="lines">' + list.slice(5).map(item).join("") + "</ul>") : "") + "</section>";
+  }
   function noGames(sport) {
     var next = (state.data.upcoming || []).filter(function (u) { return u.sport === sport; })[0], month = new Date().getMonth();
     return '<div class="empty">' + (next ? "No " + sportLabel(sport) + " games today. Next: " + esc(next.matchup) + ", " + esc(next.start_time_et || "") + "." :
@@ -2418,6 +2438,7 @@
     html += safely("Watchlist", function () { return watchlistStrip(); });
     if (plain && ncaa && shown.length) html += '<header class="lead"><h1>' + titleCase(ncaa) + "</h1><p>Our independent projections come first. Compare them with the sportsbooks' lines. College predictions are still being validated.</p></header>" + booksLine(state.sport);
     else if (plain && groups[0][1].length) html += n ? '<header class="lead"><h1>Today\'s plays</h1><p>They fit rules we tested, but none is proven yet. <button type="button" class="text-link" data-act="view" data-v="results">See the record</button></p></header>' + playsBlock(state.sport, 3) + booksLine(state.sport) : '<header class="lead"><h1>Today\'s games</h1><p>' + (propsMinutes() > MAX_PRICE_AGE ? "The prices we have are too old to trust. Tap Refresh to try again." : "No tested plays right now.") + "</p></header>" + booksLine(state.sport);
+    if (plain && state.sport === "ncaab") html += safely("Early college totals", function () { return earlyCollege(); });
     if (!shown.length) html += plain && state.sport !== "all" ? noGames(state.sport) : '<div class="empty">' + (plain ? "No games today." : "No saved games today.") + "</div>";
     [1, 0, 2].forEach(function (i) { if (groups[i][1].length) html += longBoard(groups[i][0] === "Upcoming" ? "Games" : groups[i][0], groups[i][1], groups[i][0]); });
     if (college) html += '<p class="more-games"><button class="btn" type="button" data-act="game-filter" data-sport="ncaab" data-scope="all">' + college + " college basketball " + (college === 1 ? "game" : "games") + "</button></p>";
@@ -3164,7 +3185,7 @@
     var R = state.propResults || {}, W = state.data.price_watch || {}, list = ledger(sport), zero = { w: 0, l: 0, p: 0, units: 0, beat: 0, closed: 0 }, rows = [];
     var fromWatch = function (x) { return x ? { w: x.w, l: x.l, p: x.p, units: x.units, beat: x.beat_close || 0, closed: x.close_n || 0 } : zero; };
     ["nba", "nhl"].forEach(function (k) { if (sport === "all" || sport === k) rows.push([sportLabel(k) + " props", (R.posted_record || {})[k] || zero]); });
-    if (sport === "all" || sport === "nba") rows.push(["Early NBA totals", fromWatch(W.early)]);
+    if (sport === "all" || sport === "nba" || (sport === "ncaab" && earnedKind("early:ncaab"))) rows.push([earnedKind("early:ncaab") ? "Early totals" : "Early NBA totals", fromWatch(W.early)]);
     rows.push(["Better prices", fromWatch(sport === "all" ? W.all : (W.by_sport || {})[sport])]);
     var wp = W.props || {};
     if (wp.open || (wp.all && wp.all.graded)) rows.push(["Better prop prices", fromWatch(sport === "all" ? wp.all : (wp.by_sport || {})[sport])]);
@@ -4116,7 +4137,7 @@
         '<div class="ou-track"><span class="ou-mid"></span><span class="ou-dot" style="left:' + Math.max(4, Math.min(96, pos)).toFixed(1) + '%"></span></div>' +
         '<small>' + (Math.abs(diff) < 0.05 ? "Russdex matches the total" : "Russdex total " + fixed(Math.abs(diff), 1) + " " + unitOf(g.sport) + " " + (diff > 0 ? "higher" : "lower")) + "</small></div>";
     }
-    return '<div class="hero-score"><div class="hs-team">' + teamLink(g.sport, g.away.abbr, teamBadge(g.sport, g.away.abbr) + "<span>" + esc(g.away.abbr) + "</span>", "hs-link") + "<b>" + fixed(p.away_score, d) + "</b></div>" +
+    return '<div class="hero-score' + (Math.max(p.away_score, p.home_score) >= 99.95 ? " wide" : "") + '"><div class="hs-team">' + teamLink(g.sport, g.away.abbr, teamBadge(g.sport, g.away.abbr) + "<span>" + esc(g.away.abbr) + "</span>", "hs-link") + "<b>" + fixed(p.away_score, d) + "</b></div>" +
       '<div class="hs-mid"><small>Russdex margin</small><b class="margin-pill">' + esc(marginLabel(g, n.margin, 1)) + "</b></div>" +
       '<div class="hs-team right"><b>' + fixed(p.home_score, d) + "</b>" + teamLink(g.sport, g.home.abbr, "<span>" + esc(g.home.abbr) + "</span>" + teamBadge(g.sport, g.home.abbr), "hs-link") + "</div></div>" + total;
   }

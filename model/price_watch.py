@@ -56,7 +56,8 @@ except Exception:  # pragma: no cover
 # Early NBA totals (research/early_lines.py): our total at least this far from the opening total, bet at the opening number.
 # The edge was gone by the close, so a book must still offer the opening number, or up to a point better, at -115 or better.
 EARLY_GAP, EARLY_BETTER, EARLY_PRICE = 3.65, 1.0, -115
-EARLY_GAPS = {"nba": EARLY_GAP, "ncaab": 5.0}      # college (research/cbb_live.py): recorded only, see NO_PLAYS
+EARLY_GAPS = {"nba": EARLY_GAP, "ncaab": 5.0}      # college (research/cbb_live.py): recorded only, until earned() says otherwise
+EARN = {"early:ncaab": 0.01}      # did well on past games: becomes a play once clv_gate has judged it (100 closed plays, 7 days) at this much value or more
 RULE_VERSION = "pw_v2"
 LEGACY_RULE_VERSION = "pw_v1"
 MIN_EV, MAX_EV, MAX_DEC, MIN_OTHERS = 0.01, 0.05, 3.0, 2
@@ -313,6 +314,12 @@ def find(game):
     return out
 
 
+def earned(kinds: dict | None, kind: str) -> bool:
+    """A recorded kind that has proved itself at the closing price. clv_gate can still pause it later."""
+    k = (kinds or {}).get(kind) or {}
+    return kind in EARN and k.get("status") == "on" and (k.get("avg") or 0) >= EARN[kind]
+
+
 def find_early(game):
     """At most one early total for a basketball game. Same rule as earlyTotal() in app.js, which only shows the NBA's."""
     opened, ours = (game.get("movement") or {}).get("total_open"), (game.get("proj") or {}).get("total")
@@ -517,7 +524,7 @@ def restore(ledger):
         ledger["restored"] = True
 
 
-def update(ledger, dash, now, props_board=None, prop_results=None):
+def update(ledger, dash, now, props_board=None, prop_results=None, ahead=None):
     bets = ledger.setdefault("bets", [])
     for b in bets:
         if b["sport"] in NO_PLAYS:
@@ -526,7 +533,7 @@ def update(ledger, dash, now, props_board=None, prop_results=None):
     key = lambda g: f"{g['sport']}:{g['event_id']}"
     games = {key(g): g for g in [*(dash.get("recent") or []), *slate]}
     logged = {(b["game"], b["market"]) for b in bets}
-    off = clv_gate.paused(ledger.get("kinds")); held = lambda k: {"held": True, "why": "untested"} if k.split(":")[1] in NO_PLAYS else {"held": True, "why": "paused"} if k in off else {}      # recorded, but never a play or an alert
+    off = clv_gate.paused(ledger.get("kinds")); held = lambda k: {} if earned(ledger.get("kinds"), k) else {"held": True, "why": "untested"} if k.split(":")[1] in NO_PLAYS else {"held": True, "why": "paused"} if k in off else {}      # recorded, but never a play or an alert
     for g in slate:
         if not pregame(g, now):
             continue
@@ -538,7 +545,8 @@ def update(ledger, dash, now, props_board=None, prop_results=None):
                          **{**f, "ev": round(f["ev"], 4), "p": round(f["p"], 4)}, "status": "open", "close": None, **held(f"price:{g['sport']}")})
     early = ledger.setdefault("early", [])       # kept apart, so each kind of play has its own record
     taken = {b["game"] for b in early}
-    for g in slate:
+    on_slate = {key(g) for g in slate}
+    for g in [*slate, *(x for x in ahead or [] if key(x) not in on_slate)]:      # college totals are recorded days ahead, when books first post them
         f = find_early(g) if pregame(g, now) and key(g) not in taken else None
         if f:
             early.append({"game": key(g), "sport": g["sport"], "matchup": f"{g['away']['abbr']} @ {g['home']['abbr']}", "start_utc": g["start_utc"],
@@ -693,7 +701,7 @@ def summary(ledger):
         "kinds": ledger.get("kinds") or {},
         "aside": {"by_kind": {k: {**stats(x), "open": sum(b["status"] == "open" for b in x), "why": x[-1].get("why") or "paused"}
                               for k in sorted({f"{n}:{b['sport']}" for n, b in aside}) for x in [[b for n, b in aside if f"{n}:{b['sport']}" == k]]},
-                  "latest": [{**{f: b.get(f) for f in dict.fromkeys(public + prop_public + ("why",))}, "kind": n, "beat_close": beat_close(b) if b["status"] != "open" else None} for n, b in reversed(aside[-500:])]},
+                  "latest": [{**{f: b.get(f) for f in dict.fromkeys(public + prop_public + ("why", "open", "ours"))}, "kind": n, "beat_close": beat_close(b) if b["status"] != "open" else None} for n, b in reversed(aside[-500:])]},
         "started_at": ledger.setdefault("started_at", ledger["updated_at"]),
         "open": sum(b["status"] == "open" for b in bets),
         "all": stats(bets),
@@ -786,8 +794,10 @@ def main(argv=None):
     restore(ledger)
     props_board = _load_optional_json(args.props or (args.data_dir / "props.json"))
     prop_results = _load_optional_json(args.prop_results or (args.data_dir / "prop_results.json"))
+    ahead = _load_optional_json(args.data_dir / "college_ahead.json") or {}
+    fresh = when(ahead.get("checked_at")) and now - when(ahead["checked_at"]) < timedelta(minutes=20)      # only at prices we have just seen
     before, early_before = len(ledger["bets"]), len(ledger.get("early") or [])
-    dash["price_watch"] = summary(update(ledger, dash, now, props_board=props_board, prop_results=prop_results))
+    dash["price_watch"] = summary(update(ledger, dash, now, props_board=props_board, prop_results=prop_results, ahead=ahead.get("games") if fresh else None))
     ledger.setdefault("performance_since", now.isoformat(timespec="seconds"))
     update_games(ledger, dash, now)
     dash["performance"] = performance(ledger)

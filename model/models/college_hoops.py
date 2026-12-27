@@ -92,6 +92,13 @@ class HoopsRating(C.CollegeRating):
         self.tired = {t for t, d in days.items() if d >= yesterday}; self.level = 0.0
         self.home_points = MARGIN[0] * s["home"] + MARGIN[1] * s["home"] + MARGIN[2] + MARGIN[3] * self.early; self.set = {**self.set, "home": round(self.home_points, 2)}
 
+    def on(self, day: str) -> "HoopsRating":
+        """The same ratings for a game on a later day: nobody is known to be tired, and the bigger home edge ends with the year."""
+        import copy
+        r = copy.copy(self); r.tired = set(); r.early = int(day[5:7]) >= 11
+        r.home_points = MARGIN[0] * r.base_home + MARGIN[1] * OD["home"] + MARGIN[2] + MARGIN[3] * r.early; r.set = {**self.set, "home": round(r.home_points, 2)}
+        return r
+
     def features(self, home: str, away: str, neutral: bool = False, skip: set[str] = frozenset()) -> tuple[list[float], list[float]]:
         f = lambda d, x: d.get(str(x), d[C.OTHER]); h, a = str(home), str(away); at = 0. if neutral else 1.
         c1 = f(self.m, h) - f(self.m, a) + at * self.base_home; pace = self.mp + f(self.P, h) + f(self.P, a); edge = OD["home"] * 100 / self.mp * at
