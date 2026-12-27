@@ -85,6 +85,14 @@ class CollegeRating:
         return (float(f(self.m, home) - f(self.m, away) + (0 if neutral else self.set["home"])),
                 float(self.mu + f(self.t, home) + f(self.t, away)))
 
+    def why(self, home: str, away: str, neutral: bool = False, skip=frozenset()) -> tuple[list, float, list]:
+        """predict(), split up. Half of a team's margin rating and half of its scoring rating is its offense; the rest is its defense."""
+        real = [x for x in self.m if x != OTHER]; mid = lambda d: sum(d[x] for x in real) / max(len(real), 1); mm, mt = mid(self.m), mid(self.t); margin, total = [("home", 0. if neutral else self.set["home"])], []
+        for s, sign, x in (("home", 1, home), ("away", -1, away)):
+            a, b = self.m.get(str(x), self.m[OTHER]) - mm, self.t.get(str(x), self.t[OTHER]) - mt
+            margin += [(f"attack_{s}", sign * (a + b) / 2), (f"defense_{s}", sign * (a - b) / 2)]; total += [(f"attack_{s}", (a + b) / 2), (f"defense_{s}", (b - a) / 2)]
+        return margin, self.mu + 2 * mt, total
+
     def state(self) -> dict:
         return {"mu": round(self.mu, 2), "m": {k: round(float(v), 2) for k, v in self.m.items()}, "t": {k: round(float(v), 2) for k, v in self.t.items()}}
 

@@ -318,3 +318,15 @@ test("an open page swaps itself for a newer version, once", async () => {
   };
   assert.equal(await go("new-2"), "/site/?u=new-2#results"); assert.equal(await go("old-1"), null); assert.equal(await go("new-2", "new-2"), null);
 });
+
+test("every sport explains its winner and its total, one team at a time", () => {
+  const { t } = loadApp(), side = (abbr, name) => ({ abbr, name, short_name: name }), base = { event_id: "1", home: side("ATL", "Falcons"), away: side("TB", "Buccaneers") };
+  const nfl = { ...base, sport: "nfl", proj: { margin_home: -2.9, total: 43.4 }, markets: [{ market: "spread", consensus: { line: 3.5 } }, { market: "total", consensus: { line: 41 } }],
+    how: { margin_home: -2.9, pieces: [["qb_home", -4.3], ["team_home", -2], ["team_away", 1.9], ["home", 1.6], ["hurtoff_away", 0.8], ["hurtdef_home", -0.5], ["qb_away", -0.4]], notes: { qb_home: { text: "Daniel Jones, 5.5 points a game worse than an average passer." } },
+      total: { total: 43.4, start: 46, pieces: [["attack_home", -2.6], ["mystery", 9]] } } };
+  const win = t.howBlock(nfl); assert.match(win, /Falcons quarterback/); assert.match(win, /Daniel Jones, 5\.5 points/); assert.match(win, /Buccaneers injuries on offense/); assert.match(win, /1 smaller factor</); assert.match(win, /Who wins by how much/); assert.doesNotMatch(win, /undefined|NaN/);
+  t.state.howView["nfl:1"] = "total"; const tot = t.howBlock(nfl); assert.match(tot, /Average game<\/span><span><b>46\.0/); assert.match(tot, /Under<\/span>.*−2\.6/); assert.match(tot, /Our total<\/span><span><b>43\.4 points/); assert.doesNotMatch(tot, /mystery|Daniel Jones/);
+  nfl.proj.total = 44; assert.doesNotMatch(t.howBlock(nfl), /Average game/);      // a total we aren't showing is never explained
+  const ufc = { ...base, sport: "ufc", proj: { home_win_prob: 0.45, total: 1.66 }, markets: [], how: { kind: "win", margin_home: -5, pieces: [["striking", -4], ["reach", -1]], notes: {} } };
+  const u = t.howBlock(ufc); assert.match(u, /We start at 50-50/); assert.match(u, /Strikes landed/); assert.match(u, /\+4\.0%/); assert.match(u, /55% to win/);
+});

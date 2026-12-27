@@ -1168,8 +1168,14 @@ def _game_input_from_projection(
         else:
             mh = max(0.3, 0.5 * (pt + pm))
             ma = max(0.3, 0.5 * (pt - pm))
+        # These are full-game scores. The simulation plays regulation first, then adds empty-net goals, overtime and extra innings itself,
+        # so hand it regulation scores. Without this they were counted twice: +0.24 goals and +0.22 runs a game.
+        if sport == "MLB":
+            from models.distributions import mlb_game_distribution
+            extra = mlb_game_distribution(mh, ma)["mean_total"] - mh - ma
+            mh, ma = max(0.3, mh - 0.5 * extra), max(0.3, ma - 0.5 * extra)
         return GameInput(
-            sport=sport, game_id=gid, mu_home=mh, mu_away=ma,
+            sport=sport, game_id=gid, mu_home=mh, mu_away=ma, is_full_game_total=True if sport == "NHL" else None,
             sigma_margin_mult=float(getattr(proj, "sigma_margin_mult", 1.0) or 1.0),
             sigma_total_mult=float(getattr(proj, "sigma_total_mult", 1.0) or 1.0),
             n_sims=n_sims, model_version=model_version,
