@@ -15,7 +15,7 @@ function loadApp() {
   vm.runInNewContext(
     src.replace(
       /\}\)\(\)\;\s*$/,
-      "globalThis.test={state,SPORTS,sportStyle,unitOf,matchupName,renderSlate,board,analyzer,renderStats,renderSoccerClub,rcData,gradeGame,behindNews,laterCard,slateUpcoming,soccerLeagueStrip};})();"
+      "globalThis.test={state,SPORTS,sportStyle,unitOf,matchupName,renderSlate,board,analyzer,renderStats,renderSoccerClub,rcData,gradeGame,behindNews,newStarters,narrative,laterCard,slateUpcoming,soccerLeagueStrip};})();"
     ),
     sandbox
   );
@@ -237,4 +237,12 @@ test("later soccer matches wait in their own tab, and a line that ran past our n
   assert.equal(t.slateUpcoming().length, 0); t.state.sport = "soccer"; assert.equal(t.slateUpcoming().length, 1);
   const nfl = (margin) => ({ sport: "nfl", proj: { margin_home: margin }, movement: { spread_open: 6.5 }, markets: [{ market: "spread", consensus: { line: -2.5 } }] });
   assert.equal(t.behindNews(nfl(-3.4)), true); assert.equal(t.behindNews(nfl(1.5)), false); assert.equal(t.behindNews(nfl(6)), false);
+});
+
+test("a switched quarterback says who, and how far our number moved", () => {
+  const { t } = loadApp(), g = (d) => ({ sport: "nfl", home: { abbr: "ATL" }, away: { abbr: "TB" }, proj: { margin_home: -0.31 }, markets: [], drivers: [d] });
+  t.state.data = { meta: {}, slate: [] };
+  assert.equal(t.newStarters(g("ATL QB Daniel Jones expected to start, going by sportsbooks' player lines (-0.5 points)"))[0].text, "We switched to Daniel Jones at quarterback for ATL, because sportsbooks expect him to start. That moves our number 0.5 points toward TB, to TB by 0.3.");
+  assert.match(t.narrative(g("ATL QB Daniel Jones expected to start, going by sportsbooks' player lines (+1.0 points)")), /1\.0 points toward ATL/);
+  assert.equal(t.newStarters(g("NE QB Tommy DeVito (Questionable: -1.2pts)")).length, 0);
 });

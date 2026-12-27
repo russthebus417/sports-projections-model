@@ -335,8 +335,9 @@ class NFLEngine(ProjectionEngine):
             value[nf], who[side.abbr] = m["rating"].tonight(nf, miss, m["hurt"])
             name = m.get("posted", {}).get(nf); pid = m["names"].get((nf, _last(name))) if name else None
             if name and who[side.abbr] and pid != who[side.abbr]:      # the books know the starter before the injury report says so
+                change = m["rating"].value(pid) - value[nf]
                 value[nf], who[side.abbr] = m["rating"].value(pid), pid or name
-                if starters is not None: starters.append(f"{side.abbr} QB {name} expected to start, going by sportsbooks' player lines")
+                if starters is not None: starters.append(f"{side.abbr} QB {name} expected to start, going by sportsbooks' player lines ({change * (nfl_rating.BLEND + (1 - nfl_rating.BLEND) * nfl_rating.ELO_QB):+.1f} points)")
             elif research is not None and any(p > 0 for p in miss.values()) and who[side.abbr]:
                 try:
                     healthy, _ = m["rating"].tonight(nf, {}, m["hurt"])
@@ -359,6 +360,11 @@ class NFLEngine(ProjectionEngine):
         out = m["rating"].margin(h_nf, a_nf, value[h_nf], value[a_nf], bool(game.neutral_site), days[h_nf] - days[a_nf])
         if research is not None and out is not None and availability_deltas:
             research["qb_margin_delta"] = round(availability_deltas.get(h_nf, 0.) - availability_deltas.get(a_nf, 0.), 4)
+        if research is not None and out is not None:
+            past = {nf: m["rating"].recent(nf) for nf in (h_nf, a_nf)}
+            if None not in past.values():      # for the scores-only half of the published number, added in run.py
+                research["qb_elo_margin"] = round(nfl_rating.ELO_QB * ((value[h_nf] - past[h_nf]) - (value[a_nf] - past[a_nf])), 3)
+                research.pop("qb_margin_delta", None)      # that experiment would now count the same quarterback twice
         return None if out is None else (out + other[a_nf] - other[h_nf], who)
 
     def _rest_delta(self, home_nf: str, away_nf: str, week: int | None) -> tuple[float, dict]:

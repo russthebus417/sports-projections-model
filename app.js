@@ -1236,6 +1236,7 @@
     var one = !!COLLEGE[sport], name = function (t) { return (one ? "" : "The ") + nick(sport, t); }, verb = function (many, single) { return one ? single : many; }, page = function (t) { return data && data.teams[t.abbr]; }, add = function (k, w, t, d) { out.push({ k: k, w: w, t: t, d: d, g: g }); };
     var past = function (t) { return ((page(t) || {}).games || []).filter(function (x) { return x[0] < day; }); };
     var regular = function (x) { return ((data && data.teams[x.team] || {}).players || []).some(function (p) { return p.name === x.player && p.stats.min && p.stats.min[0] >= 20; }); };
+    newStarters(g).slice(0, 1).forEach(function (x) { add("qb", 9, x.name + " starts for the " + nick(sport, x.team), x.text); });
     // A regular whose status would move our number the most
     (g.scenarios || []).map(function (x) { return { x: x, d: x.out && x.plays ? x.out.proj_margin_home - x.plays.proj_margin_home : 0 }; }).filter(function (x) { return Math.abs(x.d) >= { nba: 1.5, nfl: 1.5 }[sport] && (sport !== "nba" || regular(x.x)); })
       .sort(function (a, b) { return Math.abs(b.d) - Math.abs(a.d); }).slice(0, 1).forEach(function (y) {
@@ -3934,9 +3935,19 @@
     var q = rep.filter(function (r) { return /questionable|day-to-day|doubtful|game.time/i.test(String(r.status || "")); }).length;
     return { out: out, q: q, stars: (g.scenarios || []).length };
   }
+  // Quarterbacks we switched to because sportsbooks posted lines for them (posted_starters in model/models/nfl.py).
+  function newStarters(g) {
+    return (g.drivers || []).map(function (d) {
+      var x = typeof d === "string" && /^([A-Z]{2,3}) QB (.+?) expected to start, .*?(?:\(([+-]\d+(?:\.\d+)?) points\))?$/.exec(d); if (!x) return null;
+      var home = x[1] === g.home.abbr, change = parseFloat(x[3]) || 0, other = home ? g.away : g.home, own = home ? g.home : g.away, m = numbers(g).margin;
+      return { team: own, name: x[2], text: "We switched to " + x[2] + " at quarterback for " + own.abbr + ", because sportsbooks expect him to start. " +
+        (Math.abs(change) < 0.1 ? "Our number barely changes" : "That moves our number " + fixed(Math.abs(change), 1) + " points toward " + (change > 0 ? own : other).abbr) + (num(m) ? (Math.abs(m) < 0.05 ? ", to even." : ", to " + (m > 0 ? g.home : g.away).abbr + " by " + fixed(Math.abs(m), 1) + ".") : ".") };
+    }).filter(Boolean);
+  }
   function gameTags(g) {
     var tags = [], n = numbers(g), inj = injuryBits(g), gap = disagreeGap(g);
     if (num(n.mwin) && Math.abs(n.mwin - 0.5) <= 0.06) tags.push(["close", "Close game"]);
+    if (newStarters(g).length) tags.push(["star", "New starting QB"]);
     if (bigMove(g)) tags.push(["move", "Big line move"]);
     if (inj.stars) tags.push(["star", "Star questionable"]);
     else if (inj.q) tags.push(["star", "Questionable players"]);
@@ -3976,7 +3987,7 @@
       if (gs.length) bits.push("Goalies: " + gs.join("; ") + ".");
       else if (drivers.length && /^(OUT|Q|[A-Z]{2,4} )/.test(drivers[0])) bits.push("Injury notes: " + drivers.slice(0, 2).join("; ") + ".");
     }
-    return bits.slice(0, 3).join(" ");
+    return newStarters(g).map(function (x) { return x.text; }).concat(bits).slice(0, 3).join(" ");
   }
 
   function tugBar(g, compact) {

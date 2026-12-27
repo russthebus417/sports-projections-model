@@ -60,9 +60,27 @@ class RatingTest(unittest.TestCase):
             return m._new_margin(game, O(injuries=inj), "AAA", "CCC", now, starters=notes)[0], notes
         base, _ = run(); out, _ = run(status="Out"); half, _ = run(status="Questionable")
         self.assertEqual(run({"AAA": "Al One"}), (base, []))                                    # same man: nothing changes
-        got, notes = run({"AAA": "Bo Two"}); self.assertAlmostEqual(got, out); self.assertIn("Bo Two", notes[0])
+        got, notes = run({"AAA": "Bo Two"}); self.assertAlmostEqual(got, out); self.assertIn("Bo Two", notes[0]); self.assertIn(f"({1.125 * (out - base):+.1f} points)", notes[0])
         self.assertAlmostEqual(run({"AAA": "Cy New"})[0], base - r.value("A1") + N.QB_NEW * N.QB_PLAYS)
         self.assertAlmostEqual(run(status="Questionable", full=["A1"])[0], base - .1 * (base - out)); self.assertAlmostEqual(half, (base + out) / 2)
+
+    def test_elo_hears_about_a_new_quarterback(self):
+        r = N.NFLRating(season(), PASSES, 2026, 9)
+        self.assertAlmostEqual(r.recent("AAA"), r.value("A1"))                       # same starter all year: nothing to correct
+        g = season(); g.loc[(g["week"] == 8) & (g["away_team"] == "AAA"), "away_qb_id"] = "A2"
+        s = N.NFLRating(g, PASSES, 2026, 9); w = [.5 ** (i / N.ELO_QB_HALF) for i in range(8)]
+        self.assertAlmostEqual(s.recent("AAA"), (s.value("A2") + sum(w[1:]) * s.value("A1")) / sum(w))
+        self.assertIsNone(r.recent("ZZZ"))
+        from models.base import Projection
+        from models.elo import EloRatingEngine
+        from models.pipeline import canonical_ensemble_blend
+        e = EloRatingEngine("nfl"); flat, up = (e.predict("AAA", "BBB", player_margin_delta=d) for d in (0, 4.0))
+        self.assertAlmostEqual(up["proj_margin"] - flat["proj_margin"], 4.0); self.assertGreater(up["home_win_prob"], flat["home_win_prob"])
+        def blend(extra, elo):
+            p = Projection(sport="nfl", event_id="1", model_name="m", proj_margin_home=6.0, proj_total=44.0, home_win_prob=.67, proj_home_score=25.0, proj_away_score=19.0, adjustments={"internal_weight_research": extra})
+            W = {k: {"weights": [.3, .7], "mode": "logit", "temperature": 1.0, "s_ref": .06} for k in ("ml", "spread", "total")}
+            return canonical_ensemble_blend("nfl", p, elo, W).proj_margin_home
+        self.assertAlmostEqual(blend({"qb_elo_margin": 4.0}, up), .5 * 6 + .5 * up["proj_margin"], 1); self.assertAlmostEqual(blend({}, flat), .3 * 6 + .7 * flat["proj_margin"], 1)
 
     def test_state_file(self):
         s = N._state(); self.assertEqual(s["season"], 2025); self.assertGreater(len(s["qb"]), 60)

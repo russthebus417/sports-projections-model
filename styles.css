@@ -1249,3 +1249,50 @@ p > .league-logo, p > .league-soccer { margin-right: 5px; }
   .li-filters { display: grid; grid-template-columns: 1fr 1fr; }
   .li-item { padding: 10px 9px; }
 }
+
+/* Play card borders use the same five strength colors as the Weakest-to-Strongest key.
+   The stub already carries s1 (weakest) through s5 (strongest), the same classes as the key. */
+.slip:has(> .slip-stub.s1) { --slip-edge: var(--s1); }
+.slip:has(> .slip-stub.s2) { --slip-edge: var(--s2); }
+.slip:has(> .slip-stub.s3) { --slip-edge: var(--s3); }
+.slip:has(> .slip-stub.s4) { --slip-edge: var(--s4); }
+.slip:has(> .slip-stub.s5) { --slip-edge: var(--s5); }
+.slip:has(> .slip-stub[class*=" s"]),
+.sheet .slip:has(> .slip-stub[class*=" s"]),
+.row-detail .slip:has(> .slip-stub[class*=" s"]),
+.card .slip:has(> .slip-stub[class*=" s"]) {
+  border: 2px solid var(--slip-edge);
+  background: linear-gradient(145deg, #0e1b3c, #0a122a);
+  box-shadow: 0 0 10px -4px color-mix(in srgb, var(--slip-edge) 75%, transparent), 0 10px 28px -20px rgba(0,0,0,.85);
+}
+.row-detail .slip:has(> .slip-stub[class*=" s"]),
+.sheet .slip:has(> .slip-stub[class*=" s"]) { box-shadow: none; }
+/* Cut the ticket notches out of the card itself, so the strength border follows the notch curve. */
+.slip:has(> .slip-stub[class*=" s"]) {
+  --notch-x: calc(100% - var(--stub) - 1px);
+  -webkit-mask-image:
+    radial-gradient(circle 8px at var(--notch-x) 0, transparent 7.5px, #000 8px),
+    radial-gradient(circle 8px at var(--notch-x) 100%, transparent 7.5px, #000 8px);
+  -webkit-mask-composite: source-in;
+  mask-image:
+    radial-gradient(circle 8px at var(--notch-x) 0, transparent 7.5px, #000 8px),
+    radial-gradient(circle 8px at var(--notch-x) 100%, transparent 7.5px, #000 8px);
+  mask-composite: intersect;
+}
+.slip.open:has(> .slip-stub[class*=" s"]) {
+  -webkit-mask-image: radial-gradient(circle 8px at var(--notch-x) 0, transparent 7.5px, #000 8px);
+  mask-image: radial-gradient(circle 8px at var(--notch-x) 0, transparent 7.5px, #000 8px);
+}
+/* Draw the notch rim in the strength color. The ring is painted on the notch itself, then clipped to the card. */
+.slip:has(> .slip-stub[class*=" s"]) .slip-stub::before,
+.slip:has(> .slip-stub[class*=" s"]) .slip-stub::after {
+  display: block;
+  background: radial-gradient(circle, var(--ground) 6px, var(--slip-edge) 6.5px, var(--slip-edge) 8px, transparent 8.5px);
+  box-shadow: none;
+}
+.slip:has(> .slip-stub[class*=" s"]) .slip-stub::before { clip-path: inset(6px -4px -4px -4px); }
+.slip:has(> .slip-stub[class*=" s"]) .slip-stub::after { clip-path: inset(-4px -4px 6px -4px); }
+.row-detail .slip:has(> .slip-stub[class*=" s"]) .slip-stub::before,
+.row-detail .slip:has(> .slip-stub[class*=" s"]) .slip-stub::after {
+  background: radial-gradient(circle, var(--sunk) 6px, var(--slip-edge) 6.5px, var(--slip-edge) 8px, transparent 8.5px);
+}

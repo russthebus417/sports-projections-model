@@ -99,6 +99,11 @@ def canonical_ensemble_blend(
     if (proj.adjustments or {}).get("method") == "lineup":
         w_ml, w_sp = {**w_ml, "weights": [0.9, 0.1]}, {**w_sp, "weights": [0.9, 0.1]}
 
+    # Tested together with the quarterback change Elo now receives (models/nfl_rating.py).
+    if sport == "nfl" and ((proj.adjustments or {}).get("internal_weight_research") or {}).get("qb_elo_margin") is not None:
+        from models.nfl_rating import BLEND
+        w_ml = {**w_ml, "weights": [BLEND, 1 - BLEND]}
+
     pA_ml = proj.home_win_prob if proj.home_win_prob is not None else 0.5
     ens_ml = combine_ensemble(
         [pA_ml, elo_pred["home_win_prob"]], w_ml["weights"],
