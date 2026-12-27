@@ -25,7 +25,7 @@ assert.match(html,/Experimental/);
 assert.match(html,/Lines with biggest potential moves/);
 assert.match(html,/li-move-key/);
 assert.match(html,/li-item li-s4/);
-assert.match(html,/Possible close \(est\.\):/);
+assert.match(html,/Possible close/);
 assert.match(html,/not a proven edge or a betting recommendation/);
 assert.doesNotMatch(html,/<script>/);
 assert.match(html,/&lt;script&gt;/);
@@ -51,11 +51,11 @@ assert.equal(t.liWhy(b,"total",false),"");
 {
  const total=forecast(50,"Heavy Over action",1,"Toward a higher total");
  total.lean={kind:"market",side:"over",label:"Leans Over",detail:"Betting action",move_text:"up to ~1 pt",strong:false,swings:null};
- assert.match(t.liLeanBox(a,total,"total"),/li-lean-box[\s\S]*↑[\s\S]*Leans Over/);
+ assert.match(t.liLeanBox(a,total,"total"),/li-lean-box[\s\S]*M12 20V4[\s\S]*Leans Over/);
  total.lean={kind:"conditional",side:"under",label:"Bigger Under swing",detail:"Bigger swing if HHH players sit",move_text:"up to ~1 pt",strong:false,swings:null};
  const under=t.liLeanBox(a,total,"total");
- assert.match(under,/↓[\s\S]*Bigger Under swing/);
- assert.match(under,/If HHH players sit/);
+ assert.match(under,/M12 4v16[\s\S]*Bigger Under swing/);
+ assert.doesNotMatch(under,/up to|~/);
  assert.doesNotMatch(under,/Bigger swing if/);
  const nfl={...a,sport:"nfl",away:{abbr:"NE"},home:{abbr:"NYJ"}};
  const spread=forecast(50,"Heavy NE action");
@@ -65,6 +65,30 @@ assert.equal(t.liWhy(b,"total",false),"");
  assert.match(logo,/loading="eager"/);
  assert.match(logo,/data-li-logo=/);
  assert.match(logo,/combiner\/i\?img=\/i\/teamlogos\/nfl\/500\/nyj\.png/);
+}
+{
+ const g=game("9",future);
+ const f=forecast(50,"Heavy Over action: 76% of money and 78% of tickets (Action Network).",1,"Toward a higher total");
+ f.line=40.75;f.line_text="40.75";
+ f.lean={kind:"market",side:"over",direction:1,label:"Leans Over",detail:"",move_text:"up to ~2.25 pts",strong:true,
+   swings:{a_side:"under",a_label:"Under",a_val:.75,a_text:"~0.75 pts",b_side:"over",b_label:"Over",b_val:2.25,b_text:"~2.25 pts"}};
+ f.projected_close={kind:"conditional",low:40,high:43,text:"old",now:"40.75",rows:[
+   {label:"If Wembanyama sits",value:"40",direction:-1},{label:"If he plays",value:"43",direction:1}]};
+ f.signals=[
+  {kind:"betting_splits",points:8,text:f.signals[0].text,short:"76% of money on Over"},
+  {kind:"momentum",points:7,text:"Recent move: 40 → 40.75 in the last 6 hours.",short:"Moved from 40 to 40.75"},
+  {kind:"weather",points:6,text:"Outdoor forecast: 18 mph wind.",short:"18 mph wind"}];
+ t.state.lineInsights={updated_at:new Date().toISOString(),games:{"nba:9":{explanations:{},forecasts:{total:f}}}};
+ t.state.data={meta:{generated_at_et:new Date().toISOString()},slate:[g],recent:[]};
+ const card=t.liRankSection().match(/<li class="li-item[\s\S]*?<\/li><\/ul>[\s\S]*?<\/details><\/li>/);
+ assert.ok(card);
+ const visible=card[0].replace(/<details[\s\S]*?<\/details>/g,"");
+ assert.match(visible,/Now · Total/);
+ assert.match(visible,/If Wembanyama sits/);
+ assert.match(visible,/If he plays/);
+ assert.doesNotMatch(visible,/up to|~|Action Network|est\.|18 mph/);
+ assert.match(card[0],/<details[\s\S]*Action Network[\s\S]*18 mph wind/);
+ assert.equal((visible.match(/<li>/g)||[]).length,2);
 }
 t.state.lineInsights=null;
 assert.match(t.liRankSection(),/not available/);

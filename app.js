@@ -4473,7 +4473,7 @@
     if (!ln || ln.kind === "neutral") return '<div class="li-lean-neutral">Could go either way</div>';
     var icon = "";
     if (k === "total") {
-      icon = '<span class="li-lean-tot" aria-hidden="true">' + (ln.side === "over" ? "↑" : "↓") + "</span>";
+      icon = '<span class="li-lean-tot" aria-hidden="true"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><path d="' + (ln.side === "over" ? "M12 20V4M5 11l7-7 7 7" : "M12 4v16M5 13l7 7 7-7") + '"/></svg></span>';
     } else if (ln.side === "away" || ln.side === "home") {
       icon = liLeanLogo(g, ln.side === "away" ? g.away : g.home);
     }
@@ -4485,16 +4485,42 @@
       var pb = 100 - pa;
       var aBig = ln.side ? ln.side === sw.a_side : sw.a_val > sw.b_val;
       var bBig = ln.side ? ln.side === sw.b_side : sw.b_val > sw.a_val;
-      swHtml = '<div class="li-swing" aria-label="Possible swing by side"><div class="li-swing-bar">' +
-        '<span class="li-swing-seg' + (aBig ? " is-big" : "") + '" style="width:' + pa + '%"></span>' +
-        '<span class="li-swing-seg' + (bBig ? " is-big" : "") + '" style="width:' + pb + '%"></span></div>' +
-        '<div class="li-swing-lbls"><span>' + (aBig ? "<b>" : "") + esc(sw.a_label) + " " + esc(sw.a_text) + (aBig ? "</b>" : "") + "</span>" +
-        "<span>" + (bBig ? "<b>" : "") + esc(sw.b_label) + " " + esc(sw.b_text) + (bBig ? "</b>" : "") + "</span></div></div>";
+      swHtml = '<div class="li-swing" aria-label="Possible swing by side"><div class="li-swing-lbls"><span>' + (aBig ? "<b>" : "") + esc(sw.a_label) + (aBig ? "</b>" : "") + "</span>" +
+        "<span>" + (bBig ? "<b>" : "") + esc(sw.b_label) + (bBig ? "</b>" : "") + "</span></div>" +
+        '<div class="li-swing-bar"><span class="li-swing-seg' + (aBig ? " is-big" : "") + '" style="width:' + pa + '%"></span>' +
+        '<span class="li-swing-seg' + (bBig ? " is-big" : "") + '" style="width:' + pb + '%"></span></div></div>';
     }
     return '<div class="li-lean-box' + (ln.strong ? " li-lean-strong" : "") + '"><div class="li-lean-main">' + icon +
-      '<div class="li-lean-copy"><div class="li-lean-head"><span class="li-lean-title">→ ' + esc(ln.label) + "</span>" +
-      (ln.move_text ? '<span class="li-lean-size">' + esc(ln.move_text) + "</span>" : "") + "</div>" +
-      (ln.detail ? '<div class="li-lean-detail">' + esc(String(ln.detail).replace(/^Bigger swing if /i, "If ")) + "</div>" : "") + "</div></div>" + swHtml + "</div>";
+      '<div class="li-lean-copy"><div class="li-lean-head"><span class="li-lean-title">' + esc(ln.label) + "</span></div></div></div>" + swHtml + "</div>";
+  }
+  function liLines(g, f, k) {
+    var label = { spread: "Spread", total: "Total", moneyline: "Win chance" }[k];
+    var pc = f.projected_close, ln = f.lean || {};
+    var now = pc && pc.now ? pc.now : f.line_text;
+    if (!pc || !pc.text) return '<div class="li-line"><div class="li-line-row"><span>Now · ' + esc(label) + "</span><b>" + esc(now) + "</b></div></div>";
+    if (Array.isArray(pc.rows) && pc.rows.length) {
+      if (pc.kind === "range") {
+        var note = "";
+        if (ln.detail && /^Could (drop|rise|move toward)/.test(ln.detail)) note = '<p class="li-line-note">' + esc(pc.note || ln.detail) + "</p>";
+        var range = String(pc.rows[0].value);
+        if (k === "spread" || k === "moneyline") {
+          return '<div class="li-line"><div class="li-line-row li-line-now"><span>Now · ' + esc(label) + "</span><b>" + esc(now) + '</b></div><div class="li-line-row"><span>Possible close</span><b>' + esc(range) + "</b></div>" + note + "</div>";
+        }
+        return '<div class="li-line li-line-pair"><div class="li-line-col"><span>Now · ' + esc(label) + "</span><b>" + esc(now) + '</b></div><div class="li-line-col"><span>Possible close</span><b>' + esc(range) + "</b></div>" + note + "</div>";
+      }
+      return '<div class="li-line"><div class="li-line-row li-line-now"><span>Now · ' + esc(label) + "</span><b>" + esc(now) + "</b></div>" +
+        pc.rows.map(function (r) {
+          var hi = ln.direction && r.direction === ln.direction;
+          return '<div class="li-line-row' + (hi ? " is-lean" : "") + '"><span>' + esc(r.label) + "</span><b>" + esc(r.value) + "</b></div>";
+        }).join("") + "</div>";
+    }
+    return '<div class="li-line"><div class="li-line-row"><span>Now · ' + esc(label) + "</span><b>" + esc(now) + '</b></div><div class="li-line-row"><span>Possible close</span><b>' + esc(String(pc.text).replace(/~/g, "")) + "</b></div></div>";
+  }
+  function liShortReason(s) {
+    if (s.short) return s.short;
+    var t = String(s.text || "").replace(/\s*\([^()]*\)/g, "").trim().replace(/\.$/, "");
+    var words = t.split(/\s+/);
+    return words.length > 8 ? words.slice(0, 8).join(" ") + "…" : t;
   }
   function liMoveKey() {
     return '<div class="strength-key li-move-key" role="img" aria-label="Potential move size, from dark red for smaller to dark green for largest"><span>Smaller</span>' + [1, 2, 3, 4, 5].map(function (n) { return '<i class="s' + n + '"></i>'; }).join("") + "<span>Largest move</span></div>";
@@ -4521,7 +4547,7 @@
     var data = state.lineInsights, filter = state.liMarket || "all", list = liRanked();
     var limit = state.liAll ? 20 : 5;
     var html = '<section class="li-rank" id="lines-likely-to-move" aria-labelledby="li-rank-title"><div class="li-head"><div><p class="eyebrow">Before the start</p><h2 id="li-rank-title">Lines with biggest potential moves</h2></div><span class="li-badge">Experimental</span></div>' +
-      '<p class="muted small">Ranked by estimated potential move size across sports and markets. Estimates only — not a proven edge or a betting recommendation.</p>';
+      '<p class="li-intro">Estimated moves, largest first. Not a betting recommendation.</p>';
     if (!data) return html + '<p class="muted small li-empty">Line movement insights are not available for this update yet.</p></section>';
     html += liMoveKey();
     html += '<div class="li-filters" role="group" aria-label="Ranked line market">' + [["all", "All markets"], ["spread", "Spread"], ["total", "Total"], ["moneyline", "Win chance"]].map(function (x) {
@@ -4532,24 +4558,23 @@
     if (!list.length) html += '<p class="muted small li-empty">No upcoming lines in this selection have a clear signal right now.</p>';
     else html += '<ol class="li-list">' + list.slice(0, limit).map(function (x, i) {
       var g = x.g, f = x.f, k = x.k, sig = f.signals || [];
-      var label = { spread: "Spread", total: "Total", moneyline: "Win chance" }[k];
       var name = isUfc(g.sport) ? (g.away.name || g.away.abbr) + " vs " + (g.home.name || g.home.abbr) : g.away.abbr + " @ " + g.home.abbr;
-      var item = function (s) { return "<li>" + esc(s.text) + "</li>"; };
+      var item = function (s) { return "<li>" + esc(liShortReason(s)) + "</li>"; };
       var tNum = liTierNum(f);
       var tLbl = f.tier_label || (["", "Smaller", "Modest", "Medium", "Large", "Largest"][tNum]);
-      var pillTxt = f.est_move_text ? (tLbl + " · " + f.est_move_text) : (tLbl + " potential");
-      var closeLbl = f.projected_close && f.projected_close.kind === "conditional" ? "Possible scenarios (est.): " : "Possible close (est.): ";
-      var closeHtml = f.projected_close && f.projected_close.text ? '<span>' + closeLbl + "<b>" + esc(f.projected_close.text) + "</b></span>" : "";
+      var pillTxt = tLbl;
+      var extra = Math.max(0, sig.length - 2);
+      var moreLbl = extra ? "Details + " + extra + " more reason" + (extra === 1 ? "" : "s") : "Details";
       return '<li class="li-item li-s' + tNum + '"><div class="li-item-top"><button type="button" class="li-game" data-act="note" data-id="' + esc(gameKey(g)) + '"><span class="li-number">' + (i + 1) + "</span><span><b>" + esc(name) + "</b><small>" + esc(sportLabel(g.sport)) + " · " + esc(formatET(g.start_utc)) + "</small></span></button>" +
         '<span class="li-tier li-s' + tNum + '">' + esc(pillTxt) + "</span></div>" +
         liLeanBox(g, f, k) +
-        '<div class="li-line"><span>' + esc(label) + ": <b>" + esc(f.line_text) + "</b></span>" + closeHtml + "</div>" +
-        '<ul class="li-signals">' + sig.slice(0, 2).map(item).join("") + "</ul>" +
-        (sig.length > 2 ? liMore("li-rank:" + gameKey(g) + ":" + k, (sig.length - 2) + " more reason" + (sig.length === 3 ? "" : "s"), '<ul class="li-signals">' + sig.slice(2).map(item).join("") + "</ul>") : "") +
+        liLines(g, f, k) +
+        (sig.length ? '<ul class="li-signals li-card-reasons">' + sig.slice(0, 2).map(item).join("") + "</ul>" +
+        liMore("li-rank:" + gameKey(g) + ":" + k, moreLbl, '<ul class="li-signals">' + sig.map(function (s) { return "<li>" + esc(s.text) + "</li>"; }).join("") + "</ul>") : "") +
         "</li>";
     }).join("") + "</ol>";
     if (list.length > 5) html += '<button type="button" class="btn li-expand" data-act="li-expand" aria-expanded="' + !!state.liAll + '">' + (state.liAll ? "Show fewer" : "Show more (" + Math.min(20, list.length) + ")") + "</button>";
-    var how = '<p>Each line\'s potential move size is estimated from unresolved key injuries (scaled for status already partly priced in), unconfirmed starters, book gaps, public betting splits (Action Network), recent team news and transactions (ESPN), lagging books, price/key-number pressure, weather, and back-to-back lineup uncertainty. Russdex projections are not used.</p>' +
+    var how = '<p>Ranked by estimated potential move size across sports and markets. Estimates only — not a proven edge or a betting recommendation.</p><p>Each line\'s potential move size is estimated from unresolved key injuries (scaled for status already partly priced in), unconfirmed starters, book gaps, public betting splits (Action Network), recent team news and transactions (ESPN), lagging books, price/key-number pressure, weather, and back-to-back lineup uncertainty. Russdex projections are not used.</p>' +
       '<p>To compare sports and markets fairly, estimated moves are normalized by each market\'s typical move unit (1 pt NFL/NBA spread, 1.5 pts NBA total, 0.5 NHL/MLB/soccer goals or runs, 3% win chance) and color-coded from dark red (smaller) to dark green (largest). Closing lines are shown as possible scenarios (e.g., if a questionable star sits vs. plays) or ranges rather than single-number forecasts, because single-point estimates were less accurate than assuming the line stays put on saved history.</p>' +
       '<p>On a non-overlapping replay across 312 saved snapshots (Dec 25–27, 110 graded lines), the top two tiers moved more often (5 of 8, avg 1.23× typical move) than lower tiers (30 of 102, avg 0.56×; r = +0.15), but the top-tier sample is too small to treat as proven. Possible close ranges contained the actual close 66 of 110 times (60.0%) versus 61 of 110 (55.5%) for a same-width range centered on the current line. Estimates are saved to grade over a larger sample.</p>';
     var ev = data.evaluation || {}, levels = ["Higher", "Moderate", "Lower"].filter(function (l) { return ev[l] && ev[l].n; });

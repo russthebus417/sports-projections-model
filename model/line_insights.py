@@ -1592,6 +1592,105 @@ def move_tier(norm_move):
         return 2
     return 1
 
+def short_player(name):
+    parts = str(name or "").split()
+    while len(parts) > 1 and parts[-1].lower().rstrip(".") in ("jr", "sr", "ii", "iii", "iv", "v"):
+        parts.pop()
+    return parts[-1] if parts else ""
+
+
+def card_line(g, market, v):
+    if market == "moneyline" and num(v):
+        return f"{team(g, 'home')} {int(math.floor(v + 0.5))}%"
+    return line_text(g, market, v)
+
+
+def short_reason(kind, text, pending=None):
+    """A few words for the card; the full reason and its source stay in the details."""
+    t = str(text or "").strip()
+    if kind == "pending_injury" and pending:
+        first = pending[0][0]
+        name = short_player(first["player"])
+        status = str(first.get("status") or "").lower()
+        status = {"day-to-day": "day-to-day", "day to day": "day-to-day", "gtd": "a game-time decision",
+                  "game time decision": "a game-time decision", "game-time decision": "a game-time decision",
+                  "q": "questionable", "d": "doubtful"}.get(status, status)
+        if len(pending) == 1:
+            return f"{name} is {status}"
+        if len(pending) == 2:
+            second = pending[1][0]
+            other = short_player(second["player"])
+            if str(second.get("status") or "").lower() == str(first.get("status") or "").lower():
+                if status == "day-to-day":
+                    return f"{name} and {other} are day-to-day"
+                if status in ("questionable", "doubtful"):
+                    return f"{name} and {other} are {status}"
+            return f"{name} and {other} may miss out"
+        return f"{name} and {len(pending) - 1} others uncertain"
+    if kind in ("unconfirmed_starter", "expected_starter"):
+        m = re.search(r"starting (\w+)", t, re.I)
+        role = m.group(1) if m else "starter"
+        return f"Starting {role} not confirmed"
+    if kind == "recent_news":
+        m = re.match(r"Recent update \([^)]*\):\s*(.*)", t)
+        t = m.group(1) if m else t
+        if t.startswith("forecast changed"):
+            return "Weather forecast changed"
+    if kind == "disagreement":
+        return "Sportsbooks have different lines"
+    if kind == "lagging_book":
+        return "One sportsbook hasn't caught up"
+    if kind == "momentum":
+        m = re.match(r"Recent move:\s*(.*?)\s*→\s*(.*?)\s+in the last", t)
+        if m:
+            a, b = m.group(1), m.group(2)
+            pa, pb = a.rsplit(" ", 1), b.rsplit(" ", 1)
+            if len(pa) == 2 and len(pb) == 2 and pa[0] == pb[0]:
+                b = pb[1]
+            return f"Moved from {a} to {b}"
+    if kind == "price_pressure":
+        m = re.match(r"Prices lean toward (.+?) \(", t)
+        if m:
+            return f"Odds favor {m.group(1)}"
+    if kind == "key_number":
+        m = re.search(r"key number ([-\d.]+)", t)
+        return f"Close to key number {m.group(1)}" if m else "Close to a key number"
+    if kind == "weather":
+        t = re.sub(r"^Outdoor forecast:\s*", "", t)
+        t = re.sub(r"\s*\(changed in last 12 hr\)", "", t)
+        t = t.replace(" Retractable roof/canopy.", "").replace("precip chance", "chance of rain")
+        return t.rstrip(".")
+    if kind == "rest":
+        m = re.match(r"(.+?) is on a back-to-back", t)
+        return f"{m.group(1)} playing back-to-back" if m else "Back-to-back games"
+    if kind == "betting_splits":
+        m = re.match(r"Heavy (.+?) action:\s*(\d+)% of money", t)
+        if m:
+            return f"{m.group(2)}% of money on {m.group(1)}"
+        m = re.match(r"Money well above tickets on (.+?):\s*(\d+)% of money", t)
+        if m:
+            return f"{m.group(2)}% of money on {m.group(1)}"
+    if kind == "team_news":
+        m = re.match(r"Recent (.+?) news:\s*(.*)", t)
+        if m:
+            tm, news = m.group(1), m.group(2)
+            news = re.sub(r"\s*\([^()]*\)\.?$", "", news).strip()
+            if len(news.split()) <= 8:
+                return news.rstrip(".")
+            return f"Recent {tm} team news"
+    if kind == "time":
+        if "late lineup" in t:
+            return "Late lineup decisions due"
+        m = re.match(r"Starts in about ([\d.]+) (day|days|hours)", t)
+        if m:
+            n = max(1, int(math.floor(float(m.group(1)) + 0.5)))
+            unit = "day" if m.group(2).startswith("day") else "hour"
+            return f"Starts in {n} {unit}{'' if n == 1 else 's'}"
+    t = re.sub(r"\s*\([^()]*\)", "", t).strip().rstrip(".")
+    words = t.split()
+    return " ".join(words[:8]) + ("…" if len(words) > 8 else "")
+
+
 def forecast(rec, g, market, now, team_stats=None, props=None):
     if not pregame(g, now) or g.get("carried_snapshot"):
         return None
@@ -1960,6 +2059,52 @@ def forecast(rec, g, market, now, team_stats=None, props=None):
         span = round(abs(projected_close["high"] - projected_close["low"]), 2)
         if span > 0:
             est_move = snap_move(sport, market, span)
+
+    # Use natural estimated closing lines, keeping the actual current spread or total.
+    if projected_close:
+        def natural(v):
+            if market == "moneyline":
+                return float(max(1, min(99, math.floor(v + 0.5))))
+            if sport in ("nhl", "mlb", "soccer"):
+                return math.floor(v * 2 + 0.5) / 2
+            return math.floor(v * 2 + 0.5) / 2
+
+        old_lo, old_hi = projected_close["low"], projected_close["high"]
+        new_lo, new_hi = natural(old_lo), natural(old_hi)
+        # Don't collapse a small range or erase movement on either side of the current line.
+        old_asym = sign(max(0, cur - old_lo) - max(0, old_hi - cur))
+        new_asym = sign(max(0, cur - new_lo) - max(0, new_hi - cur))
+        lo_n, hi_n = old_lo, old_hi
+        if new_lo < new_hi and old_asym == new_asym and all(
+            sign(old - cur) == sign(new - cur) or abs(old - cur) < 1e-9
+            for old, new in ((old_lo, new_lo), (old_hi, new_hi))
+        ):
+            lo_n, hi_n = new_lo, new_hi
+        if projected_close["kind"] == "conditional" and cond_who:
+            sit_n = hi_n if cond_dir > 0 else lo_n
+            play_n = lo_n if cond_dir > 0 else hi_n
+            who = short_player(cond_who) if cond_single else cond_who
+            rows = [
+                {"label": f"If {who} {'sits' if cond_single else 'sit'}", "value": card_line(g, market, sit_n), "direction": cond_dir},
+                {"label": "If he plays" if cond_single else "If they play", "value": card_line(g, market, play_n), "direction": -cond_dir},
+            ]
+        else:
+            a_n, b_n = card_line(g, market, lo_n), card_line(g, market, hi_n)
+            if market == "moneyline":
+                b_n = f"{int(math.floor(hi_n + 0.5))}%"
+            elif market == "spread" and hi_n != 0:
+                b_n = f"{hi_n:+g}"
+            rows = [{"label": "Possible close", "value": f"{a_n} to {b_n}", "direction": 0}]
+        projected_close["rows"] = rows
+        projected_close["now"] = card_line(g, market, cur)
+
+    if projected_close and projected_close["kind"] == "range" and cond_who and direction and cond_dir != direction:
+        who = short_player(cond_who) if cond_single else cond_who
+        verb = "sits" if cond_single else "sit"
+        if market == "total":
+            projected_close["note"] = f"{'Could rise' if cond_dir > 0 else 'Could drop'} if {who} {verb}"
+    for sg in signals:
+        sg["short"] = short_reason(sg["kind"], sg["text"], pending).replace("day-to-day", "day‑to‑day")
 
     # Structured lean & two-sided swing summary for prominent UI display.
     lean = None

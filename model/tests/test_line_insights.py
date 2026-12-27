@@ -399,5 +399,20 @@ class LineInsightsTest(unittest.TestCase):
             self.assertEqual(ln["move_text"], "up to " + L.displayed_move_text("nfl", m, f["line"], target))
             self.assertNotIn("Bigger swing if", ln["detail"])
 
+    def test_readable_card_rows_and_short_reasons(self):
+        g = game(injuries=[injury(player="Victor Wembanyama")])
+        _, out = self.run_steps([(0, g)])
+        for m in ("spread", "total"):
+            f = out["games"]["nfl:1"]["forecasts"][m]
+            rows = f["projected_close"]["rows"]
+            self.assertEqual([r["label"] for r in rows], ["If Wembanyama sits", "If he plays"])
+            for r in rows:
+                self.assertIn(r["value"], f["projected_close"]["text"])
+            self.assertEqual(f["signals"][0]["short"], "Wembanyama is questionable")
+            self.assertIn("Victor Wembanyama", f["signals"][0]["text"])
+        short = L.short_reason("betting_splits", "Heavy Over action: 76% of money and 78% of tickets (Action Network).")
+        self.assertEqual(short, "76% of money on Over")
+        self.assertEqual(L.card_line(g, "moneyline", 47.1), "ATL 47%")
+
 if __name__ == "__main__":
     unittest.main()
