@@ -9,13 +9,13 @@ function game(id,start){return {sport:"nba",event_id:id,away:{abbr:"AAA",name:"A
  markets:[{market:"spread",consensus:{line:-3}},{market:"total",consensus:{line:220}}],movement:{spread_open:-2,spread_now:-3,total_open:220,total_now:220},line_history:[]};}
 const a=game("1",future),b=game("2",future),c=game("3",past),d=game("4",future);
 d.status="STATUS_POSTPONED";
-const forecast=(score,text)=>({score,level:"Moderate",line:-3,line_text:"HHH -3",direction:-1,direction_text:"Toward HHH",substantive:true,signals:[{kind:"momentum",points:score,text}]});
-const explanation={market:"spread",from:-2,to:-3,moved:true,summary:"Spread moved from HHH -2 to HHH -3.",reasons:[],market_notes:["DraftKings was first."],context:[]};
+const forecast=(score,text,dir=-1,dirText="Toward HHH")=>({score,level:score>=40?"Higher":"Moderate",line:-3,line_text:"HHH -3",direction:dir,direction_text:dirText,substantive:true,signals:[{kind:"momentum",points:score,text}]});
+const explanation={market:"spread",from:-2,to:-3,move_text:"HHH -2 → HHH -3",moved:true,early_timing:true,summary:"Spread moved from HHH -2 to HHH -3.",reasons:[{kind:"injury",text:"AAA is missing Star Guard."}],market_notes:["DraftKings was first."],context:[]};
 t.state.data={meta:{generated_at_et:new Date().toISOString()},slate:[a,b,c,d],recent:[]};
 t.state.sport="all";t.state.scope="all";
 t.state.lineInsights={updated_at:new Date().toISOString(),games:{
- "nba:1":{explanations:{spread:explanation},forecasts:{spread:forecast(30,"<script>alert(1)<\/script>")}},
- "nba:2":{explanations:{},forecasts:{spread:forecast(50,"Books disagree.")}},
+ "nba:1":{explanations:{spread:explanation},forecasts:{spread:forecast(30,"<script>alert(1)<\/script>",-1,"Toward HHH")}},
+ "nba:2":{explanations:{},forecasts:{spread:forecast(50,"Books disagree.",0,"")}},
  "nba:3":{explanations:{spread:explanation},forecasts:{spread:forecast(90,"Started")}},
  "nba:4":{explanations:{},forecasts:{spread:forecast(80,"Postponed")}}
 }};
@@ -25,10 +25,17 @@ assert.match(html,/Experimental/);
 assert.match(html,/not a proven edge or a betting recommendation/);
 assert.doesNotMatch(html,/<script>/);
 assert.match(html,/&lt;script&gt;/);
+assert.doesNotMatch(html,/\+50|\+30|li-points/);
+assert.doesNotMatch(html,/Possible direction:.*Unclear/);
+assert.match(html,/Possible lean: <b>Toward HHH<\/b>/);
 t.state.liMarket="total";
 assert.equal(t.liRanked().length,0);
 t.state.liMarket="all";
-assert.match(t.liWhy(a,"spread",true),/No clear reason was found/);
+const whyHtml=t.liWhy(a,"spread",true);
+assert.match(whyHtml,/AAA is missing Star Guard/);
+assert.match(whyHtml,/Some reports predate saved line history/);
+const detailHtml=t.liGameDetail(a);
+assert.match(detailHtml,/Spread \(HHH -2 → HHH -3\):/);
 assert.match(t.intradayChart(a),/Why this line may have moved/);
 assert.match(t.movementChart(a),/Why this line may have moved/);
 assert.match(t.oddsGrid(a),/Why these lines may have moved/);
@@ -36,4 +43,4 @@ assert.equal(t.liWhy(b,"total",false),"");
 t.state.lineInsights=null;
 assert.match(t.liRankSection(),/not available/);
 assert.doesNotMatch(html,/\b(paper|bankroll|stake)\b/i);
-console.log("Line insights tests passed: ranking, upcoming-only filtering, explanations, escaping, and missing data.");
+console.log("Line insights tests passed: ranking, upcoming-only filtering, explanations, move ranges, no raw points, escaping, and missing data.");

@@ -1,7 +1,7 @@
 """Plain-language context for observed line moves and an experimental ranking of lines that may move.
 
-Separate from the projection models. Uses published dashboard data, saved free price history and free
-Open-Meteo forecasts. Explanations are possible reasons, never proven causes.
+Separate from the projection models. Uses published dashboard data, saved free price history, team
+player stats, and free Open-Meteo forecasts. Explanations are possible reasons, never proven causes.
 """
 from __future__ import annotations
 
@@ -20,7 +20,7 @@ _MODEL_DIR = Path(__file__).resolve().parent
 if str(_MODEL_DIR) not in sys.path:
     sys.path.insert(0, str(_MODEL_DIR))
 
-VERSION = "li_v1"
+VERSION = "li_v2"
 ET = ZoneInfo("America/New_York")
 MARKETS = ("spread", "total", "moneyline")
 BOOKS = {
@@ -30,20 +30,30 @@ BOOKS = {
 }
 PENDING = {"questionable", "doubtful", "day-to-day", "day to day", "game time decision", "game-time decision", "gtd", "q", "d"}
 OUT = {"out", "ir", "injured reserve", "injured list", "il", "suspended", "suspension", "inactive", "pup", "physically unable to perform"}
+SUSPENDED = {"suspended", "suspension"}
+LONG_TERM_RESERVE = {"ir", "injured reserve", "injured list", "il", "pup", "physically unable to perform"}
 AVAILABLE = {"active", "available", "healthy", "probable"}
 OFFENSE = {"QB", "RB", "FB", "WR", "TE", "OT", "T", "G", "OG", "C", "OL"}
 DEFENSE = {"DE", "DT", "DL", "NT", "LB", "OLB", "ILB", "MLB", "CB", "S", "SS", "FS", "DB", "EDGE"}
+MLB_BATTERS = {"C", "1B", "2B", "3B", "SS", "LF", "CF", "RF", "OF", "DH", "IF", "INF"}
+NHL_FORWARDS = {"C", "LW", "RW", "F", "W"}
+SOCCER_ATTACK = {"F", "FW", "FWD", "ST", "CF", "LW", "RW", "M", "MF", "MID", "AM", "CM"}
+SOCCER_DEFENSE = {"GK", "G", "D", "DF", "DEF", "CB", "LB", "RB", "WB"}
+NFL_KEY_NUMBERS = (3.0, 7.0, 10.0, 14.0)
 
 WEIGHTS = {
     "recent_news": 14,
     "unconfirmed_starter": 16,
     "expected_starter": 5,
-    "disagreement": 20,
-    "lagging_book": 12,
-    "momentum": 20,
+    "disagreement": 16,
+    "lagging_book": 14,
+    "momentum": 18,
     "price_pressure": 10,
-    "weather": 10,
-    "time": 10,
+    "key_number": 8,
+    "weather": 12,
+    "rest_travel": 8,
+    "venue": 12,
+    "time": 8,
 }
 
 
@@ -103,6 +113,7 @@ def pregame(g, now):
 
 
 def threshold(sport, market):
+    """Minimum meaningful line move per sport and market."""
     if market == "moneyline":
         return 3.0
     if sport in ("nhl", "mlb", "soccer"):
@@ -187,7 +198,7 @@ def line_text(g, market, v):
 
 def direction_text(g, market, d):
     if not d:
-        return "Direction unclear"
+        return ""
     if market == "total":
         return "Toward a higher total" if d > 0 else "Toward a lower total"
     if market == "moneyline":
@@ -214,6 +225,13 @@ def opponent(g, t):
     return None
 
 
+def norm_name(name):
+    s = str(name or "").lower()
+    s = re.sub(r"[^a-z0-9\s]", "", s)
+    parts = [p for p in s.split() if p not in ("jr", "sr", "ii", "iii", "iv", "v")]
+    return " ".join(parts)
+
+
 def status_group(s):
     s = str(s or "").strip().lower()
     if s in OUT:
@@ -223,6 +241,12 @@ def status_group(s):
     if s in AVAILABLE:
         return "available"
     return s
+
+
+def is_suspended(r):
+    st = str(r.get("status") or "").strip().lower()
+    det = str(r.get("detail") or "").strip().lower()
+    return st in SUSPENDED or "suspend" in det
 
 
 def injury_rows(g):
@@ -236,30 +260,234 @@ def injury_rows(g):
             continue
         out[f"{r['team']}|{r['player']}"] = {
             "team": r["team"], "player": str(r["player"]), "status": str(r.get("status") or ""),
-            "position": str(r.get("position") or ""), "date": r.get("date"),
+            "position": str(r.get("position") or ""), "detail": str(r.get("detail") or ""),
+            "date": r.get("date"),
         }
     return out
 
 
-def importance(g, r):
-    sport, pos = g.get("sport"), str(r.get("position") or "").upper()
-    if (sport in ("nfl", "ncaaf") and pos == "QB") or (sport == "nhl" and pos == "G") or (sport == "mlb" and pos in ("SP", "P")):
-        base = 3.0
-    elif sport in ("nfl", "ncaaf") and pos in ("WR", "RB", "TE", "OT", "T", "DE", "CB"):
-        base = 1.5
-    else:
-        base = 1.0
-    for d in g.get("drivers") or []:
-        d = str(d)
-        m = re.search(r"(-?\d+(?:\.\d+)?)\s*pts", d)
-        if m and r["player"] in d:
-            v = abs(float(m.group(1)))
-            scale = 0.15 if sport == "nhl" else 0.5 if sport == "mlb" else 1.0
-            base = max(base, 1.0 + min(3.0, v / scale / 1.5))
+def load_team_stats(data_dir):
+    """Load per-player average stats from published teams/{sport}.json files when present."""
+    out = {}
+    folder = Path(data_dir) / "teams"
+    if not folder.exists():
+        return out
+    for p in sorted(folder.glob("*.json")):
+        sport = p.stem.lower()
+        try:
+            raw = json.loads(p.read_text())
+        except (OSError, ValueError):
+            continue
+        teams_map = raw.get("teams") if isinstance(raw, dict) and isinstance(raw.get("teams"), dict) else raw
+        if not isinstance(teams_map, dict):
+            continue
+        by_team = {}
+        for abbr, tdata in teams_map.items():
+            if not isinstance(tdata, dict):
+                continue
+            players = {}
+            for pl in tdata.get("players") or []:
+                if not isinstance(pl, dict) or not pl.get("name"):
+                    continue
+                stats = {}
+                for sk, sv in (pl.get("stats") or {}).items():
+                    val = sv[0] if isinstance(sv, list) and sv else sv
+                    if num(val):
+                        stats[sk] = float(val)
+                players[norm_name(pl["name"])] = {
+                    "pos": str(pl.get("pos") or "").upper(),
+                    "gp": int(pl.get("gp") or 0),
+                    "stats": stats,
+                }
+            if players:
+                by_team[str(abbr)] = players
+        if by_team:
+            out[sport] = by_team
+    return out
+
+
+def lookup_player_stats(g, r, team_stats):
+    if not team_stats:
+        return None
+    sport = str(g.get("sport") or "").lower()
+    tm = str(r.get("team") or "")
+    return ((team_stats.get(sport) or {}).get(tm) or {}).get(norm_name(r.get("player")))
+
+
+def _team_has_active_starter_qb(g, tm, exclude_norm, team_stats):
+    """Return True if another QB on tm is Active and has clear starter passing stats."""
+    rows = injury_rows(g) or {}
+    t_players = ((team_stats or {}).get(str(g.get("sport") or "").lower()) or {}).get(tm) or {}
+    for r in rows.values():
+        if r.get("team") != tm or str(r.get("position") or "").upper() != "QB":
+            continue
+        nn = norm_name(r.get("player"))
+        if nn == exclude_norm or status_group(r.get("status")) != "available":
+            continue
+        ps = t_players.get(nn)
+        if ps and ps["gp"] >= 3 and ps["stats"].get("pass_yds", 0) >= 150:
+            return True
+    return False
+
+
+def player_impact(g, r, team_stats=None, props=None):
+    """Estimate player importance using drivers, scenarios, team stats, props, and position.
+
+    Returns dict: {score, est_pts, tier, scenario_total_delta}.
+    """
+    sport = str(g.get("sport") or "").lower()
+    pos = str(r.get("position") or "").upper()
+    name = str(r.get("player") or "")
+    nn = norm_name(name)
+    tm = str(r.get("team") or "")
+
+    driver_pts = 0.0
+    scenario_margin = 0.0
+    scenario_total_delta = 0.0
+
     for sc in g.get("scenarios") or []:
-        if isinstance(sc, dict) and sc.get("player") == r["player"]:
-            base = max(base, 1.8)
-    return base
+        if isinstance(sc, dict) and norm_name(sc.get("player")) == nn:
+            pl, ot = sc.get("plays") or {}, sc.get("out") or {}
+            if num(pl.get("proj_margin_home")) and num(ot.get("proj_margin_home")):
+                scenario_margin = max(scenario_margin, abs(ot["proj_margin_home"] - pl["proj_margin_home"]))
+            if num(pl.get("proj_total")) and num(ot.get("proj_total")):
+                scenario_total_delta = ot["proj_total"] - pl["proj_total"]
+
+    for d in g.get("drivers") or []:
+        ds = str(d)
+        if name in ds or (nn and nn in norm_name(ds)):
+            m = re.search(r"(-?\d+(?:\.\d+)?)\s*pts", ds)
+            if m:
+                driver_pts = max(driver_pts, abs(float(m.group(1))))
+
+    model_pts = max(driver_pts, scenario_margin)
+    pstats = lookup_player_stats(g, r, team_stats)
+    st_dict = (pstats or {}).get("stats") or {}
+    if not pos and pstats and pstats.get("pos"):
+        pos = pstats["pos"]
+
+    has_props = False
+    if props and isinstance(props.get("games"), dict):
+        gp = props["games"].get(key_of(g)) or {}
+        if isinstance(gp, dict):
+            for pname, prow in gp.items():
+                if isinstance(prow, dict) and prow.get("team") == tm and norm_name(pname) == nn:
+                    has_props = True
+                    break
+
+    est_pts = 0.0
+    tiebreak = 0.0
+
+    if sport in ("nfl", "ncaaf"):
+        if pos == "QB":
+            pass_yds = st_dict.get("pass_yds", 0.0)
+            if pass_yds >= 150 or model_pts >= 2.0 or has_props:
+                est_pts = max(5.0, model_pts)
+                tiebreak = pass_yds / 100.0
+            elif _team_has_active_starter_qb(g, tm, nn, team_stats) and pass_yds < 80:
+                est_pts = max(0.3, model_pts)
+            else:
+                est_pts = max(4.5, model_pts)
+        elif pos in ("RB", "WR", "TE"):
+            scrim = st_dict.get("rush_yds", 0.0) + st_dict.get("rec_yds", 0.0)
+            tgt = st_dict.get("tgt", 0.0)
+            if scrim >= 80:
+                est_pts = 2.0 + min(1.5, (scrim - 80.0) * 0.025)
+            elif scrim >= 45 or tgt >= 5.5:
+                est_pts = 1.0 + min(1.0, max(0.0, scrim - 45.0) * 0.028)
+            elif scrim >= 20 or tgt >= 2.5:
+                est_pts = 0.5 + min(0.5, max(0.0, scrim - 20.0) * 0.02)
+            elif has_props:
+                est_pts = 1.0
+            else:
+                est_pts = 0.35
+            est_pts = max(est_pts, model_pts)
+            tiebreak = scrim / 100.0
+        elif pos in ("OT", "T", "DE", "EDGE", "CB"):
+            est_pts = max(0.45, model_pts)
+        elif pos in ("LB", "OLB", "ILB", "MLB", "S", "SS", "FS", "DB", "DT", "DL", "NT", "G", "OG", "C", "OL"):
+            est_pts = max(0.35, model_pts)
+        elif pos in ("K", "PK", "P", "LS", "FB"):
+            est_pts = max(0.15, model_pts)
+        else:
+            est_pts = max(0.35, model_pts)
+    elif sport in ("nba", "ncaab"):
+        min_pg = st_dict.get("min", 0.0)
+        pts_pg = st_dict.get("pts", 0.0)
+        ast_pg = st_dict.get("ast", 0.0)
+        reb_pg = st_dict.get("reb", 0.0)
+        prod = pts_pg + 0.7 * ast_pg + 0.4 * reb_pg
+        if min_pg >= 32 and pts_pg >= 24 or prod >= 32:
+            stats_est = 5.0 + min(3.5, max(0.0, prod - 30.0) * 0.25)
+        elif min_pg >= 29 and pts_pg >= 15 or prod >= 22:
+            stats_est = 2.6 + min(2.4, max(0.0, prod - 20.0) * 0.16)
+        elif min_pg >= 24 or prod >= 15:
+            stats_est = 1.4 + min(1.2, max(0.0, min_pg - 22.0) * 0.12)
+        elif min_pg >= 16 or prod >= 9:
+            stats_est = 0.6 + min(0.8, max(0.0, min_pg - 15.0) * 0.08)
+        elif min_pg > 0:
+            stats_est = 0.3
+        elif has_props:
+            stats_est = 1.5
+        else:
+            stats_est = 0.45
+        est_pts = max(model_pts, stats_est)
+        tiebreak = prod / 15.0 + min_pg / 60.0
+    elif sport == "nhl":
+        if pos == "G":
+            est_pts = max(0.35, model_pts)
+        else:
+            toi = st_dict.get("toi", 0.0)
+            hpts = st_dict.get("hpts", 0.0)
+            if toi >= 21 or hpts >= 0.9:
+                stats_est = 0.26
+            elif toi >= 17 or hpts >= 0.55:
+                stats_est = 0.15
+            elif toi > 0:
+                stats_est = 0.06
+            elif has_props:
+                stats_est = 0.15
+            else:
+                stats_est = 0.07
+            est_pts = max(model_pts, stats_est)
+            tiebreak = hpts + toi / 40.0
+    elif sport == "mlb":
+        if pos in ("SP", "P"):
+            est_pts = max(0.50, model_pts)
+        elif pos == "RP":
+            est_pts = max(0.08, model_pts)
+        elif has_props:
+            est_pts = max(0.20, model_pts)
+        else:
+            est_pts = max(0.10, model_pts)
+    elif sport == "soccer":
+        if pos in ("GK", "G"):
+            est_pts = max(0.25, model_pts)
+        elif model_pts > 0 or has_props:
+            est_pts = max(0.20, model_pts)
+        else:
+            est_pts = 0.08
+    else:
+        est_pts = max(0.5, model_pts)
+
+    unit = 0.10 if sport in ("nhl", "soccer") else 0.20 if sport == "mlb" else 1.0
+    ratio = est_pts / unit
+    if ratio >= 2.5:
+        tier = "star"
+    elif ratio >= 1.0:
+        tier = "key"
+    elif ratio >= 0.55:
+        tier = "rotation"
+    else:
+        tier = "minor"
+
+    score = ratio + tiebreak * 0.35
+    return {"score": round(score, 3), "est_pts": round(est_pts, 3), "tier": tier,
+            "scenario_total_delta": scenario_total_delta}
+
+
+def importance(g, r, team_stats=None, props=None):
+    return player_impact(g, r, team_stats, props)["score"]
 
 
 def starters(g, props=None, now=None):
@@ -312,6 +540,16 @@ def starters(g, props=None, now=None):
     return out
 
 
+def normalize_venue(g):
+    fv = g.get("football_venue") if isinstance(g.get("football_venue"), dict) else {}
+    name = fv.get("name")
+    neutral = bool(g.get("neutral") or fv.get("neutral"))
+    indoor = fv.get("indoor")
+    if not name and not neutral and indoor is None:
+        return None
+    return {"name": str(name) if name else None, "neutral": neutral, "indoor": bool(indoor) if indoor is not None else None}
+
+
 def normalize_weather(w):
     if not isinstance(w, dict) or not w:
         return None
@@ -340,7 +578,7 @@ def weather_change(old, new):
         return None
     bits = []
     worse = better = False
-    for k, step, label, unit in (("wind", 5, "wind", " mph"), ("precip", 25, "chance of precipitation", "%"), ("temp", 10, "temperature", "°F")):
+    for k, step, label, unit in (("wind", 5, "wind", " mph"), ("precip", 25, "precip chance", "%"), ("temp", 10, "temp", "°F")):
         a, b = old.get(k), new.get(k)
         if num(a) and num(b) and abs(b - a) >= step:
             bits.append(f"{label} {fmt(round(a, 1))}{unit} to {fmt(round(b, 1))}{unit}")
@@ -357,6 +595,48 @@ def weather_change(old, new):
         return None
     d = -1 if worse and not better else 1 if better and not worse else 0
     return {"text": ", ".join(bits), "direction": d}
+
+
+def rest_travel_signals(g):
+    """Extract verified back-to-back, rest, travel distance, and time-zone factors."""
+    out = []
+    tired = {}
+    for c in g.get("context_chips") or []:
+        if isinstance(c, dict) and c.get("kind") == "rest":
+            txt = str(c.get("text") or "")
+            m = re.match(r"(\S+)\s+(road\s+)?back-to-back", txt, re.I)
+            if m and opponent(g, m.group(1)):
+                tired[m.group(1)] = "road back-to-back" if m.group(2) else "back-to-back"
+    for d in g.get("drivers") or []:
+        m = re.match(r"(\S+)\s+(road\s+)?B2B$", str(d))
+        if m and opponent(g, m.group(1)):
+            tired.setdefault(m.group(1), "road back-to-back" if m.group(2) else "back-to-back")
+    if len(tired) == 1:
+        tm, label = next(iter(tired.items()))
+        out.append({"kind": "rest", "team": tm, "favored": opponent(g, tm), "road": "road" in label,
+                    "text": f"{tm} is on a {label}."})
+
+    travel = ((g.get("nba_inputs") or {}).get("travel") or {})
+    for side in ("home", "away"):
+        tr = travel.get(side) or {}
+        other = travel.get("away" if side == "home" else "home") or {}
+        tm = team(g, side)
+        opp = opponent(g, tm)
+        if not opp:
+            continue
+        miles = tr.get("miles")
+        hrs = tr.get("hours_between_starts")
+        tz = tr.get("timezone_shift")
+        other_miles = other.get("miles") or 0
+        other_tz = abs(other.get("timezone_shift") or 0)
+        if num(miles) and miles >= 1000 and num(hrs) and hrs <= 48 and miles - other_miles >= 500:
+            tz_bit = f" across {abs(int(tz))} time zones" if num(tz) and abs(tz) >= 2 else ""
+            out.append({"kind": "travel", "team": tm, "favored": opp,
+                        "text": f"{tm} traveled {int(round(miles)):,} miles{tz_bit} on {fmt(round(hrs, 1))} hours rest."})
+        elif num(tz) and abs(tz) >= 2 and num(hrs) and hrs <= 72 and abs(tz) - other_tz >= 2:
+            out.append({"kind": "travel", "team": tm, "favored": opp,
+                        "text": f"{tm} crossed {abs(int(tz))} time zones on {fmt(round(hrs, 1))} hours rest."})
+    return out
 
 
 def append_change(series, t, v, limit=80):
@@ -411,8 +691,8 @@ def price_index(data_dir):
 
 def new_record(g):
     return {"sport": g.get("sport"), "event_id": str(g.get("event_id")), "away": team(g, "away"), "home": team(g, "home"),
-            "start_utc": g.get("start_utc"), "markets": {}, "injuries": None, "starters": {}, "weather": None,
-            "events": [], "last_seen": None}
+            "start_utc": g.get("start_utc"), "markets": {}, "injuries": None, "injuries_seen": False,
+            "starters": {}, "weather": None, "venue": None, "events": [], "last_seen": None}
 
 
 def seed(rec, g, history, now):
@@ -444,6 +724,15 @@ def add_event(rec, event):
     rec["events"] = rec["events"][-60:]
 
 
+def _compact_injuries(rows):
+    """Keep only non-active injuries in state to keep state files compact."""
+    out = {}
+    for k, r in rows.items():
+        if status_group(r.get("status")) != "available":
+            out[k] = {"s": r.get("status", ""), "p": r.get("position", ""), "d": r.get("date")}
+    return out
+
+
 def observe(rec, g, now, props=None):
     """Record only pregame observations. A carried snapshot is not treated as new."""
     if not pregame(g, now) or g.get("carried_snapshot"):
@@ -459,7 +748,6 @@ def observe(rec, g, now, props=None):
         if v is None:
             continue
         slot = rec["markets"].setdefault(m, {"history": [], "books": {}})
-        # Moneyline probabilities wiggle constantly; keep changes of at least one percentage point.
         if not (m == "moneyline" and slot["history"] and abs(slot["history"][-1][1] - v) < 1.0):
             append_change(slot["history"], t, v)
         for b, q in qs.items():
@@ -472,10 +760,12 @@ def observe(rec, g, now, props=None):
     injuries = injury_rows(g)
     if injuries is not None:
         old = rec.get("injuries")
-        if isinstance(old, dict) and old:
+        seen_before = bool(rec.get("injuries_seen") or (isinstance(old, dict) and old))
+        if seen_before and isinstance(old, dict):
             for k, r in injuries.items():
                 before = old.get(k)
-                bg = status_group(before.get("status")) if before else None
+                b_status = (before.get("status") if "status" in before else before.get("s")) if isinstance(before, dict) else None
+                bg = status_group(b_status) if b_status else None
                 ag = status_group(r.get("status"))
                 if before is None:
                     if ag not in ("out", "pending"):
@@ -489,16 +779,24 @@ def observe(rec, g, now, props=None):
                 else:
                     continue
                 reported = when(r.get("date"))
-                add_event(rec, {"t": t, "kind": "injury", "team": r["team"], "player": r["player"],
-                                "position": r["position"], "from": before.get("status") if before else None,
-                                "to": r["status"], "effect": effect,
-                                "reported": iso(reported) if reported and reported <= now else None})
-            # A player disappearing from a feed is not treated as a confirmed return.
-            merged = dict(old)
-            merged.update(injuries)
+                add_event(rec, {
+                    "t": t, "kind": "suspension" if is_suspended(r) else "injury",
+                    "team": r["team"], "player": r["player"], "position": r["position"],
+                    "from": b_status, "to": r["status"], "effect": effect,
+                    "reported": iso(reported) if reported and reported <= now else None,
+                })
+            # Merge compactly: retain prior non-active entries if missing from feed, update seen ones.
+            merged = {k: (v if "s" in v else {"s": v.get("status", ""), "p": v.get("position", ""), "d": v.get("date")})
+                      for k, v in old.items() if isinstance(v, dict)}
+            for k, r in injuries.items():
+                if status_group(r.get("status")) == "available":
+                    merged.pop(k, None)
+                else:
+                    merged[k] = {"s": r.get("status", ""), "p": r.get("position", ""), "d": r.get("date")}
             rec["injuries"] = merged
         else:
-            rec["injuries"] = injuries
+            rec["injuries"] = _compact_injuries(injuries)
+            rec["injuries_seen"] = True
 
     st = starters(g, props, now)
     for tm, s in st.items():
@@ -520,6 +818,22 @@ def observe(rec, g, now, props=None):
                 rec["weather"] = w
         else:
             rec["weather"] = w
+
+    v = normalize_venue(g)
+    if v:
+        prev_v = rec.get("venue")
+        if prev_v and (prev_v.get("name") != v.get("name") or prev_v.get("neutral") != v.get("neutral") or prev_v.get("indoor") != v.get("indoor")):
+            bits = []
+            if prev_v.get("name") != v.get("name") and v.get("name"):
+                bits.append(f"venue changed to {v['name']}")
+            if prev_v.get("neutral") != v.get("neutral"):
+                bits.append("moved to a neutral site" if v.get("neutral") else "moved off a neutral site")
+            if prev_v.get("indoor") != v.get("indoor") and v.get("indoor") is not None:
+                bits.append("moved indoors" if v.get("indoor") else "moved outdoors")
+            if bits:
+                add_event(rec, {"t": t, "kind": "venue", "text": "; ".join(bits)})
+        rec["venue"] = v
+
     rec["last_seen"] = t
     return True
 
@@ -536,42 +850,84 @@ def player_label(r):
     return " ".join(x for x in (r.get("team"), r.get("position"), r.get("player")) if x)
 
 
-def injury_direction(g, market, r, effect):
+def end_period(s):
+    s = str(s or "").rstrip()
+    return s if s.endswith(".") else s + "."
+
+
+def join_names(names, cap=3, more=0):
+    if not names:
+        return ""
+    if more > 0:
+        shown = names[:cap]
+        return f"{', '.join(shown)} and {more} more"
+    if len(names) == 1:
+        return names[0]
+    if len(names) == 2:
+        return f"{names[0]} and {names[1]}"
+    if len(names) <= cap:
+        return f"{', '.join(names[:-1])} and {names[-1]}"
+    return f"{', '.join(names[:cap])} and {len(names) - cap} more"
+
+
+def injury_direction(g, market, r, effect, team_stats=None, impact=None):
     """Expected market direction if a player becomes less (-1) or more (+1) available."""
     t = r.get("team")
     if market in ("spread", "moneyline"):
         favored = t if effect > 0 else opponent(g, t)
         return team_direction(g, market, favored)
-    sport, pos = g.get("sport"), str(r.get("position") or "").upper()
+    sport = str(g.get("sport") or "").lower()
+    pos = str(r.get("position") or "").upper()
     if sport in ("nfl", "ncaaf"):
         if pos in OFFENSE:
             return effect
         if pos in DEFENSE:
             return -effect
         return 0
-    if (sport == "nhl" and pos == "G") or (sport == "mlb" and pos in ("P", "SP", "RP")):
-        return -effect
-    if sport in ("nba", "ncaab", "nhl", "mlb", "soccer"):
+    if sport == "nhl":
+        if pos == "G":
+            return -effect
+        if pos in NHL_FORWARDS:
+            return effect
+        return 0
+    if sport == "mlb":
+        if pos in ("P", "SP"):
+            return -effect
+        if pos in MLB_BATTERS:
+            return effect
+        return 0
+    if sport in ("nba", "ncaab"):
+        if impact and abs(impact.get("scenario_total_delta") or 0) >= 0.5:
+            d = sign(impact["scenario_total_delta"])
+            return d if effect < 0 else -d
+        pstats = lookup_player_stats(g, r, team_stats)
+        if pstats and pstats["stats"].get("pts", 0) < 8.0 and pstats["stats"].get("min", 0) > 0:
+            return 0
         return effect
+    if sport == "soccer":
+        if pos in SOCCER_DEFENSE:
+            return -effect
+        if pos in SOCCER_ATTACK:
+            return effect
+        return 0
     return 0
 
 
 def timing_match(news_t, moves, early, sport, d=0):
-    """Return (priority, text, direction) when news timing lines up with an observed move."""
+    """Return (priority, short_timing, direction, is_early) when news timing lines up with a move."""
     best = None
     before_window = 12 if sport in ("nfl", "ncaaf") else 6
     for mv in moves:
         if d and d != mv["d"]:
             continue
-        gap = hours(mv["t"], news_t)  # positive: news before the observed move
+        gap = hours(mv["t"], news_t)
         if 0 <= gap <= before_window:
             mins = round(gap * 60)
             span = f"{mins} min" if mins < 60 else f"{gap:.1f} hr"
-            text = (f"reported {clock(news_t)}, {span} before the move was seen at {clock(mv['t'])}" if mins
-                    else f"reported at the same update as the move, {clock(mv['t'])}")
-            cand = (3 if gap <= 3 else 2, text, mv["d"])
+            text = f"{span} before the move" if mins else f"at the {clock(mv['t'])} move"
+            cand = (3.0 if gap <= 3 else 2.0, text, mv["d"], False)
         elif -1 <= gap < 0:
-            cand = (1.5, f"reported {clock(news_t)}, shortly after the move was seen at {clock(mv['t'])}", mv["d"])
+            cand = (1.5, f"shortly after the {clock(mv['t'])} move", mv["d"], False)
         else:
             continue
         if best is None or cand[0] > best[0]:
@@ -581,24 +937,61 @@ def timing_match(news_t, moves, early, sport, d=0):
     if early and (not d or d == early[1]):
         window = timedelta(days=5 if sport in ("nfl", "ncaaf") else 3)
         if early[0] - window <= news_t <= early[0]:
-            return (1, f"reported {clock(news_t)}, before saved line history began (opening time unknown)", early[1])
+            return (1.0, "early", early[1], True)
     return None
 
 
-def seen(text):
-    return text.replace("reported", "first seen by Russdex", 1)
+def _book_dynamics(slot, net):
+    """Compute book-order notes and detect multi-book steam moves."""
+    book_moves = []
+    for b, series in (slot.get("books") or {}).items():
+        for c in changes(series):
+            book_moves.append({**c, "book": b})
+    book_moves.sort(key=lambda c: c["t"])
+    direction = sign(net)
+    relevant = [c for c in book_moves if not direction or c["d"] == direction]
+    steam = None
+    first_note = None
+    if relevant:
+        first_move = relevant[0]
+        leaders = list(dict.fromkeys(c["book"] for c in relevant if c["t"] == first_move["t"]))
+        followers = list(dict.fromkeys(c["book"] for c in relevant if c["t"] > first_move["t"] and c["book"] not in leaders))
+        if len(leaders) == 1:
+            first_note = f"{leaders[0]} was the first book seen moving this way, at {clock(first_move['t'])}."
+        else:
+            first_note = f"{join_names(leaders, cap=4)} were first seen moving this way together, at {clock(first_move['t'])}."
+        if followers:
+            first_note += f" Later seen moving the same way: {', '.join(followers)}."
+
+        best, best_t = [], None
+        for i, c in enumerate(relevant):
+            window = [x for x in relevant[i:] if timedelta(0) <= x["t"] - c["t"] <= timedelta(minutes=60) and x["d"] == c["d"]]
+            names = list(dict.fromkeys(x["book"] for x in window))
+            if len(names) > len(best):
+                best, best_t = names, c["t"]
+        if len(best) >= 3:
+            steam = {"books": best, "t": best_t,
+                     "text": f"Possible steam move: {len(best)} books ({', '.join(best)}) moved this way within an hour starting {clock(best_t)}."}
+    return first_note, steam
 
 
-def explain(rec, g, market, now):
+def _crossed_key_number(sport, market, first, current):
+    if sport not in ("nfl", "ncaaf") or market != "spread":
+        return None
+    lo, hi = min(first, current), max(first, current)
+    hit = [k for k in NFL_KEY_NUMBERS if lo < k < hi or lo < -k < hi or abs(current) == k and abs(first) != k]
+    return hit[0] if hit else None
+
+
+def explain(rec, g, market, now, team_stats=None, props=None):
     slot = rec["markets"].get(market)
     if not slot or not slot.get("history"):
         return None
-    sport = g.get("sport")
+    sport = str(g.get("sport") or "").lower()
     hist = slot["history"]
     current = (slot.get("last") or {}).get("v", hist[-1][1])
     mv = g.get("movement") or {}
     opening = mv.get(f"{market}_open") if market in ("spread", "total") else None
-    # The site notes that NHL opening numbers in this feed are unreliable.
     if sport == "nhl":
         opening = None
     if num(opening):
@@ -610,67 +1003,85 @@ def explain(rec, g, market, now):
     early = None
     if basis == "open" and abs(hist[0][1] - first) > 1e-9:
         early = (first_t, sign(hist[0][1] - first))
+
+    min_mv = threshold(sport, market)
     net = current - first
-    moved = abs(net) > 1e-9 or bool(moves)
-    if market == "moneyline":
-        moved = abs(net) >= 1.0 or any(abs(h[1] - first) >= 1.0 for h in hist)
-    result = {"market": market, "from": first, "to": current, "basis": basis, "moved": moved,
-              "reasons": [], "market_notes": [], "context": []}
-    label = {"spread": "Spread", "total": "Total", "moneyline": "Win chance"}[market]
+    max_swing = max((abs(h[1] - first) for h in hist), default=0.0)
+    moved = abs(net) + 1e-9 >= min_mv or max_swing + 1e-9 >= min_mv
     if not moved:
-        result["summary"] = f"{label} has not moved from {'the opening line' if basis == 'open' else 'the first saved line'}."
-        return result
-    if abs(net) > 1e-9:
-        direction = direction_text(g, market, sign(net))
-        direction = direction[0].lower() + direction[1:]
-        result["summary"] = f"{label} moved from {line_text(g, market, first)} to {line_text(g, market, current)} ({direction})."
+        return None
+
+    overall = sign(net) if abs(net) + 1e-9 >= min_mv else 0
+    move_text = f"{line_text(g, market, first)} → {line_text(g, market, current)}"
+    label = {"spread": "Spread", "total": "Total", "moneyline": "Win chance"}[market]
+    if overall:
+        d_txt = direction_text(g, market, overall)
+        base_summary = f"{label} moved from {line_text(g, market, first)} to {line_text(g, market, current)} ({d_txt[0].lower() + d_txt[1:]})."
     else:
-        result["summary"] = f"{label} moved and later returned to {line_text(g, market, current)}."
+        base_summary = f"{label} moved and later returned near {line_text(g, market, current)}."
 
-    candidates = []
+    result = {
+        "market": market, "from": first, "to": current, "move_text": move_text,
+        "basis": basis, "moved": True, "early_timing": False, "minor_only": False,
+        "summary": base_summary, "reasons": [], "market_notes": [], "context": [],
+    }
 
-    def consider(priority, text, kind, d, match):
-        if not match:
-            return
-        overall = sign(net)
-        if d and overall and d != overall:
-            return
-        candidates.append({"priority": priority + match[0], "text": text, "kind": kind})
-
+    # Collect injury/suspension items separately so we can rank by impact and group by team.
+    inj_items = []
+    non_inj = []
     seen_players = set()
+
     for e in rec.get("events") or []:
         et = when(e.get("t"))
         if not et or et > now:
             continue
-        if e["kind"] == "injury":
+        if e["kind"] in ("injury", "suspension"):
             reported = when(e.get("reported"))
             use_report = bool(reported and reported <= et and hours(et, reported) <= 12)
             nt = reported if use_report else et
-            d = injury_direction(g, market, e, e["effect"])
-            if not d:
+            imp = player_impact(g, e, team_stats, props)
+            d = injury_direction(g, market, e, e["effect"], team_stats, imp)
+            if not d or (overall and d != overall):
                 continue
             match = timing_match(nt, moves, early, sport, d)
-            change = f"changed from {e['from']} to {e['to']}" if e.get("from") else f"was newly listed as {e['to']}"
-            if match:
-                timing = match[1] if use_report else seen(match[1])
-                consider(3 + importance(g, e) / 2, f"{player_label(e)} {change}; {timing}. This may have contributed.", "injury", d, match)
-                seen_players.add(f"{e['team']}|{e['player']}")
+            if not match:
+                continue
+            key = f"{e['team']}|{e['player']}"
+            seen_players.add(key)
+            inj_items.append({
+                "team": e["team"], "player": e["player"], "position": e.get("position") or "",
+                "status": e.get("to") or "", "from": e.get("from"), "effect": e["effect"],
+                "kind": e["kind"], "timed": not match[3], "timing": match[1],
+                "match_prio": match[0], "is_early": match[3], **imp,
+            })
         elif e["kind"] == "starter":
             match = timing_match(et, moves, early, sport)
             if match:
-                consider(6, f"{e['team']} starting {e.get('role') or 'player'} changed from {e['from']} to {e['to']}; "
-                            + seen(match[1]) + ". This may have contributed.", "starter", 0, match)
+                timing_bit = f" ({match[1]})" if not match[3] else ""
+                non_inj.append({"priority": 8.0 + match[0], "kind": "starter", "major": True, "is_early": match[3],
+                                "text": f"{e['team']} starting {e.get('role') or 'player'} changed from {e['from']} to {e['to']}{timing_bit}."})
         elif e["kind"] == "starter_confirmed":
             match = timing_match(et, moves, early, sport)
             if match:
-                consider(3, f"{e['team']} confirmed {e['to']} as starting {e.get('role')}; " + seen(match[1]) + ".", "starter", 0, match)
+                timing_bit = f" ({match[1]})" if not match[3] else ""
+                non_inj.append({"priority": 4.5 + match[0], "kind": "starter", "major": True, "is_early": match[3],
+                                "text": f"{e['team']} confirmed {e['to']} as starting {e.get('role')}{timing_bit}."})
         elif e["kind"] == "weather" and market == "total" and e.get("direction"):
+            if overall and e["direction"] != overall:
+                continue
             match = timing_match(et, moves, early, sport, e["direction"])
             if match:
-                consider(5, f"The forecast changed: {e['text']}; " + seen(match[1]) + ". This may have affected the total.",
-                         "weather", e["direction"], match)
+                timing_bit = f" ({match[1]})" if not match[3] else ""
+                non_inj.append({"priority": 6.5 + match[0], "kind": "weather", "major": True, "is_early": match[3],
+                                "text": f"Forecast changed: {e['text']}{timing_bit}."})
+        elif e["kind"] == "venue":
+            match = timing_match(et, moves, early, sport)
+            if match:
+                timing_bit = f" ({match[1]})" if not match[3] else ""
+                non_inj.append({"priority": 7.0 + match[0], "kind": "venue", "major": True, "is_early": match[3],
+                                "text": f"Venue update: {e['text']}{timing_bit}."})
 
-    # Dated reports cover news from before this feature began tracking changes.
+    # Dated injury reports cover news reported before saved line history began.
     for k, r in (injury_rows(g) or {}).items():
         if k in seen_players:
             continue
@@ -680,106 +1091,158 @@ def explain(rec, g, market, now):
         group = status_group(r.get("status"))
         if group not in ("out", "pending"):
             continue
-        # Long-term reserve listings are usually already reflected in the line.
-        if str(r.get("status") or "").lower() in ("ir", "injured reserve", "injured list", "il", "pup", "physically unable to perform"):
+        if str(r.get("status") or "").strip().lower() in LONG_TERM_RESERVE:
             continue
-        imp = importance(g, r)
-        if group == "pending" and imp < 1.8:
+        imp = player_impact(g, r, team_stats, props)
+        if group == "pending" and imp["tier"] not in ("star", "key"):
             continue
-        d = injury_direction(g, market, r, -1)
-        if not d:
+        d = injury_direction(g, market, r, -1, team_stats, imp)
+        if not d or (overall and d != overall):
             continue
         match = timing_match(rt, moves, early, sport, d)
-        if match:
-            consider(1 + imp / 2 - (1 if group == "pending" else 0),
-                     f"{player_label(r)} is listed as {r['status']}; {match[1]}. This may have contributed.", "injury", d, match)
+        if not match:
+            continue
+        inj_items.append({
+            "team": r["team"], "player": r["player"], "position": r.get("position") or "",
+            "status": r.get("status") or "", "from": None, "effect": -1,
+            "kind": "suspension" if is_suspended(r) else "injury",
+            "timed": not match[3], "timing": match[1], "match_prio": match[0], "is_early": match[3],
+            **imp,
+        })
 
+    # Current severe outdoor weather for downward total moves.
     w = rec.get("weather")
-    if market == "total" and w and not w.get("indoor") and net < 0 and not any(c["kind"] == "weather" for c in candidates):
+    if market == "total" and w and not w.get("indoor") and net <= -min_mv and not any(c["kind"] == "weather" for c in non_inj):
         bad = []
         if num(w.get("wind")) and w["wind"] >= 15:
-            bad.append(f"wind {fmt(round(w['wind'], 1))} mph")
+            bad.append(f"{fmt(round(w['wind'], 1))} mph wind")
         if num(w.get("precip")) and w["precip"] >= 60:
-            bad.append(f"{fmt(round(w['precip']))}% chance of precipitation")
+            bad.append(f"{fmt(round(w['precip']))}% precip chance")
+        if num(w.get("temp")) and w["temp"] <= 25:
+            bad.append(f"{fmt(round(w['temp']))}°F temp")
         if bad:
-            roof = " The venue has a retractable roof or canopy." if w.get("roof") in ("retractable", "canopy") else ""
-            candidates.append({"priority": 1.5, "kind": "weather",
-                               "text": f"The current outdoor forecast shows {' and '.join(bad)}, which could be consistent with a lower total. The forecast's timing relative to this move is unknown.{roof}"})
+            roof = " (retractable roof/canopy)" if w.get("roof") in ("retractable", "canopy") else ""
+            non_inj.append({"priority": 4.2, "kind": "weather", "major": True, "is_early": False,
+                            "text": f"Outdoor forecast shows {' and '.join(bad)}{roof}."})
+
+    # Rest / back-to-back / travel are known before open; keep as light schedule context.
+    if market in ("spread", "moneyline") and overall:
+        for rt_sig in rest_travel_signals(g):
+            if team_direction(g, market, rt_sig["favored"]) == overall:
+                result["context"].append(f"Schedule context (known before open): {rt_sig['text']}")
+
+    # Book dynamics: promote multi-book steam into reasons alongside injuries.
+    first_note, steam = _book_dynamics(slot, net)
+    if steam:
+        non_inj.append({"priority": 5.2, "kind": "steam", "major": True, "is_early": False,
+                        "text": steam["text"]})
+
+    # Group injuries by team + status bucket + timing mode, sorted by player impact.
+    grouped_inj = []
+    if inj_items:
+        buckets = {}
+        for item in inj_items:
+            sg = status_group(item["status"])
+            bkey = (item["team"], item["kind"], sg, item["timed"], item["effect"])
+            buckets.setdefault(bkey, []).append(item)
+        for (tm, kind, sg, timed, effect), items in buckets.items():
+            items.sort(key=lambda x: (-x["score"], -x["est_pts"], x["player"]))
+            top = items[0]
+            group_est = sum(x["est_pts"] for x in items[:5])
+            group_score = top["score"] + sum(x["score"] * 0.35 for x in items[1:4])
+            has_major = any(x["tier"] in ("star", "key") for x in items)
+            is_early = any(x["is_early"] for x in items)
+
+            if timed and len(items) == 1:
+                if kind == "suspension":
+                    txt = end_period(f"{player_label(top)} was suspended ({top['timing']})")
+                elif top.get("from"):
+                    txt = end_period(f"{player_label(top)} went from {top['from']} to {top['status']} ({top['timing']})")
+                else:
+                    txt = end_period(f"{player_label(top)} was listed {top['status']} ({top['timing']})")
+            elif timed:
+                names = join_names([x["player"] for x in items])
+                verb = "was suspended" if kind == "suspension" else ("returned" if effect > 0 else f"listed {top['status']}")
+                txt = end_period(f"{tm} {verb}: {names} ({top['timing']})")
+            else:
+                if kind == "suspension":
+                    if len(items) == 1:
+                        txt = end_period(f"{player_label(top)} is suspended")
+                    else:
+                        txt = end_period(f"{tm} has {join_names([x['player'] for x in items])} suspended")
+                elif sg == "out":
+                    if len(items) == 1:
+                        lbl = f"{top['position']} {top['player']}".strip()
+                        txt = end_period(f"{tm} is missing {lbl}")
+                    else:
+                        txt = end_period(f"{tm} is missing {join_names([x['player'] for x in items])}")
+                else:
+                    if len(items) == 1:
+                        lbl = f"{top['position']} {top['player']}".strip()
+                        txt = end_period(f"{tm} {lbl} is {top['status']}")
+                    else:
+                        txt = end_period(f"{tm} has {join_names([x['player'] for x in items])} listed {top['status']}")
+
+            if sg == "pending":
+                prio = group_score * 0.45 + (1.0 if timed else 0.0)
+            else:
+                prio = group_score + 2.0 + (2.0 if timed else 0.0)
+            grouped_inj.append({
+                "priority": prio, "kind": kind, "text": txt, "major": has_major,
+                "est_pts": group_est, "is_early": is_early,
+            })
+
+    # Proportionality check: don't present minor players as the likely cause of a large move.
+    total_inj_est = sum(x["est_pts"] for x in grouped_inj)
+    any_major_inj = any(x["major"] for x in grouped_inj)
+    any_major_non = any(x["major"] for x in non_inj)
+    large_move = abs(net) + 1e-9 >= 2.5 * min_mv
+    insufficient_minor = (
+        bool(grouped_inj) and not any_major_inj and large_move and total_inj_est < 0.30 * abs(net)
+    )
+
+    candidates = list(non_inj)
+    if not insufficient_minor:
+        candidates.extend(grouped_inj)
+    elif not any_major_non:
+        result["minor_only"] = True
+
 
     candidates.sort(key=lambda c: -c["priority"])
-    result["reasons"] = [{"kind": c["kind"], "text": c["text"]} for c in candidates[:3]]
+    kept = candidates[:3]
+    result["reasons"] = [{"kind": c["kind"], "text": c["text"]} for c in kept]
+    result["early_timing"] = any(c.get("is_early") for c in kept)
+
     if not result["reasons"]:
-        result["summary"] += " No clear reason was found in the available data."
-
-    # Background schedule context is not presented as the cause of a timed move.
-    context = result["context"]
-    if market in ("spread", "moneyline") and net:
-        tired = []
-        for c in g.get("context_chips") or []:
-            if isinstance(c, dict) and c.get("kind") == "rest":
-                m = re.match(r"(\S+) back-to-back", str(c.get("text") or ""))
-                if m:
-                    tired.append(m.group(1))
-        for d in g.get("drivers") or []:
-            m = re.match(r"(\S+) (?:road )?B2B$", str(d))
-            if m:
-                tired.append(m.group(1))
-        tired = list(dict.fromkeys(t for t in tired if opponent(g, t)))
-        if len(tired) == 1 and team_direction(g, market, opponent(g, tired[0])) == sign(net):
-            context.append(f"Schedule context: {tired[0]} is on a back-to-back, and the line moved toward {opponent(g, tired[0])}. This schedule was likely known beforehand.")
-        travel = ((g.get("nba_inputs") or {}).get("travel") or {})
-        for side in ("home", "away"):
-            tr = travel.get(side) or {}
-            other = travel.get("away" if side == "home" else "home") or {}
-            if num(tr.get("miles")) and tr["miles"] >= 1000 and num(tr.get("hours_between_starts")) and tr["hours_between_starts"] <= 48:
-                if not num(other.get("miles")) or tr["miles"] - other["miles"] >= 500:
-                    tm = team(g, side)
-                    if team_direction(g, market, opponent(g, tm)) == sign(net):
-                        context.append(f"Travel context: {tm} traveled about {int(round(tr['miles'])):,} miles with {fmt(round(tr['hours_between_starts'], 1))} hours between starts. This was likely known beforehand.")
-
-    book_moves = []
-    for b, series in (slot.get("books") or {}).items():
-        for c in changes(series):
-            book_moves.append({**c, "book": b})
-    book_moves.sort(key=lambda c: c["t"])
-    direction = sign(net)
-    relevant = [c for c in book_moves if not direction or c["d"] == direction]
-    notes = result["market_notes"]
-    if relevant:
-        first_move = relevant[0]
-        leaders = list(dict.fromkeys(c["book"] for c in relevant if c["t"] == first_move["t"]))
-        followers = list(dict.fromkeys(c["book"] for c in relevant if c["t"] > first_move["t"] and c["book"] not in leaders))
-        if len(leaders) == 1:
-            text = f"{leaders[0]} was the first book seen moving this way, at {clock(first_move['t'])}."
+        if result["minor_only"]:
+            result["summary"] += " No clear cause was found for a move this size (only minor injuries matched)."
         else:
-            text = f"{' and '.join(leaders) if len(leaders) == 2 else ', '.join(leaders[:-1]) + ', and ' + ', '.join(leaders[-1:])} were first seen moving this way together, at {clock(first_move['t'])}."
-        if followers:
-            text += f" Later seen moving the same way: {', '.join(followers)}."
-        if early:
-            text += " Part of the overall move happened before these snapshots began."
-        notes.append(text)
+            result["summary"] += " No clear reason was found in the available data."
 
-        best, best_t = [], None
-        for i, c in enumerate(relevant):
-            window = [x for x in relevant[i:] if timedelta(0) <= x["t"] - c["t"] <= timedelta(minutes=60) and x["d"] == c["d"]]
-            names = list(dict.fromkeys(x["book"] for x in window))
-            if len(names) > len(best):
-                best, best_t = names, c["t"]
-        if len(best) >= 3:
-            notes.append(f"Possible steam move: {len(best)} books ({', '.join(best)}) moved the same way within an hour starting {clock(best_t)}.")
+    # Market notes (book order, key numbers, current book consensus/outliers).
+    notes = result["market_notes"]
+    if first_note:
+        if early:
+            first_note += " Part of the move happened before saved snapshots began."
+        notes.append(first_note)
+    if steam and not any(r["kind"] == "steam" for r in result["reasons"]):
+        notes.append(steam["text"])
+    kn = _crossed_key_number(sport, market, first, current)
+    if kn is not None:
+        notes.append(f"This move crossed or landed on the key number {fmt(kn)}.")
 
     qs = quotes(g, market)
     if len(qs) >= 2 and market != "moneyline":
         same = [b for b, q in qs.items() if abs(q["v"] - current) < 1e-9]
         diff = [b for b in qs if b not in same]
         if not diff:
-            notes.append(f"All {len(qs)} books with current quotes show {line_text(g, market, current)}.")
+            notes.append(f"All {len(qs)} books show {line_text(g, market, current)}.")
         else:
             outliers = ", ".join(f"{b} ({line_text(g, market, qs[b]['v'])})" for b in diff[:4])
             if same:
-                notes.append(f"{len(same)} of {len(qs)} books show the consensus {line_text(g, market, current)}; different: {outliers}.")
+                notes.append(f"{len(same)} of {len(qs)} books are at {line_text(g, market, current)}; different: {outliers}.")
             else:
-                notes.append(f"The consensus {line_text(g, market, current)} is between the books' lines: {outliers}.")
+                notes.append(f"Consensus {line_text(g, market, current)} sits between books: {outliers}.")
     return result
 
 
@@ -802,7 +1265,7 @@ def recent_momentum(slot, sport, market, now):
 
 
 def book_signals(g, market, rec, now):
-    sport = g.get("sport")
+    sport = str(g.get("sport") or "").lower()
     qs = quotes(g, market)
     cur = current_value(g, market, qs)
     out = {"current": cur, "quotes": qs, "disagreement": None, "lagging": []}
@@ -815,7 +1278,18 @@ def book_signals(g, market, rec, now):
     if spread + 1e-9 >= limit:
         lo = min(qs, key=lambda b: qs[b]["v"])
         hi = max(qs, key=lambda b: qs[b]["v"])
-        out["disagreement"] = {"range": spread, "text": f"Books disagree: {lo} has {line_text(g, market, qs[lo]['v'])}, while {hi} has {line_text(g, market, qs[hi]['v'])} ({len(qs)} books)."}
+        lo_n = sum(1 for v in vals if abs(v - qs[lo]["v"]) < 1e-9)
+        hi_n = sum(1 for v in vals if abs(v - qs[hi]["v"]) < 1e-9)
+        lean = 0
+        if len(vals) >= 3:
+            if hi_n >= math.ceil(len(vals) * 0.65) and hi_n > lo_n:
+                lean = 1
+            elif lo_n >= math.ceil(len(vals) * 0.65) and lo_n > hi_n:
+                lean = -1
+        out["disagreement"] = {
+            "range": spread, "lean": lean,
+            "text": f"Books disagree: {lo} has {line_text(g, market, qs[lo]['v'])}, while {hi} has {line_text(g, market, qs[hi]['v'])} ({len(qs)} books).",
+        }
 
     slot = (rec.get("markets") or {}).get(market) or {}
     if len(qs) >= 3:
@@ -837,15 +1311,17 @@ def book_signals(g, market, rec, now):
                         moved_others.append(name)
                         break
             if len(moved_others) >= 2:
-                out["lagging"].append({"book": b, "from": q["v"], "to": med, "direction": sign(gap),
-                                       "text": f"{b} still shows {line_text(g, market, q['v'])} after {', '.join(moved_others)} moved to {line_text(g, market, med)}. {b} may follow."})
+                out["lagging"].append({
+                    "book": b, "from": q["v"], "to": med, "direction": sign(gap),
+                    "text": f"{b} is still at {line_text(g, market, q['v'])} after {', '.join(moved_others)} moved to {line_text(g, market, med)}.",
+                })
     return out
 
 
-def forecast(rec, g, market, now):
+def forecast(rec, g, market, now, team_stats=None, props=None):
     if not pregame(g, now) or g.get("carried_snapshot"):
         return None
-    sport = g.get("sport")
+    sport = str(g.get("sport") or "").lower()
     bs = book_signals(g, market, rec, now)
     cur = bs["current"]
     if cur is None:
@@ -862,15 +1338,31 @@ def forecast(rec, g, market, now):
         if direction:
             votes.append((direction, vote or points))
 
-    pending = [r for r in (injury_rows(g) or {}).values() if status_group(r.get("status")) == "pending"]
-    pending.sort(key=lambda r: -importance(g, r))
+    # 1. Unresolved injuries weighted by player importance (cap minor-only sum low).
+    pending_raw = [r for r in (injury_rows(g) or {}).values() if status_group(r.get("status")) == "pending"]
+    pending = [(r, player_impact(g, r, team_stats, props)) for r in pending_raw]
+    pending.sort(key=lambda x: (-x[1]["score"], -x[1]["est_pts"], x[0]["player"]))
     if pending:
-        pts = min(32, sum(min(16, 5 * importance(g, r)) for r in pending[:4]))
-        names = ", ".join(f"{player_label(r)} ({r['status']})" for r in pending[:3])
-        more = f" and {len(pending) - 3} more" if len(pending) > 3 else ""
-        add("pending_injury", pts, f"Unresolved availability: {names}{more}. A final decision could move this line.")
+        tier_pts = {"star": 18, "key": 10, "rotation": 5, "minor": 2}
+        major_pts = sum(tier_pts[imp["tier"]] for _, imp in pending[:4] if imp["tier"] in ("star", "key"))
+        minor_pts = min(6, sum(tier_pts[imp["tier"]] for _, imp in pending[:4] if imp["tier"] in ("rotation", "minor")))
+        pts = min(28, major_pts + minor_pts)
+        shown = [r for r, imp in pending if imp["tier"] in ("star", "key")][:3] or [r for r, _ in pending[:3]]
+        extra = len(pending) - len(shown)
+        by_team = {}
+        for r in shown:
+            by_team.setdefault(r["team"], []).append(f"{r['player']} ({r['status']})")
+        if len(by_team) == 1:
+            tm, plist = next(iter(by_team.items()))
+            summary_txt = f"{tm} {join_names(plist, cap=3, more=extra)}"
+        else:
+            parts = [f"{tm} {', '.join(plist)}" for tm, plist in by_team.items()]
+            summary_txt = "; ".join(parts) + (f", plus {extra} more" if extra > 0 else "")
+        if pts >= 4:
+            add("pending_injury", pts, end_period(f"Unresolved status: {summary_txt}"))
 
-    st = starters(g, None, now)
+    # 2. Unconfirmed / expected starters (QB, goalie, pitcher).
+    st = starters(g, props, now)
     for tm, s in (rec.get("starters") or {}).items():
         st.setdefault(tm, s)
     uncertain, expected = [], []
@@ -885,95 +1377,150 @@ def forecast(rec, g, market, now):
         add("unconfirmed_starter", WEIGHTS["unconfirmed_starter"], f"Starting {role} not confirmed: {', '.join(uncertain)}.")
     elif expected and left <= 24:
         role = next((s.get("role") for s in st.values()), "starter")
-        add("expected_starter", WEIGHTS["expected_starter"], f"Listed starting {role}: {', '.join(expected)}. Listed as expected or probable, not confirmed.")
+        add("expected_starter", WEIGHTS["expected_starter"], f"Listed starting {role} not yet confirmed: {', '.join(expected)}.")
 
+    # 3. Recent news (injuries, suspensions, starter changes, weather, venue).
     recent = []
     for e in rec.get("events") or []:
         et = when(e.get("t"))
-        if et and 0 <= hours(now, et) <= 3 and e.get("kind") in ("injury", "starter", "weather"):
+        if et and 0 <= hours(now, et) <= 3 and e.get("kind") in ("injury", "suspension", "starter", "weather", "venue"):
             if e["kind"] == "weather" and market != "total":
                 continue
             recent.append(e)
     if recent:
         e = recent[-1]
-        if e["kind"] == "injury":
-            desc = f"{player_label(e)} listed as {e['to']}"
-            d = injury_direction(g, market, e, e["effect"])
+        d = 0
+        pts = WEIGHTS["recent_news"]
+        if e["kind"] in ("injury", "suspension"):
+            imp = player_impact(g, e, team_stats, props)
+            pts = {"star": 16, "key": 12, "rotation": 7, "minor": 3}[imp["tier"]]
+            desc = f"{player_label(e)} {'suspended' if e['kind'] == 'suspension' else 'listed ' + str(e.get('to') or '')}"
+            d = injury_direction(g, market, e, e["effect"], team_stats, imp)
         elif e["kind"] == "starter":
             desc = f"{e['team']} starting {e.get('role')} changed to {e['to']}"
-            d = 0
+            pts = 16
+        elif e["kind"] == "venue":
+            desc = e["text"]
+            pts = WEIGHTS["venue"]
         else:
             desc = f"forecast changed ({e['text']})"
             d = e.get("direction", 0)
         after = [c for c in changes(slot.get("history") or []) if c["t"] >= when(e["t"])]
-        add("recent_news", WEIGHTS["recent_news"], f"Recent news at {clock(e['t'])}: {desc}. Some books may still be adjusting.",
-            d if not after else 0, 6)
+        add("recent_news", pts, end_period(f"Recent update ({clock(e['t'])}): {desc}"), d if not after else 0, 8)
 
+    # 4. Book disagreement (0.5-point disagreements no longer rank near the top).
     if bs["disagreement"]:
         rng = bs["disagreement"]["range"]
-        th = threshold(sport, market)
-        # Soccer books often post different handicaps; give that difference a smaller weight.
-        base = 12 if sport == "soccer" else WEIGHTS["disagreement"]
-        add("disagreement", base + (8 if rng >= 2 * th and market != "moneyline" and sport != "soccer" else 0), bs["disagreement"]["text"])
+        lean = bs["disagreement"]["lean"]
+        if market == "moneyline":
+            pts = 18 if rng >= 10.0 else 12
+        elif sport in ("nhl", "mlb", "soccer"):
+            if rng + 1e-9 < 1.0:
+                pts = 4 if sport == "soccer" else 6
+            else:
+                pts = 10 if sport == "soccer" else 16
+        else:
+            if rng + 1e-9 >= 2.0:
+                pts = 18
+            elif rng + 1e-9 >= 1.5:
+                pts = 14
+            else:
+                pts = 10
+        add("disagreement", pts, bs["disagreement"]["text"], lean if not bs["lagging"] else 0, 6 if lean else 0)
 
+    # 5. Lagging book (provides a clear directional vote).
     if bs["lagging"]:
-        add("lagging_book", WEIGHTS["lagging_book"], " ".join(x["text"] for x in bs["lagging"][:2]))
+        lag_d = bs["lagging"][0]["direction"]
+        add("lagging_book", WEIGHTS["lagging_book"], " ".join(x["text"] for x in bs["lagging"][:2]), lag_d, 12)
 
+    # 6. Recent momentum.
     mom = recent_momentum(slot, sport, market, now)
     if mom:
         add("momentum", WEIGHTS["momentum"],
-            f"Recent momentum: {line_text(g, market, mom['from'])} to {line_text(g, market, mom['to'])} within the last 6 hours; last change seen {clock(mom['t'])}.",
-            sign(mom["delta"]))
+            f"Recent move: {line_text(g, market, mom['from'])} → {line_text(g, market, mom['to'])} in the last 6 hours.",
+            sign(mom["delta"]), 16)
 
-    if market != "moneyline":
+    # 7. Price pressure & NFL/NCAAF key-number hook pressure (skip fixed-line NHL puck / MLB run lines).
+    price_dir = 0
+    fixed_line = market == "spread" and sport in ("nhl", "mlb")
+    if market != "moneyline" and not fixed_line:
         same = [q["p_a"] for q in bs["quotes"].values() if abs(q["v"] - cur) < 1e-9 and num(q.get("p_a"))]
         if len(same) >= 2:
             p = statistics.median(same)
             if p >= 0.535 or p <= 0.465:
-                d = 1 if p > 0.5 else -1
+                price_dir = 1 if p > 0.5 else -1
                 if market == "spread":
                     favored = team(g, "away") if p > 0.5 else team(g, "home")
                 else:
                     favored = "Over" if p > 0.5 else "Under"
                 add("price_pressure", WEIGHTS["price_pressure"],
-                    f"At the current line, prices lean toward {favored} ({max(p, 1-p)*100:.1f}% after removing the books' margin). The line itself could adjust.", d)
+                    f"Prices lean toward {favored} ({max(p, 1 - p) * 100:.1f}% fair) at {line_text(g, market, cur)}.",
+                    price_dir, 10)
 
+        if sport in ("nfl", "ncaaf") and market == "spread":
+            for kn in (3.0, 7.0):
+                if abs(abs(cur) - (kn - 0.5)) < 1e-9 or abs(abs(cur) - (kn + 0.5)) < 1e-9:
+                    target = math.copysign(kn, cur)
+                    toward_kn = sign(target - cur)
+                    if price_dir == toward_kn or (bs["disagreement"] and bs["disagreement"]["lean"] == toward_kn):
+                        add("key_number", WEIGHTS["key_number"],
+                            f"Sitting a half-point off the key number {fmt(kn)} with market pressure toward {fmt(target)}.",
+                            toward_kn, 8)
+                        break
+
+    # 8. Outdoor weather (total, plus severe wind >= 20 mph on spreads).
     w = rec.get("weather")
-    if market == "total" and w and not w.get("indoor"):
-        wind, precip = w.get("wind"), w.get("precip")
+    if w and not w.get("indoor"):
+        wind, precip, temp = w.get("wind"), w.get("precip"), w.get("temp")
         bits = []
-        if num(wind) and wind >= 12:
-            bits.append(f"wind {fmt(round(wind, 1))} mph")
-        if num(precip) and precip >= 30:
-            bits.append(f"{fmt(round(precip))}% chance of precipitation")
+        if num(wind) and wind >= (12 if market == "total" else 20):
+            bits.append(f"{fmt(round(wind, 1))} mph wind")
+        if market == "total" and num(precip) and precip >= 30:
+            bits.append(f"{fmt(round(precip))}% precip chance")
+        if market == "total" and num(temp) and temp <= 25:
+            bits.append(f"{fmt(round(temp))}°F temp")
         wc = [e for e in rec.get("events") or [] if e.get("kind") == "weather" and when(e.get("t")) and hours(now, when(e["t"])) <= 12]
-        if bits or wc:
-            text = "Outdoor forecast: " + ", ".join(bits) if bits else "The outdoor forecast changed recently"
+        if (market == "total" and (bits or wc)) or (market == "spread" and bits):
+            text = "Outdoor forecast: " + ", ".join(bits) if bits else "Outdoor forecast changed recently"
             if wc and bits:
-                text += "; it changed in the last 12 hours"
-            text += ". Further forecast changes could affect the total."
+                text += " (changed in last 12 hr)"
+            text += "."
             if w.get("roof") in ("retractable", "canopy"):
-                text += " The venue has a retractable roof or canopy."
-            add("weather", WEIGHTS["weather"] + (4 if left > 24 else 0), text)
+                text += " Retractable roof/canopy."
+            wd = wc[-1].get("direction", 0) if wc and market == "total" else (-1 if market == "total" and ((num(wind) and wind >= 18) or (num(precip) and precip >= 65)) else 0)
+            add("weather", WEIGHTS["weather"] + (4 if left > 24 else 0), text, wd, 8 if wd else 0)
+
+    # 9. Rest / back-to-back uncertainty (only when linked to unresolved lineup or starter status on that team).
+    if market in ("spread", "moneyline"):
+        pending_teams = {r["team"] for r, _ in pending}
+        uncertain_teams = {tm for tm, s in st.items()
+                           if str(s.get("status") or "").lower() in ("unconfirmed", "unannounced", "tbd", "unknown") or not s.get("name")}
+        for rt_sig in rest_travel_signals(g):
+            if rt_sig["kind"] == "rest" and (rt_sig["team"] in pending_teams or rt_sig["team"] in uncertain_teams):
+                detail = "unconfirmed starter" if rt_sig["team"] in uncertain_teams else "unresolved player availability"
+                add("rest", WEIGHTS["rest_travel"], f"{rt_sig['team']} is on a back-to-back with {detail}.")
+                break
 
     substantive = bool(signals)
     if left >= 48:
-        add("time", WEIGHTS["time"], f"Starts in about {round(left / 24, 1):g} days, leaving more time for news and line changes.")
+        add("time", WEIGHTS["time"], f"Starts in about {round(left / 24, 1):g} days, leaving time for news.")
     elif left >= 24:
-        add("time", 6, f"Starts in about {round(left)} hours, leaving time for more news.")
+        add("time", 5, f"Starts in about {round(left)} hours.")
     elif left <= 3 and (pending or uncertain):
         n = max(1, round(left))
-        add("time", 6, f"Starts in about {n} hour{'s' if n != 1 else ''}, when late lineup and injury decisions are often settled.")
+        add("time", 6, f"Starts in about {n} hour{'s' if n != 1 else ''}; late lineup decisions are due.")
 
     score = min(100, sum(s["points"] for s in signals))
     pos = sum(v for d, v in votes if d > 0)
     neg = sum(v for d, v in votes if d < 0)
-    direction = 1 if pos > neg and pos >= 10 else -1 if neg > pos and neg >= 10 else 0
+    direction = 1 if pos > neg and pos >= 8 else -1 if neg > pos and neg >= 8 else 0
     signals.sort(key=lambda s: -s["points"])
-    level = "Higher" if score >= 45 else "Moderate" if score >= 25 else "Lower"
-    return {"market": market, "line": cur, "line_text": line_text(g, market, cur), "score": score, "level": level,
-            "direction": direction, "direction_text": direction_text(g, market, direction),
-            "signals": signals, "substantive": substantive}
+    level = "Higher" if score >= 40 else "Moderate" if score >= 22 else "Lower"
+    return {
+        "market": market, "line": cur, "line_text": line_text(g, market, cur), "score": score, "level": level,
+        "direction": direction, "direction_text": direction_text(g, market, direction),
+        "signals": signals, "substantive": substantive,
+    }
 
 
 def record_prediction(state, g, f, now):
@@ -1025,7 +1572,7 @@ def grade_predictions(state, now):
             del preds[k]
 
 
-def update(state, dash, now, props=None, prices=None):
+def update(state, dash, now, props=None, prices=None, team_stats=None):
     state.setdefault("version", VERSION)
     state.setdefault("games", {})
     state.setdefault("predictions", {})
@@ -1045,24 +1592,27 @@ def update(state, dash, now, props=None, prices=None):
         try:
             observe(rec, g, now, props)
             if not pregame(g, now) and rec.get("published"):
-                published[k] = {"start_utc": g.get("start_utc"), "explanations": rec["published"].get("explanations") or {}, "forecasts": {}}
+                exps = rec["published"].get("explanations") or {}
+                if exps:
+                    published[k] = {"start_utc": g.get("start_utc"), "explanations": exps, "forecasts": {}}
                 continue
             explanations, forecasts = {}, {}
             for m in MARKETS:
-                e = explain(rec, g, m, now)
-                if e:
+                e = explain(rec, g, m, now, team_stats=team_stats, props=props)
+                if e and e.get("moved"):
                     explanations[m] = e
-                f = forecast(rec, g, m, now)
+                f = forecast(rec, g, m, now, team_stats=team_stats, props=props)
                 if f:
-                    forecasts[m] = f
                     record_prediction(state, g, f, now)
-            published[k] = {"start_utc": g.get("start_utc"), "explanations": explanations, "forecasts": forecasts}
+                    if f.get("substantive"):
+                        forecasts[m] = f
+            if explanations or forecasts:
+                published[k] = {"start_utc": g.get("start_utc"), "explanations": explanations, "forecasts": forecasts}
         except (KeyError, TypeError, ValueError, AttributeError) as exc:
             print(f"Line insights skipped {k}: {type(exc).__name__}: {exc}", file=sys.stderr)
 
     grade_predictions(state, now)
 
-    # Keep the last pregame explanation for games that have started.
     for k in list(state["games"]):
         rec = state["games"][k]
         start = when(rec.get("start_utc"))
@@ -1072,7 +1622,9 @@ def update(state, dash, now, props=None, prices=None):
         if k in published:
             rec["published"] = {"explanations": published[k]["explanations"]}
         elif start and start <= now and rec.get("published"):
-            published[k] = {"start_utc": rec["start_utc"], "explanations": rec["published"].get("explanations") or {}, "forecasts": {}}
+            exps = rec["published"].get("explanations") or {}
+            if exps:
+                published[k] = {"start_utc": rec["start_utc"], "explanations": exps, "forecasts": {}}
 
     state["updated_at"] = iso(now)
     return {"version": VERSION, "updated_at": iso(now), "experimental": True, "games": published,
@@ -1124,16 +1676,16 @@ def main(argv=None):
     now = datetime.now(timezone.utc)
     dash = json.loads(args.dashboard.read_text())
     state_path = args.data_dir / "line_insights_state.json"
-    # A damaged state file stops this optional step rather than erasing the saved record.
     state = load_json(state_path, {}) or {}
     props = None
     try:
         props = load_json(args.props or args.data_dir / "props.json", {})
     except (OSError, ValueError):
         props = {}
+    team_stats = load_team_stats(args.data_dir)
     if not args.no_weather:
         add_weather(dash, now)
-    out = update(state, dash, now, props=props, prices=price_index(args.data_dir))
+    out = update(state, dash, now, props=props, prices=price_index(args.data_dir), team_stats=team_stats)
     write_json(state_path, state)
     write_json(args.data_dir / "line_insights.json", out)
     print(f"Line insights: {len(out['games'])} games, {len(state.get('predictions') or {})} recorded forecasts")
