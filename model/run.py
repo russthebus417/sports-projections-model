@@ -141,14 +141,14 @@ def _get_live_elo(sport: str, as_of_day: date):
     return elo
 
 
-def _live_elo_pred(sport: str, g: Game, as_of_day: date) -> tuple[dict | None, int, int]:
+def _live_elo_pred(sport: str, g: Game, as_of_day: date, margin_delta: float = 0.0) -> tuple[dict | None, int, int]:
     elo = _get_live_elo(sport, as_of_day)
     norm_fn = {"nfl": config.norm_nfl, "nba": config.norm_nba, "nhl": config.norm_nhl, "mlb": config.norm_mlb}[sport]
     h_ab, a_ab = norm_fn(g.home.abbr), norm_fn(g.away.abbr)
     gh = int(elo.games_played.get(h_ab, 0))
     ga = int(elo.games_played.get(a_ab, 0))
     pf = config.MLB_PARK_FACTORS.get(h_ab, (1.0, 0.0))[0] if sport == "mlb" else 1.0
-    prediction = elo.predict(h_ab, a_ab, neutral=g.neutral_site, park_factor=pf)
+    prediction = elo.predict(h_ab, a_ab, neutral=g.neutral_site, park_factor=pf, player_margin_delta=margin_delta)
     if sport == "mlb" and not g.neutral_site:
         try:
             from models.park_research import park_forecast
@@ -270,7 +270,8 @@ def collect(
             errors.append(f"projection {g.label}: {e}")
             ctx.data_quality.mark_missing(f"{sport}_ratings_unavailable", 0.5)
             proj = Projection(sport=sport, event_id=g.event_id, model_name=engine.name, data_quality=ctx.data_quality.to_dict())
-        elo_pred, gh, ga = _live_elo_pred(sport, g, day)
+        qb = ((proj.adjustments or {}).get("internal_weight_research") or {}).get("qb_elo_margin") if sport == "nfl" else None
+        elo_pred, gh, ga = _live_elo_pred(sport, g, day, qb or 0.0)
         gr = run_game_pipeline(
             g, ctx, proj,
             elo_pred=elo_pred, elo_games_home=gh, elo_games_away=ga,
