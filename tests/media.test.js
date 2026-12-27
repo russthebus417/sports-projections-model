@@ -23,7 +23,7 @@ assert.match(playerPicture("nba","ATL","José O'Neil"), /data-roster="nba:ATL" d
 state.images["nba-jose-oneil"]="images/custom.png";
 assert.match(playerPicture("nba","ATL","José O'Neil"),/src="\.\/images\/custom\.png"/);
 let removed=false, ready=false;
-const img={tagName:"IMG",naturalWidth:80,parentElement:{classList:{contains:()=>true,add:()=>{ready=true},remove:()=>{ready=false}}},getAttribute:()=>photo,remove:()=>{removed=true}};
+const img={tagName:"IMG",naturalWidth:80,parentElement:{classList:{contains:()=>true,add:()=>{ready=true},remove:()=>{ready=false}}},getAttribute:()=>photo,hasAttribute:()=>false,remove:()=>{removed=true}};
 mediaEvent({type:"load",target:img}); assert.equal(ready,true);
 mediaEvent({type:"error",target:img}); assert.equal(ready,false); assert.equal(removed,true);
 console.log("Sports media tests passed: league logos, aliases, owner overrides, verified roster matching, ambiguity and error fallback.");
