@@ -121,13 +121,19 @@ def altitude_bonus(home_abbr: str, neutral: bool = False) -> float:
     return 0.0 if neutral else {"DEN": 0.8, "UTA": 0.5}.get(home_abbr, 0.0)
 
 
-def pieces(home: dict, away: dict, home_rest: dict, away_rest: dict, neutral: bool, home_abbr: str, healthy: tuple[float, float]) -> list[tuple[str, float]]:
-    """margin(), split up. healthy: both lineups' strength if nobody on the injury report sat."""
-    d = lambda k: home[k] - away[k]
+def roster(view: dict, healthy: float) -> float:
+    """What the players add beyond the team's own results."""
+    return COEF[6] * view["usual"] + COEF[7] * healthy
+
+
+def pieces(home: dict, away: dict, home_rest: dict, away_rest: dict, neutral: bool, home_abbr: str, healthy: tuple[float, float], middle: float = 0.0) -> list[tuple[str, float]]:
+    """margin(), split up by team. healthy: both lineups' strength if nobody on the injury report sat. middle: an average team's roster()."""
     flag = lambda r: (float(r["b2b"]), float(r["three_in_4"] and not r["b2b"]), float(min(r["rest_days"], 3)))
-    well = healthy[0] - healthy[1]
-    return [("home", (0.0 if neutral else COEF[0]) + altitude_bonus(home_abbr, neutral)), ("rest", sum(c * (a - b) for c, a, b in zip(COEF[1:4], flag(home_rest), flag(away_rest)))),
-            ("team", COEF[4] * d("season") + COEF[5] * d("recent")), ("talent", COEF[6] * d("usual") + COEF[7] * well), ("missing", COEF[7] * (d("lineup") - well))]
+    out = [("home", 0.0 if neutral else COEF[0]), ("altitude", altitude_bonus(home_abbr, neutral)), ("rest", COEF[3] * (flag(home_rest)[2] - flag(away_rest)[2]))]
+    for side, sign, v, r, well in (("home", 1, home, home_rest, healthy[0]), ("away", -1, away, away_rest, healthy[1])):
+        out += [(f"tired_{side}", sign * sum(c * x for c, x in zip(COEF[1:3], flag(r)))), (f"season_{side}", sign * COEF[4] * v["season"]), (f"recent_{side}", sign * COEF[5] * v["recent"]),
+                (f"talent_{side}", sign * (roster(v, well) - middle)), (f"missing_{side}", sign * COEF[7] * (v["lineup"] - well))]
+    return out
 
 
 def margin(home: dict, away: dict, home_rest: dict, away_rest: dict, neutral: bool = False, home_abbr: str = "") -> float:

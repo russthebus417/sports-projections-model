@@ -581,6 +581,26 @@ def score_matrix(lam_h: float, lam_a: float, rho: float = DC_RHO) -> list[list[f
     return [[p / z for p in row] for row in grid]
 
 
+def goal_reasons(home: dict, away: dict, rated: dict | None, base: tuple, h: tuple, a: tuple, margin: float, total: float) -> dict | None:
+    """The pieces of our margin and total, from whichever of the two methods made them."""
+    try:
+        if rated:
+            w = rated.get("reasons")
+            return {**how.finish(w["margin"], margin), "total": how.finish_total(w["start"], w["total"], total)} if w else how.finish([("chances", margin - rated["home_edge"]), ("home", rated["home_edge"])], margin)
+        mid = sum(base) / 2; pick = lambda on, k, v: v if k in on else 1.0
+        def goals(on):
+            f = pick(on, "form_home", h[2]) / pick(on, "form_away", a[2]); b = base if "home" in on else (mid, mid)
+            return (max(0.35, min(3.80, b[0] * pick(on, "attack_home", h[0]) * pick(on, "defense_away", a[1]) * math.sqrt(f))), max(0.25, min(3.40, b[1] * pick(on, "attack_away", a[0]) * pick(on, "defense_home", h[1]) / math.sqrt(f))))
+        keys = ["home", "attack_home", "defense_home", "form_home", "attack_away", "defense_away", "form_away"]
+        _, m = how.fair(lambda on: goals(on)[0] - goals(on)[1], keys); start, t = how.fair(lambda on: sum(goals(on)), keys); notes = {}
+        for s, x in (("home", home), ("away", away)):
+            n = float(x.get("gp") or 0)
+            if n: notes.update({f"attack_{s}": how.said(f"{float(x.get('gf') or 0) / n:.2f} goals a match"), f"defense_{s}": how.said(f"{float(x.get('ga') or 0) / n:.2f} goals allowed a match"), f"form_{s}": how.said(f"{float(x.get('points') or 0) / n:.2f} points a match")})
+        return {**how.finish(m, margin, notes), "total": how.finish_total(start, t, total)}
+    except Exception as e:      # an explanation must never cost us the match
+        print(f"WARNING: no soccer breakdown: {e!r}"); return None
+
+
 def project_match(away: dict, home: dict, league: dict, rated: dict | None = None) -> dict:
     """Score chances from soccer_xg.py's expected goals (rated) when we have them, or else from goals and standings."""
     base_h = float(league["home_xg"])
@@ -647,7 +667,7 @@ def project_match(away: dict, home: dict, league: dict, rated: dict | None = Non
         "away_win_prob": r_away,
         "grid": grid,
         "drivers": drivers,
-        "how": how.finish(list((rated.get("reasons") or {"chances": exp_margin - rated["home_edge"], "home": rated["home_edge"]}).items()), exp_margin) if rated else None,
+        "how": goal_reasons(home, away, rated, (base_h, base_a), (att_h, def_h, form_h), (att_a, def_a, form_a), exp_margin, exp_tot),
     }
 
 
@@ -937,8 +957,9 @@ def goal_notes(versus: dict) -> dict:
     for side, i in (("away", 0), ("home", 2)):
         for key, stat, text in (("attack", "Expected goals a match", "Makes {} expected goals a match"), ("defense", "Expected goals allowed", "Allows {} expected goals a match")):
             if stat in m: out[f"{key}_{side}"] = {"text": f"{text.format(m[stat][i])}, #{m[stat][i + 1]} of {of}."}
-    if all(k in m for k in ("Goals a match", "Goals allowed")):
-        out["goals"] = {"text": "Goals scored and allowed, against what the chances were worth."}
+    for side, i in (("away", 0), ("home", 2)):
+        for key, real, worth, text in (("finishing", "Goals a match", "Expected goals a match", "Scores {} a match from chances worth {}."), ("saves", "Goals allowed", "Expected goals allowed", "Allows {} a match from chances worth {}.")):
+            if real in m and worth in m: out[f"{key}_{side}"] = {"text": text.format(m[real][i], m[worth][i])}
     return out
 
 
@@ -957,7 +978,7 @@ def build_card(match: dict, quotes: list[dict], now: datetime, ratings: soccer_x
         print(f"WARNING: no soccer matchup for {away['name']} at {home['name']}: {e!r}")
         versus = None
     proj = project_match(away, home, league, rated)
-    if proj["how"] and versus:
+    if proj["how"] and rated and versus:
         proj["how"]["notes"] = goal_notes(versus)
     mkts = build_markets(quotes, away["abbr"], home["abbr"], proj)
     has_odds = any(bool(m.get("books")) for m in mkts)

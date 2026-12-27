@@ -1454,6 +1454,9 @@ p > .league-logo, p > .league-soccer { margin-right: 5px; }
 .game-page .row-detail { background: none; border-top: 0; padding: 0; }
 .game-when { display: flex; align-items: center; flex-wrap: wrap; gap: 6px 12px; margin: 4px 0 12px; } .game-when > span:last-child:not(:first-child) { color: var(--muted); }
 .game-page.live .game-when b { color: #ff9aa5; }
+.how-tabs { display: flex; margin: 4px 0 12px; } .how-tabs button { flex: 1; min-height: 44px; }
+.how-ou { font-weight: 700; font-size: .86rem; color: var(--push); } .how-start { border-top: 0; padding-top: 0; padding-bottom: 12px; } .how-ends + .how-start { padding-top: 4px; }
+.how-more { border-top: 1px solid var(--line); } .how-more > summary { min-height: 48px; display: flex; align-items: center; cursor: pointer; color: var(--accent); font-weight: 600; }
 
 /* Batch 1 UX upgrades: alternate line badge, scroll cues, soccer clubs layout, projected score spacing */
 .alt-tag { display: inline-block; margin-left: 5px; padding: 1px 6px; border-radius: 999px; font-size: .68rem; font-weight: 700; letter-spacing: .03em; text-transform: uppercase; color: var(--muted); background: var(--sunk); border: 1px solid var(--line2); vertical-align: middle; }
