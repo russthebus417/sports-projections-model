@@ -480,6 +480,8 @@ def build_card(con, g: dict, snap: dict | None, downgrade: bool, results: dict) 
 
     if sport == "nba":
         card["nba_inputs"] = (proj.get("adjustments") or {}).get("nba_research")
+    if sport in ("nhl", "mlb"):
+        card["ice_diamond_inputs"] = (proj.get("adjustments") or {}).get(sport + "_research")
 
     sp = [ln.get("spread_home") for ln in lines_raw if ln.get("spread_home") is not None]
     so = [ln.get("open_spread_home") for ln in lines_raw if ln.get("open_spread_home") is not None]
