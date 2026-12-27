@@ -792,15 +792,16 @@
   }
   // The pieces of our line (model/how.py), in points for the home team. They add up to it exactly.
   var HOW = {
-    team: ["Results this season", "Who they beat, who they lost to and by how much. Recent games count more."], talent: ["Players", "How good each regular rotation is, beyond what the results show."],
+    team: ["Results this season", "Who they beat, who they lost to and by how much. Recent games count more."], chances: ["Chances and goals", "How many good chances each side creates and allows, and how many goals follow."], talent: ["Players", "How good each regular rotation is, beyond what the results show."],
     missing: ["Injuries", "Players listed out or questionable."], qb: ["Quarterbacks", "How each has played, runs included. New starters count for more."], shots: ["Shot quality", "Scoring chances made and allowed at even strength."],
     special: ["Special teams", "Power play and penalty kill."], finishing: ["Finishing", "Scoring more or less than their chances say they should."], goalie: ["Goalies", "Goals saved above expected."],
     home: ["Home field", "Playing at home."], rest: ["Rest", "Days off and back-to-backs."], other: ["Everything else", "Rounding, and the chance of overtime or a clipped score."]
   };
   function howName(g, k) { return k !== "home" ? HOW[k][0] : /^(nba|ncaab)$/.test(g.sport) ? "Home court" : g.sport === "nhl" ? "Home ice" : HOW[k][0]; }
+  function lowScoring(g) { return g.sport === "nhl" || g.sport === "soccer"; }
   function howParts(g) {
     var x = g.how, n = numbers(g); if (!x || !Array.isArray(x.pieces) || !num(n.margin) || Math.abs(x.margin_home - n.margin) > 0.011) return [];     // never explain a number we aren't showing
-    var small = g.sport === "nhl" ? 0.03 : 0.1;
+    var small = lowScoring(g) ? 0.03 : 0.1;
     return x.pieces.filter(function (p) { return Array.isArray(p) && HOW[p[0]] && num(p[1]); }).map(function (p) { return { k: p[0], v: p[1], team: p[1] >= 0 ? g.home : g.away, small: Math.abs(p[1]) < small }; });
   }
   function howNote(g, k) {
@@ -812,7 +813,7 @@
   }
   // Every piece sits on the side of the team it helps: away on the left, home on the right, with an arrow pointing that way.
   function howBlock(g) {
-    var parts = howParts(g), n = numbers(g), d = g.sport === "nhl" ? 2 : 1; if (!parts.length) return "";
+    var parts = howParts(g), n = numbers(g), d = lowScoring(g) ? 2 : 1; if (!parts.length) return "";
     var shown = parts.filter(function (p) { return !p.small; }), top = Math.max.apply(null, shown.map(function (p) { return Math.abs(p.v); }).concat(0.01));
     var rest = parts.filter(function (p) { return p.small; }).reduce(function (s, p) { return s + p.v; }, 0), even = Math.abs(n.margin) < (d === 2 ? 0.005 : 0.05);
     var logo = function (t) { return safely("Logo", function () { return matchLogo(g, t, "how-logo"); }); };
@@ -822,13 +823,13 @@
     };
     var end = function (t, home) { return '<span class="how-end ' + (home ? "to-home" : "to-away") + '">' + logo(t) + "<span>" + (home ? "" : '<i aria-hidden="true">◀</i> ') + "Helps " + esc(t.abbr) + (home ? ' <i aria-hidden="true">▶</i>' : "") + "</span></span>"; };
     var by = function (m, line) { var t = m > 0 ? g.home : g.away; return logo(t) + "<b>" + esc(t.abbr) + " by " + (line ? lineFmt(Math.round(Math.abs(m) * 2) / 2) : fixed(Math.abs(m), d)) + "</b>"; };
-    return '<div class="how"><p class="how-intro">Each arrow points to the team that factor helps, and by how many ' + (g.sport === "nhl" ? "goals" : "points") + '.</p><div class="how-ends">' + end(g.away, false) + end(g.home, true) + "</div><ul>" +
+    return '<div class="how"><p class="how-intro">Each arrow points to the team that factor helps, and by how many ' + (lowScoring(g) ? "goals" : "points") + '.</p><div class="how-ends">' + end(g.away, false) + end(g.home, true) + "</div><ul>" +
       shown.map(function (p) { return row(howName(g, p.k), howNote(g, p.k) || HOW[p.k][1], p.v); }).join("") + (Math.abs(rest) >= (d === 2 ? 0.005 : 0.05) ? row("Small pieces", "Everything too small to list.", rest) : "") +
       '</ul><p class="how-total"><span>Our number</span><span>' + (even ? "<b>Even</b>" : by(n.margin)) + "</span></p>" + (num(n.line) && g.sport !== "nhl" ? '<p class="how-total how-books"><span>Sportsbooks</span><span>' + (Math.abs(n.line) < 0.05 ? "<b>Even</b>" : by(-n.line, true)) + "</span></p>" : "") + "</div>";
   }
   // The two biggest pieces, for the closed card.
   function howShort(g) {
-    var p = howParts(g).filter(function (x) { return !x.small && x.k !== "other"; }).slice(0, 2), d = g.sport === "nhl" ? 2 : 1; if (!p.length) return "";
+    var p = howParts(g).filter(function (x) { return !x.small && x.k !== "other"; }).slice(0, 2), d = lowScoring(g) ? 2 : 1; if (!p.length) return "";
     return "Biggest " + (p.length > 1 ? "reasons" : "reason") + " for our number: " + p.map(function (x) { return howName(g, x.k).toLowerCase() + " (" + x.team.abbr + " +" + fixed(Math.abs(x.v), d) + ")"; }).join(" and ") + ".";
   }
   // Kickoff weather, and where hockey's chance data comes from.
