@@ -201,6 +201,8 @@ jobs:
           (cd model && timeout 120 python college.py --teams --dashboard "$dest/dashboard.json" --data-dir "$dest") || echo "::warning::College team pages did not update"
           (cd model && timeout 120 python ufc.py --teams --dashboard "$dest/dashboard.json" --data-dir "$dest") || echo "::warning::UFC fighter pages did not update"
           (cd model && timeout 120 python soccer.py --teams --dashboard "$dest/dashboard.json" --data-dir "$dest") || echo "::warning::Soccer club pages did not update"
+          # Display-only rosters and fight histories. Saved files are reused for days, and failures keep the last copy.
+          (cd model && timeout --kill-after=5 40 python profile_extras.py --dashboard "$dest/dashboard.json" --data-dir "$dest") || echo "::warning::Additional team and fighter profiles did not update"
           # Display-only archive of the last analysis published before each game started.
           if [ ! -d "$dest/pregame_analysis" ]; then
             if [ "$(git rev-parse --is-shallow-repository)" = "true" ]; then

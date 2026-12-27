@@ -639,7 +639,7 @@
     var low = g.sport === "nhl" || g.sport === "mlb" ? 2 : 1;
     function row(n, x, y) { return x == null && y == null ? "" : "<tr><th scope=\"row\">" + n + "</th><td>" + esc(x == null ? "—" : x) + "</td><td>" + esc(y == null ? "—" : y) + "</td></tr>"; }
     return '<h3>Team stats</h3><table class="odds matchup"><thead><tr><th></th><th scope="col">' + teamLink(g.sport, g.away.abbr, esc(g.away.abbr), "inline-team") + '</th><th scope="col">' + teamLink(g.sport, g.home.abbr, esc(g.home.abbr), "inline-team") + "</th></tr></thead><tbody>" + row("Record", a.record, h.record) + row(g.away.abbr + " road, " + g.home.abbr + " home", a.road, h.home) +
-      row("Last 10", a.last10, h.last10) + row("Streak", a.streak, h.streak) + row("Scored per game", fixed(a.scored, low), fixed(h.scored, low)) + row("Allowed per game", fixed(a.allowed, low), fixed(h.allowed, low)) + "</tbody></table>" +
+      row("Last 10", teamPageForm(g.sport, g.away.abbr, a).last10, teamPageForm(g.sport, g.home.abbr, h).last10) + row("Streak", teamPageForm(g.sport, g.away.abbr, a).streak, teamPageForm(g.sport, g.home.abbr, h).streak) + row("Scored per game", fixed(a.scored, low), fixed(h.scored, low)) + row("Allowed per game", fixed(a.allowed, low), fixed(h.allowed, low)) + "</tbody></table>" +
       '<p class="team-links">' + [g.away, g.home].map(function (t) { return '<button type="button" class="text-link" data-act="team" data-k="' + g.sport + '" data-id="' + esc(t.abbr) + '">' + esc(nick(g.sport, t)) + " trends</button>"; }).join("") + "</p>";
   }
 
@@ -4541,6 +4541,7 @@
     });
     app.innerHTML = '<div id="snapshotNotice">' + snapshotWarning() + "</div>" + html;
     try { loadGameExtras(); } catch (e) {}
+    try { loadProfileExtras(); } catch (e) {}
     renderTicker();
     hydrateMedia();
     animateView();
@@ -4923,6 +4924,7 @@
   function openHash(hash) {
     try { hash = decodeURIComponent(hash); } catch (e) {}
     var t = /^team\/([a-z0-9]{2,12})\/([A-Z0-9&-]{1,6})$/.exec(hash);
+    if (!t) t = /^team\/(ufc)\/([A-Z0-9&.-]{1,20})$/.exec(hash);
     var pl = /^player\/([a-z0-9]{2,12})\/([^\/]{1,40})\/([^\/]{1,120})$/.exec(hash);
     if (t) { state.view = "team"; state.team = { sport: t[1], abbr: decodeURIComponent(t[2]) }; }
     else if (pl) { var pn = decodeURIComponent(pl[3]); state.view = "player"; state.player = { sport: pl[1], team: pl[2] === "-" ? "" : decodeURIComponent(pl[2]), name: pn.replace(/-/g, " "), slug: pn }; }
@@ -5846,7 +5848,10 @@
       row("Allowed per game", a && a.allowed, h && h.allowed, a && num(a.allowed) ? fixed(a.allowed, low) : null, h && num(h.allowed) ? fixed(h.allowed, low) : null, "low");
       if (a && h && num(a.scored) && num(a.allowed) && num(h.scored) && num(h.allowed)) row("Scoring margin", a.scored - a.allowed, h.scored - h.allowed, (a.scored - a.allowed > 0 ? "+" : "") + fixed(a.scored - a.allowed, low), (h.scored - h.allowed > 0 ? "+" : "") + fixed(h.scored - h.allowed, low), "high", unit);
       if ((a && num(a.rating)) || (h && num(h.rating))) row("Rating", a && a.rating, h && h.rating, a && num(a.rating) ? fixed(a.rating, 1) + (num(a.place) ? " · #" + a.place : "") : null, h && num(h.rating) ? fixed(h.rating, 1) + (num(h.place) ? " · #" + h.place : "") : null, "high");
-      if ((a && a.streak) || (h && h.streak)) row("Streak", null, null, a && a.streak, h && h.streak, "none");
+      if ((a && a.streak) || (h && h.streak)) {
+        var sa = a && teamPageForm(g.sport, g.away.abbr, a), sh = h && teamPageForm(g.sport, g.home.abbr, h);
+        row("Streak", null, null, sa && sa.streak, sh && sh.streak, "none");
+      }
     }
     function rest(list) {
       if (!list || !list.length) return null;
@@ -6362,6 +6367,23 @@
       return '<i class="fp ' + r + '" title="' + esc(shortDay(g[0]) + " " + (g[2] ? "vs " : "at ") + g[1] + " " + g[3] + "-" + g[4]) + '">' + r.toUpperCase() + "</i>";
     }).join("") + "</span>";
   }
+  // Use the same completed games as the recent-form row. ESPN standings cover the regular season only.
+  function teamPageForm(sport, abbr, me) {
+    var page = teamPageOf(sport, abbr), file = state.teamFiles[sport];
+    var list = page && Array.isArray(page.games) ? page.games : [];
+    if (!me || !list.length) return me;
+    if (num(me.played) && list.length < me.played) return me;
+    var games = list.filter(function (g) { return Array.isArray(g) && num(g[3]) && num(g[4]); })
+      .slice().sort(function (a, b) { return String(a[0]).localeCompare(String(b[0])); });
+    if (!games.length) return me;
+    var result = function (g) { return g[3] > g[4] ? "W" : g[3] < g[4] ? "L" : "T"; };
+    var k = result(games[games.length - 1]), n = 0;
+    for (var i = games.length - 1; i >= 0 && result(games[i]) === k; i--) n++;
+    var last = teamSplit(games.slice(-10));
+    return Object.assign({}, me, { streak: k + n, last10: wlp([last.w, last.l, last.t]),
+      form_postseason: num(me.played) && games.length > me.played });
+  }
+
   function streakPill(s) {
     if (!/^[WLT]\d+$/.test(String(s || ""))) return s ? '<span class="streak-pill">' + esc(s) + "</span>" : "";
     var k = s.charAt(0);
@@ -6373,19 +6395,28 @@
   function daysBetween(a, b) { var d = Math.round((Date.parse(b) - Date.parse(a)) / 864e5); return isFinite(d) ? d : null; }
 
   // Margin bars for the last games, green for wins and red for losses, with the opponent under each bar and the average drawn across.
+  function collegeChartKey(list) {
+    var v = list.slice(-12);
+    if (v.length < 2) return "";
+    return '<ol class="college-chart-key" aria-label="Games in the charts above">' + v.map(function (g, i) {
+      return '<li><span class="ck-n">' + (i + 1) + '</span><span class="ck-name">' + esc((g[2] ? "" : "@ ") + g[1]) + '<small>' + esc(shortDay(g[0])) + '</small></span></li>';
+    }).join("") + "</ol>";
+  }
+
   function marginTrendChart(sport, list) {
     var v = list.slice(-12), n = v.length;
     if (n < 2) return "";
-    var W = 360, H0 = 150, top = 16, bot = 26, ms = v.map(function (g) { return g[3] - g[4]; }), avg = mean(ms);
+    var college = !!COLLEGE[sport];
+    var W = 360, H0 = college ? 170 : 150, top = college ? 20 : 16, bot = college ? 46 : 26, ms = v.map(function (g) { return g[3] - g[4]; }), avg = mean(ms);
     var hi = Math.max.apply(null, ms.concat([0])), lo = Math.min.apply(null, ms.concat([0])), span = Math.max(hi - lo, 1);
     var y = function (m) { return top + (hi - m) / span * (H0 - top - bot); }, zero = y(0), w = W / n;
     var body = v.map(function (g, i) {
       var m = ms[i], a = y(Math.max(m, 0)), b = y(Math.min(m, 0));
       return '<rect x="' + (i * w + w * 0.18).toFixed(1) + '" y="' + a.toFixed(1) + '" width="' + (w * 0.64).toFixed(1) + '" height="' + Math.max(1.5, b - a).toFixed(1) + '" rx="2" class="' + (m > 0 ? "win" : m < 0 ? "loss" : "tie") + '"/>' +
         '<text class="mv" x="' + (i * w + w / 2).toFixed(1) + '" y="' + (m >= 0 ? a - 4 : b + 11).toFixed(1) + '">' + (m > 0 ? "+" : m < 0 ? "−" : "") + Math.abs(m) + "</text>" +
-        '<text class="op" x="' + (i * w + w / 2).toFixed(1) + '" y="' + (H0 - 8) + '">' + esc((g[2] ? "" : "@") + g[1]).slice(0, 7) + "</text>";
+        '<text class="op" x="' + (i * w + w / 2).toFixed(1) + '" y="' + (H0 - 8) + '">' + (college ? String(i + 1) : esc((g[2] ? "" : "@") + g[1]).slice(0, 7)) + "</text>";
     }).join("");
-    return '<svg class="trend-chart margin-trend" viewBox="0 0 ' + W + " " + H0 + '" role="img" aria-label="Scoring margin in the last ' + n + " games, oldest on the left: " + ms.join(", ") + '">' + body +
+    return '<svg class="trend-chart margin-trend' + (college ? " college-trend" : "") + '" viewBox="0 0 ' + W + " " + H0 + '" role="img" aria-label="Scoring margin in the last ' + n + " games, oldest on the left: " + ms.join(", ") + '">' + body +
       '<line class="zero" x1="0" x2="' + W + '" y1="' + zero.toFixed(1) + '" y2="' + zero.toFixed(1) + '"/>' +
       '<line class="avg" x1="0" x2="' + W + '" y1="' + y(avg).toFixed(1) + '" y2="' + y(avg).toFixed(1) + '"/></svg>' +
       '<p class="chart-key"><span><i class="k-win"></i>Win</span><span><i class="k-loss"></i>Loss</span><span><i class="k-avg"></i>Average margin ' + (avg > 0 ? "+" : avg < 0 ? "−" : "") + fixed(Math.abs(avg), 1) + '</span></p>' +
@@ -6395,14 +6426,15 @@
   function scoringTrendChart(sport, list) {
     var v = list.slice(-12), n = v.length;
     if (n < 2) return "";
-    var W = 360, H = 160, top = 14, bot = 26, left = 24, pf = v.map(function (g) { return g[3]; }), pa = v.map(function (g) { return g[4]; });
+    var college = !!COLLEGE[sport];
+    var W = 360, H = 160, top = 14, bot = 26, left = college ? 32 : 24, pf = v.map(function (g) { return g[3]; }), pa = v.map(function (g) { return g[4]; });
     var hi = Math.max.apply(null, pf.concat(pa)) || 1, lo = Math.min(0, Math.min.apply(null, pf.concat(pa)));
-    var x = function (i) { return left + (n === 1 ? 0 : i * (W - left - 8) / (n - 1)); }, y = function (s) { return top + (hi - s) / Math.max(hi - lo, 1) * (H - top - bot); };
+    var x = function (i) { return college ? left + (i + 0.5) * (W - left) / n : left + (n === 1 ? 0 : i * (W - left - 8) / (n - 1)); }, y = function (s) { return top + (hi - s) / Math.max(hi - lo, 1) * (H - top - bot); };
     function line(arr, cls) { return '<polyline class="' + cls + '" points="' + arr.map(function (s, i) { return x(i).toFixed(1) + "," + y(s).toFixed(1); }).join(" ") + '"/>' + arr.map(function (s, i) { return '<circle class="' + cls + '" cx="' + x(i).toFixed(1) + '" cy="' + y(s).toFixed(1) + '" r="3"/>'; }).join(""); }
     var ticks = [hi, Math.round((hi + lo) / 2), lo].map(function (t) { return '<text class="ax" x="' + (left - 4) + '" y="' + (y(t) + 3).toFixed(1) + '">' + t + '</text><line class="grid" x1="' + left + '" x2="' + W + '" y1="' + y(t).toFixed(1) + '" y2="' + y(t).toFixed(1) + '"/>'; }).join("");
-    var labels = v.map(function (g, i) { return n > 8 && i % 2 ? "" : '<text class="op" x="' + x(i).toFixed(1) + '" y="' + (H - 8) + '">' + esc((g[2] ? "" : "@") + g[1]).slice(0, 6) + "</text>"; }).join("");
+    var labels = v.map(function (g, i) { return college ? '<text class="op" x="' + x(i).toFixed(1) + '" y="' + (H - 8) + '">' + (i + 1) + "</text>" : n > 8 && i % 2 ? "" : '<text class="op" x="' + x(i).toFixed(1) + '" y="' + (H - 8) + '">' + esc((g[2] ? "" : "@") + g[1]).slice(0, 6) + "</text>"; }).join("");
     var unit = unitOf(sport), dg = points(sport) ? 1 : 2;
-    return '<svg class="trend-chart score-trend" viewBox="0 0 ' + W + " " + H + '" role="img" aria-label="' + esc(unit) + " scored and allowed in the last " + n + ' games">' + ticks + line(pf, "pf") + line(pa, "pa") + labels + "</svg>" +
+    return '<svg class="trend-chart score-trend' + (college ? " college-trend" : "") + '" viewBox="0 0 ' + W + " " + H + '" role="img" aria-label="' + esc(unit) + " scored and allowed in the last " + n + ' games">' + ticks + line(pf, "pf") + line(pa, "pa") + labels + "</svg>" +
       '<p class="chart-key"><span><i class="k-pf"></i>Scored (avg ' + fixed(mean(pf), dg) + ')</span><span><i class="k-pa"></i>Allowed (avg ' + fixed(mean(pa), dg) + ')</span></p>' +
       '<p class="muted small">Combined ' + esc(unit) + " per game over these " + n + ": " + fixed(mean(pf.map(function (s, i) { return s + pa[i]; })), dg) + ".</p>";
   }
@@ -6476,6 +6508,8 @@
     return rows;
   }
   function rosterBlock(sport, abbr) {
+    var extra = profilePlayers(sport, abbr);
+    if (extra) return extra;
     var rows = teamRoster(sport, abbr), file = state.teamFiles[sport];
     if (!rows.length) {
       if (!file) return "<h2>Players</h2><div class=\"empty\">Loading players…</div>";
@@ -6494,6 +6528,108 @@
     var bits = [r.pos, r.p ? r.p.gp + " games" : "", main, r.props ? "prop posted today" : ""].filter(Boolean).join(" · ");
     return '<li>' + playerLink(sport, abbr, r.full || r.name, playerPicture(sport, abbr, r.full || r.name) + '<span class="rl-text"><b>' + esc(r.full || r.name) + "</b><small>" + esc(bits) + "</small></span>", "roster-link", true) +
       (r.status ? '<span class="availability-tag ' + (r.group === "out" ? "out" : r.group === "uncertain" ? "uncertain" : "") + '">' + esc(r.status) + "</span>" : "") + "</li>";
+  }
+
+  // ----- Extra display-only profiles: college, soccer and MLB players, and UFC fight history -----
+  var profileFiles = Object.create(null);
+  var PROFILE_PHOTOS = { ncaab: "mens-college-basketball", ncaaf: "college-football", mlb: "mlb", soccer: "soccer" };
+  function profileAbbr(sport, abbr) {
+    return sport === "soccer" || sport === "ufc" ? String(abbr || "") : canonTeam(sport, abbr);
+  }
+  function profileFile(sport, abbr) {
+    var h = 0, a = String(abbr || "");
+    for (var i = 0; i < a.length; i++) h = (h * 31 + a.charCodeAt(i)) % 8;
+    return "teams/profiles/" + sport + "-" + h + ".json";
+  }
+  function loadProfileExtras() {
+    if (state.view !== "team" || !state.team) return;
+    var sport = state.team.sport;
+    if (["ncaab", "ncaaf", "mlb", "soccer", "ufc"].indexOf(sport) < 0) return;
+    var file = profileFile(sport, profileAbbr(sport, state.team.abbr)), now = Date.now(), had = profileFiles[file];
+    if (!state.automationUrl || (had && (had.busy || now - had.at < 15 * 60 * 1000))) return;
+    profileFiles[file] = { busy: true, at: now, data: had ? had.data : null };
+    getJSON(state.automationUrl.replace("dashboard.json", file)).then(function (x) {
+      var valid = x && x.sport === sport && x.teams && typeof x.teams === "object";
+      profileFiles[file] = { busy: false, at: Date.now(), data: valid ? x : (had && had.data) || null };
+      if (state.view === "team" && state.team && state.team.sport === sport) scheduleRender();
+    }).catch(function () {
+      profileFiles[file] = { busy: false, at: Date.now(), data: (had && had.data) || null };
+    });
+  }
+  function profileExtra(sport, abbr) {
+    var a = profileAbbr(sport, abbr), f = profileFiles[profileFile(sport, a)];
+    var x = f && f.data && f.data.teams && f.data.teams[a];
+    if (!x) return null;
+    var tf = state.teamFiles[sport], page = tf && tf.data && tf.data.teams && tf.data.teams[a];
+    if (page) {
+      var expected = sport === "ufc" ? page.athlete_id : sport === "soccer" ? page.team_id : null;
+      if (expected && String(expected) !== String(x.id)) return null;
+      if (PROFILE_PHOTOS[sport] && sport !== "soccer" && tf.data.season && x.season && Number(tf.data.season) !== Number(x.season)) return null;
+    }
+    return x;
+  }
+  function profilePlayerRow(sport, p, status) {
+    var words = String(p.name || "").trim().split(/\s+/);
+    var ini = (words[0] || "").charAt(0) + (words.length > 1 ? words[words.length - 1].charAt(0) : "");
+    var own = ownImage(sport, p.name, "own-img face");
+    var url = p.photo && /^\d+$/.test(String(p.id || "")) && PROFILE_PHOTOS[sport] ?
+      "https://a.espncdn.com/i/headshots/" + PROFILE_PHOTOS[sport] + "/players/full/" + p.id + ".png" : "";
+    var img = own || remoteImage(url, "own-img face");
+    var bits = [p.pos, p.jersey != null && p.jersey !== "" ? "#" + p.jersey : "", COLLEGE[sport] ? p.class : ""].filter(Boolean).join(" · ");
+    return '<li><span class="profile-player"><span class="media-icon player-media" aria-hidden="true"><span class="player-badge" style="background:#334766;border-color:#8FA6C6;color:#fff">' + esc(ini.toUpperCase()) + "</span>" + img + '</span><span class="rl-text"><b>' + esc(p.name) + "</b>" +
+      (bits ? "<small>" + esc(bits) + "</small>" : "") + (p.stats ? '<span class="profile-player-stats">' + esc(p.stats) + "</span>" : "") + "</span></span>" +
+      (status && status.status ? '<span class="availability-tag ' + (status.group === "out" ? "out" : status.group === "uncertain" ? "uncertain" : "") + '">' + esc(status.status) + "</span>" : "") + "</li>";
+  }
+  function profilePlayers(sport, abbr) {
+    if (!PROFILE_PHOTOS[sport]) return "";
+    var x = profileExtra(sport, abbr);
+    if (!x || !Array.isArray(x.players) || !x.players.length) return "";
+    var players = x.players.filter(function (p) { return p && p.name; });
+    if (!players.length) return "";
+    var notes = sport === "soccer" ? [] : teamRoster(sport, abbr);
+    var row = function (p) { return profilePlayerRow(sport, p, findNamed(notes, p.name, "name")); };
+    var first = players.slice(0, 5), rest = players.slice(5), openKey = "profiles:" + sport + ":" + abbr;
+    var html = "<h2>" + (x.ranked ? "Key players" : "Players") + '</h2><section class="card profile-players"><ul class="roster-list">' + first.map(row).join("") + "</ul>";
+    if (rest.length) {
+      html += '<details class="profile-more"' + (state.open[openKey] ? " open" : "") + ' data-profile-more="' + esc(openKey) + '"><summary>Show ' + rest.length + ' more players</summary><ul class="roster-list">' + rest.map(row).join("") + "</ul></details>";
+    }
+    var other = notes.filter(function (r) {
+      return (r.status || r.props) && !findNamed(players, r.name, "name");
+    });
+    if (other.length) html += '<h3>Other players and availability</h3><ul class="roster-list">' + other.map(function (r) { return rosterRow(sport, abbr, r); }).join("") + "</ul>";
+    var season = x.season ? (sport === "ncaab" ? (Number(x.season) - 1) + "–" + String(x.season).slice(-2) : String(x.season)) : "";
+    var detail = [];
+    if (sport === "soccer") {
+      if (x.competition) detail.push(x.competition);
+      if (season && x.competition !== "MLS") season = season + "–" + String(Number(x.season) + 1).slice(-2);
+    }
+    if (season) detail.push(season + " season");
+    var note = x.ranked ? (sport === "ncaab" ? "Per-game averages. " : "Season totals. ") : "From the current roster. ";
+    html += '<p class="muted small">' + esc(note + (detail.length ? detail.join(" · ") + ". " : "") + "Source: ESPN.") + "</p></section>";
+    return html;
+  }
+  if (typeof document !== "undefined" && document.addEventListener) {
+    document.addEventListener("toggle", function (ev) {
+      var el = ev.target;
+      if (el && el.getAttribute && el.hasAttribute && el.hasAttribute("data-profile-more")) state.open[el.getAttribute("data-profile-more")] = !!el.open;
+    }, true);
+  }
+  function profileDate(d) {
+    try { return new Intl.DateTimeFormat("en-US", { timeZone: "UTC", month: "short", day: "numeric", year: "numeric" }).format(new Date(d + "T12:00:00Z")); }
+    catch (e) { return String(d || ""); }
+  }
+  function fighterHistory(fights) {
+    var file = state.teamFiles.ufc, teams = file && file.data && file.data.teams || {};
+    var list = fights.slice().sort(function (a, b) { return String(b.date).localeCompare(String(a.date)); });
+    return '<h2>Fight history</h2><section class="card"><ul class="fight-history">' + list.map(function (f) {
+      var opp = Object.keys(teams).filter(function (k) { return f.opponent_id && String(teams[k].athlete_id) === String(f.opponent_id); })[0];
+      var name = opp ? '<span class="tap-team" role="link" tabindex="0" data-act="team" data-k="ufc" data-id="' + esc(opp) + '">' + esc(f.opponent) + "</span>" : esc(f.opponent);
+      var r = f.result || "", cls = r === "W" ? "w" : r === "L" ? "l" : "";
+      var label = r === "W" ? "Win" : r === "L" ? "Loss" : r === "D" ? "Draw" : r === "NC" ? "No contest" : "Final";
+      var detail = [f.method, f.round ? "Round " + f.round : ""].filter(Boolean).join(" · ");
+      return '<li><span class="fight-result ' + cls + '" aria-label="' + esc(label) + '">' + esc(r || "–") + '</span><div><b>' + name + "</b><small>" + esc([profileDate(f.date), f.event].filter(Boolean).join(" · ")) + "</small>" +
+        (detail ? '<span class="fight-method">' + esc(detail) + "</span>" : "") + "</div></li>";
+    }).join("") + '</ul><p class="muted small">Last ' + list.length + (list.length === 1 ? " fight" : " fights") + ", newest first. Source: ESPN.</p></section>";
   }
 
   function renderUfcFighter(abbr) {
@@ -6535,6 +6671,24 @@
       html += '<h2>Upcoming bout</h2><section class="card"><p><b>' + esc(name) + " vs " + esc(opp.name || opp.abbr) + "</b> · " + esc((nextBout.ufc || {}).event_name || "UFC") + "</p>" +
         '<p class="muted small">' + esc(when0(nextBout)) + (myWin != null ? " · Russdex win chance: " + pct(myWin, 0) : "") + "</p>" +
         '<p><button type="button" class="btn" data-act="note" data-id="' + esc(gameKey(nextBout)) + '">Open fight page</button></p></section>';
+    }
+    var history = profileExtra("ufc", abbr);
+    if (history && Array.isArray(history.fights) && history.fights.length) {
+      var fights = history.fights.slice();
+      var latest = fights.map(function (f) { return f.date; }).sort().slice(-1)[0];
+      // A finished bout can reach the board before the saved fight history refreshes.
+      ((state.data || {}).recent || []).concat((state.data || {}).slate || []).forEach(function (g) {
+        if (!isUfc(g.sport) || !g.result || !g.away || !g.home || (g.away.abbr !== abbr && g.home.abbr !== abbr)) return;
+        var side = g.away.abbr === abbr ? "away" : "home", other = side === "away" ? "home" : "away";
+        var id = String(g.event_id || ""), day = etDay(g.start_utc);
+        if (!day || day <= latest || fights.some(function (f) { return String(f.id) === id || f.date === day; })) return;
+        var mine = g.result[side + "_score"], theirs = g.result[other + "_score"];
+        if (!num(mine) || !num(theirs) || mine === theirs) return;
+        fights.push({ id: id, date: day, opponent: g[other].name || g[other].abbr, opponent_id: g[other].athlete_id || "",
+          result: mine > theirs ? "W" : "L", event: (g.ufc || {}).event_name || "", method: g.result.method || "", round: g.result.round || null });
+      });
+      fights.sort(function (a, b) { return String(b.date).localeCompare(String(a.date)); });
+      return html + fighterHistory(fights.slice(0, 5));
     }
     var log = (page && Array.isArray(page.games) ? page.games : []).slice().reverse();
     if (log.length) {
@@ -6653,6 +6807,7 @@
     } else {
       html += '<h2>Next fixture</h2><section class="card"><p class="muted small">No fixture scheduled.</p></section>';
     }
+    html += profilePlayers("soccer", abbr);
     var log = rawLog.slice().reverse();
     if (log.length) {
       html += '<h2>Recent matches</h2><section class="card"><div class="table-scroll"><table class="data log"><thead><tr><th>Date</th><th>Opponent</th><th>Score</th><th>Result</th><th>League</th></tr></thead><tbody>' +
@@ -6668,9 +6823,10 @@
     if (state.team && isSoccer(state.team.sport)) return renderSoccerClub(state.team.abbr);
     var t = state.team, sport = t.sport, abbr = canonTeam(sport, t.abbr), me = teamStats(sport, abbr), T = state.teams && state.teams.sports && state.teams.sports[sport];
     var file = state.teamFiles[sport], page = teamPageOf(sport, abbr), dg = points(sport) ? 1 : 2, unit = unitOf(sport);
+    me = teamPageForm(sport, abbr, me);
     var html = backBar('<button type="button" class="text-link" data-act="view" data-v="stats">All ' + sportLabel(sport) + " teams</button>");
     html += '<header class="team-head hero-head">' + teamBadge(sport, abbr) + '<div><div class="hero-tags">' + sportTag(sport) + (me && me.streak ? streakPill(me.streak) : "") + (me && num(me.rating) ? '<span class="rating-pill">Rating ' + (me.rating > 0 ? "+" : me.rating < 0 ? "−" : "") + fixed(Math.abs(me.rating), 1) + (num(me.place) && T ? " · #" + me.place + " of " + T.teams.length : "") + "</span>" : "") + "</div><h1>" + esc(me && me.name || abbr) + "</h1>";
-    if (me) html += "<p>" + [esc(me.record), /^[WL]\d+$/.test(me.streak || "") ? (me.streak.charAt(0) === "W" ? "won " : "lost ") + (me.streak === "W1" || me.streak === "L1" ? "their last game" : me.streak.slice(1) + " straight") : ""].filter(Boolean).join(", ") + ".</p>" + (me.group ? '<p class="hero-sub">' + esc(me.group) + "</p>" : "");
+    if (me) html += "<p>" + [esc(me.record), /^[WL]\d+$/.test(me.streak || "") ? (me.streak.charAt(0) === "W" ? "won " : "lost ") + (me.streak === "W1" || me.streak === "L1" ? "their last game" : me.streak.slice(1) + " straight") : ""].filter(Boolean).join(", ") + ".</p>" + (me.form_postseason ? '<p class="hero-sub">' + (sport === "mlb" || sport === "nba" || sport === "nfl" || sport === "nhl" ? "Record is regular season. Streak and recent form include the postseason." : "Streak and recent form include all games in the log.") + "</p>" : "") + (me.group ? '<p class="hero-sub">' + esc(me.group) + "</p>" : "");
     if (me && T) {
       var rank = function (f) { return place(1 + T.teams.filter(function (x) { return f(x) > f(me); }).length); };
       html += "<p>Scoring " + fixed(me.scored, dg) + " a game (" + rank(function (x) { return x.scored; }) + "), allowing " + fixed(me.allowed, dg) + " (" + rank(function (x) { return -x.allowed; }) + ").</p>";
@@ -6696,7 +6852,7 @@
         (rest != null && rest >= 0 ? '<div class="form-line"><span>' + (next ? "Rest before next game" : "Days since last game") + "</span><b>" + rest + (rest === 1 ? " day" : " days") + "</b></div>" : "") + "</section>";
       var tr = teamTrends(sport, list);
       html += "<h2>What stands out</h2><section class=\"card\">" + (tr.length ? '<ul class="lines trends">' + tr.map(function (x) { return "<li><span><b>" + x[0] + "</b><small>" + x[1] + "</small></span></li>"; }).join("") + "</ul>" : "<p>Nothing unusual in their last " + N + " games.</p>") + '<p class="muted small">Trends say what happened. The line usually accounts for them already.</p></section>';
-      html += '<h2>Trends</h2><section class="card"><h3>Scoring margin</h3>' + marginTrendChart(sport, list) + "<h3>" + titleCase(unit) + " scored vs. allowed</h3>" + scoringTrendChart(sport, list) + "</section>";
+      html += '<h2>Trends</h2><section class="card"><h3>Scoring margin</h3>' + marginTrendChart(sport, list) + "<h3>" + titleCase(unit) + " scored vs. allowed</h3>" + scoringTrendChart(sport, list) + (COLLEGE[sport] ? collegeChartKey(list) : "") + "</section>";
       html += marginChart(sport, list).replace(/^/, '<section class="card"><h3>Margin vs. the spread</h3>') + "</section>";
 
       var lined = list.filter(function (g) { return num(g[6]); }).length;
