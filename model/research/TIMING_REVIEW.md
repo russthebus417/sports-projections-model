@@ -1,0 +1,10 @@
+# Prospective forecast timing review
+
+The first-forecast ledger answers whether the first published model adds accuracy. This study answers **when** it does. The historical opening-line study used retrospective recreations; the new study begins prospectively and never fills missing periods with later predictions.
+
+- Windows: 12–36 hours, 6–12 hours, 2–6 hours, 30 minutes–2 hours, and the last 30 minutes before scheduled start. Keep the latest distinct valid model capture per event, metric and window. Both capture and observation must land in the same window and be within 20 minutes of one another.
+- Require good/partial data quality, an identified model version, at least two real non-stale consensus books, and consistent team order and scheduled start. Any schedule change is excluded rather than merged.
+- Compare raw model, consensus and the fixed 15% research blend on the same games. Points use MAE against consensus line; spread is limited to point-spread sports (NBA/NFL/college); NHL/MLB fixed handicaps and soccer Asian handicaps are not expected margins. Moneyline uses home-win Brier error, with soccer draws counted as not-home-win. UFC totals require actual rounds.
+- Closing-proxy convergence is independent of outcome accuracy. A later eligible quote in the final 30 minutes is required; if missing, report no close, never substitute an opening or in-play quote. Directional movement is not betting CLV or ROI. The identical-game subset also compares outcome error against the near-close market.
+- Group by sport, model version, metric and window. Missing cases and ties do not create false positives. A minimum 200 games across 30 UTC dates triggers manual review only; no automatic promotion, no changes to picks, published weights or site.
+- Each free-projections cycle saves `timing_review.json` on model-data and adds the research table to the Actions run summary. The file contains the prospective window records and per-group results. Keep this data separate from the first-forecast ledger.
