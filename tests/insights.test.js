@@ -24,7 +24,7 @@ state.teams={sports:{nba:{teams:[{abbr:"CHA",allowed:115},{abbr:"ATL",allowed:11
 const p={team:"ATL",minutes:30,sit:.5,stats:{pts:{line:20,proj:22,l10:[20,25,15,22,18]},ast:{line:5,proj:6,l10:[4,6]}}};
 html=playerProfile(game,"Star Player",p,"pts");
 assert.match(html,/2 over/);assert.match(html,/2 under/);assert.match(html,/1 exactly on line/);
-assert.match(html,/30.0 \(model estimate\)/);assert.match(html,/Reported status:<\/b> Day-to-day/);assert.match(html,/rank 2 of 2/);assert.match(html,/Other player projections/);assert.match(html,/Team-wide, not position-specific/);
+assert.match(html,/30.0 \(Russdex estimate\)/);assert.match(html,/Reported status:<\/b> Day-to-day/);assert.match(html,/rank 2 of 2/);assert.match(html,/Other player projections/);assert.match(html,/Team-wide, not position-specific/);
 html=playerProfile(game,"Unknown Player",{team:"CHA",stats:{pts:{line:10,l10:[]}}},"pts");
 assert.match(html,/Unavailable/);assert.match(html,/No availability estimate saved/);assert.doesNotMatch(html,/Projected minutes:/);
 console.log("Insights tests passed: comparison direction, status provenance, alias matching, scenario impact, missing inputs and player history.");

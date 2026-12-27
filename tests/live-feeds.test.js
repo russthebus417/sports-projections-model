@@ -45,7 +45,7 @@ const row = (h, n) => h.match(new RegExp('<th scope="row">' + n + "</th>.*?</tr>
   let a = await launch(dash([game("1", 3)]), {odds: odds()}); a.open("nba:1");
   assert.match(a.html(), /\+3\.5<\/b><small>-105<.*?O 223\.5<\/b><small>-108<.*?\+125/); assert.match(a.html(), /−3<\/b><small>-105<.*?U 224<\/b><small>-110<.*?-140/);
   assert.match(row(a.html(), "Line now"), /GS −3\.5<\/td><td>223\.5/); assert.match(a.stamp(), /^Odds .* Our numbers /);
-  assert.match(a.html(), /<tr class="ours"><th scope="row">Our model<\/th><td>GS −3<\/td><td>220/);
+  assert.match(a.html(), /<tr class="ours"><th scope="row">Russdex<\/th><td>GS −3<\/td><td>220/);
   // Live or suspended prices, a started game and a wrong game never replace the last pregame prices.
   for (const bad of [odds(3, {is_live: true}), odds(3, {line_status: "suspended"}), odds(3, {}, "inprogress"), odds(40), {games: null}, null]) {
     const x = await launch(dash([game("1", 3)]), {odds: bad}); x.open("nba:1"); assert.match(row(x.html(), "Line now"), /GS −2\.5<\/td><td>221\.5/); assert.doesNotMatch(x.stamp(), /^Odds/);
