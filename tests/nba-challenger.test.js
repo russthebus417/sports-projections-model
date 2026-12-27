@@ -3,12 +3,9 @@ const assert=require("node:assert/strict"),vm=require("node:vm"),fs=require("nod
 let s=fs.readFileSync(path.join(__dirname,"../app.js"),"utf8");
 const entry='  if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", boot);';
 assert(s.includes(entry));
-s=s.replace(entry,'  globalThis.qc={nbaChallengerBlock,nbaChallengerResults,state};\n'+entry);
+s=s.replace(entry,'  globalThis.qc={nbaChallengerResults,state};\n'+entry);
 const ctx={document:{readyState:"loading",addEventListener(){}},console,Date,Intl};vm.createContext(ctx);vm.runInContext(s,ctx);
-const {nbaChallengerBlock,nbaChallengerResults,state}=ctx.qc;
-const g={sport:"nba",home:{abbr:"H"},away:{abbr:"A"},nba_challenger:{rotation:null,travel:{away:{miles:1200,hours_between_starts:24},home:{miles:0,hours_between_starts:24}},variants:{travel:{total:{baseline:225,challenger:223.8},margin:{baseline:3,challenger:4}}}}};
-const html=nbaChallengerBlock(g);
-assert(html.includes("1200 mi")&&html.includes("223.8")&&html.includes("Does not change")&&html.includes("Comparable lineup history unavailable"));
+const {nbaChallengerResults,state}=ctx.qc;
 state.data={nba_challenger_results:{variants:{travel:{total:{graded:2,pending:3,active:2,baseline:5,challenger:3,market:4}}}}};
 assert(nbaChallengerResults("nba").includes("3.00")&&nbaChallengerResults("nba").includes("2 / 3"));
 assert.equal(nbaChallengerResults("nfl"),"");

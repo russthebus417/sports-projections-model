@@ -15,7 +15,7 @@ function loadApp() {
   vm.runInNewContext(
     src.replace(
       /\}\)\(\)\;\s*$/,
-      "globalThis.test={state,SPORTS,sportStyle,unitOf,matchupName,renderSlate,board,analyzer,renderStats,renderSoccerClub,rcData,gradeGame,behindNews,howBlock,howShort,asideRecord,ledger,playLog,strengthRecord,newStarters,narrative,laterCard,slateUpcoming,soccerLeagueStrip};})();"
+      "globalThis.test={state,SPORTS,sportStyle,unitOf,matchupName,renderSlate,board,analyzer,renderStats,renderSoccerClub,rcData,gradeGame,behindNews,howBlock,howShort,gameDetail,gameSetting,asideRecord,ledger,playLog,strengthRecord,newStarters,narrative,laterCard,slateUpcoming,soccerLeagueStrip};})();"
     ),
     sandbox
   );
@@ -264,4 +264,13 @@ test("the breakdown adds up to our line, and never explains a different one", ()
   assert.match(flat, /Quarterbacks\|Baker &lt;b&gt;Mayfield against Daniel Jones\.\|TB \+3\.5\|Home field\|Playing at home\.\|ATL \+1\.9\|Results this season\|TB are 7-7, ATL are 5-9\.\|TB \+1\.3\|/);
   assert.match(flat, /Our number\|TB by 2\.9\|Sportsbooks\|TB −3\.5/); assert.equal(t.howShort(g), "Biggest reasons for our number: quarterbacks (TB +3.5) and home field (ATL +1.9).");
   g.proj.margin_home = -1; assert.equal(t.howBlock(g), "");
+});
+
+test("a game page has no test tables or model jargon", () => {
+  const { t } = loadApp(), x = { variants: { a: { total: { baseline: 44, challenger: 43 } } }, metrics: { total: { weight_a: 0.5, values: { incumbent: 44, a_65: 43 } } } };
+  const g = { sport: "nfl", id: "1", start_utc: "2099-01-01T18:00:00Z", home: { abbr: "ATL" }, away: { abbr: "TB" }, proj: { margin_home: -2.91, total: 44, away_score: 23.5, home_score: 20.5, home_win_prob: 0.41 }, markets: [{ market: "spread", consensus: { line: 3.5 } }], drivers: [], model_weight: { spread: 0, total: 0, moneyline: 0 },
+    how: { margin_home: -2.91, pieces: [["qb", -2.91]], notes: {} }, weight_challenger: x, nba_challenger: x, ice_diamond_challenger: x, football_challenger: { ...x, weather: { status: "outdoor", venue: "A <Field>", temperature_2m: 81, wind_speed_10m: 7 } } };
+  const html = t.gameDetail(g, false, false);
+  assert.match(html, /Projected score/); assert.match(html, /How we got our number/); assert.match(html, /Kickoff weather at A &lt;Field&gt;: 81°F, 7 mph wind\./);
+  assert.doesNotMatch(html, /[Cc]alibrated|15% blend|Challenger|Elo|Internal model|research/);
 });
