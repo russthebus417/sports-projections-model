@@ -37,6 +37,8 @@ class SoccerXGTests(unittest.TestCase):
         self.assertFalse(probe_shots(m,{"periods":[]})["valid"])
         cats=[{"name":"Premier League","country":"England","id":"1"},{"name":"Premier League","country":"Egypt","id":"2"}]
         self.assertEqual(pick_league(cats,"EPL")["id"],"1")
+        coded=[{"name":"Premier League","country_code":c,"id":c} for c in ("ENG","EGY","RUS")];self.assertEqual(pick_league(coded,"EPL")["id"],"ENG")
+        self.assertEqual(pick_league([{"name":"Bundesliga","country_code":c,"id":c} for c in ("AUT","GER")],"Bundesliga")["id"],"GER")
 
 class PitchStudyTests(unittest.TestCase):
     def shots(self,h,a,**extra):

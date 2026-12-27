@@ -7,7 +7,7 @@ from pathlib import Path
 import numpy as np, pandas as pd, requests
 from research.asa_mls import replay
 from research.extended_sports_audit import probability_metrics
-from research.pitchapi_probe import BASE, TARGETS, array, pick_league
+from research.pitchapi_probe import BASE, TARGETS, array, k as name, pick_league
 
 KEYS = ["baseline", "goals", "xg", "tandem"]
 STORE = Path("research/data/pitchapi_xg.json")
@@ -72,11 +72,11 @@ def compare(rows, base, other, n=2000):
 
 def study(client, through, store):
     out, every = {}, []
-    cats = array(client.get("/leagues"), "leagues"); print("League fields:", sorted(cats[0]) if cats else [])
+    cats = array(client.get("/leagues"), "leagues"); print("Leagues:", [(c.get("name"), c.get("country_code")) for c in cats])
     for code in TARGETS:
         try:
             lg = pick_league(cats, code)
-            if lg is None: out[code] = {"status": "league not found"}; continue
+            if lg is None: out[code] = {"status": "league not found", "similar": [(c.get("name"), c.get("country_code")) for c in cats if name(c.get("name")) in TARGETS[code][0]]}; print(code, out[code]); continue
             ms = []
             for s in seasons(lg, through):
                 try: ms += [{**m, "_season": s} for m in array(client.get(f"/leagues/{lg['id']}/matches", {"season": s, "status": "played"}), "matches")]

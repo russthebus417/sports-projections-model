@@ -5,13 +5,13 @@ from pathlib import Path
 import requests
 
 BASE="https://api.pitchapi.dev/v1"
-TARGETS={"EPL":({"premierleague"},{"england","unitedkingdom"}),
-         "La Liga":({"laliga","laligaeasports","primeradivision"},{"spain"}),
-         "Serie A":({"seriea","serieaenilive"},{"italy"}),
-         "Bundesliga":({"bundesliga"},{"germany"}),
-         "Ligue 1":({"ligue1","ligue1mcdonalds"},{"france"}),
+TARGETS={"EPL":({"premierleague"},{"england","unitedkingdom","eng","gb","gbr","gbeng"}),
+         "La Liga":({"laliga","laligaeasports","primeradivision"},{"spain","esp","es"}),
+         "Serie A":({"seriea","serieaenilive"},{"italy","ita","it"}),
+         "Bundesliga":({"bundesliga"},{"germany","ger","deu","de"}),
+         "Ligue 1":({"ligue1","ligue1mcdonalds"},{"france","fra","fr"}),
          "UCL":({"uefachampionsleague","championsleague"},set()),
-         "MLS":({"mls","majorleaguesoccer"},{"usa","unitedstates","unitedstatesofamerica","usacanada","unitedstatescanada"})}
+         "MLS":({"mls","majorleaguesoccer"},{"usa","us","unitedstates","unitedstatesofamerica","usacanada","unitedstatescanada"})}
 def k(s):return "".join(c for c in str(s).casefold() if c.isalnum())
 def array(data,key):
     if isinstance(data,list):return data
@@ -21,7 +21,7 @@ def pick_league(catalogue,code):
     names,countries=TARGETS[code]
     matches=[]
     for r in catalogue:
-        country=r.get("country")
+        country=r.get("country") or r.get("country_code")
         if isinstance(country,dict):country=country.get("name") or country.get("code")
         if k(r.get("name")) in names and (not countries or k(country) in countries):
             matches.append(r)
