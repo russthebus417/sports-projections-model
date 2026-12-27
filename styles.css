@@ -1690,8 +1690,8 @@ p > .league-logo, p > .league-soccer { margin-right: 5px; }
 .slip-pick-icon.saved { background: color-mix(in srgb, var(--blue) 22%, var(--sunk)); border-color: var(--blue); color: var(--blue); }
 
 /* Site experience 4: clear results counts, saved prices, conflicting signals, and readable odds */
-.result-counts { margin: 12px 0; }
-.result-counts h3 { margin: 0 0 8px; }
+.result-counts { margin: 8px 0; border-top: 1px solid var(--line); border-bottom: 1px solid var(--line); }
+.result-counts > summary { cursor: pointer; padding: 11px 0; font-size: .9rem; font-weight: 650; color: var(--ink); }
 .result-counts dl { margin: 0; }
 .result-counts dl > div { display: grid; grid-template-columns: minmax(0, 1fr); gap: 3px; padding: 10px 0; border-top: 1px solid var(--line); }
 .result-counts dt { font-weight: 650; font-size: .9rem; }

@@ -96,8 +96,11 @@ test("Results separates official, tracked-only, void, and waiting plays without 
   assert.deepEqual({ ...c }, { official: 3, aside: 1, voids: 1, other: 0, total: 5, waiting: 1 });
   const html = e.resultCountsBlock({ w: 2, l: 1, p: 1, closed: 3 }, 4, c);
   assert.match(html, /2 won, 1 lost, 1 pushed/);
-  assert.match(html, /1 of the official graded plays had no such comparison/);
-  assert.match(html, /3 official graded \+ 1 tracked only \+ 1 void/);
+  assert.match(html, /1 had none/);
+  assert.match(html, /^<details class="result-counts"><summary[^>]*>Why these counts differ<\/summary>/);
+  e.state.open["m:result-counts"] = true;
+  assert.match(e.resultCountsBlock({ w: 2, l: 1, p: 1, closed: 3 }, 4, c), /^<details class="result-counts" open>/);
+  assert.match(html, /3 official \+ 1 tracked only \+ 1 void/);
   assert.equal(JSON.stringify(list), before);
 });
 
@@ -237,4 +240,37 @@ test("Scroll arrows sit beside scrolling content and assets use the new cache ke
     assert.match(text, /\?v=site-ux-4/);
     assert.doesNotMatch(text, /\?v=wind-1/);
   }
+});
+
+test("Conflicting totals, props, and spreads distinguish shared wins from pushes", () => {
+  const g = game("nhl");
+  g.proj = {};
+  const e = setup(g);
+  function note(market, a, b, first, second) {
+    const make = (side, line) => ({ market, side, line, player: "One", stat: "pts" });
+    const picks = [make(first, a), make(second, b)];
+    const html = e.matchupConflicts(g, [{ g, kind: "gap", track: picks[0] }], [picks[1]]);
+    return (html.match(/<p>(.*?)<\/p>/) || [])[1] || "";
+  }
+  for (const market of ["total", "prop"]) {
+    const push = note(market, 5.5, 6, "over", "under");
+    assert.match(push, /If the result is 6, Over 5.5 wins and Under 6 pushes/);
+    assert.doesNotMatch(push, /both win/);
+    assert.match(note(market, 5.5, 6.5, "over", "under"), /If the result is 6, both win/);
+    assert.match(note(market, 6, 6.5, "over", "under"), /If the result is 6, Over 6 pushes and Under 6.5 wins/);
+    assert.match(note(market, 6, 6, "over", "under"), /If the result is 6, both push/);
+    assert.match(note(market, 6.5, 5.5, "over", "under"), /If the result is 6, both lose/);
+    const lossPush = note(market, 6.5, 6, "over", "under");
+    assert.match(lossPush, /Over 6.5 loses and Under 6 pushes/);
+    assert.doesNotMatch(lossPush, /both win/);
+    assert.doesNotMatch(note(market, 5.25, 6.5, "over", "under"), /both win/);
+  }
+  // Home BBB -2.5 and away AAA +3: home by 3 pushes AAA.
+  const spreadPush = note("spread", -2.5, 3, "BBB", "AAA");
+  assert.match(spreadPush, /If BBB wins by 3, BBB −2.5 wins and AAA \+3 pushes/);
+  assert.doesNotMatch(spreadPush, /both win/);
+  assert.match(note("spread", -2.5, 3.5, "BBB", "AAA"), /If BBB wins by 3, both win/);
+  assert.match(note("spread", 2.5, -2, "BBB", "AAA"), /If AAA wins by 2, BBB \+2.5 wins and AAA −2 pushes/);
+  assert.match(note("spread", -3.5, 2.5, "BBB", "AAA"), /If BBB wins by 3, both lose/);
+  assert.doesNotMatch(note("spread", .5, .5, "BBB", "AAA"), /both win/);
 });

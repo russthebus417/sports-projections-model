@@ -1482,6 +1482,67 @@
     if (num(n.win) && num(n.mwin)) bits.push(fixed(Math.abs(n.win - n.mwin) * 100, 0) + "% on who wins");
     return bits.length ? "Not by much here. We're " + (bits.length > 1 ? bits.slice(0, -1).join(", ") + " and " + bits[bits.length - 1] : bits[0]) + " away from the books." : "There isn't enough to compare on this one yet.";
   }
+  // Scores and stats are whole numbers. Describe only outcomes that can actually happen.
+  function conflictLineNote(g, high, low, spread) {
+    var h = spread ? -high.line : high.line, l = low.line;
+    // Split (quarter) lines settle differently; don't describe them as simple wins or losses.
+    if (!Number.isInteger(h * 2) || !Number.isInteger(l * 2)) return "";
+    var from = Math.floor(Math.min(h, l)), to = Math.ceil(Math.max(h, l));
+    if (to - from > 1000) return "";
+    function name(x) {
+      if (spread) return x.side + " " + spreadFmt(x.line);
+      return (x.side === "over" ? "Over " : "Under ") + lineFmt(x.line);
+    }
+    function verb(v) { return v > 0 ? "wins" : v < 0 ? "loses" : "pushes"; }
+    var groups = [];
+    for (var x = from; x <= to; x++) {
+      if (!spread && x < 0) continue;
+      if (spread && x === 0 && ["nba", "nhl", "mlb", "ncaab", "ncaaf"].indexOf(g.sport) >= 0) continue;
+      var a = Math.sign(x - h), b = Math.sign(l - x);
+      var kind = a > 0 && b > 0 ? "win" : a < 0 && b < 0 ? "loss" : (a === 0 || b === 0) ? "push" + a + ":" + b : "";
+      if (!kind) continue;
+      var found = groups.filter(function (q) { return q.kind === kind; })[0];
+      if (!found) { found = { kind: kind, a: a, b: b, values: [] }; groups.push(found); }
+      found.values.push(x);
+    }
+    groups.sort(function (a, b) {
+      var order = function (q) { return q.kind === "win" ? 0 : q.kind === "loss" ? 1 : 2; };
+      return order(a) - order(b);
+    });
+    function join(list) {
+      return list.length < 2 ? list.join("") : list.slice(0, -1).join(", ") + " or " + list[list.length - 1];
+    }
+    return groups.map(function (q) {
+      var vals = q.values, condition;
+      if (spread) {
+        // Group consecutive margins on the same side of zero.
+        var parts = [], runs = [];
+        vals.forEach(function (v) {
+          var last = runs[runs.length - 1];
+          if (last && Math.sign(last[0]) === Math.sign(v) && v === last[last.length - 1] + 1) last.push(v);
+          else runs.push([v]);
+        });
+        runs.forEach(function (r) {
+          var abs = r.map(Math.abs).sort(function (a, b) { return a - b; });
+          var amount = abs.length === 1 ? String(abs[0]) : abs.length === 2 ? abs[0] + " or " + abs[1] : abs[0] + " to " + abs[abs.length - 1];
+          if (r[0] === 0) parts.push("the game is tied");
+          else {
+            var team = r[0] > 0 ? g.home.abbr : g.away.abbr;
+            parts.push(team + " wins by " + amount);
+          }
+        });
+        condition = "If " + join(parts) + ", ";
+      } else {
+        var amount2 = vals.length === 1 ? String(vals[0]) : vals.length === 2 ? vals[0] + " or " + vals[1] : vals[0] + " to " + vals[vals.length - 1];
+        condition = "If the result is " + amount2 + ", ";
+      }
+      if (q.kind === "win") return condition + "both win.";
+      if (q.kind === "loss") return condition + "both lose.";
+      if (q.a === 0 && q.b === 0) return condition + "both push.";
+      return condition + name(high) + " " + verb(q.a) + " and " + name(low) + " " + verb(q.b) + ".";
+    }).join(" ");
+  }
+
   function matchupConflicts(g, minePlays, picks) {
     var signals = [];
     function sideName(sel) {
@@ -1536,14 +1597,16 @@
       }
       if (group.some(function (x) { return x.type === "early"; })) reasons.push("Early totals compare Russdex with the opening line.");
       if (group.some(function (x) { return x.type === "wind"; })) reasons.push("The wind play is based on the forecast for an under in windy conditions.");
-      if ((market === "total" || market === "prop") && !isUfc(g.sport)) {
-        var overs = group.filter(function (x) { return x.side === "over" && num(x.line); });
-        var unders = group.filter(function (x) { return x.side === "under" && num(x.line); });
-        if (overs.length && unders.length) {
-          var o = overs[0].line, u = unders[0].line;
-          if (u > o) reasons.push("The lines differ, so both could win if the result lands between them.");
-          else if (u < o) reasons.push("The lines differ, so both could lose if the result lands between them.");
-        }
+      if (!isUfc(g.sport) && (market === "total" || market === "prop" || market === "spread")) {
+        var spread = market === "spread";
+        var highs = group.filter(function (x) { return num(x.line) && x.side === (spread ? g.home.abbr : "over"); });
+        var lows = group.filter(function (x) { return num(x.line) && x.side === (spread ? g.away.abbr : "under"); });
+        highs.forEach(function (high) {
+          lows.forEach(function (low) {
+            var note = conflictLineNote(g, high, low, spread);
+            if (note && reasons.indexOf(note) < 0) reasons.push(note);
+          });
+        });
       }
       items.push('<div class="md-conflict-item"><b class="md-conflict-market">' + esc(title) + '</b><ul>' + lines.join("") + '</ul><p>' + esc(reasons.join(" ")) + "</p></div>");
     });
@@ -3469,13 +3532,13 @@
     function item(label, value, note) {
       return "<div><dt>" + label + "</dt><dd><b>" + value + "</b><span>" + note + "</span></dd></div>";
     }
-    var log = c.official + " official graded + " + c.aside + " tracked only + " + c.voids + " void" + (c.other ? " + " + c.other + " other" : "") + ".";
-    return '<section class="card result-counts" aria-label="How these play counts differ"><h3>How these counts differ</h3><dl>' +
-      item("Official plays graded", n, t.w + " won, " + t.l + " lost" + (t.p ? ", " + t.p + " pushed" : "") + ". This is the full record since tracking began. Voids are not counted.") +
-      item("Beat the close", t.closed, "Official plays with a usable price from the last hour before the start. " + Math.max(0, n - t.closed) + " of the official graded plays had no such comparison.") +
-      item("Worth at close", worth, "Graded plays used to judge each kind. Only closing prices from the last hour count, and a moved line must be convertible. This also includes paused and untested plays that are still being tracked, and leaves out earlier rounds after a kind was paused.") +
-      item("Every play log", c.total, log + " The log is the recent published list, so it can leave out older plays that remain in the full record.") +
-      "</dl></section>";
+    var log = c.official + " official + " + c.aside + " tracked only + " + c.voids + " void" + (c.other ? " + " + c.other + " other" : "") + ". Recent plays only.";
+    return '<details class="result-counts"' + (state.open["m:result-counts"] ? " open" : "") + '><summary data-act="more" data-id="result-counts">Why these counts differ</summary><dl>' +
+      item("Official plays graded", n, t.w + " won, " + t.l + " lost" + (t.p ? ", " + t.p + " pushed" : "") + ". All time, excluding voids.") +
+      item("Beat the close", t.closed, "Official plays with a closing price from the final hour. " + Math.max(0, n - t.closed) + " had none.") +
+      item("Worth at close", worth, "Plays with comparable closing prices, including tracked-only plays. Earlier rounds of paused kinds are excluded.") +
+      item("Every play log", c.total, log) +
+      "</dl></details>";
   }
   // Does a darker green really do better? Each play keeps the strength it had when we first posted it.
   // Everything we record that isn't one of the plays above: same bets counted another way, paused kinds, and sports still being tested.
