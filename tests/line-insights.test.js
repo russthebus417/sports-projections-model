@@ -2,7 +2,7 @@
 const assert=require("node:assert/strict"),fs=require("node:fs"),vm=require("node:vm"),path=require("node:path");
 const source=fs.readFileSync(path.join(__dirname,"../app.js"),"utf8");
 const sandbox={document:{readyState:"loading",addEventListener(){}},console,Date,Intl};
-vm.runInNewContext(source.replace(/\}\)\(\);\s*$/, "globalThis.test = {state,liRanked,liRankSection,liWhy,liGameDetail,liLeanBox,intradayChart,movementChart,oddsGrid}; })();"),sandbox);
+vm.runInNewContext(source.replace(/\}\)\(\);\s*$/, "globalThis.test = {state,liRanked,liRankSection,liTeaser,renderMoves,companionClick,liWhy,liGameDetail,liLeanBox,intradayChart,movementChart,oddsGrid}; })();"),sandbox);
 const t=sandbox.test;
 const future=new Date(Date.now()+3*3600000).toISOString(), past=new Date(Date.now()-3600000).toISOString();
 function game(id,start){return {sport:"nba",event_id:id,away:{abbr:"AAA",name:"Away"},home:{abbr:"HHH",name:"Home"},start_utc:start,status:"STATUS_SCHEDULED",
@@ -22,7 +22,11 @@ t.state.lineInsights={updated_at:new Date().toISOString(),games:{
 assert.deepEqual(Array.from(t.liRanked(),x=>x.g.event_id),["2","1"]);
 let html=t.liRankSection();
 assert.match(html,/Experimental/);
-assert.match(html,/Lines with biggest potential moves/);
+assert.match(html,/Lines that could move/);
+const teaser=t.liTeaser();
+assert.equal((teaser.match(/<li>/g)||[]).length,2); assert.match(teaser,/data-v="moves">See all 2</); assert.match(teaser,/AAA @ HHH<\/b><small>HHH -3 · /); assert.doesNotMatch(teaser,/li-lean-box|script>/);
+assert.match(t.renderMoves(),/Back to Today[\s\S]*data-act="game-filter"[\s\S]*Open this game/);
+assert.doesNotMatch(html,/<details class="li-row" open/);
 assert.match(html,/li-move-key/);
 assert.match(html,/li-item li-s4/);
 assert.match(html,/Possible close/);
@@ -80,9 +84,10 @@ assert.equal(t.liWhy(b,"total",false),"");
   {kind:"weather",points:6,text:"Outdoor forecast: 18 mph wind.",short:"18 mph wind"}];
  t.state.lineInsights={updated_at:new Date().toISOString(),games:{"nba:9":{explanations:{},forecasts:{total:f}}}};
  t.state.data={meta:{generated_at_et:new Date().toISOString()},slate:[g],recent:[]};
- const card=t.liRankSection().match(/<li class="li-item[\s\S]*?<\/li><\/ul>[\s\S]*?<\/details><\/li>/);
+ const card=t.liRankSection().match(/<li class="li-item[\s\S]*?Open this game<\/button><\/details><\/li>/);
  assert.ok(card);
- const visible=card[0].replace(/<details[\s\S]*?<\/details>/g,"");
+ assert.match(card[0],/<summary[\s\S]*Total 40\.75 · Leans Over[\s\S]*<\/summary>/);
+ const visible=card[0].replace(/<details class="li-more"[\s\S]*?<\/details>/g,"");
  assert.match(visible,/Now · Total/);
  assert.match(visible,/If Wembanyama sits/);
  assert.match(visible,/If he plays/);

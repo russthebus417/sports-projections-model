@@ -1858,6 +1858,7 @@
       writeStore(BOOKS_KEY, state.books); render(); return true;
     }
     if (act === "note") {
+      if (state.view === "moves") { state.view = "slate"; state.scope = "all"; if (/^ncaab:/.test(id)) state.sport = "ncaab"; try { history.pushState(null, "", "#slate"); } catch (e) {} }
       state.open[id] = true; state.gameTab[id] = "main"; render();
       var row = document.querySelector('[data-game="' + id + '"]'); if (row && row.scrollIntoView) row.scrollIntoView({ block: "start" });
       return true;
@@ -2280,10 +2281,10 @@
     if (state.sport === "soccer") html += soccerLeagueStrip(all.filter(function (g) { return isSoccer(g.sport); }), state.soccerLeague, "soccer-league");
     html += safely("Featured matchup", function () { return featuredMatchup(groups[0][1]); });
     html += safely("Watchlist", function () { return watchlistStrip(); });
-    html += safely("Lines with biggest potential moves", function () { return liRankSection(); });
     if (plain) html += safely("Slate view toggle", function () { return pulseToggle(); });
     if (plain && state.pulseView === "lines") html += safely("Best lines", function () { return bestLinesBlock(); });
     else if (plain) html += safely("Slate pulse", function () { return pulseBlock(); });
+    if (plain) html += safely("Lines that could move", function () { return liTeaser(); });
     if (plain && ncaa && shown.length) html += '<header class="lead"><h1>' + titleCase(ncaa) + "</h1><p>Our independent projections come first. Compare them with the sportsbooks' lines. College predictions are still being validated.</p></header>" + booksLine(state.sport);
     else if (plain && groups[0][1].length) html += '<header class="lead"><h1>' + "Game projections" + "</h1><p>" + (n ? 'Our independent forecasts are shown first. These plays fit tested rules, but none is proven yet. <button type="button" class="text-link" data-act="view" data-v="results">See the record</button>' : (propsMinutes() > MAX_PRICE_AGE ? "The prices we have are too old to trust. Tap Refresh to try again." : "Our independent forecasts are shown first. No tested plays right now.")) + "</p></header>" + booksLine(state.sport) + playsBlock(state.sport, 6);
     if (!shown.length) html += plain && state.sport !== "all" ? noGames(state.sport) : '<div class="empty">' + (plain ? "No games today." : "No saved games today.") + "</div>";
@@ -3543,14 +3544,14 @@
     if (state.breakUntil > Date.now() && state.view !== "results" && state.view !== "stats" && state.view !== "team" && state.view !== "player") html = '<section class="hero"><h2>Done for now</h2><p>You\'re on a break until ' + esc(formatET(new Date(state.breakUntil).toISOString())) + ". Odds are hidden until then. Results and team stats are still open.</p></section>" + HELPLINE;
     else html = safely("This page", function () {
       return state.view === "slate" ? changesBlock() + renderSlate() : state.view === "props" ? renderProps() : state.view === "stats" ? renderStats() : state.view === "team" ? renderTeamPlus() : state.view === "player" ? renderPlayer() :
-        state.view === "calc" ? renderCalc() : state.view === "audit" ? renderAudit() : renderResults();
+        state.view === "calc" ? renderCalc() : state.view === "moves" ? renderMoves() : state.view === "audit" ? renderAudit() : renderResults();
     });
     app.innerHTML = '<div id="snapshotNotice">' + snapshotWarning() + "</div>" + html;
     renderTicker();
     hydrateMedia();
     animateView();
     document.querySelectorAll(".tab").forEach(function (t) {
-      var active = t.getAttribute("data-view") === (state.view === "audit" ? "results" : state.view === "calc" || state.view === "team" || state.view === "player" ? "stats" : state.view);
+      var active = t.getAttribute("data-view") === (state.view === "moves" ? "slate" : state.view === "audit" ? "results" : state.view === "calc" || state.view === "team" || state.view === "player" ? "stats" : state.view);
       t.classList.toggle("active", active);
       if (active) t.setAttribute("aria-current", "page"); else t.removeAttribute("aria-current");
     });
@@ -3824,7 +3825,7 @@
     var pl = /^player\/([a-z0-9]{2,12})\/([^\/]{1,40})\/([^\/]{1,120})$/.exec(hash);
     if (t) { state.view = "team"; state.team = { sport: t[1], abbr: decodeURIComponent(t[2]) }; }
     else if (pl) { var pn = decodeURIComponent(pl[3]); state.view = "player"; state.player = { sport: pl[1], team: pl[2] === "-" ? "" : decodeURIComponent(pl[2]), name: pn.replace(/-/g, " "), slug: pn }; }
-    else if (["slate", "props", "results", "stats", "calc", "audit"].indexOf(hash) !== -1) state.view = hash;
+    else if (["slate", "props", "results", "stats", "calc", "audit", "moves"].indexOf(hash) !== -1) state.view = hash;
   }
   function boot() {
     loadSaved();
@@ -4531,10 +4532,26 @@
     return words.length > 8 ? words.slice(0, 8).join(" ") + "…" : t;
   }
   function liMoveKey() {
-    return '<div class="strength-key li-move-key" role="img" aria-label="Potential move size, from dark red for smaller to dark green for largest"><span>Smaller</span>' + [1, 2, 3, 4, 5].map(function (n) { return '<i class="s' + n + '"></i>'; }).join("") + "<span>Largest move</span></div>";
+    return '<div class="strength-key li-move-key" role="img" aria-label="Potential move size, from pale for smaller to bright blue for largest"><span>Smaller</span>' + [1, 2, 3, 4, 5].map(function (n) { return '<i class="s' + n + '"></i>'; }).join("") + "<span>Largest move</span></div>";
   }
-  function liRanked() {
-    var filter = state.liMarket || "all", out = [];
+  function liName(g) { return isUfc(g.sport) ? (g.away.name || g.away.abbr) + " vs " + (g.home.name || g.home.abbr) : g.away.abbr + " @ " + g.home.abbr; }
+  // One line for a closed row: the number now, and which way it could go.
+  function liOneLine(x) {
+    var pc = x.f.projected_close || {}, ln = x.f.lean, now = pc.now || x.f.line_text || "", what = { spread: "", total: "Total ", moneyline: "Win chance " }[x.k];
+    return what + now + " · " + (ln && ln.kind !== "neutral" && ln.label ? ln.label : x.f.direction_text ? x.f.direction_text : "Could go either way");
+  }
+  // Today only gets the top three. Everything else is on its own page.
+  function liTeaser() {
+    var list = state.lineInsights ? liRanked("all") : []; if (!list.length) return "";
+    return '<section class="li-teaser" aria-labelledby="li-teaser-title"><h2 id="li-teaser-title">Lines that could move</h2><ul>' + list.slice(0, 3).map(function (x) {
+      return '<li><button type="button" data-act="note" data-id="' + esc(gameKey(x.g)) + '"><b>' + esc(liName(x.g)) + "</b><small>" + esc(liOneLine(x)) + "</small></button></li>";
+    }).join("") + '</ul><button type="button" class="text-link" data-act="view" data-v="moves">See all ' + list.length + "</button></section>";
+  }
+  function renderMoves() {
+    return '<p><button type="button" class="text-link back" data-act="view" data-v="slate">Back to Today</button></p>' + pills(["all"].concat(sportList()).map(function (s) { return [s === "all" ? "All" : sportLabel(s), 'data-act="game-filter" data-sport="' + s + '" data-scope="all"', state.sport === s && state.scope === "all"]; })) + liRankSection();
+  }
+  function liRanked(only) {
+    var filter = only || state.liMarket || "all", out = [];
     filteredGames().forEach(function (g) {
       var t = Date.parse(g.start_utc), status = String(g.status || "").toUpperCase();
       if (!isFinite(t) || t <= Date.now() || isFinal(g) || g.past || g.carried_snapshot || /CANCEL|POSTPON|FINAL|SUSPEND|IN_PROGRESS/.test(status)) return;
@@ -4553,9 +4570,9 @@
   }
   function liRankSection() {
     var data = state.lineInsights, filter = state.liMarket || "all", list = liRanked();
-    var limit = state.liAll ? 20 : 5;
-    var html = '<section class="li-rank" id="lines-likely-to-move" aria-labelledby="li-rank-title"><div class="li-head"><div><p class="eyebrow">Before the start</p><h2 id="li-rank-title">Lines with biggest potential moves</h2></div><span class="li-badge">Experimental</span></div>' +
-      '<p class="li-intro">Estimated moves, largest first. Not a betting recommendation.</p>';
+    var limit = state.liAll ? 40 : 10;
+    var html = '<section class="li-rank" id="lines-likely-to-move" aria-labelledby="li-rank-title"><div class="li-head"><div><h1 id="li-rank-title">Lines that could move</h1></div><span class="li-badge">Experimental</span></div>' +
+      '<p class="li-intro">Biggest possible moves first. Tap one to see why. This is about the sportsbooks\' lines, not our picks.</p>';
     if (!data) return html + '<p class="muted small li-empty">Line movement insights are not available for this update yet.</p></section>';
     html += liMoveKey();
     html += '<div class="li-filters" role="group" aria-label="Ranked line market">' + [["all", "All markets"], ["spread", "Spread"], ["total", "Total"], ["moneyline", "Win chance"]].map(function (x) {
@@ -4564,26 +4581,25 @@
     var updated = Date.parse(data.updated_at);
     if (isFinite(updated) && Date.now() - updated > 2 * 3600000) html += '<p class="li-stale">These signals are from ' + esc(formatET(data.updated_at)) + " and may be out of date.</p>";
     if (!list.length) html += '<p class="muted small li-empty">No upcoming lines in this selection have a clear signal right now.</p>';
-    else html += '<ol class="li-list">' + list.slice(0, limit).map(function (x, i) {
+    else html += '<ol class="li-list">' + list.slice(0, limit).map(function (x) {
       var g = x.g, f = x.f, k = x.k, sig = f.signals || [];
-      var name = isUfc(g.sport) ? (g.away.name || g.away.abbr) + " vs " + (g.home.name || g.home.abbr) : g.away.abbr + " @ " + g.home.abbr;
+      var id = "li-row:" + gameKey(g) + ":" + k;
       var item = function (s) { return "<li>" + esc(liShortReason(s)) + "</li>"; };
       var tNum = liTierNum(f);
       var tLbl = f.tier_label || (["", "Smaller", "Modest", "Medium", "Large", "Largest"][tNum]);
       var pillTxt = tLbl;
       var extra = Math.max(0, sig.length - 2);
       var moreLbl = extra ? "Details + " + extra + " more reason" + (extra === 1 ? "" : "s") : "Details";
-      return '<li class="li-item li-s' + tNum + '"><div class="li-item-top"><button type="button" class="li-game" data-act="note" data-id="' + esc(gameKey(g)) + '"><span class="li-number">' + (i + 1) + "</span><span><b>" + esc(name) + "</b><small>" + esc(sportLabel(g.sport)) + " · " + esc(formatET(g.start_utc)) + "</small></span></button>" +
-        '<span class="li-tier li-s' + tNum + '">' + esc(pillTxt) + "</span></div>" +
+      return '<li class="li-item li-s' + tNum + '"><details class="li-row"' + (state.open["m:" + id] ? " open" : "") + '><summary data-act="more" data-id="' + esc(id) + '"><span class="li-game"><b>' + esc(liName(g)) + "</b><small>" + esc(liOneLine(x)) + '</small></span><span class="li-tier li-s' + tNum + '">' + esc(pillTxt) + '</span></summary><p class="li-when">' + esc(sportLabel(g.sport)) + " · " + esc(formatET(g.start_utc)) + "</p>" +
         liLeanBox(g, f, k) +
         liLines(g, f, k) +
         (sig.length ? '<ul class="li-signals li-card-reasons">' + sig.slice(0, 2).map(item).join("") + "</ul>" +
         liMore("li-rank:" + gameKey(g) + ":" + k, moreLbl, '<ul class="li-signals">' + sig.map(function (s) { return "<li>" + esc(s.text) + "</li>"; }).join("") + "</ul>") : "") +
-        "</li>";
+        '<button type="button" class="text-link li-open" data-act="note" data-id="' + esc(gameKey(g)) + '">Open this game</button></details></li>';
     }).join("") + "</ol>";
-    if (list.length > 5) html += '<button type="button" class="btn li-expand" data-act="li-expand" aria-expanded="' + !!state.liAll + '">' + (state.liAll ? "Show fewer" : "Show more (" + Math.min(20, list.length) + ")") + "</button>";
+    if (list.length > 10) html += '<button type="button" class="btn li-expand" data-act="li-expand" aria-expanded="' + !!state.liAll + '">' + (state.liAll ? "Show fewer" : "Show more (" + Math.min(40, list.length) + ")") + "</button>";
     var how = '<p>Ranked by estimated potential move size across sports and markets. Estimates only — not a proven edge or a betting recommendation.</p><p>Each line\'s potential move size is estimated from unresolved key injuries (scaled for status already partly priced in), unconfirmed starters, book gaps, public betting splits (Action Network), recent team news and transactions (ESPN), lagging books, price/key-number pressure, weather, and back-to-back lineup uncertainty. Russdex projections are not used.</p>' +
-      '<p>To compare sports and markets fairly, estimated moves are normalized by each market\'s typical move unit (1 pt NFL/NBA spread, 1.5 pts NBA total, 0.5 NHL/MLB/soccer goals or runs, 3% win chance) and color-coded from dark red (smaller) to dark green (largest). Closing lines are shown as possible scenarios (e.g., if a questionable star sits vs. plays) or ranges rather than single-number forecasts, because single-point estimates were less accurate than assuming the line stays put on saved history.</p>' +
+      '<p>To compare sports and markets fairly, estimated moves are normalized by each market\'s typical move unit (1 pt NFL/NBA spread, 1.5 pts NBA total, 0.5 NHL/MLB/soccer goals or runs, 3% win chance) and shaded from pale (smaller) to bright blue (largest). Closing lines are shown as possible scenarios (e.g., if a questionable star sits vs. plays) or ranges rather than single-number forecasts, because single-point estimates were less accurate than assuming the line stays put on saved history.</p>' +
       '<p>On a non-overlapping replay across 312 saved snapshots (Dec 25–27, 110 graded lines), the top two tiers moved more often (5 of 8, avg 1.23× typical move) than lower tiers (30 of 102, avg 0.56×; r = +0.15), but the top-tier sample is too small to treat as proven. Possible close ranges contained the actual close 66 of 110 times (60.0%) versus 61 of 110 (55.5%) for a same-width range centered on the current line. Estimates are saved to grade over a larger sample.</p>';
     var ev = data.evaluation || {}, levels = ["Higher", "Moderate", "Lower"].filter(function (l) { return ev[l] && ev[l].n; });
     if (levels.length) how += "<p>Saved scores so far: " + levels.map(function (l) { return esc(l) + " " + esc(ev[l].moved) + " of " + esc(ev[l].n) + " moved"; }).join(" · ") + ".</p>";
