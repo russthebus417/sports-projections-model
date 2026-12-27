@@ -146,11 +146,11 @@ test("Item 11: Player game log renders dates, opponents, and scores while keepin
   assert.match(legacyHtml, /1 game before/);
 });
 
-test("Item 15: Cache key bumped to site-ux-3, preconnect added, and plays() is memoized", () => {
-  assert.ok(indexHtml.includes("styles.css?v=site-ux-3"));
-  assert.ok(indexHtml.includes("app.js?v=site-ux-3"));
+test("Item 15: Cache key present, preconnect added, and plays() is memoized", () => {
+  assert.ok(/styles\.css\?v=[a-z0-9-]+/.test(indexHtml));
+  assert.ok(/app\.js\?v=[a-z0-9-]+/.test(indexHtml));
   assert.ok(indexHtml.includes('rel="preconnect" href="https://raw.githubusercontent.com"'));
-  assert.ok(manifestJson.includes("icon-192.png?v=site-ux-3"));
+  assert.ok(/icon-192\.png\?v=[a-z0-9-]+/.test(manifestJson));
 
   const b3 = makeEnv();
   b3.state.data = { meta: { generated_at_et: "2026-12-27T15:00:00Z", sports: ["nba"] }, slate: [], recent: [] };

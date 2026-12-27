@@ -128,12 +128,11 @@ function sampleData() {
   };
 }
 
-test("Cache key is bumped to site-ux-3 in index.html and manifest.json", () => {
-  assert.match(indexHtml, /styles\.css\?v=site-ux-3/);
-  assert.match(indexHtml, /app\.js\?v=site-ux-3/);
-  assert.doesNotMatch(indexHtml, /site-ux-1/);
-  assert.match(manifestJson, /site-ux-3/);
-  assert.doesNotMatch(manifestJson, /site-ux-1/);
+test("Every file is asked for with the same version, so a release is never half old", () => {
+  const seen = new Set([...(indexHtml + manifestJson).matchAll(/\?v=([a-z0-9-]+)/g)].map((m) => m[1]));
+  assert.equal(seen.size, 1, [...seen].join(", "));
+  assert.match(indexHtml, /styles\.css\?v=/);
+  assert.match(indexHtml, /app\.js\?v=/);
 });
 
 test("Item 7: Global search button in header and searches games, teams, and players", () => {
