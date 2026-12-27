@@ -1198,3 +1198,38 @@ p > .league-logo, p > .league-soccer { margin-right: 5px; }
 @media (prefers-reduced-motion: reduce) {
   .rc-kpi:nth-child(-n+2)::after { animation: none !important; display: none; }
 }
+
+/* Clear separation between projected scores. */
+.hero-score > .hs-separator { display: none; color: var(--muted); font-size: 1.25rem; font-weight: 500; line-height: 1; text-align: center; }
+.hs-team > b { flex: none; white-space: nowrap; font-variant-numeric: tabular-nums; line-height: 1.1; }
+.hs-link { min-width: 0; }
+.hs-link > span { white-space: nowrap; }
+
+@media (max-width: 520px) {
+  .hero-score { grid-template-columns: minmax(0,1fr) 12px minmax(0,1fr); column-gap: 8px; row-gap: 10px; }
+  .hero-score > .hs-team:first-child { grid-column: 1; grid-row: 1; justify-content: space-between; }
+  .hero-score > .hs-separator { display: block; grid-column: 2; grid-row: 1; }
+  .hero-score > .hs-team.right { grid-column: 3; grid-row: 1; justify-content: space-between; }
+  .hero-score > .hs-mid { grid-column: 1 / -1; grid-row: 2; }
+}
+@media (max-width: 420px) {
+  .hero-score { padding: 12px 8px; column-gap: 10px; }
+  .hero-score > .hs-team, .hero-score > .hs-team.right {
+    flex-direction: column; justify-content: center; align-items: center; gap: 6px;
+  }
+  .hero-score > .hs-separator { align-self: end; padding-bottom: 4px; }
+  .hero-score .hs-team > b { font-size: 1.65rem; }
+}
+@media (max-width: 340px) {
+  .hero-score { padding-inline: 5px; column-gap: 8px; }
+  .hero-score .hs-team > b { font-size: 1.5rem; }
+  .hs-link { gap: 4px; }
+  .hs-link > span { font-size: .78rem; }
+}
+
+@media (max-width: 420px) {
+  .hero-score > .hs-team.right > .hs-link { order: -1; }
+  .hero-score > .hs-team:first-child > b { align-self: flex-end; padding-right: 2px; }
+  .hero-score > .hs-team.right > b { align-self: flex-start; padding-left: 2px; }
+  .hero-score > .hs-separator { padding-bottom: 5px; }
+}
