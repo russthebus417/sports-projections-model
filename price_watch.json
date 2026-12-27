@@ -206,13 +206,13 @@
    "status": "open",
    "close": {
     "line": null,
-    "p": 0.3746,
+    "p": 0.3665,
     "books": 4,
-    "captured_at": "2026-12-27T11:16:45+00:00"
+    "captured_at": "2026-12-27T11:27:18+00:00"
    }
   }
  ],
- "updated_at": "2026-12-27T11:17:10+00:00",
+ "updated_at": "2026-12-27T11:27:54+00:00",
  "started_at": "2026-12-25T16:53:44+00:00",
  "alerts_on": false,
  "performance_since": "2026-12-26T06:40:56+00:00",
@@ -1149,14 +1149,14 @@
     "market_win": 0.2047
    },
    "last": {
-    "captured_at": "2026-12-27T11:17:09+00:00",
+    "captured_at": "2026-12-27T11:27:43+00:00",
     "margin": -0.62,
     "total": 3.62,
     "win": 0.2653,
     "draw": 0.2222,
     "spread": 0.5,
     "total_line": 2.5,
-    "market_win": 0.1955
+    "market_win": 0.1918
    }
   },
   "soccer:401879195": {
@@ -1173,14 +1173,14 @@
     "market_win": 0.4689
    },
    "last": {
-    "captured_at": "2026-12-27T11:17:09+00:00",
+    "captured_at": "2026-12-27T11:27:43+00:00",
     "margin": -0.11,
     "total": 2.87,
     "win": 0.3406,
     "draw": 0.2677,
     "spread": -0.5,
     "total_line": 2.5,
-    "market_win": 0.4718
+    "market_win": 0.4701
    }
   },
   "soccer:401878735": {
@@ -1197,14 +1197,14 @@
     "market_win": 0.1226
    },
    "last": {
-    "captured_at": "2026-12-27T11:17:09+00:00",
+    "captured_at": "2026-12-27T11:27:43+00:00",
     "margin": -1.24,
     "total": 3.36,
     "win": 0.1549,
     "draw": 0.201,
     "spread": 1.5,
     "total_line": 2.5,
-    "market_win": 0.12
+    "market_win": 0.1182
    }
   },
   "soccer:401879190": {
@@ -1221,14 +1221,14 @@
     "market_win": 0.2065
    },
    "last": {
-    "captured_at": "2026-12-27T11:17:09+00:00",
+    "captured_at": "2026-12-27T11:27:43+00:00",
     "margin": 0.1,
     "total": 2.04,
     "win": 0.3618,
     "draw": 0.3257,
     "spread": 0.5,
     "total_line": 2.5,
-    "market_win": 0.1957
+    "market_win": 0.1996
    }
   },
   "soccer:401879186": {
@@ -1245,14 +1245,14 @@
     "market_win": 0.3425
    },
    "last": {
-    "captured_at": "2026-12-27T11:17:09+00:00",
+    "captured_at": "2026-12-27T11:27:43+00:00",
     "margin": -0.62,
     "total": 2.2,
     "win": 0.2002,
     "draw": 0.2929,
     "spread": 0.5,
     "total_line": 2.5,
-    "market_win": 0.3446
+    "market_win": 0.3464
    }
   },
   "soccer:401879192": {
@@ -1269,14 +1269,14 @@
     "market_win": 0.1958
    },
    "last": {
-    "captured_at": "2026-12-27T11:17:09+00:00",
+    "captured_at": "2026-12-27T11:27:43+00:00",
     "margin": -0.6,
     "total": 2.92,
     "win": 0.2431,
     "draw": 0.2526,
     "spread": 0.5,
     "total_line": 2.5,
-    "market_win": 0.1922
+    "market_win": 0.1962
    }
   },
   "soccer:401878730": {
@@ -1293,14 +1293,14 @@
     "market_win": 0.2382
    },
    "last": {
-    "captured_at": "2026-12-27T11:17:09+00:00",
+    "captured_at": "2026-12-27T11:27:43+00:00",
     "margin": -0.99,
     "total": 3.01,
     "win": 0.1769,
     "draw": 0.228,
     "spread": 0.5,
     "total_line": 2.5,
-    "market_win": 0.2382
+    "market_win": 0.2405
    }
   },
   "soccer:401879193": {
@@ -1317,14 +1317,14 @@
     "market_win": 0.2688
    },
    "last": {
-    "captured_at": "2026-12-27T11:17:09+00:00",
+    "captured_at": "2026-12-27T11:27:43+00:00",
     "margin": -0.36,
     "total": 3.24,
     "win": 0.3,
     "draw": 0.2449,
     "spread": 0.5,
     "total_line": 2.5,
-    "market_win": 0.2688
+    "market_win": 0.2668
    }
   },
   "soccer:401879191": {
@@ -1341,14 +1341,14 @@
     "market_win": 0.1499
    },
    "last": {
-    "captured_at": "2026-12-27T11:17:09+00:00",
+    "captured_at": "2026-12-27T11:27:43+00:00",
     "margin": -0.91,
     "total": 2.53,
     "win": 0.1646,
     "draw": 0.254,
     "spread": 1.5,
     "total_line": 2.5,
-    "market_win": 0.1497
+    "market_win": 0.1512
    }
   },
   "soccer:401879188": {
@@ -1365,14 +1365,14 @@
     "market_win": 0.5748
    },
    "last": {
-    "captured_at": "2026-12-27T11:17:09+00:00",
+    "captured_at": "2026-12-27T11:27:43+00:00",
     "margin": 0.12,
     "total": 2.86,
     "win": 0.3932,
     "draw": 0.2677,
     "spread": -0.5,
     "total_line": 2.5,
-    "market_win": 0.5773
+    "market_win": 0.5765
    }
   },
   "soccer:401879187": {
@@ -1389,14 +1389,14 @@
     "market_win": 0.4452
    },
    "last": {
-    "captured_at": "2026-12-27T11:17:09+00:00",
+    "captured_at": "2026-12-27T11:27:43+00:00",
     "margin": 0.55,
     "total": 2.61,
     "win": 0.4914,
     "draw": 0.2713,
     "spread": -0.5,
     "total_line": 2.5,
-    "market_win": 0.4452
+    "market_win": 0.4502
    }
   },
   "soccer:401879194": {
@@ -1413,14 +1413,14 @@
     "market_win": 0.3501
    },
    "last": {
-    "captured_at": "2026-12-27T11:17:09+00:00",
+    "captured_at": "2026-12-27T11:27:43+00:00",
     "margin": 0.22,
     "total": 2.72,
     "win": 0.414,
     "draw": 0.2742,
     "spread": 0.5,
     "total_line": 3.5,
-    "market_win": 0.3501
+    "market_win": 0.3521
    }
   },
   "soccer:401879189": {
@@ -1437,14 +1437,14 @@
     "market_win": 0.2093
    },
    "last": {
-    "captured_at": "2026-12-27T11:17:09+00:00",
+    "captured_at": "2026-12-27T11:27:43+00:00",
     "margin": -0.63,
     "total": 3.59,
     "win": 0.2627,
     "draw": 0.2236,
     "spread": 0.5,
     "total_line": 2.5,
-    "market_win": 0.2069
+    "market_win": 0.2099
    }
   },
   "soccer:401875057": {
@@ -1461,14 +1461,14 @@
     "market_win": 0.345
    },
    "last": {
-    "captured_at": "2026-12-27T11:17:09+00:00",
+    "captured_at": "2026-12-27T11:27:43+00:00",
     "margin": 0.21,
     "total": 2.17,
     "win": 0.3972,
     "draw": 0.3131,
     "spread": 0.5,
     "total_line": 2.5,
-    "market_win": 0.345
+    "market_win": 0.3438
    }
   },
   "soccer:401882750": {
@@ -1485,14 +1485,14 @@
     "market_win": 0.2117
    },
    "last": {
-    "captured_at": "2026-12-27T11:17:09+00:00",
+    "captured_at": "2026-12-27T11:27:43+00:00",
     "margin": -0.89,
     "total": 3.53,
     "win": 0.2159,
     "draw": 0.2151,
     "spread": 0.5,
     "total_line": 2.5,
-    "market_win": 0.2117
+    "market_win": 0.2113
    }
   },
   "soccer:401875014": {
@@ -1509,14 +1509,14 @@
     "market_win": 0.2978
    },
    "last": {
-    "captured_at": "2026-12-27T11:17:09+00:00",
+    "captured_at": "2026-12-27T11:27:43+00:00",
     "margin": -1.74,
     "total": 3.94,
     "win": 0.1132,
     "draw": 0.1564,
     "spread": 0.5,
     "total_line": 2.5,
-    "market_win": 0.2998
+    "market_win": 0.2962
    }
   },
   "soccer:401875042": {
@@ -1533,14 +1533,14 @@
     "market_win": 0.415
    },
    "last": {
-    "captured_at": "2026-12-27T11:17:09+00:00",
+    "captured_at": "2026-12-27T11:27:43+00:00",
     "margin": 1.01,
     "total": 2.77,
     "win": 0.6025,
     "draw": 0.2359,
     "spread": -0.5,
     "total_line": 2.5,
-    "market_win": 0.415
+    "market_win": 0.4135
    }
   },
   "soccer:401882753": {
@@ -1557,14 +1557,14 @@
     "market_win": 0.3706
    },
    "last": {
-    "captured_at": "2026-12-27T11:17:09+00:00",
+    "captured_at": "2026-12-27T11:27:43+00:00",
     "margin": 0.46,
     "total": 2.72,
     "win": 0.4717,
     "draw": 0.2682,
     "spread": -0.5,
     "total_line": 2.5,
-    "market_win": 0.3706
+    "market_win": 0.3695
    }
   },
   "soccer:401876367": {
@@ -1581,14 +1581,14 @@
     "market_win": 0.3627
    },
    "last": {
-    "captured_at": "2026-12-27T11:17:09+00:00",
+    "captured_at": "2026-12-27T11:27:43+00:00",
     "margin": 0.12,
     "total": 3.16,
     "win": 0.4009,
     "draw": 0.2522,
     "spread": 0.5,
     "total_line": 2.5,
-    "market_win": 0.3627
+    "market_win": 0.3637
    }
   },
   "soccer:401875076": {
@@ -1605,14 +1605,14 @@
     "market_win": 0.6595
    },
    "last": {
-    "captured_at": "2026-12-27T11:17:09+00:00",
+    "captured_at": "2026-12-27T11:27:43+00:00",
     "margin": 1.73,
     "total": 4.77,
     "win": 0.7128,
     "draw": 0.1465,
     "spread": -1.5,
     "total_line": 4.5,
-    "market_win": 0.6601
+    "market_win": 0.6627
    }
   },
   "soccer:401882748": {
@@ -1629,14 +1629,14 @@
     "market_win": 0.5605
    },
    "last": {
-    "captured_at": "2026-12-27T11:17:09+00:00",
+    "captured_at": "2026-12-27T11:27:43+00:00",
     "margin": 0.9,
     "total": 3.52,
     "win": 0.5731,
     "draw": 0.2145,
     "spread": -0.5,
     "total_line": 2.5,
-    "market_win": 0.5605
+    "market_win": 0.56
    }
   },
   "soccer:401874986": {
@@ -1653,14 +1653,14 @@
     "market_win": 0.2052
    },
    "last": {
-    "captured_at": "2026-12-27T11:17:09+00:00",
+    "captured_at": "2026-12-27T11:27:43+00:00",
     "margin": -0.8,
     "total": 3.54,
     "win": 0.232,
     "draw": 0.219,
     "spread": 0.5,
     "total_line": 2.5,
-    "market_win": 0.2052
+    "market_win": 0.2023
    }
   },
   "soccer:401882754": {
@@ -1677,14 +1677,14 @@
     "market_win": 0.0921
    },
    "last": {
-    "captured_at": "2026-12-27T11:17:09+00:00",
+    "captured_at": "2026-12-27T11:27:43+00:00",
     "margin": -1.36,
     "total": 3.48,
     "win": 0.142,
     "draw": 0.19,
     "spread": 2.5,
     "total_line": 3.5,
-    "market_win": 0.0921
+    "market_win": 0.0902
    }
   },
   "soccer:401876363": {
@@ -1701,14 +1701,14 @@
     "market_win": 0.4866
    },
    "last": {
-    "captured_at": "2026-12-27T11:17:09+00:00",
+    "captured_at": "2026-12-27T11:27:43+00:00",
     "margin": 0.37,
     "total": 2.91,
     "win": 0.4527,
     "draw": 0.2609,
     "spread": -0.5,
     "total_line": 2.5,
-    "market_win": 0.4866
+    "market_win": 0.488
    }
   },
   "soccer:401876364": {
@@ -1725,14 +1725,14 @@
     "market_win": 0.5457
    },
    "last": {
-    "captured_at": "2026-12-27T11:17:09+00:00",
+    "captured_at": "2026-12-27T11:27:43+00:00",
     "margin": 0.97,
     "total": 2.51,
     "win": 0.5963,
     "draw": 0.2503,
     "spread": -0.5,
     "total_line": 2.5,
-    "market_win": 0.5457
+    "market_win": 0.5434
    }
   },
   "soccer:401876361": {
@@ -1749,14 +1749,14 @@
     "market_win": 0.628
    },
    "last": {
-    "captured_at": "2026-12-27T11:17:09+00:00",
+    "captured_at": "2026-12-27T11:27:43+00:00",
     "margin": 1.23,
     "total": 3.17,
     "win": 0.6462,
     "draw": 0.2067,
     "spread": -1.5,
     "total_line": 2.5,
-    "market_win": 0.628
+    "market_win": 0.6268
    }
   },
   "soccer:401876360": {
@@ -1773,14 +1773,14 @@
     "market_win": 0.2714
    },
    "last": {
-    "captured_at": "2026-12-27T11:17:09+00:00",
+    "captured_at": "2026-12-27T11:27:43+00:00",
     "margin": -0.43,
     "total": 3.69,
     "win": 0.3005,
     "draw": 0.2251,
     "spread": 0.5,
     "total_line": 2.5,
-    "market_win": 0.2714
+    "market_win": 0.2713
    }
   },
   "soccer:401874793": {
@@ -1797,14 +1797,14 @@
     "market_win": 0.7621
    },
    "last": {
-    "captured_at": "2026-12-27T11:17:09+00:00",
+    "captured_at": "2026-12-27T11:27:43+00:00",
     "margin": 2.42,
     "total": 5.0,
     "win": 0.8121,
     "draw": 0.1076,
     "spread": -1.5,
     "total_line": 3.5,
-    "market_win": 0.7621
+    "market_win": 0.7646
    }
   },
   "soccer:401882747": {
@@ -1821,14 +1821,14 @@
     "market_win": 0.4903
    },
    "last": {
-    "captured_at": "2026-12-27T11:17:09+00:00",
+    "captured_at": "2026-12-27T11:27:43+00:00",
     "margin": 0.41,
     "total": 3.25,
     "win": 0.4662,
     "draw": 0.2431,
     "spread": -0.5,
     "total_line": 2.5,
-    "market_win": 0.4903
+    "market_win": 0.4921
    }
   },
   "soccer:401876366": {
@@ -1845,14 +1845,14 @@
     "market_win": 0.2466
    },
    "last": {
-    "captured_at": "2026-12-27T11:17:09+00:00",
+    "captured_at": "2026-12-27T11:27:43+00:00",
     "margin": -0.28,
     "total": 2.68,
     "win": 0.2986,
     "draw": 0.2757,
     "spread": 0.5,
     "total_line": 2.5,
-    "market_win": 0.2466
+    "market_win": 0.2452
    }
   },
   "soccer:401874830": {
@@ -1869,14 +1869,14 @@
     "market_win": 0.7318
    },
    "last": {
-    "captured_at": "2026-12-27T11:17:09+00:00",
+    "captured_at": "2026-12-27T11:27:43+00:00",
     "margin": 1.76,
     "total": 3.16,
     "win": 0.756,
     "draw": 0.1645,
     "spread": -1.5,
     "total_line": 3.5,
-    "market_win": 0.7318
+    "market_win": 0.7335
    }
   },
   "soccer:401874770": {
@@ -1893,14 +1893,14 @@
     "market_win": 0.2892
    },
    "last": {
-    "captured_at": "2026-12-27T11:17:09+00:00",
+    "captured_at": "2026-12-27T11:27:43+00:00",
     "margin": -0.52,
     "total": 3.76,
     "win": 0.2866,
     "draw": 0.2205,
     "spread": 0.5,
     "total_line": 2.5,
-    "market_win": 0.2892
+    "market_win": 0.2909
    }
   },
   "soccer:401882749": {
@@ -1917,14 +1917,14 @@
     "market_win": 0.8563
    },
    "last": {
-    "captured_at": "2026-12-27T11:17:09+00:00",
+    "captured_at": "2026-12-27T11:27:43+00:00",
     "margin": 2.5,
     "total": 3.42,
     "win": 0.8702,
     "draw": 0.1002,
     "spread": -2.5,
     "total_line": 3.5,
-    "market_win": 0.856
+    "market_win": 0.8591
    }
   },
   "soccer:401876365": {
@@ -1941,14 +1941,14 @@
     "market_win": 0.4804
    },
    "last": {
-    "captured_at": "2026-12-27T11:17:09+00:00",
+    "captured_at": "2026-12-27T11:27:43+00:00",
     "margin": 0.78,
     "total": 2.78,
     "win": 0.5496,
     "draw": 0.2498,
     "spread": -0.5,
     "total_line": 2.5,
-    "market_win": 0.4804
+    "market_win": 0.4873
    }
   },
   "soccer:401876362": {
@@ -1965,14 +1965,14 @@
     "market_win": 0.7003
    },
    "last": {
-    "captured_at": "2026-12-27T11:17:09+00:00",
+    "captured_at": "2026-12-27T11:27:43+00:00",
     "margin": 1.45,
     "total": 2.97,
     "win": 0.6984,
     "draw": 0.1945,
     "spread": -1.5,
     "total_line": 3.5,
-    "market_win": 0.7003
+    "market_win": 0.7017
    }
   },
   "soccer:401875020": {
@@ -1989,14 +1989,14 @@
     "market_win": 0.1285
    },
    "last": {
-    "captured_at": "2026-12-27T11:17:09+00:00",
+    "captured_at": "2026-12-27T11:27:43+00:00",
     "margin": -0.68,
     "total": 2.52,
     "win": 0.208,
     "draw": 0.2698,
     "spread": 1.5,
     "total_line": 2.5,
-    "market_win": 0.1285
+    "market_win": 0.1277
    }
   },
   "soccer:401882752": {
@@ -2013,7 +2013,7 @@
     "market_win": null
    },
    "last": {
-    "captured_at": "2026-12-27T11:17:09+00:00",
+    "captured_at": "2026-12-27T11:27:43+00:00",
     "margin": -0.24,
     "total": 2.92,
     "win": 0.3157,
@@ -2037,14 +2037,14 @@
     "market_win": 0.231
    },
    "last": {
-    "captured_at": "2026-12-27T11:17:09+00:00",
+    "captured_at": "2026-12-27T11:27:43+00:00",
     "margin": -0.69,
     "total": 3.47,
     "win": 0.247,
     "draw": 0.2256,
     "spread": 0.5,
     "total_line": 3.5,
-    "market_win": 0.231
+    "market_win": 0.2313
    }
   },
   "soccer:401876359": {
@@ -2061,14 +2061,14 @@
     "market_win": 0.2051
    },
    "last": {
-    "captured_at": "2026-12-27T11:17:09+00:00",
+    "captured_at": "2026-12-27T11:27:43+00:00",
     "margin": -0.46,
     "total": 3.16,
     "win": 0.2783,
     "draw": 0.2462,
     "spread": 0.5,
     "total_line": 3.5,
-    "market_win": 0.2051
+    "market_win": 0.2038
    }
   },
   "soccer:401875000": {
@@ -2085,14 +2085,14 @@
     "market_win": 0.2618
    },
    "last": {
-    "captured_at": "2026-12-27T11:17:09+00:00",
+    "captured_at": "2026-12-27T11:27:43+00:00",
     "margin": 0.04,
     "total": 2.58,
     "win": 0.3682,
     "draw": 0.2851,
     "spread": 0.5,
     "total_line": 2.5,
-    "market_win": 0.2618
+    "market_win": 0.2628
    }
   },
   "soccer:401882755": {
@@ -2109,14 +2109,14 @@
     "market_win": 0.5035
    },
    "last": {
-    "captured_at": "2026-12-27T11:17:09+00:00",
+    "captured_at": "2026-12-27T11:27:43+00:00",
     "margin": 0.24,
     "total": 2.28,
     "win": 0.4073,
     "draw": 0.303,
     "spread": -0.5,
     "total_line": 2.5,
-    "market_win": 0.5035
+    "market_win": 0.5072
    }
   },
   "soccer:401882756": {
@@ -2133,7 +2133,7 @@
     "market_win": null
    },
    "last": {
-    "captured_at": "2026-12-27T11:17:09+00:00",
+    "captured_at": "2026-12-27T11:27:43+00:00",
     "margin": 0.55,
     "total": 3.31,
     "win": 0.4959,
@@ -2157,14 +2157,14 @@
     "market_win": 0.4256
    },
    "last": {
-    "captured_at": "2026-12-27T11:17:09+00:00",
+    "captured_at": "2026-12-27T11:27:43+00:00",
     "margin": -0.07,
     "total": 3.19,
     "win": 0.3592,
     "draw": 0.2517,
     "spread": -0.5,
     "total_line": 2.5,
-    "market_win": 0.4256
+    "market_win": 0.4267
    }
   },
   "soccer:401875099": {
@@ -2181,14 +2181,14 @@
     "market_win": 0.1684
    },
    "last": {
-    "captured_at": "2026-12-27T11:17:09+00:00",
+    "captured_at": "2026-12-27T11:27:43+00:00",
     "margin": -1.65,
     "total": 3.29,
     "win": 0.0983,
     "draw": 0.1725,
     "spread": 1.5,
     "total_line": 2.5,
-    "market_win": 0.1684
+    "market_win": 0.1688
    }
   },
   "soccer:401875034": {
@@ -2205,14 +2205,14 @@
     "market_win": 0.5345
    },
    "last": {
-    "captured_at": "2026-12-27T11:17:09+00:00",
+    "captured_at": "2026-12-27T11:27:43+00:00",
     "margin": 2.01,
     "total": 3.87,
     "win": 0.7788,
     "draw": 0.1386,
     "spread": -0.5,
     "total_line": 2.5,
-    "market_win": 0.5345
+    "market_win": 0.533
    }
   },
   "nfl:401873146": {
@@ -2229,7 +2229,7 @@
     "market_win": 0.3788
    },
    "last": {
-    "captured_at": "2026-12-27T11:16:45+00:00",
+    "captured_at": "2026-12-27T11:27:18+00:00",
     "margin": 0.2,
     "total": 43.41,
     "win": 0.5065,
@@ -2253,7 +2253,7 @@
     "market_win": 0.3321
    },
    "last": {
-    "captured_at": "2026-12-27T11:16:45+00:00",
+    "captured_at": "2026-12-27T11:27:18+00:00",
     "margin": -2.11,
     "total": 42.76,
     "win": 0.4296,
@@ -2277,14 +2277,14 @@
     "market_win": 0.7543
    },
    "last": {
-    "captured_at": "2026-12-27T11:16:45+00:00",
+    "captured_at": "2026-12-27T11:27:18+00:00",
     "margin": 6.02,
     "total": 47.18,
     "win": 0.6878,
     "draw": null,
     "spread": -7.0,
     "total_line": 44.5,
-    "market_win": 0.7547
+    "market_win": 0.7533
    }
   },
   "nfl:401873151": {
@@ -2301,7 +2301,7 @@
     "market_win": 0.5683
    },
    "last": {
-    "captured_at": "2026-12-27T11:16:45+00:00",
+    "captured_at": "2026-12-27T11:27:18+00:00",
     "margin": -3.36,
     "total": 45.49,
     "win": 0.3932,
@@ -2325,7 +2325,7 @@
     "market_win": 0.4103
    },
    "last": {
-    "captured_at": "2026-12-27T11:16:45+00:00",
+    "captured_at": "2026-12-27T11:27:18+00:00",
     "margin": 1.47,
     "total": 45.93,
     "win": 0.5485,
@@ -2349,7 +2349,7 @@
     "market_win": 0.5941
    },
    "last": {
-    "captured_at": "2026-12-27T11:16:45+00:00",
+    "captured_at": "2026-12-27T11:27:18+00:00",
     "margin": -0.83,
     "total": 43.1,
     "win": 0.4734,
@@ -2373,14 +2373,14 @@
     "market_win": 0.4151
    },
    "last": {
-    "captured_at": "2026-12-27T11:16:45+00:00",
+    "captured_at": "2026-12-27T11:27:18+00:00",
     "margin": -0.2,
     "total": 6.35,
     "win": 0.4714,
     "draw": null,
     "spread": 1.5,
     "total_line": 5.75,
-    "market_win": 0.4151
+    "market_win": 0.4103
    }
   },
   "nba:401910195": {
@@ -2397,7 +2397,7 @@
     "market_win": 0.9012
    },
    "last": {
-    "captured_at": "2026-12-27T11:16:45+00:00",
+    "captured_at": "2026-12-27T11:27:18+00:00",
     "margin": 19.62,
     "total": 223.52,
     "win": 0.9137,
@@ -2421,7 +2421,7 @@
     "market_win": 0.5895
    },
    "last": {
-    "captured_at": "2026-12-27T11:16:45+00:00",
+    "captured_at": "2026-12-27T11:27:18+00:00",
     "margin": 2.44,
     "total": 53.26,
     "win": 0.5775,
@@ -2445,7 +2445,7 @@
     "market_win": 0.4089
    },
    "last": {
-    "captured_at": "2026-12-27T11:16:45+00:00",
+    "captured_at": "2026-12-27T11:27:18+00:00",
     "margin": -3.38,
     "total": 47.15,
     "win": 0.3904,
@@ -2469,14 +2469,14 @@
     "market_win": 0.5447
    },
    "last": {
-    "captured_at": "2026-12-27T11:16:45+00:00",
+    "captured_at": "2026-12-27T11:27:18+00:00",
     "margin": 0.25,
     "total": 6.49,
     "win": 0.5401,
     "draw": null,
     "spread": -1.5,
     "total_line": 6.5,
-    "market_win": 0.5447
+    "market_win": 0.548
    }
   },
   "nba:401910196": {
@@ -2493,7 +2493,7 @@
     "market_win": 0.8286
    },
    "last": {
-    "captured_at": "2026-12-27T11:16:45+00:00",
+    "captured_at": "2026-12-27T11:27:18+00:00",
     "margin": 13.7,
     "total": 228.93,
     "win": 0.8277,
@@ -2517,7 +2517,7 @@
     "market_win": 0.7878
    },
    "last": {
-    "captured_at": "2026-12-27T11:16:45+00:00",
+    "captured_at": "2026-12-27T11:27:18+00:00",
     "margin": 7.95,
     "total": 223.55,
     "win": 0.7069,
@@ -2541,7 +2541,7 @@
     "market_win": 0.8297
    },
    "last": {
-    "captured_at": "2026-12-27T11:16:45+00:00",
+    "captured_at": "2026-12-27T11:27:18+00:00",
     "margin": 8.99,
     "total": 213.57,
     "win": 0.7298,
@@ -2565,7 +2565,7 @@
     "market_win": 0.7414
    },
    "last": {
-    "captured_at": "2026-12-27T11:16:45+00:00",
+    "captured_at": "2026-12-27T11:27:18+00:00",
     "margin": 9.26,
     "total": 220.46,
     "win": 0.7439,
@@ -2589,14 +2589,14 @@
     "market_win": 0.4399
    },
    "last": {
-    "captured_at": "2026-12-27T11:16:45+00:00",
+    "captured_at": "2026-12-27T11:27:18+00:00",
     "margin": -2.32,
     "total": 226.86,
     "win": 0.4372,
     "draw": null,
-    "spread": 2.5,
+    "spread": 2.25,
     "total_line": 233.5,
-    "market_win": 0.4396
+    "market_win": 0.4481
    }
   },
   "nhl:401893006": {
@@ -2613,14 +2613,14 @@
     "market_win": 0.3912
    },
    "last": {
-    "captured_at": "2026-12-27T11:16:45+00:00",
+    "captured_at": "2026-12-27T11:27:18+00:00",
     "margin": -0.4,
     "total": 6.23,
     "win": 0.439,
     "draw": null,
     "spread": 1.5,
     "total_line": 6.0,
-    "market_win": 0.3912
+    "market_win": 0.3882
    }
   },
   "nba:401910201": {
@@ -2637,7 +2637,7 @@
     "market_win": 0.5824
    },
    "last": {
-    "captured_at": "2026-12-27T11:16:45+00:00",
+    "captured_at": "2026-12-27T11:27:18+00:00",
     "margin": 1.76,
     "total": 214.32,
     "win": 0.5487,
@@ -2661,7 +2661,7 @@
     "market_win": 0.6872
    },
    "last": {
-    "captured_at": "2026-12-27T11:16:45+00:00",
+    "captured_at": "2026-12-27T11:27:18+00:00",
     "margin": 7.99,
     "total": 215.6,
     "win": 0.7086,
@@ -2685,7 +2685,7 @@
     "market_win": 0.489
    },
    "last": {
-    "captured_at": "2026-12-27T11:16:45+00:00",
+    "captured_at": "2026-12-27T11:27:18+00:00",
     "margin": -0.38,
     "total": 6.14,
     "win": 0.444,
@@ -2709,14 +2709,14 @@
     "market_win": 0.6575
    },
    "last": {
-    "captured_at": "2026-12-27T11:16:45+00:00",
+    "captured_at": "2026-12-27T11:27:18+00:00",
     "margin": 0.5,
     "total": 6.81,
     "win": 0.5782,
     "draw": null,
     "spread": -1.5,
     "total_line": 6.5,
-    "market_win": 0.6575
+    "market_win": 0.6559
    }
   },
   "nhl:401893010": {
@@ -2733,7 +2733,7 @@
     "market_win": 0.3523
    },
    "last": {
-    "captured_at": "2026-12-27T11:16:45+00:00",
+    "captured_at": "2026-12-27T11:27:18+00:00",
     "margin": -0.32,
     "total": 6.03,
     "win": 0.4522,
@@ -2757,7 +2757,7 @@
     "market_win": 0.7937
    },
    "last": {
-    "captured_at": "2026-12-27T11:16:45+00:00",
+    "captured_at": "2026-12-27T11:27:18+00:00",
     "margin": 9.0,
     "total": 229.45,
     "win": 0.7334,
@@ -2781,7 +2781,7 @@
     "market_win": 0.378
    },
    "last": {
-    "captured_at": "2026-12-27T11:16:45+00:00",
+    "captured_at": "2026-12-27T11:27:18+00:00",
     "margin": -0.35,
     "total": 6.88,
     "win": 0.4518,
@@ -2805,7 +2805,7 @@
     "market_win": 0.3589
    },
    "last": {
-    "captured_at": "2026-12-27T11:16:45+00:00",
+    "captured_at": "2026-12-27T11:27:18+00:00",
     "margin": -6.08,
     "total": 53.15,
     "win": 0.3114,
@@ -2829,7 +2829,7 @@
     "market_win": 0.4599
    },
    "last": {
-    "captured_at": "2026-12-27T11:16:45+00:00",
+    "captured_at": "2026-12-27T11:27:18+00:00",
     "margin": -5.66,
     "total": 221.71,
     "win": 0.3477,
@@ -2853,7 +2853,7 @@
     "market_win": 0.2313
    },
    "last": {
-    "captured_at": "2026-12-27T11:16:45+00:00",
+    "captured_at": "2026-12-27T11:27:18+00:00",
     "margin": -4.1,
     "total": 218.35,
     "win": 0.3885,
@@ -2877,7 +2877,7 @@
     "market_win": 0.5441
    },
    "last": {
-    "captured_at": "2026-12-27T11:16:45+00:00",
+    "captured_at": "2026-12-27T11:27:18+00:00",
     "margin": 4.31,
     "total": 223.08,
     "win": 0.6164,
@@ -2901,14 +2901,14 @@
     "market_win": 0.5338
    },
    "last": {
-    "captured_at": "2026-12-27T11:17:09+00:00",
+    "captured_at": "2026-12-27T11:27:43+00:00",
     "margin": 0.78,
     "total": 2.28,
     "win": 0.5505,
     "draw": 0.2768,
     "spread": -0.5,
     "total_line": 2.5,
-    "market_win": 0.5157
+    "market_win": 0.514
    }
   },
   "soccer:401875070": {
@@ -2925,14 +2925,14 @@
     "market_win": 0.6324
    },
    "last": {
-    "captured_at": "2026-12-27T11:17:09+00:00",
+    "captured_at": "2026-12-27T11:27:43+00:00",
     "margin": 0.98,
     "total": 3.04,
     "win": 0.5917,
     "draw": 0.2277,
     "spread": -1.5,
     "total_line": 2.5,
-    "market_win": 0.6324
+    "market_win": 0.6289
    }
   },
   "soccer:401875087": {
@@ -2949,14 +2949,14 @@
     "market_win": 0.3936
    },
    "last": {
-    "captured_at": "2026-12-27T11:17:09+00:00",
+    "captured_at": "2026-12-27T11:27:43+00:00",
     "margin": 0.39,
     "total": 3.63,
     "win": 0.4637,
     "draw": 0.2282,
     "spread": -0.5,
     "total_line": 3.5,
-    "market_win": 0.3936
+    "market_win": 0.396
    }
   },
   "soccer:401875033": {
@@ -2973,14 +2973,14 @@
     "market_win": 0.465
    },
    "last": {
-    "captured_at": "2026-12-27T11:17:09+00:00",
+    "captured_at": "2026-12-27T11:27:43+00:00",
     "margin": 0.38,
     "total": 2.68,
     "win": 0.4521,
     "draw": 0.2729,
     "spread": -0.5,
     "total_line": 2.5,
-    "market_win": 0.465
+    "market_win": 0.4642
    }
   },
   "soccer:401874843": {
@@ -2997,14 +2997,14 @@
     "market_win": 0.2983
    },
    "last": {
-    "captured_at": "2026-12-27T11:17:09+00:00",
+    "captured_at": "2026-12-27T11:27:43+00:00",
     "margin": -0.32,
     "total": 3.18,
     "win": 0.3082,
     "draw": 0.249,
     "spread": 0.5,
     "total_line": 3.5,
-    "market_win": 0.2983
+    "market_win": 0.2978
    }
   },
   "soccer:401874778": {
@@ -3021,14 +3021,14 @@
     "market_win": 0.3144
    },
    "last": {
-    "captured_at": "2026-12-27T11:17:09+00:00",
+    "captured_at": "2026-12-27T11:27:43+00:00",
     "margin": 0.93,
     "total": 4.41,
     "win": 0.5743,
     "draw": 0.1885,
     "spread": 0.5,
     "total_line": 3.5,
-    "market_win": 0.3144
+    "market_win": 0.316
    }
   }
  },
@@ -3075,9 +3075,9 @@
    "status": "open",
    "close": {
     "line": 219.5,
-    "p": 0.4976,
+    "p": 0.4972,
     "books": 4,
-    "captured_at": "2026-12-27T11:16:45+00:00"
+    "captured_at": "2026-12-27T11:27:18+00:00"
    }
   },
   {
@@ -3098,10 +3098,236 @@
    "status": "open",
    "close": {
     "line": 233.5,
-    "p": 0.4953,
-    "books": 3,
-    "captured_at": "2026-12-27T11:16:45+00:00"
+    "p": 0.4935,
+    "books": 4,
+    "captured_at": "2026-12-27T11:27:18+00:00"
    }
+  }
+ ],
+ "prop_bets": [
+  {
+   "kind": "prop_price",
+   "game": "nba:401910195",
+   "sport": "nba",
+   "matchup": "OKC @ HOU",
+   "start_utc": "2026-12-27T20:30:00+00:00",
+   "player": "Fred VanVleet",
+   "team": "HOU",
+   "stat": "ast",
+   "market": "prop:ast",
+   "side": "over",
+   "line": 5.5,
+   "price": 115,
+   "book": "BetMGM",
+   "ev": 0.0224,
+   "p": 0.4755,
+   "others": 4,
+   "rule_version": "pw_v2",
+   "flagged_at": "2026-12-27T11:27:54+00:00",
+   "status": "open",
+   "close": {
+    "line": 5.5,
+    "p": 0.4672,
+    "books": 5,
+    "captured_at": "2026-12-27T11:27:46+00:00"
+   },
+   "result": null
+  },
+  {
+   "kind": "prop_price",
+   "game": "nba:401910195",
+   "sport": "nba",
+   "matchup": "OKC @ HOU",
+   "start_utc": "2026-12-27T20:30:00+00:00",
+   "player": "Kevin Durant",
+   "team": "HOU",
+   "stat": "fg3m",
+   "market": "prop:fg3m",
+   "side": "under",
+   "line": 1.5,
+   "price": 110,
+   "book": "BetRivers",
+   "ev": 0.0373,
+   "p": 0.494,
+   "others": 4,
+   "rule_version": "pw_v2",
+   "flagged_at": "2026-12-27T11:27:54+00:00",
+   "status": "open",
+   "close": {
+    "line": 1.5,
+    "p": 0.4845,
+    "books": 5,
+    "captured_at": "2026-12-27T11:27:46+00:00"
+   },
+   "result": null
+  },
+  {
+   "kind": "prop_price",
+   "game": "nba:401910198",
+   "sport": "nba",
+   "matchup": "BKN @ NY",
+   "start_utc": "2026-12-27T23:00:00+00:00",
+   "player": "Josh Hart",
+   "team": "NYK",
+   "stat": "pts",
+   "market": "prop:pts",
+   "side": "over",
+   "line": 8.5,
+   "price": 101,
+   "book": "DraftKings",
+   "ev": 0.0236,
+   "p": 0.5093,
+   "others": 3,
+   "rule_version": "pw_v2",
+   "flagged_at": "2026-12-27T11:27:54+00:00",
+   "status": "open",
+   "close": {
+    "line": 8.5,
+    "p": 0.4963,
+    "books": 4,
+    "captured_at": "2026-12-27T11:27:46+00:00"
+   },
+   "result": null
+  },
+  {
+   "kind": "prop_price",
+   "game": "nba:401910203",
+   "sport": "nba",
+   "matchup": "IND @ DEN",
+   "start_utc": "2026-12-28T01:00:00+00:00",
+   "player": "Cameron Johnson",
+   "team": "DEN",
+   "stat": "reb",
+   "market": "prop:reb",
+   "side": "under",
+   "line": 3.5,
+   "price": 120,
+   "book": "BetMGM",
+   "ev": 0.0214,
+   "p": 0.4643,
+   "others": 4,
+   "rule_version": "pw_v2",
+   "flagged_at": "2026-12-27T11:27:54+00:00",
+   "status": "open",
+   "close": {
+    "line": 3.5,
+    "p": 0.4563,
+    "books": 5,
+    "captured_at": "2026-12-27T11:27:46+00:00"
+   },
+   "result": null
+  },
+  {
+   "kind": "prop_price",
+   "game": "nba:401910203",
+   "sport": "nba",
+   "matchup": "IND @ DEN",
+   "start_utc": "2026-12-28T01:00:00+00:00",
+   "player": "Cameron Johnson",
+   "team": "DEN",
+   "stat": "ast",
+   "market": "prop:ast",
+   "side": "over",
+   "line": 2.5,
+   "price": 130,
+   "book": "BetRivers",
+   "ev": 0.0222,
+   "p": 0.4444,
+   "others": 3,
+   "rule_version": "pw_v2",
+   "flagged_at": "2026-12-27T11:27:54+00:00",
+   "status": "open",
+   "close": {
+    "line": 2.5,
+    "p": 0.4338,
+    "books": 4,
+    "captured_at": "2026-12-27T11:27:46+00:00"
+   },
+   "result": null
+  },
+  {
+   "kind": "prop_price",
+   "game": "nba:401910204",
+   "sport": "nba",
+   "matchup": "MIN @ GS",
+   "start_utc": "2026-12-28T01:30:00+00:00",
+   "player": "Jonathan Kuminga",
+   "team": "MIN",
+   "stat": "fg3m",
+   "market": "prop:fg3m",
+   "side": "over",
+   "line": 1.5,
+   "price": -105,
+   "book": "BetRivers",
+   "ev": 0.047,
+   "p": 0.5363,
+   "others": 3,
+   "rule_version": "pw_v2",
+   "flagged_at": "2026-12-27T11:27:54+00:00",
+   "status": "open",
+   "close": {
+    "line": 1.5,
+    "p": 0.5241,
+    "books": 4,
+    "captured_at": "2026-12-27T11:27:46+00:00"
+   },
+   "result": null
+  },
+  {
+   "kind": "prop_price",
+   "game": "nba:401910206",
+   "sport": "nba",
+   "matchup": "MEM @ LAL",
+   "start_utc": "2026-12-28T02:00:00+00:00",
+   "player": "Quentin Grimes",
+   "team": "LAL",
+   "stat": "ast",
+   "market": "prop:ast",
+   "side": "under",
+   "line": 3.5,
+   "price": 110,
+   "book": "BetRivers",
+   "ev": 0.0359,
+   "p": 0.4933,
+   "others": 3,
+   "rule_version": "pw_v2",
+   "flagged_at": "2026-12-27T11:27:54+00:00",
+   "status": "open",
+   "close": {
+    "line": 3.5,
+    "p": 0.4817,
+    "books": 4,
+    "captured_at": "2026-12-27T11:27:46+00:00"
+   },
+   "result": null
+  },
+  {
+   "kind": "prop_price",
+   "game": "nba:401910205",
+   "sport": "nba",
+   "matchup": "PHI @ LAC",
+   "start_utc": "2026-12-28T02:00:00+00:00",
+   "player": "Max Strus",
+   "team": "LAC",
+   "stat": "reb",
+   "market": "prop:reb",
+   "side": "under",
+   "line": 4.5,
+   "price": -130,
+   "book": "DraftKings",
+   "ev": 0.0201,
+   "p": 0.5766,
+   "others": 3,
+   "rule_version": "pw_v2",
+   "flagged_at": "2026-12-27T11:27:54+00:00",
+   "status": "open",
+   "close": {
+    "line": 4.5,
+    "p": 0.5634,
+    "books": 4,
+    "captured_at": "2026-12-27T11:27:46+00:00"
+   },
+   "result": null
   }
  ]
 }
