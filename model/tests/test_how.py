@@ -31,6 +31,14 @@ class HowTest(unittest.TestCase):
             p = dict(L.pieces(h, a, hr, ar, neutral, "DEN", (9.0, 3.5)))
             self.assertAlmostEqual(sum(p.values()), L.margin(h, a, hr, ar, neutral, "DEN")); self.assertAlmostEqual(p["missing"], L.COEF[7] * -3.0)
 
+    def test_the_simulation_can_shift_the_margin(self):
+        x = how.settle(how.finish([("shots", -.2), ("home", .11)], -.32), -.38)
+        self.assertEqual(x["margin_home"], -.38); self.assertAlmostEqual(sum(v for _, v in x["pieces"]), -.38)
+
+    def test_no_player_ids(self):
+        from models.nfl import how_names
+        self.assertEqual((how_names("Carson Beck"), how_names(None), how_names(float("nan"))), (["Carson Beck"], [], []))
+
     def test_names(self):
         d = [{"player": "A", "applied_pts": 2, "miss_prob": 1}, {"player": "B", "applied_pts": 3, "miss_prob": .5}, {"player": "C", "applied_pts": .1, "miss_prob": 1}, {"player": "Q", "position": "QB", "applied_pts": 9}]
         self.assertEqual(how.names(d), ["B (may play)", "A"])

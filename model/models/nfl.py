@@ -52,6 +52,11 @@ DEF_POS = {"DE", "EDGE", "OLB", "CB", "DT", "NT", "LB", "ILB", "MLB", "S", "FS",
 QB_FULL_PRACTICE = 0.10
 
 
+def how_names(name) -> list[str]:
+    """A name to show, or nothing: never a player ID."""
+    return [name] if isinstance(name, str) and name.strip() else []
+
+
 def posted_starters(path: str | None = None, now: datetime | None = None) -> dict[str, str]:
     """{team: quarterback} where three or more sportsbooks have passing lines on exactly one of a team's players."""
     path = path or os.environ.get("POSTED_PROPS")
@@ -368,7 +373,11 @@ class NFLEngine(ProjectionEngine):
         if out is not None and parts is not None:
             rt, rest = m["rating"], nfl_rating.REST * max(-4, min(4, days[h_nf] - days[a_nf]))
             full = {q: n for a, b in (("home_qb_id", "home_qb_name"), ("away_qb_id", "away_qb_name")) if b in g for q, n in zip(g[a], g[b])}
-            label = lambda abbr: [str(full.get(who[abbr], who[abbr]))] if who[abbr] else []
+            for nf, name in (m.get("posted") or {}).items():      # someone who hasn't started a game yet
+                full.setdefault(m["names"].get((nf, _last(name))) or name, name)
+            for (_, short), q in m["names"].items():
+                full.setdefault(q, short.title())
+            label = lambda abbr: how_names(full.get(who[abbr]))
             parts.update(pieces=[("team", rt.team[h_nf] - rt.team[a_nf]), ("home", 0.0 if game.neutral_site else rt.home), ("qb", value[h_nf] - value[a_nf]), ("rest", rest), ("missing", other[a_nf] - other[h_nf])],
                          notes={"qb": {"home": label(game.home.abbr), "away": label(game.away.abbr)}})
         return None if out is None else (out + other[a_nf] - other[h_nf], who)

@@ -19,6 +19,13 @@ def finish(pieces: list[tuple[str, float]], final: float, notes: dict | None = N
     return {"margin_home": round(final, 2), "pieces": [[k, v] for k, v in sorted(rounded.items(), key=lambda x: -abs(x[1])) if v], "notes": notes or {}}
 
 
+def settle(how: dict, final: float) -> dict:
+    """The last step (hockey's and baseball's simulated games) can shift the margin a little after the pieces are added up."""
+    if abs(final - how["margin_home"]) < 0.005 and abs(sum(v for _, v in how["pieces"]) - final) < 0.005:
+        return how
+    return finish([(k, v) for k, v in how["pieces"] if k != "other"], final, how["notes"])
+
+
 def combine(how: dict, weight: float, elo: dict, per_unit: float, qb: float, final: float) -> dict:
     ratings = (elo["elo_home"] - elo["elo_away"]) / per_unit
     pieces = [(k, weight * v) for k, v in how["pieces"]] + [("team", (1 - weight) * ratings), ("home", (1 - weight) * (elo["elo_diff"] / per_unit - ratings)), ("qb", (1 - weight) * qb)]
