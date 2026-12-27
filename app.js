@@ -191,7 +191,7 @@
   function weekly(sport) { return sport === "nfl" || sport === "ncaaf"; }        // the odds feed lists the whole week at once
   // College basketball files are big, so this phone only fetches them while that list is open.
   function wanted(g) { return FEED[g.sport] && (g.sport !== "ncaab" || (state.view === "slate" && state.sport === "ncaab")); }
-  var FEED_BOOKS = { 68: "DraftKings", 69: "FanDuel", 75: "BetMGM", 49: "Caesars", 123: "Caesars" };
+  var FEED_BOOKS = { 68: "DraftKings", 69: "FanDuel", 75: "BetMGM", 49: "Caesars", 123: "Caesars", 71: "BetRivers" };
   var PROP_BOOKS = { 68: "DraftKings", 69: "FanDuel", 75: "BetMGM", 49: "Caesars", 71: "BetRivers" };
   var PROP_TYPES = {
     nba: { pts: "27_points", reb: "23_rebounds", ast: "26_assists", fg3m: "21_3fgm", pra: "85_points_rebounds_assists" },
@@ -271,7 +271,7 @@
     var jobs = {};
     games().forEach(function (g) { if (wanted(g) && !started(g)) jobs[g.sport + (weekly(g.sport) ? "|" : "|" + etDate(g.start_utc))] = 1; });
     await each(jobs, async function (p) {
-      var j = await feed("https://api.actionnetwork.com/web/v2/scoreboard/" + FEED[p[0]][1] + "?bookIds=68,69,75,123,49&periods=event" + (p[0] === "ncaab" ? "&division=D1" : "") + (p[1] ? "&date=" + p[1] : ""));
+      var j = await feed("https://api.actionnetwork.com/web/v2/scoreboard/" + FEED[p[0]][1] + "?bookIds=68,69,75,123,49,71&periods=event" + (p[0] === "ncaab" ? "&division=D1" : "") + (p[1] ? "&date=" + p[1] : ""));
       (j.games || []).forEach(function (x) {
         var t = {};
         (x.teams || []).forEach(function (y) { t[y.id] = y.abbr; });
@@ -280,7 +280,7 @@
         var out = {};
         ["moneyline", "spread", "total"].forEach(function (kind) {
           var by = {};
-          [49, 123, 68, 69, 75].forEach(function (b) { var q = bookQuote((((x.markets || {})[b] || {}).event || {})[kind], kind, x); if (q) by[FEED_BOOKS[b]] = q; });
+          [49, 123, 68, 69, 75, 71].forEach(function (b) { var q = bookQuote((((x.markets || {})[b] || {}).event || {})[kind], kind, x); if (q) by[FEED_BOOKS[b]] = q; });
           if (Object.keys(by).length >= 2) out[kind] = by;
         });
         if (Object.keys(out).length) { state.live.odds[gameKey(g)] = { at: Date.now(), markets: out }; state.live.at.odds = Date.now(); }
@@ -847,7 +847,7 @@
     var open = !!state.open.books, mineNow = plays(sport).length, chosen = state.books, away = 0;
     if (chosen) { state.books = null; try { away = plays(sport).length - mineNow; } finally { state.books = chosen; } }
     return '<div class="my-books"><p>' + (chosen ? "Your sportsbooks: <b>" + chosen.map(esc).join(", ") + "</b>." : "Showing prices from every sportsbook.") + ' <button type="button" class="text-link" data-act="open" data-id="books" aria-expanded="' + open + '">' + (open ? "Done" : chosen ? "Change" : "Pick yours") + "</button></p>" +
-      (open ? '<div class="seg" role="group" aria-label="Your sportsbooks">' + BOOKS.map(function (b) { var on = !!chosen && chosen.indexOf(b) !== -1; return '<button type="button" data-act="book" data-k="' + b + '" class="' + (on ? "active" : "") + '" aria-pressed="' + on + '">' + b + "</button>"; }).join("") + (chosen ? '<button type="button" data-act="book" data-k="">Use all</button>' : "") + '</div><p class="muted small">Tap the ones you use. Plays then show only if one of them has a good enough price. BetRivers prices are for player props only.</p>' : "") +
+      (open ? '<div class="seg" role="group" aria-label="Your sportsbooks">' + BOOKS.map(function (b) { var on = !!chosen && chosen.indexOf(b) !== -1; return '<button type="button" data-act="book" data-k="' + b + '" class="' + (on ? "active" : "") + '" aria-pressed="' + on + '">' + b + "</button>"; }).join("") + (chosen ? '<button type="button" data-act="book" data-k="">Use all</button>' : "") + '</div><p class="muted small">Tap the ones you use. Plays then show only if one of them has a good enough price.</p>' : "") +
       (away > 0 ? '<p class="muted small">' + away + (away === 1 ? " more play is" : " more plays are") + " only at books you didn't pick.</p>" : "") + "</div>";
   }
   function plays(sport) {
@@ -878,8 +878,16 @@
     priceWatch().forEach(function (x) {
       if (sport !== "all" && x.sport !== sport) return;
       var g = gameFor(gameKey(x)), t = g && (x.side === g.home.abbr ? g.home : x.side === g.away.abbr ? g.away : null);
+      var whyGap = x.interp ? "Includes " + x.interp + " half-point adjusted " + (x.interp === 1 ? "book." : "books.") : "";
       if (g) out.push({ id: gameKey(x) + ":" + x.market + ":" + x.side, g: g, kind: "gap", title: t ? nick(g.sport, t) : g.away.abbr + " at " + g.home.abbr, team: t && t.abbr, pick: x.market === "moneyline" ? "To win" : x.market === "total" ? titleCase(x.side) + " " + lineFmt(x.line) : spreadFmt(x.line) + " spread", price: x.price, book: x.book,
-        floor: 1.01 / x.p, us: x.p, need: 1 / x.d, why: "", n: x.n });
+        floor: (1 + (x.exact ? 0.01 : 0.015)) / x.p, us: x.p, need: 1 / x.d, why: whyGap, n: x.n });
+    });
+    propPriceWatch().forEach(function (x) {
+      if (sport !== "all" && x.sport !== sport) return;
+      var g = gameFor(gameKey(x));
+      if (g) out.push({ id: gameKey(x) + ":prop_gap:" + x.player + ":" + x.stat, g: g, kind: "prop_gap", title: x.player, team: x.team, side: x.side, m: x.m, playerStat: x.stat,
+        pick: titleCase(x.side) + " " + lineFmt(x.line) + " " + statName(x.stat) + " · Prop price", price: x.price, book: x.book,
+        floor: 1.02 / x.p, us: x.p, need: 1 / x.d, why: "Player prop price beats " + x.n + " other books at " + lineFmt(x.line) + ".", n: x.n });
     });
     return out.sort(function (a, b) { return Date.parse(a.g.start_utc) - Date.parse(b.g.start_utc) || (b.us || 0) * americanToDecimal(b.price) - (a.us || 0) * americanToDecimal(a.price); });
   }
@@ -909,8 +917,12 @@
       return "New and unproven. Our total is far from the opening total, and this book still has the opening number. Once the line moves our way, the play is gone. In testing, a simpler version of Russdex returned +4% on the newest 270 bets like this, with a likely range from −5% to +14%, and broke even on 700 older ones." + (e && e.graded ? " Since we started grading: " + recordText(e) + "." : "");
     }
     if (k === "gap") {
-      var a = (state.data.price_watch || {}).all;
-      return "This book pays more than the others say is fair. On 1,015 past bets like this the return was +2%, with a likely range from −3% to +8%." + (a && a.graded ? " Since we started grading: " + recordText(a) + "." : "");
+      var W = state.data.price_watch || {}, a = W.all;
+      return "This book pays more than the sharpness-weighted fair price from other books (power devig, v2 rules). On 1,015 past bets like this the return was +2%, with a likely range from −3% to +8%." + (a && a.graded ? " Since we started grading: " + recordText(a) + "." : "");
+    }
+    if (k === "prop_gap") {
+      var pa = ((state.data.price_watch || {}).props || {}).all;
+      return "Player prop price watch (v2, tracked separately from main lines). Requires at least 3 other books at the exact same line and 2%–6% above weighted fair price." + (pa && pa.graded ? " Prop price record so far: " + recordText(pa) + "." : " New and unproven.");
     }
     var rec = (state.propResults && state.propResults.posted_record || {})[k];
     return TOP_NOTE[k] + (rec && rec.w + rec.l + rec.p ? " Record so far: " + recordText(rec) + "." : "");
@@ -927,14 +939,14 @@
     var n = strength(p);
     if (p.kind === "nhl") return n >= 4 ? "Our edge here is big. Bigger edges on NHL shots paid more in testing." : n === 3 ? "Our edge here is average for an NHL play." : "Our edge here is small. NHL plays this thin lost a little in testing.";
     if (p.kind === "nba") return n === 5 ? "Our gap to the line is among the biggest. Gaps this size returned about 9% to 10% in testing, the best of any NBA group." : n === 3 ? "A normal-sized gap to the line. In testing, plays in this range all did about the same." : "A small gap to the line, close to the least we accept.";
-    return p.kind === "early" ? "Every early total gets Medium, because a bigger gap didn't reliably pay more in testing." : "Every better-price play gets Medium, because a bigger discount didn't pay more in testing.";
+    return p.kind === "early" ? "Every early total gets Medium, because a bigger gap didn't reliably pay more in testing." : p.kind === "prop_gap" ? "Every better-price prop gets Medium and is tracked separately from main-line better prices." : "Every better-price play gets Medium, because a bigger discount didn't pay more in testing.";
   }
   function strengthKey() {
     return '<div class="strength-key" role="img" aria-label="Play strength, from dark red for the weakest to dark green for the strongest"><span>Weakest</span>' + [1, 2, 3, 4, 5].map(function (n) { return '<i class="s' + n + '"></i>'; }).join("") + "<span>Strongest</span></div>";
   }
   function slip(p, place) {
     var key = (place === "game" ? "g:" : "s:") + p.id, open = !!state.open[key], ten = p.m && (p.m.l10 || []), n = ten ? ten.length : 0, hit = n ? ten.filter(function (v) { return p.side === "under" ? v < p.m.line : v > p.m.line; }).length : 0;
-    var them = p.kind === "gap" ? "Other books" : "We", profileRow = p.playerStat && (propsFor(p.g)||{})[p.title];
+    var them = (p.kind === "gap" || p.kind === "prop_gap") ? "Other books" : "We", profileRow = p.playerStat && (propsFor(p.g)||{})[p.title];
     var meter = p.us == null ? "" : '<span class="meter" role="img" aria-label="' + them + " say " + pct(p.us, 0) + ", the odds need " + pct(p.need, 0) + '"><i style="width:' + (100 * p.us).toFixed(1) + '%"></i><em style="left:' + (100 * p.need).toFixed(1) + '%"></em></span><span class="slip-why">' + them + " say " + pct(p.us, 0) + ", odds need " + pct(p.need, 0) + "</span>";
     return '<article class="slip' + (open ? " open" : "") + '"><button class="slip-main" type="button" data-act="open" data-id="' + esc(key) + '" aria-expanded="' + open + '"><span class="slip-game">' + sportLabel(p.g.sport) + ", " + esc(when(p.g)) + ", " + esc(p.g.away.abbr + " at " + p.g.home.abbr) + '</span><span class="slip-identity">' + (p.m ? playerPicture(p.g.sport,p.team,p.title) : p.team ? teamBadge(p.g.sport,p.team) : '<span class="pair">' + teamBadge(p.g.sport,p.g.away.abbr,true) + teamBadge(p.g.sport,p.g.home.abbr,true) + '</span>') + '<span class="slip-name"><strong>' + esc(p.title) + '</strong><span class="slip-pick">' + esc(p.pick).replace(/([a-z])\+/g, "$1+<wbr>") + "</span></span></span>" + meter + (p.why ? '<span class="slip-why">' + esc(p.why) + "</span>" : "") + (p.sit >= 0.25 ? '<span class="slip-why warn-text">He may sit out.</span>' : "") + '</button>' +
       '<div class="slip-stub s' + strength(p) + '"><em>' + STRENGTH[strength(p)] + "</em><b>" + american(p.price) + "</b><span>" + esc(p.book) + "</span><small>" + american(oddsAtLeast(p.floor)) + " or better</small></div>" +
@@ -1386,42 +1398,159 @@
   }
 
 
-  // ----- Price watch: one book paying more than the other books say is fair. Doesn't use the model. -----
-  // Past games (model/research/edge_study.py): 1-5% gaps did better than ordinary prices, but aren't proven to profit.
-  var WATCH = { min: 0.01, max: 0.05, books: 2, decimal: 3, age: 45 };
+  // ----- Price watch (pw_v2): one book paying more than sharpness-weighted peer books say is fair. -----
+  var WATCH = { version: "pw_v2", min: 0.01, interpMin: 0.015, max: 0.05, books: 2, decimal: 3, overround: 1.09, interpWeight: 0.65, age: 45 };
+  var PROP_WATCH = { min: 0.02, max: 0.06, books: 3, decimal: 2.6, overround: 1.09, age: 45 };
+  var PW_BOOK_WEIGHTS = { pinnacle: 3.0, betonline: 2.0, betonlineag: 2.0, draftkings: 1.5, "draftkings (espn)": 1.5, espn_draftkings: 1.5, fanduel: 1.5, betmgm: 1.0, caesars: 1.0, williamhill_us: 1.0, betrivers: 1.0 };
+  var PW_SPORT_SD = { nfl: [13.5, 13.5], nba: [14.5, 19.5], nhl: [2.4, 2.1], mlb: [3.1, 3.2] };
+  var PW_NFL_KEY = { 1: 1.05, 2: 0.85, 3: 1.6, 4: 1.1, 5: 0.85, 6: 1.2, 7: 1.45, 8: 1.05, 9: 0.9, 10: 1.25, 12: 0.95, 13: 1.05, 14: 1.2, 17: 1.1 };
+
+  function pwBookWeight(name) {
+    var k = String(name || "").trim().toLowerCase();
+    return PW_BOOK_WEIGHTS[k] || 1.0;
+  }
+  function pwSynthetic(name) {
+    var k = String(name || "").trim().toLowerCase();
+    return k === "consensus" || k === "market consensus" || k === "fair";
+  }
+  function devigPower2Way(da, db) {
+    var pa = 1 / da, pb = 1 / db, sum = pa + pb;
+    if (sum <= 1 + 1e-12) return pa / sum;
+    var lo = 0.01, hi = 100, i, k, s;
+    for (i = 0; i < 64; i++) {
+      k = 0.5 * (lo + hi);
+      s = Math.pow(pa, k) + Math.pow(pb, k);
+      if (Math.abs(s - 1) < 1e-10) break;
+      if (s > 1) lo = k; else hi = k;
+    }
+    k = 0.5 * (lo + hi);
+    var qa = Math.pow(pa, k), qb = Math.pow(pb, k);
+    return qa / (qa + qb);
+  }
+  function weightedLogitMean(items) {
+    var z = 0, w = 0;
+    items.forEach(function (it) {
+      var p = Math.min(1 - 1e-6, Math.max(1e-6, it.p));
+      z += it.w * Math.log(p / (1 - p));
+      w += it.w;
+    });
+    return 1 / (1 + Math.exp(-z / (w || 1)));
+  }
+  // Discrete push-aware side-a conditional win prob for +/-0.5 line translation (matches models/distributions.py)
+  function pwDiscreteSideA(sport, market, mu, line) {
+    var sds = PW_SPORT_SD[sport];
+    if (!sds) return null;
+    var sd = market === "spread" ? sds[0] : sds[1];
+    var lo = market === "spread" ? -60 : 0, hi = market === "spread" ? 60 : Math.max(40, Math.round(mu + 5 * sd));
+    var winA = 0, lossA = 0, x, w;
+    for (x = lo; x <= hi; x++) {
+      if (market === "spread" && sport === "nba" && x === 0) continue;
+      w = Math.exp(-0.5 * Math.pow((x - mu) / sd, 2));
+      if (sport === "nfl" && market === "spread") w *= (PW_NFL_KEY[Math.abs(x)] || 1);
+      if (market === "spread") {
+        var diff = x + line;
+        if (diff < -1e-9) winA += w; else if (diff > 1e-9) lossA += w;
+      } else {
+        if (x > line + 1e-9) winA += w; else if (x < line - 1e-9) lossA += w;
+      }
+    }
+    return winA + lossA > 0 ? winA / (winA + lossA) : 0.5;
+  }
+  function pwShiftProb(sport, market, lineFrom, pFrom, lineTo) {
+    if ((market !== "spread" && market !== "total") || !PW_SPORT_SD[sport]) return null;
+    var diff = lineTo - lineFrom;
+    if (Math.abs(diff) < 1e-9) return pFrom;
+    if (Math.abs(diff) > 0.5 + 1e-9 || pFrom < 0.03 || pFrom > 0.97) return null;
+    var bounds = { nfl: [-30, 30, 24, 72], nba: [-30, 30, 175, 275], nhl: [-3, 3, 3.5, 9.5], mlb: [-3.5, 3.5, 5, 14.5] }[sport];
+    var lo = market === "spread" ? bounds[0] : bounds[2], hi = market === "spread" ? bounds[1] : bounds[3];
+    var pLo = pwDiscreteSideA(sport, market, lo, lineFrom), pHi = pwDiscreteSideA(sport, market, hi, lineFrom);
+    if (pFrom < Math.min(pLo, pHi) || pFrom > Math.max(pLo, pHi)) return null;
+    for (var i = 0; i < 24; i++) {
+      var mid = 0.5 * (lo + hi), pMid = pwDiscreteSideA(sport, market, mid, lineFrom);
+      if ((market === "spread" && pMid > pFrom) || (market === "total" && pMid < pFrom)) lo = mid; else hi = mid;
+    }
+    var out = pwDiscreteSideA(sport, market, 0.5 * (lo + hi), lineTo);
+    return out == null ? null : Math.min(0.99, Math.max(0.01, out));
+  }
   function priceWatch() {
     var out = [], age = snapshotAge();
     if (age == null) return out;
     games().forEach(function (g) {
       if (COLLEGE[g.sport] || isSoccer(g.sport) || isUfc(g.sport) || started(g) || g.carried_snapshot || (g.pricedAt ? (Date.now() - g.pricedAt) / 6e4 : age) > WATCH.age) return;
       (g.markets || []).forEach(function (m) {
+        if (m.three_way) return;
         var L = m.side_labels || {}, rows = (m.books || []).map(function (q) {
+          if (pwSynthetic(q.book) || q.stale) return null;
           var a = q.a && americanToDecimal(q.a.price), b = q.b && americanToDecimal(q.b.price);
           var sum = a && b ? 1 / a + 1 / b : 0;
-          return q.stale || sum < 1 || sum > 1.12 ? null : { q: q, line: m.market === "moneyline" ? 0 : q.b.line, p: 1 / a / sum };
+          var line = m.market === "moneyline" ? 0 : (q.b ? q.b.line : null);
+          if (sum < 1 || sum > WATCH.overround || (m.market !== "moneyline" && !num(line))) return null;
+          return { q: q, line: line, p: devigPower2Way(a, b), w: pwBookWeight(q.book) };
         }).filter(Boolean);
-        var best, found = [];   // one side per market: an outlier also distorts the other side
+        var best, found = [];
         ["a", "b"].forEach(function (k) {
           rows.forEach(function (r) {
-            var oth = rows.filter(function (x) { return x !== r && x.line === r.line; });
-            if (oth.length < WATCH.books) return;
-            var z = oth.reduce(function (t, x) { return t + Math.log(x.p / (1 - x.p)); }, 0) / oth.length, pa = 1 / (1 + Math.exp(-z));
-            var p = k === "a" ? pa : 1 - pa, x = r.q[k], d = americanToDecimal(x.price), ev = p * d - 1;
-            found.push({ d: d, k: k,
+            var peers = [], exact = 0, interp = 0;
+            rows.forEach(function (x) {
+              if (x === r) return;
+              if (x.line === r.line) { peers.push({ p: x.p, w: x.w }); exact++; }
+              else if (m.market === "spread" || m.market === "total") {
+                var sp = pwShiftProb(g.sport, m.market, x.line, x.p, r.line);
+                if (sp != null) { peers.push({ p: sp, w: x.w * WATCH.interpWeight }); interp++; }
+              }
+            });
+            if (peers.length < WATCH.books) return;
+            var pa = weightedLogitMean(peers), p = k === "a" ? pa : 1 - pa, x = r.q[k], d = americanToDecimal(x.price), ev = p * d - 1;
+            var minEv = exact > 0 ? WATCH.min : WATCH.interpMin;
+            found.push({ d: d, k: k, minEv: minEv, exact: exact, interp: interp,
               sport: g.sport, event_id: g.event_id, matchup: g.away.abbr + " @ " + g.home.abbr, start_time_et: g.start_time_et, market: m.market, side: L[k],
-              line: m.market === "moneyline" ? null : x.line, price: x.price, book: r.q.book, p: p, ev: ev, n: oth.length });
+              line: m.market === "moneyline" ? null : x.line, price: x.price, book: r.q.book, p: p, ev: ev, n: peers.length });
           });
         });
         found.sort(function (x, y) { return y.ev - x.ev; });
         best = found[0];
-        if (best && !mine(best.book)) best = found.filter(function (x) { return x.k === best.k && mine(x.book); })[0];   // same side, at a book this person uses
-        if (best && best.ev >= WATCH.min && best.ev <= WATCH.max && best.d <= WATCH.decimal) out.push(best);
+        if (best && !mine(best.book)) best = found.filter(function (x) { return x.k === best.k && mine(x.book); })[0];
+        if (best && best.ev >= best.minEv && best.ev <= WATCH.max && best.d <= WATCH.decimal) out.push(best);
       });
     });
     return out.sort(function (a, b) { return b.ev - a.ev; });
   }
-
-
+  function propPriceWatch() {
+    var out = [], age = snapshotAge();
+    if (age == null || !state.props || !state.props.games) return out;
+    games().forEach(function (g) {
+      if (COLLEGE[g.sport] || isSoccer(g.sport) || isUfc(g.sport) || started(g) || g.carried_snapshot || age > PROP_WATCH.age) return;
+      var players = propsFor(g) || {};
+      Object.keys(players).forEach(function (player) {
+        var row = players[player] || {}, stats = row.stats || {};
+        Object.keys(stats).forEach(function (stat) {
+          var m = stats[stat], rows = ((m && m.books) || []).map(function (q) {
+            if (pwSynthetic(q.book)) return null;
+            var do_ = americanToDecimal(q.over), du = americanToDecimal(q.under);
+            var sum = do_ && du ? 1 / do_ + 1 / du : 0;
+            if (!num(q.line) || sum < 1 || sum > PROP_WATCH.overround) return null;
+            return { q: q, line: Number(q.line), p: devigPower2Way(do_, du), w: pwBookWeight(q.book) };
+          }).filter(Boolean);
+          if (rows.length < PROP_WATCH.books + 1) return;
+          var found = [];
+          rows.forEach(function (r) {
+            var peers = rows.filter(function (x) { return x !== r && x.line === r.line; });
+            if (peers.length < PROP_WATCH.books) return;
+            var po = weightedLogitMean(peers);
+            [["over", po, r.q.over], ["under", 1 - po, r.q.under]].forEach(function (s) {
+              var d = americanToDecimal(s[2]), ev = s[1] * d - 1;
+              found.push({ sport: g.sport, event_id: g.event_id, matchup: g.away.abbr + " @ " + g.home.abbr, player: player, team: row.team || "", stat: stat, side: s[0], line: r.line, price: s[2], book: r.q.book, p: s[1], d: d, ev: ev, n: peers.length, m: m });
+            });
+          });
+          found.sort(function (x, y) { return y.ev - x.ev; });
+          var best = found[0];
+          if (best && !mine(best.book)) best = found.filter(function (x) { return x.side === best.side && mine(x.book); })[0];
+          if (best && best.ev >= PROP_WATCH.min && best.ev <= PROP_WATCH.max && best.d <= PROP_WATCH.decimal) out.push(best);
+        });
+      });
+    });
+    return out.sort(function (a, b) { return b.ev - a.ev; });
+  }
 
   function todayPicks() { return allSignals().filter(function (s) { return verdict(s).level === "pick"; }); }
 
@@ -2885,6 +3014,9 @@
         if (sport === "all" || b.sport === sport) out.push({ kind: z[1], strength: 3, start: b.start_utc, name: (b.market === "total" ? String(b.matchup || "").replace(" @ ", " at ") + " " : "") + pickName(b), price: b.price, book: b.book, at: b.flagged_at, line: b.line, market: b.market, close: b.close, status: b.status === "open" ? "" : b.status === "void" ? "V" : b.status, beat: b.beat_close, note: b.score || "" });
       }); });
     });
+    (((W.props || {}).latest) || []).forEach(function (b) { take(function () {
+      if (sport === "all" || b.sport === sport) out.push({ kind: "prop_gap", strength: 3, start: b.start_utc, name: b.player + " " + titleCase(b.side) + " " + lineFmt(b.line) + " " + statName(b.stat) + " (Prop price)", price: b.price, book: b.book, at: b.flagged_at, line: b.line, market: "prop", close: b.close, status: b.status === "open" ? "" : b.status === "void" ? "V" : b.status, beat: b.beat_close, note: num(b.result) ? "Finished with " + b.result : b.status === "void" ? "Didn't play" : "" });
+    }); });
     return out.sort(function (a, b) { return String(b.start).localeCompare(String(a.start)); });
   }
   function proofBlock(sport) {
@@ -2893,6 +3025,8 @@
     ["nba", "nhl"].forEach(function (k) { if (sport === "all" || sport === k) rows.push([sportLabel(k) + " props", (R.posted_record || {})[k] || zero]); });
     if (sport === "all" || sport === "nba") rows.push(["Early NBA totals", fromWatch(W.early)]);
     rows.push(["Better prices", fromWatch(sport === "all" ? W.all : (W.by_sport || {})[sport])]);
+    var wp = W.props || {};
+    if (wp.open || (wp.all && wp.all.graded)) rows.push(["Better prop prices", fromWatch(sport === "all" ? wp.all : (wp.by_sport || {})[sport])]);
     var t = rows.reduce(function (a, x) { Object.keys(zero).forEach(function (k) { a[k] += x[1][k] || 0; }); return a; }, Object.assign({}, zero)), n = t.w + t.l + t.p, risked = t.w + t.l;
     var html = '<section class="card proof"><div class="proof-main"><b>' + (!t.closed ? "–" : t.closed < 20 ? t.beat + " of " + t.closed : pct(t.beat / t.closed, 0)) + "</b><span>" + (t.closed ? t.closed < 20 ? "plays beat the closing line. Far too few to judge yet." : "of our plays beat the closing line (" + t.beat + " of " + t.closed + ")" : "of plays beating the closing line. None have closed yet.") + '</span></div><p class="muted small">The closing line is the last price before a game starts, and it\'s the hardest number to beat. Beating it well over half the time is the earliest sign of real skill.' + (t.closed < 200 ? " It takes a few hundred plays to know." : "") + "</p>" +
       '<table class="data record"><thead><tr><th></th><th>Record</th><th>Return</th><th>Beat close</th></tr></thead><tbody>' + rows.concat(rows.length > 1 ? [["All plays", t]] : []).map(function (x) {
@@ -2907,11 +3041,11 @@
     function row(n) { return by[n] = by[n] || { w: 0, l: 0, p: 0, units: 0, beat: 0, closed: 0 }; }
     list.forEach(function (x) {
       if (!x.status) { wait[x.strength] = (wait[x.strength] || 0) + 1; return; }
-      if (x.kind === "gap" || x.kind === "early" || !/^[WLP]$/.test(x.status)) return;      // those two are added below from their full record
+      if (x.kind === "gap" || x.kind === "early" || x.kind === "prop_gap" || !/^[WLP]$/.test(x.status)) return;      // those two are added below from their full record
       var r = row(x.strength), d = americanToDecimal(x.price) || 1; r[x.status.toLowerCase()]++; r.units += x.status === "W" ? d - 1 : x.status === "L" ? -1 : 0;
       if (x.beat === true || x.beat === false) { r.closed++; if (x.beat) r.beat++; }
     });
-    [sport === "all" ? W.all : (W.by_sport || {})[sport], sport === "all" || sport === "nba" ? W.early : null].forEach(function (x) {
+    [sport === "all" ? W.all : (W.by_sport || {})[sport], sport === "all" ? (W.props || {}).all : ((W.props || {}).by_sport || {})[sport], sport === "all" || sport === "nba" ? W.early : null].forEach(function (x) {
       if (!x) return; var r = row(3); r.w += x.w || 0; r.l += x.l || 0; r.p += x.p || 0; r.units += x.units || 0; r.beat += x.beat_close || 0; r.closed += x.close_n || 0;
     });
     var html = [5, 4, 3, 2, 1].concat(by[0] || wait[0] ? [0] : []).map(function (n) {

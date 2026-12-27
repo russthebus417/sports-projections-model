@@ -151,6 +151,99 @@ class PriceWatchTests(unittest.TestCase):
             self.assertEqual((td / "data" / "price_watch.json").read_text(), "{broken")
 
 
+
+    def test_v2_power_devig_overround_and_book_weights(self):
+        # 10.5% overround quote should be rejected by 1.09 cap
+        m = {
+            "market": "moneyline",
+            "side_labels": {"a": "AWY", "b": "HOM"},
+            "books": [
+                {"book": "DraftKings", "a": {"line": None, "price": -125}, "b": {"line": None, "price": -125}, "stale": False},
+                {"book": "Consensus", "a": {"line": None, "price": -110}, "b": {"line": None, "price": -110}, "stale": False},
+                {"book": "BetRivers", "a": {"line": None, "price": -108}, "b": {"line": None, "price": -112}, "stale": False},
+            ],
+        }
+        rs = pw.rows(m)
+        self.assertEqual([r[0] for r in rs], ["BetRivers"])
+        # Power devig on heavy favorite differs from naive multiplicative devig
+        pa_pow, pb_pow = pw.devig_power_2way(pw.dec(-300), pw.dec(240))
+        self.assertAlmostEqual(pa_pow + pb_pow, 1.0, places=9)
+        self.assertGreater(pa_pow, (1 / pw.dec(-300)) / (1 / pw.dec(-300) + 1 / pw.dec(240)))
+        # Weighted logit mean favors sharper DraftKings (1.5) over BetMGM (1.0)
+        p_w = pw.logit_mean([0.60, 0.50], [pw.book_weight_for("DraftKings"), pw.book_weight_for("BetMGM")])
+        self.assertGreater(p_w, pw.logit_mean([0.60, 0.50]))
+
+    def test_v2_half_point_comparison_conservative(self):
+        # 1.0-point gap is rejected; 0.5-point gap uses discrete sport distributions
+        self.assertIsNone(pw.shift_prob("nba", "spread", -3.5, 0.50, -4.5))
+        p_nba = pw.shift_prob("nba", "spread", -3.5, 0.50, -3.0)
+        self.assertIsNotNone(p_nba)
+        self.assertLess(p_nba, 0.50)
+        # NFL key number 3 moves probability more than a non-key half-point
+        p_nfl_key = abs(pw.shift_prob("nfl", "spread", 3.0, 0.50, 3.5) - 0.50)
+        p_nfl_mid = abs(pw.shift_prob("nfl", "spread", 5.0, 0.50, 5.5) - 0.50)
+        self.assertGreater(p_nfl_key, p_nfl_mid)
+        # Soccer is not interpolated (exact-line only)
+        self.assertIsNone(pw.shift_prob("soccer", "total", 2.5, 0.50, 2.0))
+
+    def test_v2_player_props_separate_record_and_versioning(self):
+        now = datetime(2026, 12, 27, 16, 0, tzinfo=timezone.utc)
+        start = "2026-12-27T23:00:00+00:00"
+        dash = {
+            "slate": [{
+                "sport": "nba", "event_id": "999", "start_utc": start,
+                "away": {"abbr": "BOS"}, "home": {"abbr": "NYK"},
+                "status": "STATUS_SCHEDULED", "markets": [], "snapshot_captured_at": now.isoformat(),
+            }],
+            "recent": [],
+        }
+        props_board = {
+            "generated_at": now.isoformat(),
+            "games": {
+                "nba:999": {
+                    "Jayson Tatum": {
+                        "team": "BOS",
+                        "stats": {
+                            "pts": {
+                                "line": 27.5, "p_over": 0.52, "n": 4,
+                                "books": [
+                                    {"book": "DraftKings", "line": 27.5, "over": -125, "under": 100},
+                                    {"book": "FanDuel", "line": 27.5, "over": -125, "under": 100},
+                                    {"book": "BetMGM", "line": 27.5, "over": -122, "under": -102},
+                                    {"book": "BetRivers", "line": 27.5, "over": -102, "under": -118},
+                                ],
+                            }
+                        },
+                    }
+                }
+            },
+        }
+        # Existing pw_v1 history must remain untouched
+        ledger = {
+            "bets": [{
+                "game": "nba:111", "sport": "nba", "matchup": "MIA @ BOS", "start_utc": "2026-12-25T19:30:00+00:00",
+                "flagged_at": "2026-12-25T16:53:44+00:00", "market": "moneyline", "side": "BOS", "k": "b",
+                "price": -180, "ev": 0.04, "line": None, "book": "BetMGM", "p": 0.67, "others": 3,
+                "status": "W", "close": {"line": None, "p": 0.66}, "score": "MIA 85, BOS 131",
+            }]
+        }
+        pw.update(ledger, dash, now, props_board=props_board, prop_results={})
+        self.assertEqual(len(ledger["bets"]), 1)
+        self.assertEqual(len(ledger["prop_bets"]), 1)
+        pb = ledger["prop_bets"][0]
+        self.assertEqual(pb["book"], "BetRivers")
+        self.assertEqual(pb["side"], "over")
+        self.assertEqual(pb["rule_version"], pw.RULE_VERSION)
+        # Grade prop bet from prop_results without affecting main-line record
+        prop_results = {"games": {"nba:999": {"final": {"Jayson Tatum": {"pts": 31}}}}}
+        pw.update(ledger, dash, now + timedelta(hours=10), props_board=None, prop_results=prop_results)
+        s = pw.summary(ledger)
+        self.assertEqual(s["all"]["graded"], 1)
+        self.assertEqual(s["by_version"]["pw_v1"]["graded"], 1)
+        self.assertEqual(s["props"]["all"]["graded"], 1)
+        self.assertEqual(s["props"]["all"]["w"], 1)
+
+
 if __name__ == "__main__":
     unittest.main()
 
