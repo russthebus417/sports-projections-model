@@ -63,7 +63,7 @@ def replay(d,through,return_state=False,code="MLS"):
             baseline=[base["home_win_prob"],base["draw_prob"],base["away_win_prob"]]
             hg,ag=int(r["home_score"]),int(r["away_score"])
             if min(h.gp,a.gp)>=MIN_GAMES and min(counts[hn],counts[an])>=MIN_GAMES:
-                rows.append({"season":season,"day":str(day),"actual":0 if hg>ag else 2 if hg<ag else 1,
+                rows.append({"game_id":r.get("game_id"),"season":season,"day":str(day),"actual":0 if hg>ag else 2 if hg<ag else 1,
                              "baseline":baseline,"goals":gp,"xg":xp,"tandem":[.5*p+.5*q for p,q in zip(gp,xp)]})
             changes.append((hn,an,hg,ag,lh,la,xlh,xla,r))
         # Completed matches only update after all predictions on that UTC calendar day.

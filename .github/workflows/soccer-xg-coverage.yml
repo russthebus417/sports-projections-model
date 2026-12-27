@@ -6,6 +6,7 @@ on:
       - 'model/research/asa_mls.py'
       - 'model/research/pitchapi_probe.py'
       - 'model/research/pitchapi_study.py'
+      - 'model/research/soccer_ratings.py'
       - 'model/tests/test_soccer_xg_coverage.py'
       - '.github/workflows/soccer-xg-coverage.yml'
 permissions:

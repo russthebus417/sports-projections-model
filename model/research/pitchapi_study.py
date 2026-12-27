@@ -1,6 +1,7 @@
 """Does PitchAPI's shot-level xG beat our live soccer model? Research only. Needs PITCHAPI_API_KEY; the key is never printed or saved."""
 from __future__ import annotations
 import argparse, json, math, os, threading, time
+from collections import Counter
 from concurrent.futures import ThreadPoolExecutor
 from datetime import date
 from pathlib import Path
@@ -40,17 +41,18 @@ def seasons(league, today):
 
 def team_xg(match, payload):
     """[home xG, away xG, extra time?] or None if any shot is missing its value. Own goals aren't chances."""
-    ids = [(match.get(s) or {}).get("id") for s in ("home_team", "away_team")]; total = dict.fromkeys(ids, 0.); seen, late = set(), False
+    ids = [(match.get(s) or {}).get("id") for s in ("home_team", "away_team")]; total = dict.fromkeys(ids, 0.); seen, late, shots, blank = set(), False, 0, 0
     if None in ids or ids[0] == ids[1]: return None
     for i, p in enumerate(payload.get("periods") or []):
         for s in p.get("shots") or []:
             if s.get("id") in seen: continue
             seen.add(s.get("id")); late |= i >= 2 or (s.get("minute") or 0) > 90 and not s.get("minute_added")
             if s.get("is_own_goal"): continue
-            v = s.get("expected_goals")
-            if s.get("team_id") not in total or isinstance(v, bool) or not isinstance(v, (int, float)) or not math.isfinite(v) or not 0 <= v <= 1: return None
+            v = s.get("expected_goals"); shots += 1
+            if s.get("team_id") not in total: return None
+            if isinstance(v, bool) or not isinstance(v, (int, float)) or not math.isfinite(v) or not 0 <= v <= 1: blank += 1; continue
             total[s["team_id"]] += v
-    return [round(total[ids[0]], 3), round(total[ids[1]], 3), late] if seen else None
+    return [round(total[ids[0]], 3), round(total[ids[1]], 3), late] if shots >= 5 and blank / shots <= .1 else None
 
 
 def frame(matches, xg, through):
@@ -58,7 +60,7 @@ def frame(matches, xg, through):
     for m in matches:
         h, a = (m.get(s) or {} for s in ("home_team", "away_team")); v = xg.get(m.get("id")); day = pd.to_datetime(m.get("time_utc"), utc=True, errors="coerce")
         if m.get("status") != "finished" or m.get("score_home") is None or m.get("score_away") is None or pd.isna(day) or day.date() > through or not h.get("id") or not a.get("id") or (v and v[2]): continue
-        rows.append(dict(game_id=m["id"], season_name=m["_season"], day=day.date(), home_team_id=h["id"], away_team_id=a["id"], home_score=int(m["score_home"]), away_score=int(m["score_away"]),
+        rows.append(dict(game_id=m["id"], season_name=m["_season"], day=day.date(), home_team_id=h["id"], away_team_id=a["id"], home_name=h.get("name") or "", away_name=a.get("name") or "", home_score=int(m["score_home"]), away_score=int(m["score_away"]),
                          home_team_xgoals=v[0] if v else np.nan, away_team_xgoals=v[1] if v else np.nan, xg_valid=bool(v)))
     d = pd.DataFrame(rows); return d.drop_duplicates("game_id").sort_values(["day", "game_id"]) if len(d) else d
 
@@ -71,7 +73,7 @@ def compare(rows, base, other, n=2000):
 
 
 def study(client, through, store):
-    out, every = {}, []
+    out, every, frames = {}, [], {}
     cats = array(client.get("/leagues"), "leagues"); print("Leagues:", [(c.get("name"), c.get("country_code")) for c in cats])
     for code in TARGETS:
         try:
@@ -85,19 +87,22 @@ def study(client, through, store):
             todo = [m for m in ms if m.get("status") == "finished" and m.get("id") and m["id"] not in store]
             def one(m):
                 try: return m["id"], team_xg(m, client.get(f"/matches/{m['id']}/shots"))
-                except (RuntimeError, requests.RequestException, KeyError, ValueError, TypeError): return m["id"], "failed"
+                except (RuntimeError, requests.RequestException, KeyError, ValueError, TypeError) as e: return m["id"], f"failed {str(e)[:40] if isinstance(e, RuntimeError) else type(e).__name__}"
             with ThreadPoolExecutor(8) as pool:
+                why = Counter()
                 for i, v in pool.map(one, todo):
-                    if v and v != "failed": store[i] = v
+                    if isinstance(v, list): store[i] = v
+                    else: why[v or "no usable xG"] += 1
+            print(code, "still missing", dict(why))
             d = frame(ms, store, through)
             if not len(d): out[code] = {"status": "no finished matches"}; continue
-            rows = replay(d, through, code=code); every += rows
+            frames[code] = d; rows = replay(d, through, code=code); every += rows
             cover = {str(s): {"finished": len(k), "with_xg": int(k["xg_valid"].sum())} for s, k in d.groupby("season_name")}
             out[code] = {"status": "tested", "coverage": cover, "latest": str(d["day"].max()), "models": probability_metrics(rows, KEYS), "xg_vs_live": compare(rows, "baseline", "xg"), "mix_vs_live": compare(rows, "baseline", "tandem")}
         except Exception as e: out[code] = {"status": "error", "kind": type(e).__name__}      # one league must not stop the others
         print(code, json.dumps(out[code]), flush=True)
     return {"source": "PitchAPI (https://pitchapi.dev)", "scope": "Each match forecast from earlier days only. Squared error, lower is better. No sportsbook comparison yet.", "through": str(through), "calls": client.calls, "leagues": out,
-            "all": probability_metrics(every, KEYS), "xg_vs_live": compare(every, "baseline", "xg"), "mix_vs_live": compare(every, "baseline", "tandem"), "xg_vs_goals": compare(every, "goals", "xg")}
+            "all": probability_metrics(every, KEYS), "xg_vs_live": compare(every, "baseline", "xg"), "mix_vs_live": compare(every, "baseline", "tandem"), "xg_vs_goals": compare(every, "goals", "xg"), "_frames": frames}
 
 
 def main():
@@ -105,7 +110,10 @@ def main():
     if not key: r = {"status": "not_tested", "reason": "Add the PITCHAPI_API_KEY repository secret first."}
     else:
         store = json.loads(STORE.read_text()) if STORE.exists() else {}
-        try: r = study(Client(key), date.today(), store)
+        try:
+            r = study(Client(key), date.today(), store); frames = r.pop("_frames")
+            from research import soccer_ratings
+            r["ratings"] = soccer_ratings.run(frames)
         finally: STORE.parent.mkdir(parents=True, exist_ok=True); STORE.write_text(json.dumps(store))
     a.output.parent.mkdir(parents=True, exist_ok=True); a.output.write_text(json.dumps(r, indent=2) + "\n"); print("RESULT", json.dumps({k: v for k, v in r.items() if k != "leagues"}))
 
