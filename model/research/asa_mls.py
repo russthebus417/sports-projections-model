@@ -42,9 +42,9 @@ def tidy(games,xgoals,through):
     # Regulation match model; exclude playoff ET and shootout outcomes.
     return j[~j.knockout_game.astype(bool)].sort_values(["day","game_id"]),coverage
 
-def replay(d,through,return_state=False):
+def replay(d,through,return_state=False,code="MLS"):
     from soccer import LEAGUES,project_match
-    lg=next(x for x in LEAGUES if x["code"]=="MLS")
+    lg=next(x for x in LEAGUES if x["code"]==code)
     goals=defaultdict(Club);xg=defaultdict(Club);counts=defaultdict(int);rows=[]
     previous=None
     for day,group in d.groupby("day",sort=True):

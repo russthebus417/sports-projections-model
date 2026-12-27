@@ -14,6 +14,8 @@ PitchAPI documents a perpetual free plan (no card; 15,000 calls/day, 600/minute,
 
 To enable: request a free key at https://pitchapi.dev/get-api-key then add a GitHub repository Actions secret called `PITCHAPI_API_KEY` (never put it into source code, site files, or logs). Run **Soccer xG coverage research** in Actions. The probe abstains without a key and uploads only coverage summary, not raw provider data. Verify terms and coverage before using it publicly or treating the shot maps as complete.
 
+**Full test (`pitchapi_study.py`).** With the key set, the same workflow also reads every finished match in the free plan's two seasons, adds up each team's xG (own goals left out), and replays each league day by day: the live model, opponent-adjusted goals, xG, and an even mix, always on the same matches. Team totals are kept in the Actions cache so later runs only fetch new matches. Nothing changes on the site from this test alone.
+
 Other candidates considered: StrikerAPI (500 monthly credits, xG endpoints are credit-metered), lagged XG Mind (30-day delay), open-matchday (0–6% paired current xG in earlier audit), Understat aggregated mirror (last timestamp Dec 2025, stale for 2026/27), ESPN summary (no xG in four sampled matches).
 
 No live model weights, publication gates or college basketball changes.
