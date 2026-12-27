@@ -6,6 +6,8 @@ on:
     paths:
       - '.github/workflows/free-projections.yml'
       - 'model/forecast_tracker.py'
+      - 'model/timing_review.py'
+      - 'model/tests/test_timing_review.py'
       - 'model/tests/test_forecast_tracker.py'
       - 'model/publication_qc.py'
       - 'model/tests/test_publication_qc.py'
@@ -103,6 +105,7 @@ jobs:
           python -m tests.test_college
           python -m tests.test_college_availability
           python -m tests.test_forecast_tracker
+          python -m tests.test_timing_review
           python -m tests.test_publication_qc
           python -m tests.test_football_challenger
           python -m tests.test_nba_challenger
@@ -194,6 +197,8 @@ jobs:
           (cd model && timeout 240 python props.py --dashboard "$RUNNER_TEMP/dashboard.json" --out "$dest/props.json" --results "$dest/prop_results.json") || echo "::warning::Player props did not update"
           python model/price_watch.py --dashboard "$RUNNER_TEMP/dashboard.json" --data-dir "$dest" --props "$dest/props.json" --prop-results "$dest/prop_results.json" --outbox "$RUNNER_TEMP/alerts.json" || echo "::warning::Price watch did not update"
           python model/forecast_tracker.py --dashboard "$RUNNER_TEMP/dashboard.json" --ledger "$dest/forecast_tracker.json" || echo "::warning::Forecast tracker did not update"
+          python model/timing_review.py --dashboard "$RUNNER_TEMP/dashboard.json" --ledger "$dest/timing_review.json" --summary "$RUNNER_TEMP/timing-review.md" || echo "::warning::Timing research did not update"
+          if [ -f "$RUNNER_TEMP/timing-review.md" ]; then cat "$RUNNER_TEMP/timing-review.md" >> "$GITHUB_STEP_SUMMARY"; fi
           (cd model && timeout 90 python line_insights.py --dashboard "$RUNNER_TEMP/dashboard.json" --data-dir "$dest" --props "$dest/props.json") || echo "::warning::Line insights did not update"
           cp "$RUNNER_TEMP/dashboard.json" "$dest/dashboard.json"
           (cd model && timeout 90 python team_stats.py --out "$dest/teams.json") || echo "::warning::Team stats did not update"
@@ -212,7 +217,7 @@ jobs:
           else
             timeout 15 python model/pregame_archive.py --dashboard "$dest/dashboard.json" --previous "$RUNNER_TEMP/previous-dashboard.json" --out-dir "$dest/pregame_analysis" || echo "::warning::Pregame analysis did not update"
           fi
-          git -C "$dest" add -A -- dashboard.json $(cd "$dest" && ls -d college.json college_ahead.json ufc.json soccer.json soccer_xg.json line_insights.json line_insights_state.json college_availability_results.json forecast_tracker.json football_challenger.json nba_challenger.json ice_diamond_challenger.json weight_challenger.json price_watch.json prices props.json prop_results.json pregame_analysis teams.json teams 2>/dev/null || true)
+          git -C "$dest" add -A -- dashboard.json $(cd "$dest" && ls -d college.json college_ahead.json ufc.json soccer.json soccer_xg.json line_insights.json line_insights_state.json college_availability_results.json forecast_tracker.json timing_review.json football_challenger.json nba_challenger.json ice_diamond_challenger.json weight_challenger.json price_watch.json prices props.json prop_results.json pregame_analysis teams.json teams 2>/dev/null || true)
           if ! git -C "$dest" diff --cached --quiet; then
             git -C "$dest" commit -m "Update automated projection snapshot"
             git -C "$dest" push origin HEAD:refs/heads/model-data
