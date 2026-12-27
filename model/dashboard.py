@@ -474,6 +474,10 @@ def build_card(con, g: dict, snap: dict | None, downgrade: bool, results: dict) 
     card["injury_report"] = _injury_report(ctx)
     card["context_chips"] = _chips(sport, ctx, lines_raw, proj)
     card["drivers"] = [str(n) for n in (proj.get("notes") or [])][:8]
+    if sport == "nfl":
+        card["football_inputs"] = (proj.get("adjustments") or {}).get("football_research")
+        card["football_venue"] = {"name": gj.get("venue_name"), "indoor": gj.get("venue_indoor"), "neutral": gj.get("neutral_site")}
+
     sp = [ln.get("spread_home") for ln in lines_raw if ln.get("spread_home") is not None]
     so = [ln.get("open_spread_home") for ln in lines_raw if ln.get("open_spread_home") is not None]
     tt = [ln.get("total") for ln in lines_raw if ln.get("total") is not None]
