@@ -96,7 +96,7 @@ def estimate_nba_player_impact(row: dict[str, Any]) -> float:
 
 
 class NBAEngine(ProjectionEngine):
-    name = "nba_netrtg_v2"
+    name = "nba_netrtg_v2_altitude"
 
     def __init__(self, season: str | None = None, adjustments=None):
         super().__init__("nba", adjustments)
@@ -451,11 +451,8 @@ class NBAEngine(ProjectionEngine):
 
         # HFA + altitude
         hfa = 0.0 if game.neutral_site else config.SPORTS["nba"].home_adv_pts
-        if not game.neutral_site:
-            if h_ab == "DEN":
-                hfa += 0.8
-            elif h_ab == "UTA":
-                hfa += 0.5
+        altitude = nba_lineup.altitude_bonus(h_ab, game.neutral_site)
+        hfa += altitude
         h_pts += 0.5 * hfa
         a_pts -= 0.5 * hfa
 
@@ -485,7 +482,7 @@ class NBAEngine(ProjectionEngine):
         try:
             hv, h_det, h_notes = self._lineup_view(game.home.abbr, ctx.injuries.get(game.home.abbr, []), gdate.isoformat())
             av, a_det, a_notes = self._lineup_view(game.away.abbr, ctx.injuries.get(game.away.abbr, []), gdate.isoformat())
-            proj_margin = nba_lineup.margin(hv, av, h_rest, a_rest, game.neutral_site)
+            proj_margin = nba_lineup.margin(hv, av, h_rest, a_rest, game.neutral_site, home_abbr=h_ab)
             h_pts, a_pts = (proj_total + proj_margin) / 2.0, (proj_total - proj_margin) / 2.0
             method = "lineup"
         except Exception as e:  # the older method still gives a usable number, but say so
@@ -543,6 +540,7 @@ class NBAEngine(ProjectionEngine):
                     "proj_pace": round(game_pace, 1),
                 },
                 "hfa": hfa,
+                "altitude_bonus": altitude,
                 "rest": {game.home.abbr: h_rest, game.away.abbr: a_rest},
                 "injuries": {
                     game.home.abbr: {"penalty_pts": h_inj, "flags": h_notes, "players": h_det},

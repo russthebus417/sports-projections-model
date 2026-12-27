@@ -18,6 +18,7 @@ import config
 from data import advanced, nhl as nhl_api
 from data.types import Game
 from models.adjustments import injury_miss_prob
+from models.ice_diamond_context import confirmed_goalie, special_teams
 from models.base import GameContext, Projection, ProjectionEngine
 from models.distributions import load_quant_defaults, nhl_game_distribution, shrinkage, total_shift
 
@@ -96,6 +97,8 @@ class NHLEngine(ProjectionEngine):
                 "xgf60": s_xgf, "xga60": s_xga,
                 "pp_xgf60": pp_rate, "pk_xga60": pk_rate,
                 "finishing": fin_bonus, "games": gp,
+                "pp_minutes": (p_min + 15*6.6)/(gp+15) if t in pp.index else None,
+                "pk_minutes": (k_m + 15*6.6)/(gp+15) if t in pk.index else None,
             }
 
         self._team_ratings = {"teams": teams, "lg_xgf60": lg_xgf60, "lg_pp": lg_pp, "lg_pk": lg_pk}
@@ -229,6 +232,14 @@ class NHLEngine(ProjectionEngine):
         mu_h = max(1.0, mu_h + shift)
         mu_a = max(1.0, mu_a + shift)
         dist = nhl_game_distribution(mu_h, mu_a)
+        research = {}
+        try:
+            if game.start_utc and datetime.now(timezone.utc) < game.start_utc:
+                h_conf = confirmed_goalie(df_map.get(h_mp), self._load_goalies().get(h_mp, []), hg)
+                a_conf = confirmed_goalie(df_map.get(a_mp), self._load_goalies().get(a_mp, []), ag)
+                research = {"home_goalie": h_conf, "away_goalie": a_conf, "special_teams": special_teams(hr, ar, lg_5, lg_pp, lg_pk)}
+        except Exception:
+            research = {}
         notes = [
             f"G: {game.home.abbr} {hg['name']} ({hg['status']}, GSAx60={hg['gsax60']:+.2f})",
             f"G: {game.away.abbr} {ag['name']} ({ag['status']}, GSAx60={ag['gsax60']:+.2f})",
@@ -253,6 +264,7 @@ class NHLEngine(ProjectionEngine):
                     game.home.abbr: {"xgf60": round(hr["xgf60"], 2), "xga60": round(hr["xga60"], 2)},
                     game.away.abbr: {"xgf60": round(ar["xgf60"], 2), "xga60": round(ar["xga60"], 2)},
                 },
+                "nhl_research": research,
                 "goalies": {game.home.abbr: hg, game.away.abbr: ag},
                 "b2b": {game.home.abbr: h_b2b, game.away.abbr: a_b2b},
                 "hfa": hfa,
