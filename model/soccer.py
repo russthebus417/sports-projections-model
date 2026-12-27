@@ -22,7 +22,9 @@ import urllib.request
 from zoneinfo import ZoneInfo
 
 import dashboard
+import how
 import pregame
+import soccer_xg
 def american_to_prob(price: float) -> float | None:
     if not finite(price) or price == 0:
         return None
@@ -579,8 +581,8 @@ def score_matrix(lam_h: float, lam_a: float, rho: float = DC_RHO) -> list[list[f
     return [[p / z for p in row] for row in grid]
 
 
-def project_match(away: dict, home: dict, league: dict) -> dict:
-    """Compute Dixon-Coles score expectations from actual goals and standings, not shot-based xG."""
+def project_match(away: dict, home: dict, league: dict, rated: dict | None = None) -> dict:
+    """Score chances from soccer_xg.py's expected goals (rated) when we have them, or else from goals and standings."""
     base_h = float(league["home_xg"])
     base_a = float(league["away_xg"])
     lg_avg = (base_h + base_a) / 2.0
@@ -603,6 +605,8 @@ def project_match(away: dict, home: dict, league: dict) -> dict:
     lam_h = max(0.35, min(3.80, base_h * att_h * def_a * math.sqrt(form_h / form_a)))
     lam_a = max(0.25, min(3.40, base_a * att_a * def_h * math.sqrt(form_a / form_h)))
 
+    if rated:
+        lam_h, lam_a = rated["home"], rated["away"]
     grid = score_matrix(lam_h, lam_a)
     p_home = sum(grid[i][j] for i in range(MAX_GOALS + 1) for j in range(MAX_GOALS + 1) if i > j)
     p_draw = sum(grid[i][i] for i in range(MAX_GOALS + 1))
@@ -624,7 +628,7 @@ def project_match(away: dict, home: dict, league: dict) -> dict:
         else (f"{away['name']} ({r_away * 100:.0f}%)" if r_away >= r_draw else f"Draw ({r_draw * 100:.0f}%)")
     )
     drivers = [
-        f"Dixon-Coles goals-based model projects {away['short_name']} {exp_a:.2f} – {home['short_name']} {exp_h:.2f} ({exp_tot:.2f} total goals).",
+        f"{'Our chances and goals rating' if rated else 'Dixon-Coles goals-based model'} projects {away['short_name']} {exp_a:.2f} – {home['short_name']} {exp_h:.2f} ({exp_tot:.2f} total goals).",
         f"3-way win chances: {away['abbr']} {r_away * 100:.0f}% · Draw {r_draw * 100:.0f}% · {home['abbr']} {r_home * 100:.0f}% (lean: {fav_label}).",
     ]
     if home.get("gp") and away.get("gp"):
@@ -643,6 +647,7 @@ def project_match(away: dict, home: dict, league: dict) -> dict:
         "away_win_prob": r_away,
         "grid": grid,
         "drivers": drivers,
+        "how": how.finish([("chances", exp_margin - rated["home_edge"]), ("home", rated["home_edge"])], exp_margin) if rated else None,
     }
 
 
@@ -926,11 +931,16 @@ def build_markets(quotes: list[dict], away_abbr: str, home_abbr: str, proj: dict
     return markets
 
 
-def build_card(match: dict, quotes: list[dict], now: datetime) -> dict:
+def build_card(match: dict, quotes: list[dict], now: datetime, ratings: soccer_xg.Ratings | None = None) -> dict:
     """Build a dashboard-compatible Soccer fixture card."""
     league = LEAGUE_BY_SLUG[match["league"]]
     away, home = match["away"], match["home"]
-    proj = project_match(away, home, league)
+    try:
+        rated = ratings.expect(league["code"], home, away) if ratings else None
+    except Exception as e:      # the standings model still works
+        print(f"WARNING: soccer ratings failed for {away['name']} at {home['name']}: {e!r}")
+        rated = None
+    proj = project_match(away, home, league, rated)
     mkts = build_markets(quotes, away["abbr"], home["abbr"], proj)
     has_odds = any(bool(m.get("books")) for m in mkts)
     dq = "good" if has_odds else "missing_odds"
@@ -958,7 +968,8 @@ def build_card(match: dict, quotes: list[dict], now: datetime) -> dict:
         "event_id": match["event_id"],
         "snapshot_id": f"soccer_{match['event_id']}_{int(now.timestamp())}",
         "snapshot_captured_at": now.isoformat(timespec="seconds"),
-        "model_version": MODEL_VERSION,
+        "model_version": soccer_xg.VERSION if rated else MODEL_VERSION,
+        **({"how": proj["how"]} if proj["how"] else {}),
         "total_probability_order": "over_under",
         "away": _side_obj(away),
         "home": _side_obj(home),
@@ -1160,7 +1171,7 @@ def merge(dash: dict, slate_cards: list[dict], recent_cards: list[dict], upcomin
     return dash
 
 
-def run_update(dash: dict, state: dict, today: date, now: datetime) -> tuple[dict, dict]:
+def run_update(dash: dict, state: dict, today: date, now: datetime, ratings: soccer_xg.Ratings | None = None) -> tuple[dict, dict]:
     """Fetch all 7 major soccer leagues, attach multi-book odds, project, and merge."""
     standings_by_league = fetch_all_standings()
 
@@ -1201,7 +1212,7 @@ def run_update(dash: dict, state: dict, today: date, now: datetime) -> tuple[dic
         an_pool = an_by_date.get(et_day, []) + an_by_date.get(et_day + timedelta(days=1), [])
         an_quotes = match_action_odds(m, an_pool, now) if an_pool else []
         quotes = an_quotes + list(m.get("espn_odds") or [])
-        return build_card(m, quotes, now)
+        return build_card(m, quotes, now, ratings)
 
     slate_cards = [_build_with_odds(m) for m in slate_matches]
     recent_cards = [build_card(m, list(m.get("espn_odds") or []), now) for m in recent_matches]
@@ -1253,7 +1264,21 @@ def main(argv=None) -> None:
         print(f"Soccer club pages written: {len(summary_list)} clubs")
         return
 
-    dash, new_state = run_update(dash, state, today, now)
+    ratings = None
+    try:
+        store_path = args.data_dir / "soccer_xg.json"
+        store = soccer_xg.load(store_path)
+        key = os.environ.get("PITCHAPI_API_KEY", "").strip()
+        if key and not _offline():
+            added = soccer_xg.refresh(store, key)
+            soccer_xg.save(store, store_path)
+            print(f"Soccer xG: {added} new matches")
+        ratings = soccer_xg.Ratings(store, today)
+    except Exception as e:      # the standings model still works
+        print(f"WARNING: soccer is using standings only: {type(e).__name__}")
+    dash, new_state = run_update(dash, state, today, now, ratings)
+    rated = sum(c.get("model_version") == soccer_xg.VERSION for c in new_state["cards"])
+    print(f"Soccer ratings used for {rated} of {len(new_state['cards'])} matches")
     write_json(state_path, new_state)
     write_json(args.dashboard, dash)
     leagues_seen = sorted({(c.get("soccer") or {}).get("league_code", "") for c in new_state["cards"] + new_state["recent"] if (c.get("soccer") or {}).get("league_code")})

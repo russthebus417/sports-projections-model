@@ -115,6 +115,7 @@ jobs:
           python -m tests.test_clv_gate
           python -m tests.test_how
           python -m tests.test_college_hoops
+          python -m tests.test_soccer_xg
           python -m tests.test_line_insights
       - name: Test mixed-sport UI probability and filter regressions
         run: |
@@ -164,6 +165,7 @@ jobs:
       - name: Publish validated dashboard to the data-only branch
         shell: bash
         env:
+          SOCCER_XG_KEY: ${{ secrets.PITCHAPI_API_KEY }}
           ALERTS_ON: ${{ secrets.NTFY_TOPIC != '' }}
         run: |
           set -euo pipefail
@@ -180,7 +182,7 @@ jobs:
           # Optional extra: a failure here must not block fresh projections or touch the saved record.
           (cd model && timeout 300 python college.py --dashboard "$RUNNER_TEMP/dashboard.json" --data-dir "$dest") || echo "::warning::College games did not update"
           (cd model && timeout 180 python ufc.py --dashboard "$RUNNER_TEMP/dashboard.json" --data-dir "$dest") || echo "::warning::UFC fights did not update"
-          (cd model && timeout 180 python soccer.py --dashboard "$RUNNER_TEMP/dashboard.json" --data-dir "$dest") || echo "::warning::Soccer matches did not update"
+          (cd model && PITCHAPI_API_KEY="$SOCCER_XG_KEY" timeout 240 python soccer.py --dashboard "$RUNNER_TEMP/dashboard.json" --data-dir "$dest") || echo "::warning::Soccer matches did not update"
           python model/publication_qc.py --dashboard "$RUNNER_TEMP/dashboard.json"
           (cd model && timeout 100 python football_challenger.py --dashboard "$RUNNER_TEMP/dashboard.json" --ledger "$dest/football_challenger.json") || echo "::warning::Football research challenger did not update"
           python model/weight_challenger.py --dashboard "$RUNNER_TEMP/dashboard.json" --ledger "$dest/weight_challenger.json" --historical data/nfl_weight_audit.json --park-historical data/mlb_park_audit.json || echo "::warning::Weight research did not update"
@@ -197,7 +199,7 @@ jobs:
           (cd model && timeout 120 python college.py --teams --dashboard "$dest/dashboard.json" --data-dir "$dest") || echo "::warning::College team pages did not update"
           (cd model && timeout 120 python ufc.py --teams --dashboard "$dest/dashboard.json" --data-dir "$dest") || echo "::warning::UFC fighter pages did not update"
           (cd model && timeout 120 python soccer.py --teams --dashboard "$dest/dashboard.json" --data-dir "$dest") || echo "::warning::Soccer club pages did not update"
-          git -C "$dest" add -A -- dashboard.json $(cd "$dest" && ls -d college.json ufc.json soccer.json line_insights.json line_insights_state.json college_availability_results.json forecast_tracker.json football_challenger.json nba_challenger.json ice_diamond_challenger.json weight_challenger.json price_watch.json prices props.json prop_results.json teams.json teams 2>/dev/null || true)
+          git -C "$dest" add -A -- dashboard.json $(cd "$dest" && ls -d college.json ufc.json soccer.json soccer_xg.json line_insights.json line_insights_state.json college_availability_results.json forecast_tracker.json football_challenger.json nba_challenger.json ice_diamond_challenger.json weight_challenger.json price_watch.json prices props.json prop_results.json teams.json teams 2>/dev/null || true)
           if ! git -C "$dest" diff --cached --quiet; then
             git -C "$dest" commit -m "Update automated projection snapshot"
             git -C "$dest" push origin HEAD:refs/heads/model-data

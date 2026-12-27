@@ -276,3 +276,8 @@ test("a game page has no test tables or model jargon", () => {
   assert.match(html, /Projected score/); assert.match(html, /How we got our number/); assert.match(html, /Kickoff weather at A &lt;Field&gt;: 81°F, 7 mph wind\./);
   assert.doesNotMatch(html, /[Cc]alibrated|15% blend|Challenger|Elo|Internal model|research/);
 });
+
+test("soccer shows how we got our number in goals", () => {
+  const { t } = loadApp(), g = { sport: "soccer", home: { abbr: "MAN" }, away: { abbr: "NFO" }, proj: { margin_home: 0.53 }, markets: [{ market: "spread", consensus: { line: -0.5 } }], how: { margin_home: 0.53, pieces: [["home", 0.41], ["chances", 0.12]], notes: {} } };
+  const html = t.howBlock(g); assert.match(html, /how many goals/); assert.match(html, /Chances and goals/); assert.match(html, /MAN by 0\.53/); assert.match(html, /MAN by 0\.5</);
+});
