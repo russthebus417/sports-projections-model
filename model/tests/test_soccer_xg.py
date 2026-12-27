@@ -34,7 +34,14 @@ class SoccerXGTest(unittest.TestCase):
     def test_card_adds_up_and_falls_back(self):
         now = datetime(2026, 12, 27, 12, tzinfo=timezone.utc); m = {"league": "eng.1", "event_id": "1", "away": FOREST, "home": UNITED, "start": now + timedelta(hours=5), "status": "Scheduled", "result": None, "venue": "", "broadcast": "", "completed": False, "state": "pre"}
         c = soccer.build_card(m, [], now, X.Ratings(X.load(None), TODAY)); self.assertEqual(c["model_version"], X.VERSION); self.assertAlmostEqual(sum(v for _, v in c["how"]["pieces"]), c["proj"]["margin_home"], 2); self.assertAlmostEqual(sum(c["proj"][k] for k in ("home_win_prob", "draw_prob", "away_win_prob")), 1)
-        old = soccer.build_card(m, [], now); self.assertEqual(old["model_version"], soccer.MODEL_VERSION); self.assertNotIn("how", old)
+        old = soccer.build_card(m, [], now); self.assertEqual(old["model_version"], soccer.MODEL_VERSION)
+        for x in (c, old): t = x["how"]["total"]; self.assertAlmostEqual(t["start"] + sum(v for _, v in t["pieces"]), x["proj"]["total"], 2); self.assertAlmostEqual(sum(v for _, v in x["how"]["pieces"]), x["proj"]["margin_home"], 2); self.assertLess(abs(dict(t["pieces"]).get("other", 0)), .1)
+
+    def test_reasons_are_split_and_add_up(self):
+        r = X.Ratings(X.load(None), TODAY); e = r.expect("EPL", UNITED, FOREST); z = r.reasons("EPL", UNITED, FOREST); w = dict(z["margin"]); self.assertEqual(set(w), {f"{k}_{s}" for k in ("attack", "defense", "finishing", "saves") for s in ("home", "away")} | {"home", "other"}); self.assertAlmostEqual(sum(w.values()), e["home"] - e["away"], 6); self.assertAlmostEqual(z["start"] + sum(v for _, v in z["total"]), e["home"] + e["away"], 6)
+        self.assertGreater(w["home"], 0); self.assertLess(abs(w["other"]), .01); f, ix, _ = r._league("EPL"); i = ix[r.club("EPL", UNITED)]; self.assertGreater(w["attack_home"] * f.chances.attack[i], 0)      # a better attack than average helps its own side
+        now = datetime(2026, 12, 27, 12, tzinfo=timezone.utc); m = {"league": "eng.1", "event_id": "1", "away": FOREST, "home": UNITED, "start": now + timedelta(hours=5), "status": "Scheduled", "result": None, "venue": "", "broadcast": "", "completed": False, "state": "pre"}
+        c = soccer.build_card(m, [], now, r); self.assertRegex(c["how"]["notes"]["attack_home"]["text"], r"^Makes \d\.\d\d expected goals a match, #\d+ of 20\.$"); print(c["how"])
 
     def test_refresh_adds_only_new_matches_and_never_keeps_the_key(self):
         s = X.load(None); lg = s["leagues"]["EPL"]; h, a = s["clubs"]["360"], s["clubs"]["393"]; seen = next(iter(lg["matches"])); calls = []

@@ -14,6 +14,8 @@ from datetime import datetime, timedelta, timezone
 from zoneinfo import ZoneInfo
 from typing import Any
 
+import math
+
 import config
 from data import advanced, nhl as nhl_api
 from data.types import Game
@@ -101,6 +103,8 @@ class NHLEngine(ProjectionEngine):
                 "xgf60": s_xgf, "xga60": s_xga,
                 "pp_xgf60": pp_rate, "pk_xga60": pk_rate,
                 "finishing": fin_bonus, "games": gp,
+                "danger_for": float(r.get("highDangerShotsFor") or math.nan) / gp, "danger_against": float(r.get("highDangerShotsAgainst") or math.nan) / gp,
+                "real_pp": t in pp.index, "real_pk": t in pk.index,
                 "pp_minutes": (p_min + 15*6.6)/(gp+15) if t in pp.index else None,
                 "pk_minutes": (k_m + 15*6.6)/(gp+15) if t in pk.index else None,
             }
@@ -160,6 +164,35 @@ class NHLEngine(ProjectionEngine):
         if date_str not in self._df_goalies_cache:
             self._df_goalies_cache[date_str] = nhl_api.dailyfaceoff_starting_goalies(date_str)
         return self._df_goalies_cache[date_str]
+
+    @staticmethod
+    def _matchup(teams: dict, home: str, away: str, hg: dict, ag: dict) -> dict | None:
+        import matchup
+        try:
+            c = lambda k: matchup.column(teams, k); m = matchup.build(home, away, [("Scoring chances, 5 on 5", c("xgf60"), c("xga60")), ("Dangerous shots, 5 on 5", c("danger_for"), c("danger_against")), ("Power play against penalty kill", {t: r["pp_xgf60"] for t, r in teams.items() if r["real_pp"]}, {t: r["pk_xga60"] for t, r in teams.items() if r["real_pk"]})],
+                              [("Expected goals an hour, 5 on 5", c("xgf60"), True, lambda v: f"{v:.2f}"), ("Allowed an hour, 5 on 5", c("xga60"), False, lambda v: f"{v:.2f}"), ("Dangerous shots a game", c("danger_for"), True, lambda v: f"{v:.1f}")], "Chances are rated by how often shots like them go in.")
+            if m and "league_avg" not in (hg["name"], ag["name"]): m["more"].insert(0, ["Goalie: goals saved above expected, per game", f"{ag['name']} {ag['gsax60']:+.2f}", None, f"{hg['name']} {hg['gsax60']:+.2f}", None])
+            return m
+        except Exception as e:      # an extra, never a reason to lose the projection
+            print(f"NHL matchup skipped: {type(e).__name__}"); return None
+
+    @staticmethod
+    def _how(tr: dict, home: str, away: str, hg: dict, ag: dict, h_b2b: bool, a_b2b: bool, hfa: float) -> dict:
+        """The steps in project_raw, one team and one skill at a time, in goals."""
+        import how
+        T, lg, pp, pk = tr["teams"], tr["lg_xgf60"], tr["lg_pp"], tr["lg_pk"]; margin, total, notes = [("home", hfa)], [], {}
+        for s, sign, t, g, tired in (("home", 1, home, hg, h_b2b), ("away", -1, away, ag, a_b2b)):
+            x = T[t]; c = lambda k, real=None: {n: r[k] for n, r in T.items() if real is None or r.get(real)}
+            made = [("attack", (x["xgf60"] - lg) * .86), ("powerplay", (x["pp_xgf60"] - pp) * .11), ("finishing", x["finishing"])]
+            allowed = [("defense", (x["xga60"] - lg) * .86), ("penaltykill", (x["pk_xga60"] - pk) * .11), ("goalie", -.85 * g["gsax60"])]
+            margin += [(f"{k}_{s}", sign * v) for k, v in made] + [(f"{k}_{s}", -sign * v) for k, v in allowed]; total += [(f"{k}_{s}", v) for k, v in made + allowed]
+            if tired: margin.append((f"tired_{s}", -.12 if s == "home" else .25))
+            goalie = "goalie not known yet, so an average one" if g["name"] == "league_avg" else f"{g['name']}{'' if g['status'] == 'confirmed' else ' (expected)' if g['status'] == 'expected' else ' (not confirmed)'}, {abs(g['gsax60']):.2f} goals a game {'better' if g['gsax60'] >= 0 else 'worse'} than average"
+            notes.update({f"attack_{s}": how.said(f"makes {x['xgf60']:.2f} expected goals an hour at even strength", how.place(c("xgf60"), t)), f"defense_{s}": how.said(f"allows {x['xga60']:.2f} expected goals an hour at even strength", how.place(c("xga60"), t, False)),
+                          f"powerplay_{s}": how.said("power play chances", how.place(c("pp_xgf60", "real_pp"), t)), f"penaltykill_{s}": how.said("chances allowed short-handed", how.place(c("pk_xga60", "real_pk"), t, False)),
+                          f"finishing_{s}": how.said("goals scored against what their chances were worth", how.place(c("finishing"), t)), f"goalie_{s}": how.said(goalie), f"tired_{s}": how.said("played last night")})
+        level = 0.5 * (2 * lg * .86 + 2 * pp * .11); shift = total_shift("nhl", nhl_game_distribution(level, level)["mean_total"])
+        return {"pieces": margin, "notes": notes, "total": {"start": nhl_game_distribution(level + shift, level + shift)["mean_total"], "pieces": total}}
 
     def _select_goalie(self, team_mp: str, inj_list: list[dict], is_b2b: bool,
                        df_info: dict | None = None) -> dict:
@@ -285,9 +318,11 @@ class NHLEngine(ProjectionEngine):
                     research["recent_form"]={"home":hf,"away":af,**distribution_effect(*changes)}
             except Exception:
                 pass
-        tired = (-.12 if h_b2b else 0) + (.25 if a_b2b else 0)
-        how_goals = {"pieces": [("shots", h_5v5 - a_5v5), ("special", h_st - a_st), ("finishing", hr["finishing"] - ar["finishing"]), ("goalie", .85 * (hg["gsax60"] - ag["gsax60"])), ("home", hfa), ("rest", tired)],
-                     "notes": {"goalie": {"home": [hg["name"]], "away": [ag["name"]]}, "rest": {"home": ["back-to-back"] if h_b2b else [], "away": ["back-to-back"] if a_b2b else []}}}
+        how_goals = None
+        try:      # an explanation must never cost us the projection
+            how_goals = self._how(tr, h_mp, a_mp, hg, ag, h_b2b, a_b2b, hfa)
+        except Exception as e:
+            print(f"NHL breakdown skipped: {type(e).__name__}")
         notes = [
             f"G: {game.home.abbr} {hg['name']} ({hg['status']}, GSAx60={hg['gsax60']:+.2f})",
             f"G: {game.away.abbr} {ag['name']} ({ag['status']}, GSAx60={ag['gsax60']:+.2f})",
@@ -314,6 +349,7 @@ class NHLEngine(ProjectionEngine):
                 },
                 "nhl_research": research,
                 "how": how_goals,
+                "matchup": self._matchup(tr["teams"], h_mp, a_mp, hg, ag),
                 "goalies": {game.home.abbr: hg, game.away.abbr: ag},
                 "b2b": {game.home.abbr: h_b2b, game.away.abbr: a_b2b},
                 "hfa": hfa,

@@ -498,8 +498,17 @@ def build_card(con, g: dict, snap: dict | None, downgrade: bool, results: dict) 
             **{k: {p: (ensemble.get(k) or {}).get(p) for p in ("weights", "temperature", "mode")} for k in ("ml", "total")},
             "fallback_weights_used": ensemble.get("fallback_weights_used", False),
         }
-    if adj.get("how_final") and isinstance(proj.get("proj_margin_home"), (int, float)):
-        card["how"] = how.settle(adj["how_final"], proj["proj_margin_home"])
+    if adj.get("matchup"):
+        card["matchup"] = adj["matchup"]
+    if (adj.get("how_final") or adj.get("how")) and isinstance(proj.get("proj_margin_home"), (int, float)):
+        try:      # an explanation must never cost us the card
+            mine = adj.get("how_final")
+            if not mine:      # too few games for Elo, so our own model stands alone
+                mine = how.finish(adj["how"]["pieces"], proj["proj_margin_home"], adj["how"].get("notes")); t = adj["how"].get("total")
+                if t: mine["total"] = how.finish_total(t["start"], t["pieces"], proj["proj_total"])
+            card["how"] = how.settle(mine, proj["proj_margin_home"], proj.get("proj_total"))
+        except Exception as e:
+            print(f"WARNING: no breakdown: {e!r}")
     if sport == "nfl":
         card["football_inputs"] = (proj.get("adjustments") or {}).get("football_research")
         card["football_venue"] = {"name": gj.get("venue_name"), "indoor": gj.get("venue_indoor"), "neutral": gj.get("neutral_site")}

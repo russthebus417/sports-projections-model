@@ -33,7 +33,8 @@ def fit(h, a, yh, ya, w, n, ridge, prior_home=.2):
     X = np.zeros((2 * m, 2 * n + 2)); X[i, h] = 1; X[i, n + a] = -1; X[i, -1] = 1; X[m + i, a] = 1; X[m + i, n + h] = -1; X[:, -2] = 1; y, W = np.r_[yh, ya], np.r_[w, w]; pen = np.full(2 * n + 2, ridge); pen[-2] = .01; pen[-1] = 10.
     for _ in range(6):
         mu = np.exp(np.clip(X @ x, -3, 2)); x = x + np.linalg.solve((X * (W * mu)[:, None]).T @ X + np.diag(pen), X.T @ (W * (y - mu)) - pen * (x - x0))
-    return lambda p, q, home=1.: (np.exp(x[-2] + home * x[-1] + x[p] - x[n + q]), np.exp(x[-2] + x[q] - x[n + p]))
+    f = lambda p, q, home=1.: (np.exp(x[-2] + home * x[-1] + x[p] - x[n + q]), np.exp(x[-2] + x[q] - x[n + p]))
+    f.attack, f.defence, f.level, f.home = x[:n], x[n:2 * n], float(x[-2]), float(x[-1]); return f
 
 
 def team_xg(match, payload):
@@ -120,12 +121,46 @@ class Ratings:
             else:
                 ix = {t: i for i, t in enumerate(sorted({m[1] for m in rows} | {m[2] for m in rows}))}; h, a = (np.array([ix[m[k]] for m in rows]) for k in (1, 2)); y = [np.array([m[g] if m[x] is None else MIX * m[x] + (1 - MIX) * m[g] for m in rows], float) for g, x in ((3, 5), (4, 6))]
                 age = np.array([(self.today - date.fromisoformat(m[0])).days for m in rows]); recent = [m for m in rows if (self.today - date.fromisoformat(m[0])).days <= 200]; played = {t: sum(t in (m[1], m[2]) for m in recent) for t in ix}
-                self.fits[code] = (fit(h, a, *y, .5 ** (age / HALF), len(ix), RIDGE), ix, played)
+                w = .5 ** (age / HALF); f = fit(h, a, *y, w, len(ix), RIDGE)
+                f.chances = fit(h, a, *(np.array([m[g] if m[x] is None else m[x] for m in rows], float) for g, x in ((3, 5), (4, 6))), w, len(ix), RIDGE)      # shot quality alone, to show what finishing adds
+                self.fits[code] = (f, ix, played)
         return self.fits[code]
 
     def club(self, code: str, team: dict) -> str | None:
         i = str(team.get("team_id") or ""); names = self.store["leagues"].get(code, {}).get("names", {}); known = self.store.get("clubs", {}).get(i)
         return known if known in names else same_club([team.get("name"), team.get("short_name")], names)
+
+    def reasons(self, code: str, home: dict, away: dict) -> dict | None:
+        """What moves our margin off level and our total off an average match, in goals: each club's attack and defence by the chances they make
+        and allow, then its finishing and its goalkeeping (goals against what those chances were worth), then playing at home. Each is its
+        average effect over every order of adding them."""
+        import how
+        got = self._league(code); h, a = self.club(code, home), self.club(code, away)
+        if not got or h not in got[1] or a not in got[1]: return None
+        f, ix, _ = got; c = f.chances; i, j = ix[h], ix[a]; cap = lambda v, l: min(max(math.exp(v), l[0]), l[1])
+        parts = {"attack_home": (c.attack[i], 0), "defense_home": (0, -c.defence[i]), "attack_away": (0, c.attack[j]), "defense_away": (-c.defence[j], 0),
+                 "finishing_home": (f.attack[i] - c.attack[i], 0), "saves_home": (0, c.defence[i] - f.defence[i]), "finishing_away": (0, f.attack[j] - c.attack[j]), "saves_away": (c.defence[j] - f.defence[j], 0), "home": (f.home, 0)}
+        goals = lambda on: (cap(f.level + sum(parts[k][0] for k in on), LIMITS[0]), cap(f.level + sum(parts[k][1] for k in on), LIMITS[1]))
+        base, pieces = how.fair(lambda on: (lambda x: x[0] - x[1])(goals(on)), list(parts)); start, total = how.fair(lambda on: sum(goals(on)), list(parts))
+        return {"margin": pieces + [("other", base)], "start": start, "total": total}
+
+    def versus(self, code: str, home: dict, away: dict) -> dict | None:
+        """Strength against weakness for the Matchup tab: this season's matches, plus the ratings behind our number."""
+        import matchup
+        got = self._league(code); h, a = self.club(code, home), self.club(code, away)
+        if not got or h not in got[1] or a not in got[1]: return None
+        f, ix, played = got; now = [t for t in ix if played[t] >= 3]; S = {t: dict(n=0, xf=0., xa=0., gf=0, ga=0, clean=0, blank=0, form=[], hp=[], ap=[]) for t in now}
+        for d, x, y, gx, gy, ex, ey in sorted(m for m in self.store["leagues"][code]["matches"].values() if m[0] < self.today.isoformat() and (self.today - date.fromisoformat(m[0])).days <= 200):
+            for t, gf, ga, xf, xa, side in ((x, gx, gy, ex, ey, "hp"), (y, gy, gx, ey, ex, "ap")):
+                if t not in S: continue
+                s = S[t]; s["n"] += 1; s["gf"] += gf; s["ga"] += ga; s["xf"] += gf if xf is None else xf; s["xa"] += ga if xa is None else xa; s["clean"] += ga == 0; s["blank"] += gf == 0; s["form"].append("W" if gf > ga else "L" if gf < ga else "D"); s[side].append(3 if gf > ga else int(gf == ga))
+        per = lambda k: {t: s[k] / s["n"] for t, s in S.items() if s["n"]}; two = lambda v: f"{v:.2f}"; ppg = lambda k: {t: sum(s[k]) / len(s[k]) for t, s in S.items() if s[k]}
+        m = matchup.build(h, a, [("Overall, adjusted for opponents", {t: f.attack[ix[t]] for t in now}, {t: f.defence[ix[t]] for t in now}, True, True), ("Chances", per("xf"), per("xa")), ("Goals", per("gf"), per("ga"))],
+                          [("Expected goals a match", per("xf"), True, two), ("Expected goals allowed", per("xa"), False, two), ("Goals a match", per("gf"), True, two), ("Goals allowed", per("ga"), False, two), ("Clean sheets", per("clean"), True, lambda v: f"{v:.0%}"), ("Failed to score", per("blank"), False, lambda v: f"{v:.0%}")], "Expected goals rate each shot by how often shots like it go in. This season only.")
+        if m:
+            m["more"].insert(0, ["Last 5, newest last", "".join(S[a]["form"][-5:]), None, "".join(S[h]["form"][-5:]), None]); road, own = ppg("ap"), ppg("hp")
+            if a in road and h in own: m["more"].insert(1, ["Points a match: away against home", two(road[a]), None, two(own[h]), None])
+        return m
 
     def expect(self, code: str, home: dict, away: dict) -> dict | None:
         """Expected goals for each side, and how much of the margin is home advantage. None when we can't rate both clubs."""
@@ -134,4 +169,4 @@ class Ratings:
         f, ix, played = got; h, a = self.club(code, home), self.club(code, away)
         if h == a or h not in ix or a not in ix or min(played[h], played[a]) < MIN_GAMES: return None
         cap = lambda v: [float(np.clip(x, *l)) for x, l in zip(v, LIMITS)]; lh, la = cap(f(ix[h], ix[a])); nh, na = cap(f(ix[h], ix[a], 0.))
-        return {"home": lh, "away": la, "home_edge": (lh - la) - (nh - na)}
+        return {"home": lh, "away": la, "home_edge": (lh - la) - (nh - na), "reasons": self.reasons(code, home, away)}

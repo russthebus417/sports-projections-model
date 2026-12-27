@@ -16,20 +16,46 @@ class HowTest(unittest.TestCase):
         for sport, m, tot in (("nfl", 6.0, 44.0), ("nba", 6.0, 225.0), ("nhl", .4, 6.1)):
             for neutral in (False, True):
                 e = EloRatingEngine(sport); e.update("AAA", "BBB", 30, 10); qb = 4.0 if sport == "nfl" else 0.0
-                adj = {"how": {"pieces": [("team", m - 1), ("home", 1.0)], "notes": {"x": 1}}, **({"internal_weight_research": {"qb_elo_margin": qb}} if qb else {})}
+                adj = {"how": {"pieces": [("team_home", m - 1), ("home", 1.0)], "notes": {"x": 1}, "results": "team", "total": {"start": tot - 2, "pieces": [("attack_home", 2.0)]}}, **({"internal_weight_research": {"qb_elo_margin": qb, "qb_elo_sides": [qb + 1, 1.0]}} if qb else {})}
                 p = Projection(sport=sport, event_id="1", model_name="m", proj_margin_home=m, proj_total=tot, home_win_prob=.6, proj_home_score=3, proj_away_score=2, adjustments=adj)
                 got = canonical_ensemble_blend(sport, p, e.predict("AAA", "BBB", neutral=neutral, player_margin_delta=qb), W); x = got.adjustments["how_final"]; parts = dict(x["pieces"])
                 self.assertAlmostEqual(sum(parts.values()), got.proj_margin_home, 2); self.assertEqual(x["notes"], {"x": 1})
                 self.assertLess(abs(parts.get("other", 0)), .06 if sport == "nhl" else .02, sport)
-                if qb: self.assertAlmostEqual(parts["qb"], 2.0)
+                self.assertAlmostEqual(x["total"]["start"] + sum(v for _, v in x["total"]["pieces"]), got.proj_total, 2); self.assertEqual(x["total"]["total"], round(got.proj_total, 2))
+                if sport != "nhl": self.assertLess(abs(dict(x["total"]["pieces"]).get("other", 0)), .02, sport)
+                if qb: self.assertEqual((parts["qb_home"], parts["qb_away"]), (2.5, -.5))
                 if neutral: self.assertAlmostEqual(parts["home"], (.5 if qb else .3) * 1.0)
 
     def test_nba_pieces_match_the_model(self):
         v = lambda a, b, c, d: {"season": a, "recent": b, "usual": c, "lineup": d}; rest = lambda b, t, r: {"b2b": b, "three_in_4": t, "rest_days": r}
         h, a, hr, ar = v(5, 4, 8, 6), v(-2, 1, 3, 3.5), rest(True, False, 0), rest(False, True, 2)
         for neutral in (False, True):
-            p = dict(L.pieces(h, a, hr, ar, neutral, "DEN", (9.0, 3.5)))
-            self.assertAlmostEqual(sum(p.values()), L.margin(h, a, hr, ar, neutral, "DEN")); self.assertAlmostEqual(p["missing"], L.COEF[7] * -3.0)
+            p = dict(L.pieces(h, a, hr, ar, neutral, "DEN", (9.0, 3.5), 4.0)); self.assertAlmostEqual(sum(p.values()), L.margin(h, a, hr, ar, neutral, "DEN"))
+            self.assertAlmostEqual(p["missing_home"], L.COEF[7] * -3.0); self.assertAlmostEqual(p["missing_away"], 0.0); self.assertLess(p["tired_home"], 0); self.assertGreater(p["tired_away"], 0); self.assertEqual(p["altitude"], 0.0 if neutral else .8)
+
+    def test_fair_shares_add_up_and_ignore_order(self):
+        base, p = how.fair(lambda on: (2 if "a" in on else 1) * (3 if "b" in on else 1), ["a", "b", "c"]); self.assertEqual(base, 1); self.assertAlmostEqual(base + sum(v for _, v in p), 6); self.assertEqual(dict(p), {"a": 2.0, "b": 3.0, "c": 0.0})
+
+    def test_ufc_breakdown_adds_up_to_the_win_chance(self):
+        import ufc
+        a = {"name": "Al Jab", "record": "12-3-0", "age": 38, "reach_in": 72, "stats": {"strikeLPM": 5.1, "strikeAccuracy": 50, "takedownAvg": 1, "takedownAccuracy": 40, "submissionAvg": .2}}; h = {"name": "Bo Kick", "record": "9-1-0", "age": 27, "reach_in": 75, "stats": {"strikeLPM": 3.2, "strikeAccuracy": 44, "takedownAvg": 3, "takedownAccuracy": 45, "submissionAvg": 1}}
+        p = ufc.project_bout(a, h, "lightweight", 3); x = p["how"]; k = dict(x["pieces"]); self.assertEqual(x["kind"], "win"); self.assertAlmostEqual(50 + sum(k.values()), 100 * p["home_win_prob"], 2)
+        self.assertGreater(k["age"], 0); self.assertLess(k["striking"], 0); self.assertGreater(k["takedowns"], 0); self.assertEqual(x["notes"]["reach"]["text"], "Al Jab 72-inch reach, Bo Kick 75-inch reach.")
+
+    def test_baseball_breakdown_matches_the_runs(self):
+        from models.mlb import MLBEngine, LG_FIP, LG_RUNS_TEAM as R
+        h, a = {"rs_g": 5.1, "ra_g": 4.0, "team_id": 1}, {"rs_g": 4.2, "ra_g": 4.9, "team_id": 2}; ts = {"A": h, "B": a}
+        x = MLBEngine._how(ts, (h, a), (3.4, 4.8), ("Ace", "TBD"), (1.03, 1.), (0., .2), 1.05, .12, {"note": "wind out 9 mph", "delta_runs": .3}); allow = lambda t, f: .6 * f / LG_FIP * R + .4 * t["ra_g"]
+        mh = (5.1 * 1.03 * allow(a, 4.8) / R + .2) * 1.05; ma = 4.2 * allow(h, 3.4) / R * 1.05; self.assertAlmostEqual(sum(v for _, v in x["pieces"]), mh - ma + .12, 6); self.assertAlmostEqual(sum(v for _, v in x["total"]["pieces"]), mh + ma - 2 * R + .3, 6)
+        self.assertGreater(dict(x["pieces"])["starter_home"], 0); self.assertIn("not named yet", x["notes"]["starter_away"]["text"])
+
+    def test_hockey_breakdown_matches_the_goals(self):
+        from models.nhl import NHLEngine
+        T = {f"T{i}": {"xgf60": 2.4 + i / 20, "xga60": 2.9 - i / 25, "pp_xgf60": 7 + i / 9, "pk_xga60": 7.5 - i / 9, "finishing": (i - 5) / 50, "real_pp": True, "real_pk": True} for i in range(10)}; tr = {"teams": T, "lg_xgf60": 2.6, "lg_pp": 7.4, "lg_pk": 7.4}
+        x = NHLEngine._how(tr, "T8", "T1", {"name": "Gus Pads", "gsax60": .3, "status": "confirmed"}, {"name": "league_avg", "gsax60": 0., "status": "unconfirmed"}, True, False, .12); h, a = T["T8"], T["T1"]
+        mu = lambda o, d: (2.6 + o["xgf60"] - 2.6 + d["xga60"] - 2.6) * .86 + (7.4 + o["pp_xgf60"] - 7.4 + d["pk_xga60"] - 7.4) * .11 + o["finishing"]
+        self.assertAlmostEqual(sum(v for _, v in x["pieces"]), mu(h, a) - mu(a, h) + .85 * .3 + .12 - .12, 6); self.assertAlmostEqual(sum(v for _, v in x["total"]["pieces"]), mu(h, a) + mu(a, h) - .255 - 2 * (2.6 * .86 + 7.4 * .11), 6)
+        self.assertEqual(x["notes"]["goalie_home"]["text"], "Gus Pads, 0.30 goals a game better than average."); self.assertRegex(x["notes"]["attack_home"]["text"], r"#2 of 10\.$")
 
     def test_the_simulation_can_shift_the_margin(self):
         x = how.settle(how.finish([("shots", -.2), ("home", .11)], -.32), -.38)

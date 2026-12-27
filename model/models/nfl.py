@@ -326,7 +326,7 @@ class NFLEngine(ProjectionEngine):
         m = self._margin_rating()
         if not m:
             return None
-        value, other, who = {}, {}, {}
+        value, other, who, hurt = {}, {}, {}, {}
         availability_deltas = {}
         for side, nf in ((game.home, h_nf), (game.away, a_nf)):
             inj = ctx.injuries.get(side.abbr, []); miss = {}; listed: dict[str, str] = {}
@@ -357,7 +357,8 @@ class NFLEngine(ProjectionEngine):
                         sit = m["rating"].tonight(nf, {**miss, q: 1.0}, m["hurt"])[0]
                         worth = max(0.0, (value[nf] - sit) / (1 - miss[q])) if miss[q] < 1 else 0.0
                     row.update(base_impact=round(worth, 3), baked_mult=1.0, applied_pts=round(worth * miss.get(q, 0.0), 3))
-            other[nf] = self._injury_delta(side.abbr, nf, [x for x in inj if (x.get("position") or "").upper() != "QB"], set(), now_utc)[0]
+            hurt[nf] = []
+            other[nf] = self._injury_delta(side.abbr, nf, [x for x in inj if (x.get("position") or "").upper() != "QB"], set(), now_utc, details=hurt[nf])[0]
         g = self._get_games(); g = g[g["home_score"].notna()]; days = {}
         for nf in (h_nf, a_nf):
             d = g[((g["home_team"] == nf) | (g["away_team"] == nf))]["gameday"]
@@ -369,18 +370,40 @@ class NFLEngine(ProjectionEngine):
             past = {nf: m["rating"].recent(nf) for nf in (h_nf, a_nf)}
             if None not in past.values():      # for the scores-only half of the published number, added in run.py
                 research["qb_elo_margin"] = round(nfl_rating.ELO_QB * ((value[h_nf] - past[h_nf]) - (value[a_nf] - past[a_nf])), 3)
+                research["qb_elo_sides"] = [round(nfl_rating.ELO_QB * (value[nf] - past[nf]), 3) for nf in (h_nf, a_nf)]
                 research.pop("qb_margin_delta", None)      # that experiment would now count the same quarterback twice
         if out is not None and parts is not None:
-            rt, rest = m["rating"], nfl_rating.REST * max(-4, min(4, days[h_nf] - days[a_nf]))
-            full = {q: n for a, b in (("home_qb_id", "home_qb_name"), ("away_qb_id", "away_qb_name")) if b in g for q, n in zip(g[a], g[b])}
-            for nf, name in (m.get("posted") or {}).items():      # someone who hasn't started a game yet
-                full.setdefault(m["names"].get((nf, _last(name))) or name, name)
-            for (_, short), q in m["names"].items():
-                full.setdefault(q, short.title())
-            label = lambda abbr: how_names(full.get(who[abbr]))
-            parts.update(pieces=[("team", rt.team[h_nf] - rt.team[a_nf]), ("home", 0.0 if game.neutral_site else rt.home), ("qb", value[h_nf] - value[a_nf]), ("rest", rest), ("missing", other[a_nf] - other[h_nf])],
-                         notes={"qb": {"home": label(game.home.abbr), "away": label(game.away.abbr)}})
+            try:      # an explanation must never cost us the projection
+                rt, rest = m["rating"], nfl_rating.REST * max(-4, min(4, days[h_nf] - days[a_nf]))
+                full = {q: n for a, b in (("home_qb_id", "home_qb_name"), ("away_qb_id", "away_qb_name")) if b in g for q, n in zip(g[a], g[b])}
+                for nf, name in (m.get("posted") or {}).items():      # someone who hasn't started a game yet
+                    full.setdefault(m["names"].get((nf, _last(name))) or name, name)
+                for (_, short), q in m["names"].items():
+                    full.setdefault(q, short.title())
+                import how
+                now_playing = {t for t in rt.team if rt.starters(t)}; mid = sum(rt.team[t] for t in now_playing) / max(len(now_playing), 1); strength = {t: rt.team[t] for t in now_playing}
+                pieces, notes = [("home", 0.0 if game.neutral_site else rt.home), ("rest", rest)], {"rest": how.said(f"{game.away.abbr} had {days[a_nf]} days, {game.home.abbr} had {days[h_nf]}")}
+                for s, sign, side, nf in (("home", 1, game.home, h_nf), ("away", -1, game.away, a_nf)):
+                    worth = {k: sum(x["applied_pts"] for x in hurt[nf] if (x["position"] in DEF_POS) == (k == "hurtdef")) for k in ("hurtoff", "hurtdef")}; scale = other[nf] / sum(worth.values()) if sum(worth.values()) else 0.0
+                    pieces += [(f"team_{s}", sign * (rt.team[nf] - mid)), (f"qb_{s}", sign * value[nf])] + [(f"{k}_{s}", -sign * v * scale) for k, v in worth.items()]
+                    name = "".join(how_names(full.get(who[side.abbr]))); w = value[nf]
+                    notes.update({f"team_{s}": how.said("results with the quarterback taken out", how.place(strength, nf)), f"qb_{s}": how.said(f"{name + ', ' if name else ''}{abs(w):.1f} points a game {'better' if w >= 0 else 'worse'} than an average passer"),
+                                  f"hurtoff_{s}": how.said(*how.names(hurt[nf], only=OFF_POS)), f"hurtdef_{s}": how.said(*how.names(hurt[nf], only=DEF_POS))})
+                parts.update(pieces=pieces, notes=notes, results="team")
+            except Exception as e:
+                print(f"NFL breakdown skipped: {e!r}"); parts.clear()
         return None if out is None else (out + other[a_nf] - other[h_nf], who)
+
+    @staticmethod
+    def _matchup(teams: dict, home: str, away: str) -> dict | None:
+        import matchup
+        try:
+            style = {t: r["style"] for t, r in teams.items()}; s = lambda k: matchup.column(style, k); c = lambda k: matchup.column(teams, k)
+            return matchup.build(home, away, [("Passing", s("off_pass"), s("def_pass")), ("Running", s("off_rush"), s("def_rush")), ("Moving the ball steadily", c("off_sr"), c("def_sr"))],
+                                 [("Successful plays", c("off_sr"), True, lambda v: f"{v:.0%}"), ("Successful plays allowed", c("def_sr"), False, lambda v: f"{v:.0%}"), ("How often they pass", s("pass_share"), None, lambda v: f"{v:.0%}"), ("Plays a game", c("plays_off"), None, lambda v: f"{v:.0f}")],
+                                 "Adjusted for opponents. Recent games count more.")
+        except Exception as e:      # an extra, never a reason to lose the projection
+            print(f"NFL matchup skipped: {type(e).__name__}"); return None
 
     def _rest_delta(self, home_nf: str, away_nf: str, week: int | None) -> tuple[float, dict]:
         """Look up rest days from nflverse schedule and return (home_margin_delta, detail)."""
@@ -605,12 +628,19 @@ class NFLEngine(ProjectionEngine):
         proj_total = (h_pts + a_pts) + total_inj_delta
         if how_parts:
             import how
-            how_parts["notes"]["missing"] = {"home": how.names(h_det), "away": how.names(a_det)}
+            try:      # what moves the total: each side's plays, by how many points they usually add or give up
+                c = lambda k: {t: r[k] for t, r in teams.items()}
+                for s, t, det in (("home", h_nf, h_det), ("away", a_nf, a_det)):
+                    how_parts["notes"].update({f"attack_{s}": how.said("points added per play", how.place(c("off_comp"), t)), f"defense_{s}": how.said("points allowed per play", how.place(c("def_comp"), t, False)), f"missing_{s}": how.said(*[x["player"] for x in det if x["position"] == "QB" and x["applied_pts"] >= 1][:1], *how.names(det))})
+                how_parts["total"] = {"start": 2 * lg_pts, "pieces": [("attack_home", hr["off_comp"] * h_plays * .85), ("attack_away", ar["off_comp"] * a_plays * .85), ("defense_home", hr["def_comp"] * a_plays * .85), ("defense_away", ar["def_comp"] * h_plays * .85), ("missing_home", h_tot_pen), ("missing_away", a_tot_pen)]}
+            except Exception as e:
+                print(f"NFL total breakdown skipped: {type(e).__name__}")
 
         # Outdoor weather (pre-distribution)
         pre_weather_total = proj_total
         wx = nfl_weather_delta(ctx.weather)
         proj_total += wx["delta_total"]
+        if how_parts.get("total"): how_parts["total"]["pieces"].append(("weather", wx["delta_total"])); how_parts["notes"]["weather"] = {"text": str(wx.get("note") or "")[:1].upper() + str(wx.get("note") or "")[1:] + "."} if wx.get("applied") else {}
         sigma_tot_mult = wx["sigma_total_mult"]
 
         # Clamp to sensible NFL range
@@ -646,6 +676,7 @@ class NFLEngine(ProjectionEngine):
                 "hfa": hfa,
                 "margin_source": "rating" if newer else "play_by_play",
                 "how": how_parts or None,
+                "matchup": self._matchup(ratings["teams"], h_nf, a_nf),
                 "internal_weight_research": weight_research,
                 "home_injury_details": h_det, "away_injury_details": a_det,
                 "rest": rest_info,

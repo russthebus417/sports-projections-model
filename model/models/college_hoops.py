@@ -30,7 +30,7 @@ TOTAL = (.3864, .5763, -1.0411, .1499, -.8636, .3797, 5.3137)
 def read_team_box(season: int, cache_seconds: int = 6 * 3600) -> pd.DataFrame:
     d = pd.read_csv(io.BytesIO(http.get(TEAM_BOX.format(season=season), as_json=False, timeout=120, cache_seconds=cache_seconds)), low_memory=False)
     n = lambda c: pd.to_numeric(d[c], errors="coerce") if c in d else pd.Series(np.nan, index=d.index)
-    return pd.DataFrame({"gid": d["game_id"].astype(int).astype(str), "t": d["team_id"].astype(int).astype(str), "fga": n("field_goals_attempted"), "m3": n("three_point_field_goals_made"), "a3": n("three_point_field_goals_attempted"),
+    return pd.DataFrame({"gid": d["game_id"].astype(int).astype(str), "t": d["team_id"].astype(int).astype(str), "fgm": n("field_goals_made"), "drb": n("defensive_rebounds"), "fga": n("field_goals_attempted"), "m3": n("three_point_field_goals_made"), "a3": n("three_point_field_goals_attempted"),
                          "mf": n("free_throws_made"), "af": n("free_throws_attempted"), "orb": n("offensive_rebounds"), "tov": n("total_turnovers").fillna(n("turnovers"))}).drop_duplicates(["gid", "t"])
 
 
@@ -92,6 +92,13 @@ class HoopsRating(C.CollegeRating):
         self.tired = {t for t, d in days.items() if d >= yesterday}; self.level = 0.0
         self.home_points = MARGIN[0] * s["home"] + MARGIN[1] * s["home"] + MARGIN[2] + MARGIN[3] * self.early; self.set = {**self.set, "home": round(self.home_points, 2)}
 
+    def on(self, day: str) -> "HoopsRating":
+        """The same ratings for a game on a later day: nobody is known to be tired, and the bigger home edge ends with the year."""
+        import copy
+        r = copy.copy(self); r.tired = set(); r.early = int(day[5:7]) >= 11
+        r.home_points = MARGIN[0] * r.base_home + MARGIN[1] * OD["home"] + MARGIN[2] + MARGIN[3] * r.early; r.set = {**self.set, "home": round(r.home_points, 2)}
+        return r
+
     def features(self, home: str, away: str, neutral: bool = False, skip: set[str] = frozenset()) -> tuple[list[float], list[float]]:
         f = lambda d, x: d.get(str(x), d[C.OTHER]); h, a = str(home), str(away); at = 0. if neutral else 1.
         c1 = f(self.m, h) - f(self.m, a) + at * self.base_home; pace = self.mp + f(self.P, h) + f(self.P, a); edge = OD["home"] * 100 / self.mp * at
@@ -108,9 +115,32 @@ class HoopsRating(C.CollegeRating):
         m = self.features(home, away, neutral, skip)[0]
         return {"home": 0. if neutral else self.home_points, "rest": m[5] * MARGIN[5], "missing": m[6] * MARGIN[6]}
 
+    def why(self, home: str, away: str, neutral: bool = False, skip: set[str] = frozenset()) -> tuple[list, float, list]:
+        """predict(), split up: margin pieces toward the home team, an average game's total, and total pieces."""
+        f = lambda d, x: d.get(str(x), d[C.OTHER]); m, t = self.features(home, away, neutral, skip); real = [x for x in self.m if x != C.OTHER]; mid = lambda d: sum(d[x] for x in real) / max(len(real), 1)
+        pace = self.mp + f(self.P, home) + f(self.P, away); mm, mt, mo, md = mid(self.m), mid(self.t), mid(self.O), mid(self.D); margin, total = [("home", 0. if neutral else self.home_points), ("mismatch", m[4] * MARGIN[4])], []
+        for s, sign, x in (("home", 1, home), ("away", -1, away)):
+            a, b, o, d = f(self.m, x) - mm, f(self.t, x) - mt, (f(self.O, x) - mo) * pace / 100, (f(self.D, x) - md) * pace / 100      # half the margin rating and half the scoring rating is offense
+            gone = sum(v for p, _, v in self.out.get(str(x), []) if p not in skip)
+            margin += [(f"attack_{s}", sign * (MARGIN[0] * (a + b) / 2 + MARGIN[1] * o)), (f"defense_{s}", sign * (MARGIN[0] * (a - b) / 2 + MARGIN[1] * d)), (f"tired_{s}", -sign * MARGIN[5] * (str(x) in self.tired)), (f"missing_{s}", -sign * MARGIN[6] * gone)]
+            total += [(f"attack_{s}", TOTAL[0] * (a + b) / 2 + TOTAL[1] * o), (f"defense_{s}", -TOTAL[0] * (a - b) / 2 - TOTAL[1] * d), (f"pace_{s}", TOTAL[1] * 2 * self.me * f(self.P, x) / 100), (f"tired_{s}", TOTAL[4] * (str(x) in self.tired))]
+        return margin, TOTAL[0] * (self.mu + 2 * mt) + TOTAL[1] * 2 * (self.me + mo - md) * self.mp / 100 + TOTAL[2] * t[2] + TOTAL[6], total + [("mismatch", TOTAL[3] * t[3]), ("level", TOTAL[5] * t[5])]
+
     def state(self) -> dict:
         near = lambda d: {k: round(float(v), 2) for k, v in d.items()}
         return {**super().state(), "O": near(self.O), "D": near(self.D), "P": near(self.P), "mu2": [round(self.me, 2), round(self.mp, 2)]}
+
+
+def season_stats(g: pd.DataFrame, box: pd.DataFrame, before: str) -> dict[str, dict[str, float]]:
+    """Each team's season so far, and what it allows. Totals, so big games count by their size."""
+    g = g[g["day"] < before]; b = box.set_index(["gid", "t"]); rows = []
+    for s, o in (("h", "a"), ("a", "h")):
+        i = pd.DataFrame({"gid": g["gid"], "t": g[s], "o": g[o]}); mine = b.reindex(pd.MultiIndex.from_frame(i[["gid", "t"]])).reset_index(drop=True); them = b.reindex(pd.MultiIndex.from_frame(i[["gid", "o"]])).reset_index(drop=True).add_prefix("o_"); rows.append(pd.concat([i.reset_index(drop=True)[["t"]], mine, them], axis=1).dropna())
+    s = pd.concat(rows).groupby("t").agg("sum", numeric_only=True); s["n"] = pd.concat(rows).groupby("t").size(); s = s[s["n"] >= 4]; q = pd.DataFrame(index=s.index)
+    for p, o in (("", "o_"), ("o_", "")):
+        c = lambda k: s[p + k]; q[p + "shoot"] = (c("fgm") + .5 * c("m3")) / c("fga"); q[p + "tov"] = c("tov") / (c("fga") - c("orb") + c("tov") + .44 * c("af")); q[p + "orb"] = c("orb") / (c("orb") + s[o + "drb"]); q[p + "line"] = c("af") / c("fga")
+    q["three"] = s["m3"] / s["a3"]; q["three_share"] = s["a3"] / s["fga"]
+    return q.to_dict("index")
 
 
 def scoring_level(games: pd.DataFrame, before: str, rate) -> float:
