@@ -131,19 +131,18 @@ class Ratings:
         return known if known in names else same_club([team.get("name"), team.get("short_name")], names)
 
     def reasons(self, code: str, home: dict, away: dict) -> dict | None:
-        """What moves our margin off level, in goals: each club's attack and defence by the chances they make and allow, then finishing
-        (goals against what those chances were worth), then playing at home. Each is its average effect over every order of adding them."""
+        """What moves our margin off level and our total off an average match, in goals: each club's attack and defence by the chances they make
+        and allow, then its finishing and its goalkeeping (goals against what those chances were worth), then playing at home. Each is its
+        average effect over every order of adding them."""
+        import how
         got = self._league(code); h, a = self.club(code, home), self.club(code, away)
         if not got or h not in got[1] or a not in got[1]: return None
-        f, ix, _ = got; c = f.chances; i, j = ix[h], ix[a]
+        f, ix, _ = got; c = f.chances; i, j = ix[h], ix[a]; cap = lambda v, l: min(max(math.exp(v), l[0]), l[1])
         parts = {"attack_home": (c.attack[i], 0), "defense_home": (0, -c.defence[i]), "attack_away": (0, c.attack[j]), "defense_away": (-c.defence[j], 0),
-                 "goals": ((f.attack[i] - c.attack[i]) - (f.defence[j] - c.defence[j]), (f.attack[j] - c.attack[j]) - (f.defence[i] - c.defence[i])), "home": (f.home, 0)}
-        keys = list(parts); n = len(keys); cap = lambda v, l: min(max(math.exp(v), l[0]), l[1])
-        value = [cap(f.level + sum(parts[k][0] for b, k in enumerate(keys) if s >> b & 1), LIMITS[0]) - cap(f.level + sum(parts[k][1] for b, k in enumerate(keys) if s >> b & 1), LIMITS[1]) for s in range(1 << n)]
-        base = value[0]; out = {}
-        for b, k in enumerate(keys):
-            out[k] = sum(math.factorial(bin(s).count("1")) * math.factorial(n - 1 - bin(s).count("1")) / math.factorial(n) * (value[s | 1 << b] - value[s]) for s in range(1 << n) if not s >> b & 1)
-        out["other"] = base; return {k: float(v) for k, v in out.items()}
+                 "finishing_home": (f.attack[i] - c.attack[i], 0), "saves_home": (0, c.defence[i] - f.defence[i]), "finishing_away": (0, f.attack[j] - c.attack[j]), "saves_away": (c.defence[j] - f.defence[j], 0), "home": (f.home, 0)}
+        goals = lambda on: (cap(f.level + sum(parts[k][0] for k in on), LIMITS[0]), cap(f.level + sum(parts[k][1] for k in on), LIMITS[1]))
+        base, pieces = how.fair(lambda on: (lambda x: x[0] - x[1])(goals(on)), list(parts)); start, total = how.fair(lambda on: sum(goals(on)), list(parts))
+        return {"margin": pieces + [("other", base)], "start": start, "total": total}
 
     def versus(self, code: str, home: dict, away: dict) -> dict | None:
         """Strength against weakness for the Matchup tab: this season's matches, plus the ratings behind our number."""

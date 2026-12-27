@@ -20,7 +20,7 @@ from data.types import Game
 from models.adjustments import mlb_weather_and_park_delta
 from models.mlb_context import research_inputs
 from models.base import GameContext, Projection, ProjectionEngine
-from models.distributions import load_quant_defaults, mlb_game_distribution, shrinkage, total_shift
+from models.distributions import load_quant_defaults, mlb_game_distribution, shrinkage, total_shift, total_slope
 
 LG_RUNS_TEAM = 4.45
 LG_FIP = 4.10
@@ -131,6 +131,25 @@ class MLBEngine(ProjectionEngine):
         except Exception:
             return LG_FIP, "TBD"
 
+    @staticmethod
+    def _how(ts: dict, team: tuple, fip: tuple, name: tuple, platoon: tuple, tired: tuple, park: float, hfa: float, wp: dict) -> dict:
+        """The steps in project_raw, one factor at a time, in runs. They multiply, so each is its average effect over every order."""
+        import how
+        L = LG_RUNS_TEAM; side = ("home", "away")
+        def runs(on):
+            v = lambda k, i, x, usual: x if f"{k}_{side[i]}" in on else usual
+            allow = [.6 * v("starter", i, fip[i], LG_FIP) / LG_FIP * L + .4 * v("bullpen", i, team[i]["ra_g"], L) for i in (0, 1)]
+            return [(v("attack", i, team[i]["rs_g"], L) * v("platoon", i, platoon[i], 1.) * allow[1 - i] / L + v("tiredpen", 1 - i, tired[1 - i], 0.)) * (park if "park" in on else 1.) for i in (0, 1)]
+        keys = [f"{k}_{s}" for k in ("attack", "starter", "bullpen") for s in side] + [f"platoon_{side[i]}" for i in (0, 1) if platoon[i] != 1] + [f"tiredpen_{side[i]}" for i in (0, 1) if tired[i]] + ["park"]
+        _, margin = how.fair(lambda on: (lambda r: r[0] - r[1])(runs(on)), keys); _, total = how.fair(lambda on: sum(runs(on)), keys)
+        shift = total_shift("mlb", mlb_game_distribution(L, L)["mean_total"]); teams = {t["team_id"]: t for t in ts.values() if t.get("team_id")}; notes = {}
+        for i, s in enumerate(side):
+            t = team[i]; c = lambda k: {n: x[k] for n, x in teams.items()}; me = t.get("team_id")
+            notes.update({f"attack_{s}": how.said(f"about {t['rs_g']:.1f} runs a game", how.place(c("rs_g"), me)), f"bullpen_{s}": how.said(f"team allows about {t['ra_g']:.1f} runs a game", how.place(c("ra_g"), me, False)),
+                          f"starter_{s}": how.said("starter not named yet, so an average one" if name[i] == "TBD" else f"{name[i]}, {fip[i]:.2f} FIP against an average of {LG_FIP:.2f}"), f"platoon_{s}": how.said("how these hitters do against tonight's throwing hand"), f"tiredpen_{s}": how.said("heavy relief work over the last three days")})
+        return {"pieces": margin + [("home", hfa)], "notes": {**notes, "park": how.said(f"this park raises or lowers scoring to {park:.0%} of normal"), "weather": how.said(str(wp.get("note") or "").rstrip("."))},
+                "total": {"start": mlb_game_distribution(L + shift, L + shift)["mean_total"], "pieces": [(k, v * total_slope("mlb")) for k, v in total] + [("weather", wp["delta_runs"])]}}
+
     def project_raw(self, game: Game, ctx: GameContext) -> Projection:
         ts = self._load_team_stats()
         h_ab = config.norm_mlb(game.home.abbr)
@@ -211,6 +230,11 @@ class MLBEngine(ProjectionEngine):
             research = research_inputs(game, ctx, self.season, h_st, a_st, mu_h, mu_a, h_bp_pen, a_bp_pen, pf, self._pitcher_fips or {})
         except Exception:
             research = {}
+        breakdown = None
+        try:      # an explanation must never cost us the projection
+            breakdown = self._how(ts, (h_st, a_st), (h_fip, a_fip), (h_pname, a_pname), (h_platoon, a_platoon), (h_bp_pen, a_bp_pen), pf, hfa, wp)
+        except Exception as e:
+            print(f"MLB breakdown skipped: {type(e).__name__}")
         notes = [f"SP: {game.home.abbr} {h_pname} (FIP {h_fip:.2f}) vs {game.away.abbr} {a_pname} (FIP {a_fip:.2f})",
                  wp["note"]]
 
@@ -227,6 +251,7 @@ class MLBEngine(ProjectionEngine):
             confidence=round((min(1.0, min(h_st["games"], a_st["games"]) / 30.0) if h_st["games"] else 0.3) * ctx.data_quality.confidence_multiplier, 3),
             adjustments={
                 "mlb_research": research,
+                "how": breakdown,
                 "pitching": {
                     game.home.abbr: {"pitcher": h_pname, "fip": round(h_fip, 2)},
                     game.away.abbr: {"pitcher": a_pname, "fip": round(a_fip, 2)},

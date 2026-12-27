@@ -523,9 +523,18 @@ class NBAEngine(ProjectionEngine):
             method = "lineup"
             try:
                 import how
-                ld = self._lineup_data; well = tuple(nba_lineup.team_view(ld["hist"][t], ld["rating"], {})["lineup"] for t in (h_ab, a_ab))
-                how_lineup = {"pieces": nba_lineup.pieces(hv, av, h_rest, a_rest, game.neutral_site, h_ab, well), "notes": {"missing": {"home": how.names(h_det), "away": how.names(a_det)},
-                              "rest": {s: ["back-to-back" if r["b2b"] else "third game in four nights"] if r["b2b"] or r["three_in_4"] else [] for s, r in (("home", h_rest), ("away", a_rest))}}}
+                ld = self._lineup_data
+                if "well" not in ld: ld["well"] = {t: nba_lineup.team_view(x, ld["rating"], {}) for t, x in ld["hist"].items() if len(x.net) >= nba_lineup.MIN_GAMES}
+                views = ld["well"]; talent = {t: nba_lineup.roster(v, v["lineup"]) for t, v in views.items()}; middle = sum(talent.values()) / len(talent)
+                notes_ = {}
+                for s, t, det, r in (("home", h_ab, h_det, h_rest), ("away", a_ab, a_det, a_rest)):
+                    n = lambda k: {x: v[k] for x, v in views.items()}; rate = lambda k: {x: v[k] for x, v in ratings["teams"].items() if v.get(k) is not None}; me = ratings["teams"][t]
+                    notes_.update({f"season_{s}": how.said(f"{views[t]['season']:+.1f} points per 100 possessions this season", how.place(n("season"), t)), f"recent_{s}": how.said(f"{views[t]['recent']:+.1f} per 100 lately", how.place(n("recent"), t)),
+                                   f"talent_{s}": how.said("healthy rotation ranks " + how.place(talent, t)), f"missing_{s}": how.said(*how.names(det, most=5)), f"tired_{s}": how.said("back-to-back" if r["b2b"] else "third game in four nights" if r["three_in_4"] else ""),
+                                   f"attack_{s}": how.said(f"scores {me['ortg']:.1f} per 100 possessions", how.place(rate("ortg"), t)), f"defense_{s}": how.said(f"allows {me['drtg']:.1f} per 100 possessions", how.place(rate("drtg"), t, False)), f"pace_{s}": how.said(f"{me['pace']:.1f} possessions a game", how.place(rate("pace"), t) and "pace " + how.place(rate("pace"), t))})
+                how_lineup = {"pieces": nba_lineup.pieces(hv, av, h_rest, a_rest, game.neutral_site, h_ab, (views[h_ab]["lineup"], views[a_ab]["lineup"]), middle), "notes": notes_,
+                              "total": {"start": 2 * lg_ortg * lg_pace / 100, "pieces": [(k + s, v) for s, x, pen, r in (("_home", hr, h_inj, h_rest_d), ("_away", ar, a_inj, a_rest_d)) for k, v in
+                                        (("attack", (x["ortg"] - lg_ortg) * game_pace / 100), ("defense", (x["drtg"] - lg_ortg) * game_pace / 100), ("pace", 2 * lg_ortg * .65 * .5 * (x["pace"] - lg_pace) / 100), ("missing", -.4 * pen), ("tired", r))]}}
             except Exception as e:
                 print(f"NBA breakdown skipped: {type(e).__name__}")
         except Exception as e:  # the older method still gives a usable number, but say so

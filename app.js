@@ -806,14 +806,33 @@
     team: ["Results this season", "Who they beat, who they lost to and by how much. Recent games count more."], attack_away: ["attack", "Chances made, against an average club."], attack_home: ["attack", "Chances made, against an average club."], defense_away: ["defense", "Chances allowed, against an average club."], defense_home: ["defense", "Chances allowed, against an average club."], goals: ["Finishing and saves", "Goals scored and allowed, against what the chances were worth."], chances: ["Chances and goals", "How many good chances each side creates and allows, and how many goals follow."], talent: ["Players", "How good each regular rotation is, beyond what the results show."],
     missing: ["Injuries", "Players listed out or questionable."], qb: ["Quarterbacks", "How each has played, runs included. New starters count for more."], shots: ["Shot quality", "Scoring chances made and allowed at even strength."],
     special: ["Special teams", "Power play and penalty kill."], finishing: ["Finishing", "Scoring more or less than their chances say they should."], goalie: ["Goalies", "Goals saved above expected."],
-    home: ["Home field", "Playing at home."], rest: ["Rest", "Days off and back-to-backs."], other: ["Everything else", "Rounding, and the chance of overtime or a clipped score."]
+    home: ["Home field", "Playing at home."], rest: ["Rest", "Days off and back-to-backs."], other: ["Everything else", "Rounding, overtime and other small effects."],
+    altitude: ["Altitude", "Thin air is harder on visitors."], mismatch: ["Lopsided matchup", "Big favorites tend to win by more than ratings alone say."], level: ["Scoring lately", "Games have run over or under our forecasts across the sport."], weather: ["Weather", "Wind, cold and rain at game time."], park: ["Ballpark", "Some parks give up more runs than others."],
+    record: ["Record", "Wins and losses as a pro."], experience: ["Experience", "Number of pro fights."], striking: ["Strikes landed", "Punches and kicks landed a minute."], accuracy: ["Accuracy", "Share of strikes that land."], takedowns: ["Takedowns", "How often they score, and how often they work."], submissions: ["Submission threat", "Submission tries."], age: ["Age", "Fighters tend to slip after 35."], reach: ["Reach", "The longer fighter has a small edge."], strikepace: ["Striking pace", "Busier fighters finish sooner."], knockouts: ["Knockout power", "Knockout artists end fights early."]
   };
-  function howName(g, k) { var s = /^(attack|defense)_(home|away)$/.exec(k); if (s) return nick(g.sport, g[s[2]]) + " " + s[1]; return k !== "home" ? HOW[k][0] : /^(nba|ncaab)$/.test(g.sport) ? "Home court" : g.sport === "nhl" ? "Home ice" : HOW[k][0]; }
+  // Pieces that belong to one team: its name, then what the piece is.
+  var HOW_SIDE = {
+    attack: ["offense", "Scoring, against an average team."], defense: ["defense", "What it gives up, against an average team."], results: ["results", "Every final score so far, by margin and opponent."], team: ["overall strength", "Results with the quarterback taken out."],
+    qb: ["quarterback", "How he has played, runs included."], hurtoff: ["injuries on offense", "Players out or questionable."], hurtdef: ["injuries on defense", "Players out or questionable."], missing: ["missing players", "Players out or questionable."], season: ["season so far", "Points per 100 possessions, for and against."], recent: ["lately", "Recent games count most."],
+    talent: ["roster", "How good the healthy rotation is, beyond results so far."], tired: ["tired legs", "Little or no rest."], pace: ["pace", "Faster games have more points."], powerplay: ["power play", "Chances made with the extra man."], penaltykill: ["penalty kill", "Chances allowed a man down."], finishing: ["finishing", "Goals scored, against what the chances were worth."],
+    goalie: ["goalie", "Goals saved, against an average goalie."], saves: ["goalkeeping", "Goals allowed, against what the chances were worth."], form: ["form", "Points a match."], starter: ["starter", "Tonight's starting pitcher."], bullpen: ["bullpen", "Runs the team allows."], platoon: ["hitters vs this arm", "Left- and right-handed matchups."], tiredpen: ["tired bullpen", "Heavy relief work lately."]
+  };
+  function howSide(k) { var s = /^([a-z]+)_(home|away)$/.exec(k); return s && HOW_SIDE[s[1]] ? s : null; }
+  function howKnown(k) { return !!(HOW[k] || howSide(k)); }
+  function howName(g, k) {
+    var s = howSide(k); if (s) return (matchName(g, g[s[2]]) || g[s[2]].abbr) + " " + (s[1] === "attack" && lowScoring(g) ? "attack" : HOW_SIDE[s[1]][0]);
+    return k !== "home" ? HOW[k][0] : /^(nba|ncaab)$/.test(g.sport) ? "Home court" : g.sport === "nhl" ? "Home ice" : HOW[k][0];
+  }
+  function howWhat(k) { var s = howSide(k); return s ? HOW_SIDE[s[1]][1] : HOW[k][1]; }
   function lowScoring(g) { return g.sport === "nhl" || g.sport === "soccer"; }
-  function howParts(g) {
-    var x = g.how, n = numbers(g); if (!x || !Array.isArray(x.pieces) || !num(n.margin) || Math.abs(x.margin_home - n.margin) > 0.011) return [];     // never explain a number we aren't showing
-    var small = lowScoring(g) ? 0.03 : 0.1;
-    return x.pieces.filter(function (p) { return Array.isArray(p) && HOW[p[0]] && num(p[1]); }).map(function (p) { return { k: p[0], v: p[1], team: p[1] >= 0 ? g.home : g.away, small: Math.abs(p[1]) < small }; });
+  function howOdds(g) { return (g.how || {}).kind === "win"; }        // fights: pieces are win-chance points, not a score
+  // What we explain, and only when it is the number on screen: "win" for the winner, "total" for the total.
+  function howParts(g, which) {
+    var x = g.how, n = numbers(g), t = which === "total"; if (!x || !Array.isArray(x.pieces)) return [];
+    var part = t ? x.total : x, said = t ? n.total : howOdds(g) ? num(n.win) ? 100 * n.win - 50 : null : n.margin, ours = t ? (part || {}).total : x.margin_home;
+    if (!part || !Array.isArray(part.pieces) || !num(said) || !num(ours) || Math.abs(ours - said) > (howOdds(g) && !t ? 0.06 : 0.011)) return [];     // never explain a number we aren't showing
+    var small = howOdds(g) ? (t ? 0.03 : 0.5) : lowScoring(g) ? 0.03 : 0.1;
+    return part.pieces.filter(function (p) { return Array.isArray(p) && howKnown(p[0]) && num(p[1]); }).map(function (p) { return { k: p[0], v: p[1], team: p[1] >= 0 ? g.home : g.away, small: Math.abs(p[1]) < small }; });
   }
   function howNote(g, k) {
     var x = ((g.how || {}).notes || {})[k] || {}; if (x.text) return x.text;
@@ -824,20 +843,29 @@
     return "";
   }
   // Every piece sits on the side of the team it helps: away on the left, home on the right, with an arrow pointing that way.
+  // For the total, left is under and right is over.
   function howBlock(g) {
-    var parts = howParts(g), n = numbers(g), d = lowScoring(g) ? 2 : 1; if (!parts.length) return "";
-    var shown = parts.filter(function (p) { return !p.small; }), top = Math.max.apply(null, shown.map(function (p) { return Math.abs(p.v); }).concat(0.01));
-    var rest = parts.filter(function (p) { return p.small; }).reduce(function (s, p) { return s + p.v; }, 0), even = Math.abs(n.margin) < (d === 2 ? 0.005 : 0.05);
+    var id = gameKey(g), have = ["win", "total"].filter(function (w) { return howParts(g, w).length; }); if (!have.length) return "";
+    var which = have.indexOf(state.howView[id]) === -1 ? have[0] : state.howView[id], total = which === "total", parts = howParts(g, which), n = numbers(g), odds = howOdds(g) && !total, d = odds ? 1 : lowScoring(g) || howOdds(g) ? 2 : 1, tiny = d === 2 ? 0.005 : 0.05;
+    var shown = parts.filter(function (p) { return !p.small; }), top = Math.max.apply(null, shown.map(function (p) { return Math.abs(p.v); }).concat(0.01)), MOST = 6;
+    var rest = parts.filter(function (p) { return p.small; }).reduce(function (s, p) { return s + p.v; }, 0), unit = odds ? "%" : "";
     var logo = function (t) { return safely("Logo", function () { return matchLogo(g, t, "how-logo"); }); };
     var row = function (name, note, v) {
-      var home = v >= 0, t = home ? g.home : g.away, push = '<span class="how-push">' + logo(t) + "<strong>" + (home ? "" : '<i aria-hidden="true">◀</i>') + '<span class="sr">' + esc(t.abbr) + " </span>+" + fixed(Math.abs(v), d) + (home ? '<i aria-hidden="true">▶</i>' : "") + "</strong></span>";
+      var home = v >= 0, t = home ? g.home : g.away, who = total ? (home ? "Over" : "Under") : t.abbr, push = '<span class="how-push">' + (total ? '<span class="how-ou">' + who + "</span>" : logo(t)) + "<strong>" + (home ? "" : '<i aria-hidden="true">◀</i>') + (total ? "" : '<span class="sr">' + esc(who) + " </span>") + (total && !home ? "−" : "+") + fixed(Math.abs(v), d) + unit + (home ? '<i aria-hidden="true">▶</i>' : "") + "</strong></span>";
       return '<li class="how-row ' + (home ? "to-home" : "to-away") + '"><span class="how-side">' + (home ? "" : push) + '</span><span class="how-what"><b>' + esc(name) + "</b>" + (note ? "<small>" + esc(note) + "</small>" : "") + '</span><span class="how-side">' + (home ? push : "") + '</span><i class="how-bar" aria-hidden="true"><em style="width:' + Math.max(3, Math.abs(v) / top * 49).toFixed(1) + '%"></em></i></li>';
     };
-    var end = function (t, home) { return '<span class="how-end ' + (home ? "to-home" : "to-away") + '">' + logo(t) + "<span>" + (home ? "" : '<i aria-hidden="true">◀</i> ') + "Helps " + esc(t.abbr) + (home ? ' <i aria-hidden="true">▶</i>' : "") + "</span></span>"; };
+    var end = function (t, home) { return '<span class="how-end ' + (home ? "to-home" : "to-away") + '">' + (total ? "" : logo(t)) + "<span>" + (home ? "" : '<i aria-hidden="true">◀</i> ') + (total ? home ? "Pushes it over" : "Pushes it under" : "Helps " + esc(t.abbr)) + (home ? ' <i aria-hidden="true">▶</i>' : "") + "</span></span>"; };
     var by = function (m, line) { var t = m > 0 ? g.home : g.away; return logo(t) + "<b>" + esc(t.abbr) + " by " + (line ? lineFmt(Math.round(Math.abs(m) * 2) / 2) : fixed(Math.abs(m), d)) + "</b>"; };
-    return '<div class="how"><p class="how-intro">Each arrow points to the team that factor helps, and by how many ' + (lowScoring(g) ? "goals" : "points") + '.</p><div class="how-ends">' + end(g.away, false) + end(g.home, true) + "</div><ul>" +
-      shown.map(function (p) { return row(howName(g, p.k), howNote(g, p.k) || HOW[p.k][1], p.v); }).join("") + (Math.abs(rest) >= (d === 2 ? 0.005 : 0.05) ? row("Small pieces", "Everything too small to list.", rest) : "") +
-      '</ul><p class="how-total"><span>Our number</span><span>' + (even ? "<b>Even</b>" : by(n.margin)) + "</span></p>" + (num(n.line) && g.sport !== "nhl" ? '<p class="how-total how-books"><span>Sportsbooks</span><span>' + (Math.abs(n.line) < 0.05 ? "<b>Even</b>" : by(-n.line, true)) + "</span></p>" : "") + "</div>";
+    var sum = function (label, body, cls) { return '<p class="how-total' + (cls || "") + '"><span>' + label + "</span><span>" + body + "</span></p>"; }, what = howOdds(g) ? "rounds" : g.sport === "mlb" ? "runs" : lowScoring(g) ? "goals" : "points";
+    var rows = shown.map(function (p) { return row(howName(g, p.k), howNote(g, p.k) || howWhat(p.k), p.v); }).concat(Math.abs(rest) >= tiny ? [row("Small pieces", "Everything too small to list.", rest)] : []), more = rows.slice(MOST);
+    var intro = total ? "We start from an average " + (howOdds(g) ? "fight at this weight" : "game") + ", then add what each side brings." : odds ? "We start at 50-50. Each arrow points to the fighter that factor helps, and by how much." : "Each arrow points to the team that factor helps, and by how many " + what + ".";
+    var win = n.win >= 0.5 ? g.home : g.away, ends;
+    if (total) ends = sum("Our total", "<b>" + fixed(n.total, d) + " " + what + "</b>") + (num(n.tline) ? sum("Sportsbooks", "<b>" + lineFmt(n.tline) + "</b>", " how-books") : "");
+    else if (odds) ends = sum("Our number", logo(win) + "<b>" + esc(win.abbr) + " " + pct(Math.max(n.win, 1 - n.win), 0) + " to win</b>") + (num(n.mwin) ? sum("Sportsbooks", logo(n.mwin >= 0.5 ? g.home : g.away) + "<b>" + esc((n.mwin >= 0.5 ? g.home : g.away).abbr) + " " + pct(Math.max(n.mwin, 1 - n.mwin), 0) + "</b>", " how-books") : "");
+    else ends = sum("Our number", Math.abs(n.margin) < tiny ? "<b>Even</b>" : by(n.margin)) + (num(n.line) && g.sport !== "nhl" && g.sport !== "mlb" ? sum("Sportsbooks", Math.abs(n.line) < 0.05 ? "<b>Even</b>" : by(-n.line, true), " how-books") : "");
+    return '<div class="how">' + (have.length > 1 ? '<div class="seg how-tabs" role="group" aria-label="What to explain">' + [["win", howOdds(g) ? "Winner" : "Who wins by how much"], ["total", howOdds(g) ? "Rounds" : "Total " + what]].map(function (w) { return '<button type="button" data-act="how-view" data-id="' + esc(id) + '" data-k="' + w[0] + '" class="' + (w[0] === which ? "active" : "") + '" aria-pressed="' + (w[0] === which) + '">' + w[1] + "</button>"; }).join("") + "</div>" : "") +
+      '<p class="how-intro">' + intro + '</p><div class="how-ends">' + end(g.away, false) + end(g.home, true) + "</div>" + (total ? sum("Average " + (howOdds(g) ? "fight" : "game"), "<b>" + fixed(g.how.total.start, d) + "</b>", " how-start") : "") + "<ul>" + rows.slice(0, MOST).join("") + "</ul>" +
+      (more.length ? '<details class="how-more"' + (state.open["m:how:" + id] ? " open" : "") + '><summary data-act="more" data-id="how:' + esc(id) + '">' + more.length + " smaller factor" + (more.length === 1 ? "" : "s") + "</summary><ul>" + more.join("") + "</ul></details>" : "") + ends + "</div>";
   }
   // Kickoff weather, and where hockey's chance data comes from.
   function gameSetting(g) {
@@ -2053,6 +2081,7 @@
     else if (act === "props-all") state.open["pa:" + id] = !state.open["pa:" + id];
     else if (act === "prop-stat") state.propStat[id] = k;
     else if (act === "game-tab") { state.gameTab[id] = k; if ((state.view === "game" && state.game === id) || state.open[id]) { try { history.replaceState(history.state, "", gameUrlFor(id)); } catch (e) {} } }
+    else if (act === "how-view") state.howView[id] = k;
     else if (act === "pv-stat") state.propView.stat = k;
     else if (act === "team-sport") { state.teamSport = k; if (COLLEGE[k]) loadTeamFile(k, 18e5); }
     else if (act === "pv-sport") { state.propView.sport = k; state.open.pvall = false; }
@@ -5209,7 +5238,7 @@
   // props.json, and the game cards in dashboard.json. Nothing is estimated or filled in.
   state.trail = [];
   state.player = null;
-  state.playerStat = {};
+  state.playerStat = {}; state.howView = {};
 
   function trailPush() {
     var y = 0;

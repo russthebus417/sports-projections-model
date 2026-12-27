@@ -119,11 +119,14 @@ class EloRatingEngine:
         proj_h_score = (base_lg + 0.65 * (h_off + a_def)) * park_factor + 0.5 * player_total_delta
         proj_a_score = (base_lg + 0.65 * (a_off + h_def)) * park_factor + 0.5 * player_total_delta
         proj_total = proj_h_score + proj_a_score
+        total_parts = {"start": 2 * base_lg, "pieces": [("attack_home", 0.65 * h_off), ("attack_away", 0.65 * a_off), ("defense_home", 0.65 * h_def), ("defense_away", 0.65 * a_def),
+                                                       ("park", (park_factor - 1.0) * (2 * base_lg + 0.65 * (h_off + h_def + a_off + a_def)))]}      # for the breakdown on the site
 
         if self.sport == "nhl":
             # Split total into regulation team rates consistent with elo_margin
             # Regulation total is ~0.35 goals less than final (OT/SO + EN adds ~0.35)
-            reg_tot = max(3.6, min(8.2, proj_total - 0.35))
+            reg_tot = max(3.6, min(8.2, proj_total - 0.35)); usual = 0.5 * (2 * base_lg - 0.35)
+            total_parts["start"] = nhl_game_distribution(usual, usual)["mean_total"]
             mu_h = max(1.1, min(4.8, 0.5 * (reg_tot + elo_margin)))
             mu_a = max(1.1, min(4.8, 0.5 * (reg_tot - elo_margin)))
             dist = nhl_game_distribution(mu_h, mu_a)
@@ -138,11 +141,13 @@ class EloRatingEngine:
                 "elo_home": rh,
                 "elo_away": ra,
                 "elo_diff": elo_diff,
+                "total_parts": total_parts,
             }
 
         if self.sport == "mlb":
             # Extra innings adds ~0.18 runs to total on average
-            reg_tot = max(5.5, min(14.5, proj_total - 0.18))
+            reg_tot = max(5.5, min(14.5, proj_total - 0.18)); usual = 0.5 * (2 * base_lg - 0.18)
+            total_parts["start"] = mlb_game_distribution(usual, usual)["mean_total"]
             mu_h = max(1.6, min(8.0, 0.5 * (reg_tot + elo_margin)))
             mu_a = max(1.6, min(8.0, 0.5 * (reg_tot - elo_margin)))
             dist = mlb_game_distribution(mu_h, mu_a)
@@ -157,6 +162,7 @@ class EloRatingEngine:
                 "elo_home": rh,
                 "elo_away": ra,
                 "elo_diff": elo_diff,
+                "total_parts": total_parts,
             }
 
         # NFL & NBA: discrete normal PMFs + pure Elo ML blend
@@ -177,6 +183,7 @@ class EloRatingEngine:
             "elo_home": rh,
             "elo_away": ra,
             "elo_diff": elo_diff,
+            "total_parts": total_parts,
         }
 
     def update(
