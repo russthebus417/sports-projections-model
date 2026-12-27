@@ -3880,7 +3880,7 @@
     var t = ev.target.closest("[data-act], .tab, #refreshBtn");
     if (!t) return;
     if (t.id === "refreshBtn" || t.getAttribute("data-act") === "refresh") {
-      loadData(true);
+      loadData(true); newerApp();
       return;
     }
     if (t.classList.contains("tab")) {
@@ -3980,6 +3980,19 @@
     else if (pl) { var pn = decodeURIComponent(pl[3]); state.view = "player"; state.player = { sport: pl[1], team: pl[2] === "-" ? "" : decodeURIComponent(pl[2]), name: pn.replace(/-/g, " "), slug: pn }; }
     else if (["slate", "props", "results", "stats", "calc", "audit", "moves"].indexOf(hash) !== -1) state.view = hash;
   }
+  // Refresh used to reload only the numbers, so an open page could run an old version of the site for days. This swaps in the new
+  // one, but never in the middle of reading: only on a tap of Refresh, on opening the page, or on coming back to it.
+  function pageVersion(html) { var m = /app\.js\?v=([a-z0-9-]+)/.exec(html || ""); return m ? m[1] : null; }
+  async function newerApp() {
+    try {
+      var tag = document.querySelector('script[src*="app.js?v="]'), mine = pageVersion(tag && tag.getAttribute("src")); if (!mine) return false;
+      var res = await fetch("./index.html?check=" + Date.now(), { cache: "no-store" }); if (!res.ok) return false;
+      var now = pageVersion(await res.text()); if (!now || now === mine) return false;
+      if (sessionStorage.getItem("russdex_version") === now) return false;      // tried already: never loop
+      sessionStorage.setItem("russdex_version", now);
+      location.replace(location.pathname + "?u=" + encodeURIComponent(now) + location.hash); return true;
+    } catch (e) { return false; }
+  }
   function boot() {
     loadSaved();
     loadCompanion();
@@ -3994,7 +4007,8 @@
     document.addEventListener("change", onChange);
     loadData(false);
     loadImages();
-    connectLive();
+    connectLive(); newerApp();
+    document.addEventListener("visibilitychange", function () { if (!document.hidden && !editingField()) newerApp(); });
     document.addEventListener("focusout", function () {
       if (!state.pendingLiveRender) return;
       setTimeout(function () {
