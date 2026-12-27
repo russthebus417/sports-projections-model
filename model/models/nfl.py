@@ -97,6 +97,7 @@ class NFLEngine(ProjectionEngine):
         self._player_val_cache: dict[int | None, dict[str, Any]] = {}
         self._ratings_cache: dict[int | None, dict[str, Any]] = {}
         self._margin: Any = None
+        self._pressure_cache: dict[int, dict] = {}
 
     def _get_pbp(self) -> pd.DataFrame:
         if self._pbp is None:
@@ -654,6 +655,18 @@ class NFLEngine(ProjectionEngine):
         w, p, l = settle_moneyline(m_pmf, "nfl")
         ml_home = conditional_win_prob(w, l)
 
+        pressure_research = None
+        try:
+            from models.nfl_pressure import weekly_pressure, ratings as pressure_ratings, effects, ol_penalty
+            if isinstance(game.week, int) and 5 <= game.week <= 23:
+                wk = game.week
+                if wk not in self._pressure_cache:
+                    prior_pbp = self._get_pbp()
+                    prior_pbp = prior_pbp[prior_pbp["week"] < wk]
+                    self._pressure_cache[wk] = pressure_ratings(weekly_pressure(prior_pbp), self.season, wk)
+                pressure_research = effects(self._pressure_cache[wk], h_nf, a_nf, ol_penalty(h_det), ol_penalty(a_det))
+        except Exception:
+            pass  # research must never interrupt the live projection
         notes = starters + h_notes + a_notes
         if wx["applied"] and abs(wx["delta_total"]) >= 0.5:
             notes.append(f"wx: {wx['note']}")
@@ -690,7 +703,7 @@ class NFLEngine(ProjectionEngine):
                 "shared_total": {"key": "weather", "delta": wx["delta_total"]},
                 "football_research": {"pre_weather_total": pre_weather_total, "baseline_weather_delta": wx["delta_total"],
                                       "home": hr.get("style"), "away": ar.get("style"), "home_plays": h_plays, "away_plays": a_plays,
-                                      "home_games": hr["games"], "away_games": ar["games"]},
+                                      "home_games": hr["games"], "away_games": ar["games"], "pressure": pressure_research},
             },
             notes=notes,
             data_quality=ctx.data_quality.to_dict(),
