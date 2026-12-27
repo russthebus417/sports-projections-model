@@ -300,7 +300,7 @@ class LineInsightsTest(unittest.TestCase):
         self.assertEqual(fc["projected_close"]["kind"], "conditional")
         self.assertEqual(fc["lean"]["kind"], "conditional")
         self.assertEqual(fc["lean"]["team"], "TB")
-        self.assertIn("Bigger swing if Star Quarterback sits", fc["lean"]["detail"])
+        self.assertEqual("If Star Quarterback sits", fc["lean"]["detail"])
         self.assertIn("If Star Quarterback sits:", fc["projected_close"]["text"])
         span = abs(fc["projected_close"]["high"] - fc["projected_close"]["low"])
         self.assertAlmostEqual(fc["est_move"], L.snap_move("nfl", "spread", span), places=2)
@@ -331,6 +331,73 @@ class LineInsightsTest(unittest.TestCase):
         pc_eval = state["evaluation"].get("projected_close") or {}
         self.assertGreaterEqual(pc_eval.get("range_n", 0), 1)
         self.assertIn("centered_hit", pc_eval)
+
+    def test_total_callouts_use_betting_and_conditional_injuries(self):
+        def splits(side, money=78):
+            other = "under" if side == "over" else "over"
+            return {"splits": {"num_bets": 3000, "total": {
+                side: {"tickets": money, "money": money},
+                other: {"tickets": 100 - money, "money": 100 - money}}}}
+
+        for side in ("over", "under"):
+            g = game(total=44.25)
+            g["line_context"] = splits(side)
+            _, out = self.run_steps([(0, g)])
+            f = out["games"]["nfl:1"]["forecasts"]["total"]
+            self.assertEqual(f["lean"]["kind"], "market")
+            self.assertEqual(f["lean"]["side"], side)
+            self.assertEqual(f["lean"]["label"], "Leans " + side.title())
+
+        for pos, side in (("QB", "under"), ("CB", "over")):
+            g = game(injuries=[injury(position=pos)])
+            g["drivers"] = ["Test Quarterback 5.0 pts"]
+            _, out = self.run_steps([(0, g)])
+            f = out["games"]["nfl:1"]["forecasts"]["total"]
+            self.assertEqual(f["lean"]["kind"], "conditional")
+            self.assertEqual(f["lean"]["side"], side)
+            self.assertEqual(f["lean"]["detail"], "If Test Quarterback sits")
+            self.assertEqual(f["projected_close"]["kind"], "conditional")
+            self.assertEqual(f["direction"], 0)
+
+        g = game(injuries=[injury()])
+        g["line_context"] = splits("over")
+        _, out = self.run_steps([(0, g)])
+        f = out["games"]["nfl:1"]["forecasts"]["total"]
+        self.assertEqual(f["lean"]["side"], "over")
+        self.assertEqual(f["lean"]["detail"], "Could drop if Test Quarterback sits")
+
+        g = game(injuries=[injury(), injury(team="TB", player="Test Corner", position="CB")])
+        g["drivers"] = ["Test Corner 5.0 pts"]
+        _, out = self.run_steps([(0, g)])
+        f = out["games"]["nfl:1"]["forecasts"]["total"]
+        self.assertEqual(f["lean"]["kind"], "neutral")
+
+        g = game(books={"DraftKings": -3.0, "FanDuel": -3.0, "BetMGM": -3.0})
+        g["markets"][1]["books"] = [
+            {"book": b, "a": {"line": v, "price": -110}, "b": {"line": v, "price": -110}, "stale": False}
+            for b, v in (("DraftKings", 44.0), ("FanDuel", 44.0), ("BetMGM", 45.0))]
+        _, out = self.run_steps([(0, g)])
+        self.assertEqual(out["games"]["nfl:1"]["forecasts"]["total"]["lean"]["kind"], "neutral")
+
+    def test_callout_amount_matches_displayed_lines(self):
+        self.assertEqual(L.displayed_move_text("nfl", "total", 40.75, 43), "~2.25 pts")
+        self.assertEqual(L.displayed_move_text("nba", "spread", -16.25, -17), "~0.75 pts")
+        self.assertEqual(L.displayed_move_text("nba", "moneyline", 47.14, 56), "~8.9%")
+        g = game(total=44.25, injuries=[injury()])
+        _, out = self.run_steps([(0, g)])
+        for m in ("spread", "total"):
+            f = out["games"]["nfl:1"]["forecasts"][m]
+            ln = f["lean"]
+            self.assertNotEqual(ln["kind"], "neutral")
+            sw = ln["swings"]
+            key = "a" if sw["a_side"] == ln["side"] else "b"
+            self.assertEqual(ln["move_text"], "up to " + sw[key + "_text"])
+            if m == "total":
+                target = f["projected_close"]["high" if ln["side"] == "over" else "low"]
+            else:
+                target = f["projected_close"]["high" if ln["side"] == "away" else "low"]
+            self.assertEqual(ln["move_text"], "up to " + L.displayed_move_text("nfl", m, f["line"], target))
+            self.assertNotIn("Bigger swing if", ln["detail"])
 
 if __name__ == "__main__":
     unittest.main()

@@ -1565,6 +1565,22 @@ def format_move_size(sport, market, v):
     return f"~{fmt(v)} {unit}"
 
 
+def displayed_move_text(sport, market, cur, target):
+    """Difference between the current line and endpoint exactly as the card displays them."""
+    if not num(cur) or not num(target):
+        return "0"
+    if market == "moneyline":
+        diff = abs(float(f"{target:.1f}") - float(f"{cur:.1f}"))
+    else:
+        diff = abs(float(target) - float(cur))
+    diff = round(diff, 2)
+    if diff <= 1e-9:
+        return "0"
+    if market == "moneyline":
+        return f"~{fmt(diff)}%"
+    return format_move_size(sport, market, diff)
+
+
 def move_tier(norm_move):
     if norm_move >= 2.5:
         return 5
@@ -1590,6 +1606,7 @@ def forecast(rec, g, market, now, team_stats=None, props=None):
     left = hours(when(g["start_utc"]), now)
     th = threshold(sport, market)
     signals, votes, move_parts, dir_moves = [], [], [], []
+    vote_reasons = []
 
     def add(kind, points, text, direction=0, vote=0, move_est=0.0):
         points = int(round(points))
@@ -1600,6 +1617,7 @@ def forecast(rec, g, market, now, team_stats=None, props=None):
             move_parts.append((kind, float(move_est)))
         if direction:
             votes.append((direction, vote or points))
+            vote_reasons.append((direction, vote or points, kind))
             if move_est and move_est > 0:
                 dir_moves.append((direction, float(move_est)))
 
@@ -1818,7 +1836,7 @@ def forecast(rec, g, market, now, team_stats=None, props=None):
             sd = _split_side_direction(g, market, side)
             add("betting_splits", 8,
                 f"Heavy {lbl} action: {vals['money']}% of money and {vals['tickets']}% of tickets (Action Network).",
-                sd, 6, move_est=0.5 * th)
+                sd, 8 if market == "total" else 6, move_est=0.5 * th)
 
     # 11. Recent team news & transactions (trades, coaching, resting starters, returns, roster moves).
     tn_list = rec.get("team_news") or normalize_team_news((g.get("line_context") or {}).get("team_news"))
@@ -1844,6 +1862,7 @@ def forecast(rec, g, market, now, team_stats=None, props=None):
     pos = sum(v for d, v in votes if d > 0)
     neg = sum(v for d, v in votes if d < 0)
     direction = 1 if pos > neg and pos >= 8 else -1 if neg > pos and neg >= 8 else 0
+    market_conflict = bool(market == "total" and pos and neg and not direction)
     signals.sort(key=lambda s: -s["points"])
 
     # Combine per-factor native move estimates with diminishing returns to avoid double-counting.
@@ -1884,6 +1903,46 @@ def forecast(rec, g, market, now, team_stats=None, props=None):
                     cond_who, cond_single, cond_dir = f"{ptm} players", False, sit_dir
                     txt = f"If {ptm} questionable players sit: ~{line_text(g, market, sit_val)}; play: ~{line_text(g, market, play_val)}"
                 projected_close = {"kind": "conditional", "value": None, "low": lo, "high": hi, "text": txt}
+        if market == "total" and not market_conflict:
+            total_pending = pend_major or [(r, imp) for r, imp in pending[:6] if imp["tier"] == "rotation"]
+            groups = {-1: [], 1: []}
+            for r, imp in total_pending:
+                rr = dict(r)
+                if not rr.get("position"):
+                    ps = lookup_player_stats(g, r, team_stats)
+                    if ps and ps.get("pos"):
+                        rr["position"] = ps["pos"]
+                d = injury_direction(g, "total", rr, -1, team_stats, imp)
+                if d:
+                    groups[d].append((r, imp))
+            weights = {d: sum(max(0.01, imp.get("est_pts") or 0) for _, imp in rows) for d, rows in groups.items()}
+            total_weight = weights[-1] + weights[1]
+            sit_dir = -1 if weights[-1] >= weights[1] else 1
+            dominant = total_weight > 0 and weights[sit_dir] / total_weight >= 0.7
+            if dominant and (not direction or direction == sit_dir):
+                chosen = groups[sit_dir]
+                sit_step = snap_move(sport, market, 0.75 * est_move)
+                play_step = snap_move(sport, market, max(0.25 * est_move, est_move - sit_step))
+                sit_val = snap_line(sport, market, cur + sit_dir * sit_step)
+                play_val = snap_line(sport, market, cur - sit_dir * play_step)
+                teams = list(dict.fromkeys(r["team"] for r, _ in chosen))
+                if len(chosen) == 1:
+                    cond_who, cond_single = chosen[0][0]["player"], True
+                    txt = f"If {cond_who} sits: ~{line_text(g, market, sit_val)}; plays: ~{line_text(g, market, play_val)}"
+                else:
+                    who_team = " and ".join(teams)
+                    cond_who, cond_single = f"{who_team} players", False
+                    txt = f"If {who_team} questionable players sit: ~{line_text(g, market, sit_val)}; play: ~{line_text(g, market, play_val)}"
+                cond_dir = sit_dir
+                projected_close = {"kind": "conditional", "value": None, "low": min(sit_val, play_val),
+                                   "high": max(sit_val, play_val), "text": txt}
+            elif dominant and direction and direction != sit_dir:
+                # Current market lean and a possible injury outcome point opposite ways.
+                chosen = groups[sit_dir]
+                teams = list(dict.fromkeys(r["team"] for r, _ in chosen))
+                cond_who = chosen[0][0]["player"] if len(chosen) == 1 else f"{' and '.join(teams)} players"
+                cond_single = len(chosen) == 1
+                cond_dir = sit_dir
         if projected_close is None:
             if direction:
                 fwd = snap_move(sport, market, 0.75 * est_move)
@@ -1915,12 +1974,20 @@ def forecast(rec, g, market, now, team_stats=None, props=None):
         else:
             side_a, label_a, sw_a = "away", team(g, "away"), max(0.0, round(cur - lo_p, 2))
             side_b, label_b, sw_b = "home", team(g, "home"), max(0.0, round(hi_p - cur, 2))
+        def endpoint(side):
+            if market == "total":
+                return hi_p if side == "over" else lo_p
+            if market == "spread":
+                return hi_p if side == "away" else lo_p
+            return lo_p if side == "away" else hi_p
+
+        a_text = displayed_move_text(sport, market, cur, endpoint(side_a)) if sw_a > 1e-9 else "0"
+        b_text = displayed_move_text(sport, market, cur, endpoint(side_b)) if sw_b > 1e-9 else "0"
         swings = {
-            "a_side": side_a, "a_label": label_a, "a_val": sw_a,
-            "a_text": format_move_size(sport, market, snap_move(sport, market, sw_a)) if sw_a > 1e-9 else "0",
-            "b_side": side_b, "b_label": label_b, "b_val": sw_b,
-            "b_text": format_move_size(sport, market, snap_move(sport, market, sw_b)) if sw_b > 1e-9 else "0",
+            "a_side": side_a, "a_label": label_a, "a_val": sw_a, "a_text": a_text,
+            "b_side": side_b, "b_label": label_b, "b_val": sw_b, "b_text": b_text,
         }
+        condition = f"If {cond_who} {'sits' if cond_single else 'sit'}" if cond_who else ""
         if direction:
             if market == "total":
                 l_side = "over" if direction > 0 else "under"
@@ -1930,25 +1997,60 @@ def forecast(rec, g, market, now, team_stats=None, props=None):
                 l_side = "home" if direction > 0 else "away"
             l_lbl = label_a if l_side == side_a else label_b
             l_sw = sw_a if l_side == side_a else sw_b
+            l_text = a_text if l_side == side_a else b_text
             l_norm = round(l_sw / th, 2) if th > 0 else 0.0
-            detail = f"Bigger swing if {cond_who} {'sits' if cond_single else 'sit'}" if (cond_who and cond_dir == direction) else ""
+            detail = condition if (cond_who and cond_dir == direction) else ""
+            if market == "total" and not detail:
+                reasons = {
+                    "betting_splits": "Betting action", "price_pressure": "Betting prices",
+                    "momentum": "Recent line move", "lagging_book": "Other sportsbooks",
+                    "disagreement": "Other sportsbooks", "weather": "Weather forecast",
+                    "recent_news": "Recent news", "key_number": "Key number",
+                }
+                supporting = [reasons[k] for d, _, k in sorted(vote_reasons, key=lambda x: -x[1])
+                              if d == direction and k in reasons]
+                supporting = list(dict.fromkeys(supporting))
+                if supporting:
+                    detail = " and ".join(supporting[:1] + [x[0].lower() + x[1:] for x in supporting[1:2]])
+            if cond_who and cond_dir != direction:
+                other_side = side_b if l_side == side_a else side_a
+                other_sw = sw_b if l_side == side_a else sw_a
+                if other_sw > 1e-9:
+                    if market == "total":
+                        opposite = "Could rise" if cond_dir > 0 else "Could drop"
+                    else:
+                        opposite = "Could move toward " + (label_a if other_side == side_a else label_b)
+                    detail = f"{opposite} if {cond_who} {'sits' if cond_single else 'sit'}"
             lean = {
                 "kind": "market", "side": l_side, "team": l_lbl, "direction": direction,
                 "label": f"Leans {l_lbl}" if market == "total" else f"Leans toward {l_lbl}",
                 "detail": detail,
-                "move_text": f"up to {format_move_size(sport, market, snap_move(sport, market, l_sw))}" if l_sw > 1e-9 else "",
+                "move_text": f"up to {l_text}" if l_sw > 1e-9 else "",
                 "norm_lean": l_norm, "strong": bool(l_norm >= 1.5), "swings": swings,
             }
-        elif projected_close["kind"] == "conditional" and abs(sw_a - sw_b) + 1e-9 >= 0.4 * th:
+        elif projected_close["kind"] == "conditional" and (
+            abs(sw_a - sw_b) + 1e-9 >= 0.4 * th
+            or (market == "total" and cond_dir and (sw_b if cond_dir > 0 else sw_a) > (sw_a if cond_dir > 0 else sw_b))
+        ):
             l_side = side_a if sw_a > sw_b else side_b
             l_lbl = label_a if l_side == side_a else label_b
             l_sw = max(sw_a, sw_b)
+            l_text = a_text if l_side == side_a else b_text
             l_norm = round(l_sw / th, 2) if th > 0 else 0.0
+            l_dir = cond_dir
+            if market == "total":
+                l_dir = 1 if l_side == "over" else -1
+            elif market == "spread":
+                l_dir = 1 if l_side == "away" else -1
+            else:
+                l_dir = 1 if l_side == "home" else -1
+            if cond_who and l_dir != cond_dir:
+                condition = f"If {cond_who} {'plays' if cond_single else 'play'}"
             lean = {
-                "kind": "conditional", "side": l_side, "team": l_lbl, "direction": cond_dir,
-                "label": f"Bigger swing toward {l_lbl}",
-                "detail": f"Bigger swing if {cond_who} {'sits' if cond_single else 'sit'}" if cond_who else "",
-                "move_text": f"up to {format_move_size(sport, market, snap_move(sport, market, l_sw))}",
+                "kind": "conditional", "side": l_side, "team": l_lbl, "direction": l_dir,
+                "label": f"Bigger {l_lbl} swing" if market == "total" else f"Bigger swing toward {l_lbl}",
+                "detail": condition,
+                "move_text": f"up to {l_text}",
                 "norm_lean": l_norm, "strong": bool(l_norm >= 1.5), "swings": swings,
             }
         else:

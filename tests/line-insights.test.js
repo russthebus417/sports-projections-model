@@ -2,7 +2,7 @@
 const assert=require("node:assert/strict"),fs=require("node:fs"),vm=require("node:vm"),path=require("node:path");
 const source=fs.readFileSync(path.join(__dirname,"../app.js"),"utf8");
 const sandbox={document:{readyState:"loading",addEventListener(){}},console,Date,Intl};
-vm.runInNewContext(source.replace(/\}\)\(\);\s*$/, "globalThis.test = {state,liRanked,liRankSection,liWhy,liGameDetail,intradayChart,movementChart,oddsGrid}; })();"),sandbox);
+vm.runInNewContext(source.replace(/\}\)\(\);\s*$/, "globalThis.test = {state,liRanked,liRankSection,liWhy,liGameDetail,liLeanBox,intradayChart,movementChart,oddsGrid}; })();"),sandbox);
 const t=sandbox.test;
 const future=new Date(Date.now()+3*3600000).toISOString(), past=new Date(Date.now()-3600000).toISOString();
 function game(id,start){return {sport:"nba",event_id:id,away:{abbr:"AAA",name:"Away"},home:{abbr:"HHH",name:"Home"},start_utc:start,status:"STATUS_SCHEDULED",
@@ -47,6 +47,25 @@ assert.match(t.intradayChart(a),/Why this line may have moved/);
 assert.match(t.movementChart(a),/Why this line may have moved/);
 assert.match(t.oddsGrid(a),/Why these lines may have moved/);
 assert.equal(t.liWhy(b,"total",false),"");
+// Totals use the same prominent callout; team logos load eagerly and retain an abbreviation fallback.
+{
+ const total=forecast(50,"Heavy Over action",1,"Toward a higher total");
+ total.lean={kind:"market",side:"over",label:"Leans Over",detail:"Betting action",move_text:"up to ~1 pt",strong:false,swings:null};
+ assert.match(t.liLeanBox(a,total,"total"),/li-lean-box[\s\S]*↑[\s\S]*Leans Over/);
+ total.lean={kind:"conditional",side:"under",label:"Bigger Under swing",detail:"Bigger swing if HHH players sit",move_text:"up to ~1 pt",strong:false,swings:null};
+ const under=t.liLeanBox(a,total,"total");
+ assert.match(under,/↓[\s\S]*Bigger Under swing/);
+ assert.match(under,/If HHH players sit/);
+ assert.doesNotMatch(under,/Bigger swing if/);
+ const nfl={...a,sport:"nfl",away:{abbr:"NE"},home:{abbr:"NYJ"}};
+ const spread=forecast(50,"Heavy NE action");
+ spread.lean={kind:"conditional",side:"home",label:"Bigger swing toward NYJ",detail:"If NE players sit",move_text:"up to ~2.5 pts",strong:true,swings:null};
+ const logo=t.liLeanBox(nfl,spread,"spread");
+ assert.match(logo,/class="team-badge"[^>]*>NYJ<\/span>/);
+ assert.match(logo,/loading="eager"/);
+ assert.match(logo,/data-li-logo=/);
+ assert.match(logo,/combiner\/i\?img=\/i\/teamlogos\/nfl\/500\/nyj\.png/);
+}
 t.state.lineInsights=null;
 assert.match(t.liRankSection(),/not available/);
 assert.doesNotMatch(html,/\b(paper|bankroll|stake)\b/i);

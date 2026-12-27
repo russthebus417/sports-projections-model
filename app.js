@@ -2047,6 +2047,11 @@
       return;
     }
     if (!outer || !outer.classList.contains("media-icon") || img.tagName !== "IMG") return;
+    if (img.hasAttribute("data-li-logo")) {
+      if (ev.type === "load") liDecodeLogo(img);
+      else if (ev.type === "error") liLogoError(img);
+      return;
+    }
     if (ev.type === "load" && img.naturalWidth > 0) outer.classList.add("media-ready");
     else if (ev.type === "error") { mediaFailed[img.getAttribute("src")] = true; outer.classList.remove("media-ready"); img.remove(); }
   }
@@ -2074,9 +2079,45 @@
       })(rosterQueue.shift());
     }
   }
+  function liDecodeLogo(img) {
+    var outer = img.parentElement, src = img.getAttribute("src");
+    if (!outer || img._liDecoding === src) return;
+    img._liDecoding = src;
+    var ready = function () {
+      img._liDecoding = null;
+      if (img.parentElement !== outer || img.getAttribute("src") !== src) return;
+      if (img.naturalWidth > 0) outer.classList.add("media-ready");
+      else liLogoError(img);
+    };
+    if (typeof img.decode === "function") {
+      img.decode().then(ready, function () {
+        if (img.parentElement === outer && img.getAttribute("src") === src) {
+          img._liDecoding = null;
+          liLogoError(img);
+        }
+      });
+    } else ready();
+  }
+  function liLogoError(img) {
+    var outer = img.parentElement;
+    if (!outer) return;
+    mediaFailed[img.getAttribute("src")] = true;
+    outer.classList.remove("media-ready");
+    var rest = [];
+    try { rest = JSON.parse(img.getAttribute("data-li-logo") || "[]"); } catch (e) {}
+    rest = rest.filter(function (u) { return !mediaFailed[u]; });
+    if (rest.length) {
+      img.setAttribute("data-li-logo", JSON.stringify(rest.slice(1)));
+      img.setAttribute("src", rest[0]);
+    } else img.remove();
+  }
   function hydrateMedia() {
     document.querySelectorAll(".fighter-ava img").forEach(function(img){if(img.complete && img.naturalWidth>0) img.parentElement.classList.add("fighter-ready");});
-    document.querySelectorAll(".media-icon img").forEach(function(img){if(img.complete && img.naturalWidth>0) img.parentElement.classList.add("media-ready");});
+    document.querySelectorAll(".media-icon img").forEach(function(img){
+      if (img.hasAttribute("data-li-logo")) {
+        if (img.complete) { if (img.naturalWidth > 0) liDecodeLogo(img); else liLogoError(img); }
+      } else if (img.complete && img.naturalWidth > 0) img.parentElement.classList.add("media-ready");
+    });
     var seen = Object.create(null);
     document.querySelectorAll(".player-media[data-roster]").forEach(function(el){
       var key = el.getAttribute("data-roster");
@@ -4400,6 +4441,30 @@
     return lvl === "higher" ? 4 : lvl === "moderate" ? 3 : 2;
   }
   function liRankMetric(f) { return num(f && f.norm_move) ? f.norm_move : (num(f && f.score) ? f.score / 25 : 0); }
+  function liLeanLogo(g, t) {
+    if (!t) return "";
+    if (isUfc(g.sport)) return matchLogo(g, t, "li-lean-logo");
+    var sport = g.sport, a = String(t.abbr || t.name || "?");
+    var own = state.images[slug(sport) + "-" + slug(a)];
+    var urls = [];
+    function add(u) { if (u && urls.indexOf(u) < 0 && !mediaFailed[u]) urls.push(u); }
+    if (own) add("./" + encodeURI(own));
+    var direct = safeLogo(t.logo), known = safeLogo(logoURL(sport, t.abbr));
+    var primary = isSoccer(sport) ? (direct || known) : (known || direct);
+    [primary, direct, known].forEach(function (u) {
+      if (!u) return;
+      var m = /^https:\/\/a\.espncdn\.com(\/i\/teamlogos\/[^?#]+)$/i.exec(u);
+      if (m) add("https://a.espncdn.com/combiner/i?img=" + m[1] + "&w=96&h=96");
+      add(u);
+    });
+    if (!primary && !isSoccer(sport) && t.team_id && /^\d+$/.test(String(t.team_id))) {
+      var league = COLLEGE[sport] ? "ncaa" : sport;
+      if (/^[a-z]+$/.test(String(league))) add("https://a.espncdn.com/i/teamlogos/" + league + "/500/" + t.team_id + ".png");
+    }
+    var fallback = '<span class="team-badge" aria-hidden="true" style="' + badgeStyle(sport, mediaTeam(sport, a)) + '">' + esc(a.slice(0, 4)) + '</span>';
+    var img = urls.length ? '<img class="own-img" src="' + esc(urls[0]) + '" data-li-logo="' + esc(JSON.stringify(urls.slice(1))) + '" alt="" loading="eager" decoding="async" referrerpolicy="no-referrer">' : "";
+    return '<span class="match-logo li-lean-logo" aria-hidden="true"><span class="media-icon team-media" aria-hidden="true">' + fallback + img + '</span></span>';
+  }
   function liLeanBox(g, f, k) {
     var ln = f && f.lean;
     if (!ln && f && f.direction && f.direction_text) {
@@ -4410,7 +4475,7 @@
     if (k === "total") {
       icon = '<span class="li-lean-tot" aria-hidden="true">' + (ln.side === "over" ? "↑" : "↓") + "</span>";
     } else if (ln.side === "away" || ln.side === "home") {
-      icon = matchLogo(g, ln.side === "away" ? g.away : g.home, "li-lean-logo");
+      icon = liLeanLogo(g, ln.side === "away" ? g.away : g.home);
     }
     var swHtml = "";
     var sw = ln.swings;
@@ -4418,7 +4483,8 @@
       var tot = (sw.a_val || 0) + (sw.b_val || 0);
       var pa = tot > 0 ? Math.max(12, Math.min(88, Math.round((sw.a_val / tot) * 100))) : 50;
       var pb = 100 - pa;
-      var aBig = sw.a_val > sw.b_val, bBig = sw.b_val > sw.a_val;
+      var aBig = ln.side ? ln.side === sw.a_side : sw.a_val > sw.b_val;
+      var bBig = ln.side ? ln.side === sw.b_side : sw.b_val > sw.a_val;
       swHtml = '<div class="li-swing" aria-label="Possible swing by side"><div class="li-swing-bar">' +
         '<span class="li-swing-seg' + (aBig ? " is-big" : "") + '" style="width:' + pa + '%"></span>' +
         '<span class="li-swing-seg' + (bBig ? " is-big" : "") + '" style="width:' + pb + '%"></span></div>' +
@@ -4428,7 +4494,7 @@
     return '<div class="li-lean-box' + (ln.strong ? " li-lean-strong" : "") + '"><div class="li-lean-main">' + icon +
       '<div class="li-lean-copy"><div class="li-lean-head"><span class="li-lean-title">→ ' + esc(ln.label) + "</span>" +
       (ln.move_text ? '<span class="li-lean-size">' + esc(ln.move_text) + "</span>" : "") + "</div>" +
-      (ln.detail ? '<div class="li-lean-detail">' + esc(ln.detail) + "</div>" : "") + "</div></div>" + swHtml + "</div>";
+      (ln.detail ? '<div class="li-lean-detail">' + esc(String(ln.detail).replace(/^Bigger swing if /i, "If ")) + "</div>" : "") + "</div></div>" + swHtml + "</div>";
   }
   function liMoveKey() {
     return '<div class="strength-key li-move-key" role="img" aria-label="Potential move size, from dark red for smaller to dark green for largest"><span>Smaller</span>' + [1, 2, 3, 4, 5].map(function (n) { return '<i class="s' + n + '"></i>'; }).join("") + "<span>Largest move</span></div>";
