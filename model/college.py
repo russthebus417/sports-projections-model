@@ -271,6 +271,24 @@ def versus(sport: str, g: dict, r) -> dict | None:
         print(f"WARNING: no {sport} matchup: {e!r}"); return None
 
 
+def explain(sport: str, g: dict, r, skip: set[str], audit: dict, pm: float, pt: float) -> dict | None:
+    """How we got the margin and the total, one team and one factor at a time."""
+    try:
+        h, a = g["home"]["id"], g["away"]["id"]; margin, start, total = r.why(h, a, g["neutral"], skip); notes = {}; few = ratings.SET[sport]["few"] / 2
+        teams = [t for t in r.m if t != ratings.OTHER and (r.games.get(t, 0) >= few or t in (h, a))]; full = hasattr(r, "O")
+        off, dfn = ({t: r.O[t] for t in teams}, {t: r.D[t] for t in teams}) if full else ({t: r.t[t] + r.m[t] for t in teams}, {t: r.m[t] - r.t[t] for t in teams})
+        for s, sign in (("home", 1), ("away", -1)):
+            t = g[s]["id"]; mine = [x for x in audit["players"] if x["status"] == "estimated" and x.get("team") == g[s]["abbr"]]
+            margin.append((f"missing_{s}", -sign * sum(x["offense_loss"] + x["defense_loss"] for x in mine))); total.append((f"missing_{s}", sum(x["defense_loss"] - x["offense_loss"] for x in mine)))
+            who = [x["player"] for x in mine] + [n + " (sat last game)" for n in sat(r, g[s], skip)]
+            notes.update({f"attack_{s}": how.said(f"about {r.me + r.O[t]:.0f} points per 100 possessions" if full and t in r.O else "points scored, adjusted for schedule", how.place(off, t)), f"defense_{s}": how.said(f"allows about {r.me - r.D[t]:.0f} per 100 possessions" if full and t in r.D else "points allowed, adjusted for schedule", how.place(dfn, t)),
+                          f"missing_{s}": how.said(*who[:4]), f"tired_{s}": how.said("played yesterday")})
+            if full and t in r.P: notes[f"pace_{s}"] = how.said(f"{r.mp + 2 * r.P[t]:.0f} possessions a game", how.place({x: r.P[x] for x in teams}, t) + " fastest")
+        return {**how.finish(margin, round(pm, 2), {k: v for k, v in notes.items() if v}), "total": how.finish_total(start, total, round(pt, 2))}
+    except Exception as e:      # an extra, never a reason to lose the card
+        print(f"WARNING: no {sport} breakdown: {e!r}"); return None
+
+
 def build(sport: str, g: dict, lines: list[MarketLine], odds_id, r: ratings.CollegeRating, old: dict | None, now: datetime, missing: list[dict] | None = None, histories: dict | None = None, use: dict | None = None) -> dict:
     skip = known_out(sport, g, r, missing)
     pm, pt = r.predict(g["home"]["id"], g["away"]["id"], g["neutral"], **({"skip": skip} if skip else {})); sd = SPORTS[sport]["sd"]; stamp = now.isoformat(timespec="seconds")
@@ -287,12 +305,8 @@ def build(sport: str, g: dict, lines: list[MarketLine], odds_id, r: ratings.Coll
         history = (history + [{"t": stamp[:16], "spread": by["spread"]["line"], "total": by["total"]["line"]}])[-12:]
     side = lambda x: {k: x[k] for k in ("abbr", "name", "short", "record", "rank", "colors")}
     delta = audit["margin_delta"]
-    extra = r.pieces(g["home"]["id"], g["away"]["id"], g["neutral"], skip) if hasattr(r, "pieces") else {"home": 0.0 if g["neutral"] else r.set["home"], "rest": 0.0, "missing": 0.0}
-    why = how.finish([("team", pm - delta - sum(extra.values())), ("home", extra["home"]), ("rest", extra["rest"]), ("missing", delta + extra["missing"])], round(pm, 2),
-                     {"missing": {s: ([x["player"] for x in audit["players"] if x["status"] == "estimated" and x.get("team") == g[s]["abbr"]] + [n + " (sat last game)" for n in sat(r, g[s], skip)])[:3] for s in ("home", "away")}, "rest": {s: ["played yesterday"] if g[s]["id"] in getattr(r, "tired", ()) else [] for s in ("home", "away")}})
+    why = explain(sport, g, r, skip, audit, pm, pt)
     faced = versus(sport, g, r)
-    if faced and faced["away"]:      # each side's own offense and defense, from the two halves of the matchup
-        why["notes"]["team"] = {"text": " ".join(f"{g[s]['abbr']}: offense #{faced[s][0][1]}, defense #{faced[o][0][2]}." for s, o in (("away", "home"), ("home", "away"))) + f" Out of {faced['of']}."}
     limits = [x for x in audit["limitations"] if sport == "ncaaf" and g["note"] or x != "no verified player availability report"]      # normal for college, and said in the notes
     return {"sport": sport, "event_id": g["id"], "odds_id": odds_id, "model_version": getattr(r, "version", VERSIONS[sport]), "total_probability_order": "over_under", "football_venue": g.get("football_venue") if sport == "ncaaf" else None, "away": side(g["away"]), "home": side(g["home"]), "neutral": g["neutral"], "note": g["note"],
             "start_time_et": dashboard._fmt_start(g["start"].isoformat()), "start_utc": g["start"].isoformat(), "status": g["status"], "result": None,

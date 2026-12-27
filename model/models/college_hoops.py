@@ -115,6 +115,17 @@ class HoopsRating(C.CollegeRating):
         m = self.features(home, away, neutral, skip)[0]
         return {"home": 0. if neutral else self.home_points, "rest": m[5] * MARGIN[5], "missing": m[6] * MARGIN[6]}
 
+    def why(self, home: str, away: str, neutral: bool = False, skip: set[str] = frozenset()) -> tuple[list, float, list]:
+        """predict(), split up: margin pieces toward the home team, an average game's total, and total pieces."""
+        f = lambda d, x: d.get(str(x), d[C.OTHER]); m, t = self.features(home, away, neutral, skip); real = [x for x in self.m if x != C.OTHER]; mid = lambda d: sum(d[x] for x in real) / max(len(real), 1)
+        pace = self.mp + f(self.P, home) + f(self.P, away); mm, mt, mo, md = mid(self.m), mid(self.t), mid(self.O), mid(self.D); margin, total = [("home", 0. if neutral else self.home_points), ("mismatch", m[4] * MARGIN[4])], []
+        for s, sign, x in (("home", 1, home), ("away", -1, away)):
+            a, b, o, d = f(self.m, x) - mm, f(self.t, x) - mt, (f(self.O, x) - mo) * pace / 100, (f(self.D, x) - md) * pace / 100      # half the margin rating and half the scoring rating is offense
+            gone = sum(v for p, _, v in self.out.get(str(x), []) if p not in skip)
+            margin += [(f"attack_{s}", sign * (MARGIN[0] * (a + b) / 2 + MARGIN[1] * o)), (f"defense_{s}", sign * (MARGIN[0] * (a - b) / 2 + MARGIN[1] * d)), (f"tired_{s}", -sign * MARGIN[5] * (str(x) in self.tired)), (f"missing_{s}", -sign * MARGIN[6] * gone)]
+            total += [(f"attack_{s}", TOTAL[0] * (a + b) / 2 + TOTAL[1] * o), (f"defense_{s}", -TOTAL[0] * (a - b) / 2 - TOTAL[1] * d), (f"pace_{s}", TOTAL[1] * 2 * self.me * f(self.P, x) / 100), (f"tired_{s}", TOTAL[4] * (str(x) in self.tired))]
+        return margin, TOTAL[0] * (self.mu + 2 * mt) + TOTAL[1] * 2 * (self.me + mo - md) * self.mp / 100 + TOTAL[2] * t[2] + TOTAL[6], total + [("mismatch", TOTAL[3] * t[3]), ("level", TOTAL[5] * t[5])]
+
     def state(self) -> dict:
         near = lambda d: {k: round(float(v), 2) for k, v in d.items()}
         return {**super().state(), "O": near(self.O), "D": near(self.D), "P": near(self.P), "mu2": [round(self.me, 2), round(self.mp, 2)]}

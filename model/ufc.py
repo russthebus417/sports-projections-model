@@ -24,6 +24,7 @@ from zoneinfo import ZoneInfo
 
 import config
 import dashboard
+import how
 import pregame
 from data import espn, http, multibook_free
 from data.types import MarketLine
@@ -491,13 +492,20 @@ def fetch_athlete_profile(athlete_id: str) -> dict:
 # ---------- Independent Fighter Rating & Projection Model ----------
 def fighter_rating(fighter: dict) -> tuple[float, list[str]]:
     """Compute an independent MMA fighter rating from real record, striking, grappling, & physicals."""
+    score, notes, _ = rate_fighter(fighter)
+    return score, notes
+
+
+def rate_fighter(fighter: dict) -> tuple[float, list[str], dict[str, float]]:
+    """fighter_rating(), plus what each part of it added."""
     w, l, d = parse_record(fighter.get("record"))
     fights = w + l + d
     # Laplace-smoothed win rate centered around 0.65 (typical UFC roster win rate)
     smooth_wr = (w + 2.5) / (w + l + 5.0)
     score = (smooth_wr - 0.65) * 3.2
     # Experience bonus (capped so veterans aren't over-weighted)
-    score += min(0.45, math.log1p(fights) * 0.14) - 0.30
+    part = {"record": score, "experience": min(0.45, math.log1p(fights) * 0.14) - 0.30}
+    score += part["experience"]
 
     notes = []
     if fights > 0:
@@ -511,24 +519,40 @@ def fighter_rating(fighter: dict) -> tuple[float, list[str]]:
     subavg = st.get("submissionAvg")
 
     if finite(slpm):
-        score += max(-0.45, min(0.45, (slpm - 3.8) * 0.14))
+        part["striking"] = max(-0.45, min(0.45, (slpm - 3.8) * 0.14)); score += part["striking"]
         notes.append(f"{slpm:.2f} SLpM")
     if finite(sacc):
-        score += max(-0.25, min(0.25, (sacc - 46.0) * 0.012))
+        part["accuracy"] = max(-0.25, min(0.25, (sacc - 46.0) * 0.012)); score += part["accuracy"]
     if finite(tdacc) and finite(tdavg):
-        score += max(-0.25, min(0.30, (tdavg - 1.2) * 0.10 + (tdacc - 38.0) * 0.005))
+        part["takedowns"] = max(-0.25, min(0.30, (tdavg - 1.2) * 0.10 + (tdacc - 38.0) * 0.005)); score += part["takedowns"]
     if finite(subavg):
-        score += max(-0.10, min(0.20, (subavg - 0.5) * 0.12))
+        part["submissions"] = max(-0.10, min(0.20, (subavg - 0.5) * 0.12)); score += part["submissions"]
 
     age = fighter.get("age")
     if finite(age) and age > 18:
         # Mild prime-age curve: peak 28-31, small decline past 35
-        if age > 35:
-            score -= min(0.40, (age - 35) * 0.06)
-        elif age < 25:
-            score -= min(0.15, (25 - age) * 0.03)
+        part["age"] = -min(0.40, (age - 35) * 0.06) if age > 35 else -min(0.15, (25 - age) * 0.03) if age < 25 else 0.0
+        score += part["age"]
 
-    return round(score, 4), notes
+    return round(score, 4), notes, part
+
+
+def explain(away: dict, home: dict, p_home: float) -> dict | None:
+    """What moves our win chance off 50-50, in percentage points toward the home-listed fighter. Adds up to p_home."""
+    try:
+        a, h = rate_fighter(away)[2], rate_fighter(home)[2]; gap = {k: h.get(k, 0.0) - a.get(k, 0.0) for k in {**a, **h}}; ra, rh = away.get("reach_in"), home.get("reach_in")
+        if finite(ra) and finite(rh): gap["reach"] = max(-0.15, min(0.15, (rh - ra) * 0.025))
+        keys = [k for k, v in gap.items() if abs(v) > 1e-9]; _, pieces = how.fair(lambda on: 100 / (1 + math.exp(-sum(gap[k] for k in on))) - 50, keys)
+        def pair(name, show, stat=True):
+            x, y = (((f.get("stats") or {}) if stat else f).get(name) for f in (away, home))
+            return how.said(f"{away['name']} {show.format(x)}", f"{home['name']} {show.format(y)}") if all(v is not None and v != "" for v in (x, y)) else {}
+        notes = {"record": pair("record", "{}", False), "striking": pair("strikeLPM", "{:.1f} strikes landed a minute"), "accuracy": pair("strikeAccuracy", "lands {:.0f}% of strikes"), "takedowns": pair("takedownAvg", "{:.1f} takedowns per 15 minutes"),
+                 "submissions": pair("submissionAvg", "{:.1f} submission tries per 15 minutes"), "age": pair("age", "is {}", False), "reach": pair("reach_in", "{:.0f}-inch reach", False),
+                 "experience": how.said(*(f"{f['name']} {sum(parse_record(f.get('record')))} fights" for f in (away, home)))}
+        out = how.finish(pieces, round(100 * p_home - 50, 2), {k: v for k, v in notes.items() if v and k in keys})
+        return {"kind": "win", **out}
+    except Exception as e:      # an extra, never a reason to lose the bout
+        print(f"WARNING: no UFC breakdown: {e!r}"); return None
 
 
 def project_bout(away: dict, home: dict, weight_class: str, scheduled_rounds: int) -> dict:
@@ -585,6 +609,7 @@ def project_bout(away: dict, home: dict, weight_class: str, scheduled_rounds: in
         "rating_home": rh,
         "rating_away": ra,
         "drivers": drivers,
+        "how": explain(away, home, p_home),
     }
 
 
@@ -710,6 +735,7 @@ def build_card(bout: dict, lines: list[MarketLine], now: datetime) -> dict:
             "broadcast": bout["broadcast"],
         },
         "markets": mkts,
+        **({"how": proj["how"]} if proj.get("how") else {}),
         "drivers": proj["drivers"],
         "context_chips": [
             {"kind": "info", "text": f"{bout['card_segment']} · {bout['weight_class']} ({bout['scheduled_rounds']} Rnd)"},

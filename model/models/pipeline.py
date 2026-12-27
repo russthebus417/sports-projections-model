@@ -159,8 +159,9 @@ def canonical_ensemble_blend(
         try:      # an explanation must never cost us the projection
             import how
             from models.elo import ELO_CONFIGS
-            qb = float(((proj.adjustments.get("internal_weight_research") or {}).get("qb_elo_margin")) or 0.0) if sport == "nfl" else 0.0
-            proj.adjustments["how_final"] = how.combine(proj.adjustments["how"], float(w_ml["weights"][0]), elo_pred, ELO_CONFIGS[sport].elo_per_unit, qb, proj.proj_margin_home)
+            iw = proj.adjustments.get("internal_weight_research") or {}; whole = float(iw.get("qb_elo_margin") or 0.0) if sport == "nfl" else 0.0
+            qb = tuple(iw.get("qb_elo_sides") or (whole, 0.0)) if whole else (0.0, 0.0)
+            proj.adjustments["how_final"] = how.combine(proj.adjustments["how"], float(w_ml["weights"][0]), elo_pred, ELO_CONFIGS[sport].elo_per_unit, qb, proj.proj_margin_home, (float(w_tot["weights"][0]), proj.proj_total))
         except Exception as exc:
             print(f"WARNING: no breakdown for this game: {exc!r}")
     if "+elo_v22" not in proj.model_name:
