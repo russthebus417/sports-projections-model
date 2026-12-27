@@ -142,7 +142,9 @@ test("Soccer fixture card renders club crests, league pill, 3-way prob bar, and 
   t.state.sport = "soccer";
   t.state.soccerLeague = "all";
 
+  t.state.slateDay = new Intl.DateTimeFormat("en-CA", { timeZone: "America/New_York", year: "numeric", month: "2-digit", day: "2-digit" }).format(new Date(epl.start_utc));
   const slateHtml = t.renderSlate();
+  t.state.slateDay = "";
   assert.ok(slateHtml.includes("All Leagues (2)"));
   assert.ok(slateHtml.includes("EPL (1)"));
   assert.ok(slateHtml.includes("La Liga (1)"));
@@ -155,6 +157,7 @@ test("Soccer fixture card renders club crests, league pill, 3-way prob bar, and 
 
   // Filter to EPL only
   t.state.soccerLeague = "EPL";
+t.state.slateDay = new Intl.DateTimeFormat("en-CA", { timeZone: "America/New_York", year: "numeric", month: "2-digit", day: "2-digit" }).format(new Date(epl.start_utc));
   const eplOnly = t.renderSlate();
   assert.ok(eplOnly.includes('data-game="soccer:700101"'));
   assert.ok(!eplOnly.includes('data-game="soccer:700102"'));

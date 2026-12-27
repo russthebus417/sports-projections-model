@@ -145,7 +145,7 @@ const finished = (h, a) => game({start_utc: new Date(Date.now() - 4 * HOUR).toIS
   const cfg = {"live-config.json": {automation_snapshot_url: "https://raw.githubusercontent.com/russthebus417/sports-projections-model/model-data/dashboard.json"}, "teams/nba.json": nbaTeams};
   const wa = await launch(snap([wk0], []), {}, "", [], cfg); await wa.wait();
   const wh = openGame(wa, "nba:9"); assert.match(wh, /<h3>Worth knowing<\/h3>/); assert.match(wh, /<b>Big line move<\/b><small>It opened at CHI −1 and is now CHI −4\./);
-  assert.match(wh, /Watch Big &lt;b&gt;Man.*CHI −4 if he plays and CHI −1 if he sits/); assert.doesNotMatch(wh, /Watch Bench Guy/); assert.match(wh, /Tired legs<\/b><small>The Packers played yesterday\. The Bears didn&#39;t\./);
+  assert.match(wh, /Watch (?:<span[^>]*>)?Big &lt;b&gt;Man.*CHI −4 if he plays and CHI −1 if he sits/); assert.doesNotMatch(wh, /Watch Bench Guy/); assert.match(wh, /Tired legs<\/b><small>The Packers played yesterday\. The Bears didn&#39;t\./);
   assert.match(wh, /The Bears won 120-111 on \w+ \d+ and covered\./); assert.doesNotMatch(wh, /class="slip"/);
   assert.doesNotMatch((await launch(snap([nba({ours: 232})], []), {}, "", [], {})).html(), /Around the games/);
 
@@ -174,7 +174,7 @@ const finished = (h, a) => game({start_utc: new Date(Date.now() - 4 * HOUR).toIS
   // Yesterday's games stay available, with projections, below today's.
   const past = Object.assign(finished(27, 20), {event_id: "77", start_utc: new Date(Date.now() - 30 * HOUR).toISOString()});
   fc = (await launch(snap([game()], [], {recent: [past, Object.assign({}, past, {event_id: "78", proj: undefined})]}))).html();
-  assert.match(fc, /Results from \w+day \(1\)<\/summary>.*<b>1-0<\/b> on spreads/); assert.match(fc, /data-game="nfl:77"/); assert.doesNotMatch(fc, /data-game="nfl:78"/);
+  assert.match(fc, /Results from \w{3}, \w{3} \d{1,2} \(1\)<\/summary>.*<b>1-0<\/b> on spreads/); assert.match(fc, /data-game="nfl:77"/); assert.doesNotMatch(fc, /data-game="nfl:78"/);
 
   // Every sport keeps its tab. An idle one says when it's back instead of vanishing.
   const up = {upcoming: [{sport: "nhl", event_id: "5", matchup: "TB @ FLA", start_time_et: "Sat Dec 26 06:00 PM ET"}]};
