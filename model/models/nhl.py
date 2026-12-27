@@ -14,6 +14,8 @@ from datetime import datetime, timedelta, timezone
 from zoneinfo import ZoneInfo
 from typing import Any
 
+import math
+
 import config
 from data import advanced, nhl as nhl_api
 from data.types import Game
@@ -101,6 +103,8 @@ class NHLEngine(ProjectionEngine):
                 "xgf60": s_xgf, "xga60": s_xga,
                 "pp_xgf60": pp_rate, "pk_xga60": pk_rate,
                 "finishing": fin_bonus, "games": gp,
+                "danger_for": float(r.get("highDangerShotsFor") or math.nan) / gp, "danger_against": float(r.get("highDangerShotsAgainst") or math.nan) / gp,
+                "real_pp": t in pp.index, "real_pk": t in pk.index,
                 "pp_minutes": (p_min + 15*6.6)/(gp+15) if t in pp.index else None,
                 "pk_minutes": (k_m + 15*6.6)/(gp+15) if t in pk.index else None,
             }
@@ -160,6 +164,17 @@ class NHLEngine(ProjectionEngine):
         if date_str not in self._df_goalies_cache:
             self._df_goalies_cache[date_str] = nhl_api.dailyfaceoff_starting_goalies(date_str)
         return self._df_goalies_cache[date_str]
+
+    @staticmethod
+    def _matchup(teams: dict, home: str, away: str, hg: dict, ag: dict) -> dict | None:
+        import matchup
+        try:
+            c = lambda k: matchup.column(teams, k); m = matchup.build(home, away, [("Scoring chances, 5 on 5", c("xgf60"), c("xga60")), ("Dangerous shots, 5 on 5", c("danger_for"), c("danger_against")), ("Power play against penalty kill", {t: r["pp_xgf60"] for t, r in teams.items() if r["real_pp"]}, {t: r["pk_xga60"] for t, r in teams.items() if r["real_pk"]})],
+                              [("Expected goals an hour, 5 on 5", c("xgf60"), True, lambda v: f"{v:.2f}"), ("Allowed an hour, 5 on 5", c("xga60"), False, lambda v: f"{v:.2f}"), ("Dangerous shots a game", c("danger_for"), True, lambda v: f"{v:.1f}")], "Chances are rated by how often shots like them go in.")
+            if m and "league_avg" not in (hg["name"], ag["name"]): m["more"].insert(0, ["Goalie: goals saved above expected, per game", f"{ag['name']} {ag['gsax60']:+.2f}", None, f"{hg['name']} {hg['gsax60']:+.2f}", None])
+            return m
+        except Exception as e:      # an extra, never a reason to lose the projection
+            print(f"NHL matchup skipped: {type(e).__name__}"); return None
 
     def _select_goalie(self, team_mp: str, inj_list: list[dict], is_b2b: bool,
                        df_info: dict | None = None) -> dict:
@@ -314,6 +329,7 @@ class NHLEngine(ProjectionEngine):
                 },
                 "nhl_research": research,
                 "how": how_goals,
+                "matchup": self._matchup(tr["teams"], h_mp, a_mp, hg, ag),
                 "goalies": {game.home.abbr: hg, game.away.abbr: ag},
                 "b2b": {game.home.abbr: h_b2b, game.away.abbr: a_b2b},
                 "hfa": hfa,

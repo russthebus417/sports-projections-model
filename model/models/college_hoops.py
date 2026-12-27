@@ -30,7 +30,7 @@ TOTAL = (.3864, .5763, -1.0411, .1499, -.8636, .3797, 5.3137)
 def read_team_box(season: int, cache_seconds: int = 6 * 3600) -> pd.DataFrame:
     d = pd.read_csv(io.BytesIO(http.get(TEAM_BOX.format(season=season), as_json=False, timeout=120, cache_seconds=cache_seconds)), low_memory=False)
     n = lambda c: pd.to_numeric(d[c], errors="coerce") if c in d else pd.Series(np.nan, index=d.index)
-    return pd.DataFrame({"gid": d["game_id"].astype(int).astype(str), "t": d["team_id"].astype(int).astype(str), "fga": n("field_goals_attempted"), "m3": n("three_point_field_goals_made"), "a3": n("three_point_field_goals_attempted"),
+    return pd.DataFrame({"gid": d["game_id"].astype(int).astype(str), "t": d["team_id"].astype(int).astype(str), "fgm": n("field_goals_made"), "drb": n("defensive_rebounds"), "fga": n("field_goals_attempted"), "m3": n("three_point_field_goals_made"), "a3": n("three_point_field_goals_attempted"),
                          "mf": n("free_throws_made"), "af": n("free_throws_attempted"), "orb": n("offensive_rebounds"), "tov": n("total_turnovers").fillna(n("turnovers"))}).drop_duplicates(["gid", "t"])
 
 
@@ -111,6 +111,18 @@ class HoopsRating(C.CollegeRating):
     def state(self) -> dict:
         near = lambda d: {k: round(float(v), 2) for k, v in d.items()}
         return {**super().state(), "O": near(self.O), "D": near(self.D), "P": near(self.P), "mu2": [round(self.me, 2), round(self.mp, 2)]}
+
+
+def season_stats(g: pd.DataFrame, box: pd.DataFrame, before: str) -> dict[str, dict[str, float]]:
+    """Each team's season so far, and what it allows. Totals, so big games count by their size."""
+    g = g[g["day"] < before]; b = box.set_index(["gid", "t"]); rows = []
+    for s, o in (("h", "a"), ("a", "h")):
+        i = pd.DataFrame({"gid": g["gid"], "t": g[s], "o": g[o]}); mine = b.reindex(pd.MultiIndex.from_frame(i[["gid", "t"]])).reset_index(drop=True); them = b.reindex(pd.MultiIndex.from_frame(i[["gid", "o"]])).reset_index(drop=True).add_prefix("o_"); rows.append(pd.concat([i.reset_index(drop=True)[["t"]], mine, them], axis=1).dropna())
+    s = pd.concat(rows).groupby("t").agg("sum", numeric_only=True); s["n"] = pd.concat(rows).groupby("t").size(); s = s[s["n"] >= 4]; q = pd.DataFrame(index=s.index)
+    for p, o in (("", "o_"), ("o_", "")):
+        c = lambda k: s[p + k]; q[p + "shoot"] = (c("fgm") + .5 * c("m3")) / c("fga"); q[p + "tov"] = c("tov") / (c("fga") - c("orb") + c("tov") + .44 * c("af")); q[p + "orb"] = c("orb") / (c("orb") + s[o + "drb"]); q[p + "line"] = c("af") / c("fga")
+    q["three"] = s["m3"] / s["a3"]; q["three_share"] = s["a3"] / s["fga"]
+    return q.to_dict("index")
 
 
 def scoring_level(games: pd.DataFrame, before: str, rate) -> float:

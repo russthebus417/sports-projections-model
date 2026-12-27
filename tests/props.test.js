@@ -53,7 +53,7 @@ async function launch(p, storage = {}, results = null, hash = "", teams = null) 
   P.top = {"nba:1": [{player: star, team: "DEN", stat: "pts", side: "over", line: 27.5, price: 102, book: "FanDuel", proj: 31.2, gap: .08}]};
   const teams = {generated_at: "x", sports: {nba: {teams: [{abbr: "DEN", record: "20-10", win_pct: .667, home: "12-3", road: "8-7", last10: "7-3", streak: "W2", scored: 116.1, allowed: 114.9}, {abbr: "GS", record: "15-15", win_pct: .5, home: "9-6", road: "6-9", last10: "4-6", streak: "L2", scored: 118.2, allowed: 113.7}]}}};
   a = await launch(P, {}, null, "", teams);
-  assert.match(a.html(), /<h1>Game projections<\/h1>/); assert.match(a.html(), /<em>1 play<\/em>/);
+  assert.match(a.html(), /<h1>Today's plays<\/h1>/); assert.match(a.html(), /<em>1 play<\/em>/);
   assert.match(a.html(), /<strong>Star &lt;b&gt;One&lt;\/b&gt;<\/strong><span class="slip-pick">Over 27\.5 points<\/span>.*We project 31\.2 against a line of 27\.5\..*<b>\+102<\/b><span>FanDuel<\/span><small>\+102 or better</);
   const slipId = {"data-act": "open", "data-id": "s:nba:1:" + star + ":pts"};
   a.click(slipId); assert.ok(a.html().includes("Over in 6 of his last 10.") && a.html().includes('class="l10"') && a.html().includes("isn&#39;t proven") && !a.html().includes("<b>One</b>"));
@@ -74,7 +74,7 @@ async function launch(p, storage = {}, results = null, hash = "", teams = null) 
   await gone(Q => { Q.top["nba:1"][0].floor = 2.1; }); await gone(Q => { delete Q.games["nba:1"][star].stats.pts; });
   a.click({"data-act": "toggle", "data-id": id}); assert.ok(a.html().includes("<small>20-10</small>"));
   assert.equal(a.html().split('class="slip"').length - 1 + a.html().split('class="slip open"').length - 1, 2, "the play shows on the front page and inside its game"); assert.match(a.html(), /row-detail.*<h3>Play<\/h3><div class="slips"><article class="slip">/);
-  a.click({"data-act": "game-tab", "data-id": id, "data-k": "stats"}); assert.ok(a.html().includes("DEN road, GS home</th><td>8-7</td><td>9-6</td>"));
+  a.click({"data-act": "game-tab", "data-id": id, "data-k": "stats"}); assert.ok(a.html().includes("DEN road · GS home"));
   a = await launch(P, {}, null, "#props", teams);
   assert.ok(a.html().includes("<h2>1 play</h2>") && a.html().includes("<span>6 of 10</span>") && a.html().includes("isn't proven") && !a.html().includes("<b>One</b>"));
   a.click({"data-act": "pv-sport", "data-k": "nhl"}); assert.ok(a.html().includes("No NHL player lines right now"));
@@ -87,7 +87,7 @@ async function launch(p, storage = {}, results = null, hash = "", teams = null) 
   a.click({"data-act": "pv-sport", "data-k": "nfl"}); assert.ok(a.html().includes("No top props for the NFL") && a.html().includes('<b class="us">251.4</b>') && a.html().includes("May sit out"));
   a = await launch(N, {}, recs, "#results"); assert.match(a.html(), /<b>\+0\.4%<\/b><span>what our plays were worth at the closing price, on average, over 100 plays/); assert.match(a.html(), /NBA points<\/td><td>60<\/td><td class="">\+1\.0%<\/td><td>Too early.*NHL shots on goal<\/td><td>40<\/td><td class="down">-0\.5%<\/td><td><b class="down">Paused/); assert.match(a.html(), /NBA props<\/td><td>1-1<.*<td>1 of 2<.*NHL props<\/td><td>2-0<.*All plays<\/td><td>3-1<\/td><td class="up">\+47\.5%<\/td><td>3 of 4</); dash.slate = slateWas;
   // With no tested pick, the card lists the best-known lines instead.
-  P.top = {}; a = await launch(P); a.click({"data-act": "toggle", "data-id": id}); assert.ok(a.html().includes("Key player lines") && !a.html().includes('class="slip"'));
+  P.top = {}; a = await launch(P); a.click({"data-act": "toggle", "data-id": id}); a.click({"data-act": "game-tab", "data-id": id, "data-k": "players"}); assert.ok(a.html().includes('class="props"') && !a.html().includes('class="slip"'));
   // The team table sorts by the chosen column.
   a = await launch(P, {}, null, "#stats", teams); assert.ok(a.html().indexOf(">DEN<") < a.html().indexOf(">GS<"));
   a.click({"data-act": "team-sort", "data-k": "diff"}); assert.ok(a.html().indexOf(">GS<") < a.html().indexOf(">DEN<"));

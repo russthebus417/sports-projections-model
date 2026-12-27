@@ -940,6 +940,11 @@ def build_card(match: dict, quotes: list[dict], now: datetime, ratings: soccer_x
     except Exception as e:      # the standings model still works
         print(f"WARNING: soccer ratings failed for {away['name']} at {home['name']}: {e!r}")
         rated = None
+    try:
+        versus = ratings.versus(league["code"], home, away) if ratings else None
+    except Exception as e:
+        print(f"WARNING: no soccer matchup for {away['name']} at {home['name']}: {e!r}")
+        versus = None
     proj = project_match(away, home, league, rated)
     mkts = build_markets(quotes, away["abbr"], home["abbr"], proj)
     has_odds = any(bool(m.get("books")) for m in mkts)
@@ -970,6 +975,7 @@ def build_card(match: dict, quotes: list[dict], now: datetime, ratings: soccer_x
         "snapshot_captured_at": now.isoformat(timespec="seconds"),
         "model_version": soccer_xg.VERSION if rated else MODEL_VERSION,
         **({"how": proj["how"]} if proj["how"] else {}),
+        **({"matchup": versus} if versus else {}),
         "total_probability_order": "over_under",
         "away": _side_obj(away),
         "home": _side_obj(home),
