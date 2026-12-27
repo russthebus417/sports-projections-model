@@ -1,0 +1,534 @@
+{
+  "sport": "ufc",
+  "through": "2026-12-26",
+  "research_only": true,
+  "live_weight_changed": false,
+  "scope": "UFC bouts with decided winners; UFC-only records are a proxy, not full production replay. No independently verified historical closing odds or physical profiles.",
+  "source": "https://raw.githubusercontent.com/Greco1899/scrape_ufc_stats/main/{name}.csv",
+  "market_comparison": "unavailable",
+  "latest_graded_bout": "2026-12-12",
+  "by_year": {
+    "2018": {
+      "all": {
+        "n": 293,
+        "record_proxy": {
+          "brier": 0.48711,
+          "log_loss": 0.680137,
+          "accuracy": 0.556314
+        },
+        "elo": {
+          "brier": 0.494924,
+          "log_loss": 0.687998,
+          "accuracy": 0.494881
+        },
+        "challenger": {
+          "brier": 0.487059,
+          "log_loss": 0.680124,
+          "accuracy": 0.566553
+        },
+        "record_defense": {
+          "brier": 0.48099,
+          "log_loss": 0.67407,
+          "accuracy": 0.583618
+        },
+        "record_elo_defense": {
+          "brier": 0.481519,
+          "log_loss": 0.674566,
+          "accuracy": 0.593857
+        }
+      },
+      "paired_defense_history": {
+        "n": 276,
+        "record_proxy": {
+          "brier": 0.486707,
+          "log_loss": 0.679766,
+          "accuracy": 0.557971
+        },
+        "elo": {
+          "brier": 0.494084,
+          "log_loss": 0.687153,
+          "accuracy": 0.503623
+        },
+        "challenger": {
+          "brier": 0.486605,
+          "log_loss": 0.679659,
+          "accuracy": 0.565217
+        },
+        "record_defense": {
+          "brier": 0.481126,
+          "log_loss": 0.674239,
+          "accuracy": 0.586957
+        },
+        "record_elo_defense": {
+          "brier": 0.481551,
+          "log_loss": 0.674616,
+          "accuracy": 0.597826
+        }
+      }
+    },
+    "2019": {
+      "all": {
+        "n": 288,
+        "record_proxy": {
+          "brier": 0.49873,
+          "log_loss": 0.691635,
+          "accuracy": 0.541667
+        },
+        "elo": {
+          "brier": 0.501985,
+          "log_loss": 0.695088,
+          "accuracy": 0.496528
+        },
+        "challenger": {
+          "brier": 0.496973,
+          "log_loss": 0.690182,
+          "accuracy": 0.5625
+        },
+        "record_defense": {
+          "brier": 0.49549,
+          "log_loss": 0.688606,
+          "accuracy": 0.555556
+        },
+        "record_elo_defense": {
+          "brier": 0.494764,
+          "log_loss": 0.68788,
+          "accuracy": 0.555556
+        }
+      },
+      "paired_defense_history": {
+        "n": 272,
+        "record_proxy": {
+          "brier": 0.503029,
+          "log_loss": 0.695995,
+          "accuracy": 0.525735
+        },
+        "elo": {
+          "brier": 0.50421,
+          "log_loss": 0.697345,
+          "accuracy": 0.488971
+        },
+        "challenger": {
+          "brier": 0.499475,
+          "log_loss": 0.692834,
+          "accuracy": 0.5625
+        },
+        "record_defense": {
+          "brier": 0.500005,
+          "log_loss": 0.693354,
+          "accuracy": 0.547794
+        },
+        "record_elo_defense": {
+          "brier": 0.498816,
+          "log_loss": 0.692138,
+          "accuracy": 0.551471
+        }
+      }
+    },
+    "2020": {
+      "all": {
+        "n": 259,
+        "record_proxy": {
+          "brier": 0.488187,
+          "log_loss": 0.681206,
+          "accuracy": 0.532819
+        },
+        "elo": {
+          "brier": 0.489135,
+          "log_loss": 0.682233,
+          "accuracy": 0.594595
+        },
+        "challenger": {
+          "brier": 0.477173,
+          "log_loss": 0.669932,
+          "accuracy": 0.594595
+        },
+        "record_defense": {
+          "brier": 0.477471,
+          "log_loss": 0.669986,
+          "accuracy": 0.559846
+        },
+        "record_elo_defense": {
+          "brier": 0.476476,
+          "log_loss": 0.669029,
+          "accuracy": 0.571429
+        }
+      },
+      "paired_defense_history": {
+        "n": 246,
+        "record_proxy": {
+          "brier": 0.485608,
+          "log_loss": 0.678563,
+          "accuracy": 0.536585
+        },
+        "elo": {
+          "brier": 0.488348,
+          "log_loss": 0.681441,
+          "accuracy": 0.593496
+        },
+        "challenger": {
+          "brier": 0.477529,
+          "log_loss": 0.670225,
+          "accuracy": 0.581301
+        },
+        "record_defense": {
+          "brier": 0.47607,
+          "log_loss": 0.668364,
+          "accuracy": 0.560976
+        },
+        "record_elo_defense": {
+          "brier": 0.475499,
+          "log_loss": 0.667883,
+          "accuracy": 0.569106
+        }
+      }
+    },
+    "2021": {
+      "all": {
+        "n": 328,
+        "record_proxy": {
+          "brier": 0.485509,
+          "log_loss": 0.678503,
+          "accuracy": 0.573171
+        },
+        "elo": {
+          "brier": 0.49084,
+          "log_loss": 0.683929,
+          "accuracy": 0.560976
+        },
+        "challenger": {
+          "brier": 0.480924,
+          "log_loss": 0.673691,
+          "accuracy": 0.588415
+        },
+        "record_defense": {
+          "brier": 0.477668,
+          "log_loss": 0.670166,
+          "accuracy": 0.591463
+        },
+        "record_elo_defense": {
+          "brier": 0.477564,
+          "log_loss": 0.670089,
+          "accuracy": 0.594512
+        }
+      },
+      "paired_defense_history": {
+        "n": 303,
+        "record_proxy": {
+          "brier": 0.482526,
+          "log_loss": 0.675421,
+          "accuracy": 0.574257
+        },
+        "elo": {
+          "brier": 0.489367,
+          "log_loss": 0.682451,
+          "accuracy": 0.570957
+        },
+        "challenger": {
+          "brier": 0.478893,
+          "log_loss": 0.671615,
+          "accuracy": 0.587459
+        },
+        "record_defense": {
+          "brier": 0.474257,
+          "log_loss": 0.666609,
+          "accuracy": 0.59736
+        },
+        "record_elo_defense": {
+          "brier": 0.474502,
+          "log_loss": 0.666919,
+          "accuracy": 0.59736
+        }
+      }
+    },
+    "2022": {
+      "all": {
+        "n": 345,
+        "record_proxy": {
+          "brier": 0.477685,
+          "log_loss": 0.670384,
+          "accuracy": 0.591304
+        },
+        "elo": {
+          "brier": 0.492371,
+          "log_loss": 0.685508,
+          "accuracy": 0.576812
+        },
+        "challenger": {
+          "brier": 0.491787,
+          "log_loss": 0.685066,
+          "accuracy": 0.556522
+        },
+        "record_defense": {
+          "brier": 0.478577,
+          "log_loss": 0.671583,
+          "accuracy": 0.585507
+        },
+        "record_elo_defense": {
+          "brier": 0.48091,
+          "log_loss": 0.673962,
+          "accuracy": 0.585507
+        }
+      },
+      "paired_defense_history": {
+        "n": 319,
+        "record_proxy": {
+          "brier": 0.476403,
+          "log_loss": 0.669091,
+          "accuracy": 0.595611
+        },
+        "elo": {
+          "brier": 0.490198,
+          "log_loss": 0.683316,
+          "accuracy": 0.589342
+        },
+        "challenger": {
+          "brier": 0.489933,
+          "log_loss": 0.683199,
+          "accuracy": 0.564263
+        },
+        "record_defense": {
+          "brier": 0.477588,
+          "log_loss": 0.670656,
+          "accuracy": 0.592476
+        },
+        "record_elo_defense": {
+          "brier": 0.479725,
+          "log_loss": 0.672815,
+          "accuracy": 0.592476
+        }
+      }
+    },
+    "2023": {
+      "all": {
+        "n": 315,
+        "record_proxy": {
+          "brier": 0.484036,
+          "log_loss": 0.67696,
+          "accuracy": 0.584127
+        },
+        "elo": {
+          "brier": 0.497472,
+          "log_loss": 0.690614,
+          "accuracy": 0.526984
+        },
+        "challenger": {
+          "brier": 0.489632,
+          "log_loss": 0.682794,
+          "accuracy": 0.571429
+        },
+        "record_defense": {
+          "brier": 0.478451,
+          "log_loss": 0.671352,
+          "accuracy": 0.577778
+        },
+        "record_elo_defense": {
+          "brier": 0.480163,
+          "log_loss": 0.673097,
+          "accuracy": 0.565079
+        }
+      },
+      "paired_defense_history": {
+        "n": 297,
+        "record_proxy": {
+          "brier": 0.490355,
+          "log_loss": 0.683469,
+          "accuracy": 0.572391
+        },
+        "elo": {
+          "brier": 0.498841,
+          "log_loss": 0.691987,
+          "accuracy": 0.518519
+        },
+        "challenger": {
+          "brier": 0.492485,
+          "log_loss": 0.685718,
+          "accuracy": 0.565657
+        },
+        "record_defense": {
+          "brier": 0.485661,
+          "log_loss": 0.679005,
+          "accuracy": 0.565657
+        },
+        "record_elo_defense": {
+          "brier": 0.486368,
+          "log_loss": 0.679623,
+          "accuracy": 0.555556
+        }
+      }
+    },
+    "2024": {
+      "all": {
+        "n": 358,
+        "record_proxy": {
+          "brier": 0.470747,
+          "log_loss": 0.663422,
+          "accuracy": 0.634078
+        },
+        "elo": {
+          "brier": 0.492092,
+          "log_loss": 0.685113,
+          "accuracy": 0.530726
+        },
+        "challenger": {
+          "brier": 0.476872,
+          "log_loss": 0.669339,
+          "accuracy": 0.572626
+        },
+        "record_defense": {
+          "brier": 0.4585,
+          "log_loss": 0.650273,
+          "accuracy": 0.622905
+        },
+        "record_elo_defense": {
+          "brier": 0.461912,
+          "log_loss": 0.653873,
+          "accuracy": 0.603352
+        }
+      },
+      "paired_defense_history": {
+        "n": 331,
+        "record_proxy": {
+          "brier": 0.468841,
+          "log_loss": 0.661498,
+          "accuracy": 0.640483
+        },
+        "elo": {
+          "brier": 0.492521,
+          "log_loss": 0.685551,
+          "accuracy": 0.52568
+        },
+        "challenger": {
+          "brier": 0.479233,
+          "log_loss": 0.671716,
+          "accuracy": 0.570997
+        },
+        "record_defense": {
+          "brier": 0.458641,
+          "log_loss": 0.65037,
+          "accuracy": 0.628399
+        },
+        "record_elo_defense": {
+          "brier": 0.462644,
+          "log_loss": 0.65457,
+          "accuracy": 0.607251
+        }
+      }
+    },
+    "2025": {
+      "all": {
+        "n": 347,
+        "record_proxy": {
+          "brier": 0.475402,
+          "log_loss": 0.6681,
+          "accuracy": 0.602305
+        },
+        "elo": {
+          "brier": 0.491581,
+          "log_loss": 0.684675,
+          "accuracy": 0.54755
+        },
+        "challenger": {
+          "brier": 0.47774,
+          "log_loss": 0.670566,
+          "accuracy": 0.585014
+        },
+        "record_defense": {
+          "brier": 0.465101,
+          "log_loss": 0.657263,
+          "accuracy": 0.608069
+        },
+        "record_elo_defense": {
+          "brier": 0.467176,
+          "log_loss": 0.659493,
+          "accuracy": 0.602305
+        }
+      },
+      "paired_defense_history": {
+        "n": 327,
+        "record_proxy": {
+          "brier": 0.472358,
+          "log_loss": 0.665045,
+          "accuracy": 0.608563
+        },
+        "elo": {
+          "brier": 0.49002,
+          "log_loss": 0.6831,
+          "accuracy": 0.556575
+        },
+        "challenger": {
+          "brier": 0.475947,
+          "log_loss": 0.668748,
+          "accuracy": 0.587156
+        },
+        "record_defense": {
+          "brier": 0.461723,
+          "log_loss": 0.653849,
+          "accuracy": 0.614679
+        },
+        "record_elo_defense": {
+          "brier": 0.464217,
+          "log_loss": 0.656502,
+          "accuracy": 0.608563
+        }
+      }
+    },
+    "2026": {
+      "all": {
+        "n": 342,
+        "record_proxy": {
+          "brier": 0.477783,
+          "log_loss": 0.670725,
+          "accuracy": 0.605263
+        },
+        "elo": {
+          "brier": 0.491549,
+          "log_loss": 0.684686,
+          "accuracy": 0.555556
+        },
+        "challenger": {
+          "brier": 0.482529,
+          "log_loss": 0.675337,
+          "accuracy": 0.596491
+        },
+        "record_defense": {
+          "brier": 0.47154,
+          "log_loss": 0.663943,
+          "accuracy": 0.634503
+        },
+        "record_elo_defense": {
+          "brier": 0.473098,
+          "log_loss": 0.665557,
+          "accuracy": 0.628655
+        }
+      },
+      "paired_defense_history": {
+        "n": 317,
+        "record_proxy": {
+          "brier": 0.482275,
+          "log_loss": 0.675398,
+          "accuracy": 0.602524
+        },
+        "elo": {
+          "brier": 0.492941,
+          "log_loss": 0.686079,
+          "accuracy": 0.548896
+        },
+        "challenger": {
+          "brier": 0.484835,
+          "log_loss": 0.677659,
+          "accuracy": 0.586751
+        },
+        "record_defense": {
+          "brier": 0.476962,
+          "log_loss": 0.669573,
+          "accuracy": 0.62776
+        },
+        "record_elo_defense": {
+          "brier": 0.477858,
+          "log_loss": 0.670444,
+          "accuracy": 0.621451
+        }
+      }
+    }
+  }
+}

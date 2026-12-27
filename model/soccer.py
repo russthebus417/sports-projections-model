@@ -580,7 +580,7 @@ def score_matrix(lam_h: float, lam_a: float, rho: float = DC_RHO) -> list[list[f
 
 
 def project_match(away: dict, home: dict, league: dict) -> dict:
-    """Compute independent Dixon-Coles expected goals and 3-way probabilities for a soccer match."""
+    """Compute Dixon-Coles score expectations from actual goals and standings, not shot-based xG."""
     base_h = float(league["home_xg"])
     base_a = float(league["away_xg"])
     lg_avg = (base_h + base_a) / 2.0
@@ -624,7 +624,7 @@ def project_match(away: dict, home: dict, league: dict) -> dict:
         else (f"{away['name']} ({r_away * 100:.0f}%)" if r_away >= r_draw else f"Draw ({r_draw * 100:.0f}%)")
     )
     drivers = [
-        f"Dixon-Coles xG model projects {away['short_name']} {exp_a:.2f} – {home['short_name']} {exp_h:.2f} ({exp_tot:.2f} total goals).",
+        f"Dixon-Coles goals-based model projects {away['short_name']} {exp_a:.2f} – {home['short_name']} {exp_h:.2f} ({exp_tot:.2f} total goals).",
         f"3-way win chances: {away['abbr']} {r_away * 100:.0f}% · Draw {r_draw * 100:.0f}% · {home['abbr']} {r_home * 100:.0f}% (lean: {fav_label}).",
     ]
     if home.get("gp") and away.get("gp"):
