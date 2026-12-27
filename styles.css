@@ -1198,3 +1198,8 @@ p > .league-logo, p > .league-soccer { margin-right: 5px; }
 @media (prefers-reduced-motion: reduce) {
   .rc-kpi:nth-child(-n+2)::after { animation: none !important; display: none; }
 }
+
+.kinds-head { margin: 16px 0 0; font-size: 1rem; } .kinds td { white-space: normal; }
+.fold > summary span { display: grid; gap: 1px; padding: 10px 0; } .fold > summary small { font-weight: 450; color: var(--muted); }
+.fold > .fold-body { margin: 0; padding: 0 10px; } .fold > .fold-body > h2:first-child { display: none; } .record td, .kinds td + td { white-space: nowrap; } .kinds td:first-child { white-space: normal; }
+.fold + .rc-dashboard { margin-top: 22px; }

@@ -184,12 +184,12 @@ const finished = (h, a) => game({start_utc: new Date(Date.now() - 4 * HOUR).toIS
   tabs = await launch(snap([game()], [], up)); tabs.click(view("results")); tabs.click({"data-act": "result-sport", "data-k": "nhl"});
   assert.match(tabs.html(), /No finished NHL games/); tabs.click(view("slate")); assert.match(tabs.html(), /data-game="nfl:1"/);
 
-  // Results: records by sport, average miss, and each day's games. The newest day starts open.
+  // Results: records by sport, average miss, and each day's games. Every day starts folded, so the page opens on the record.
   const day = (id, days, h, w) => Object.assign(finished(h, w), {event_id: id, start_utc: new Date(Date.now() - days * 24 * HOUR).toISOString()});
   const res = await launch(snap([finished(27, 20)], [], {recent: [day("50", 1, 20, 24), day("51", 2, 27, 20)]}), {}, "#results");
   assert.match(res.html(), /NFL<\/b><\/td><td>2-1<\/td><td>1-2<\/td><td>2-1/);
   assert.match(res.html(), /Margin<\/td><td class="best">4\.7<\/td><td class="">4\.8/); assert.match(res.html(), /3 games is too few|3 games are too few/);
-  assert.ok(res.html().includes('data-game="nfl:1"') && !res.html().includes('data-game="nfl:51"'));
+  assert.ok(!res.html().includes('data-game="nfl:1"') && !res.html().includes('data-game="nfl:51"')); assert.match(res.html(), /<details class="more fold"><summary data-act="more" data-id="plays"/);
   const shut = res.html().match(/data-act="day" data-id="day[\d-]+" data-k="1"/g);
   res.click({"data-act": "day", "data-id": shut[shut.length - 1].match(/day[\d-]+/g).pop(), "data-k": "1"}); assert.ok(res.html().includes('data-game="nfl:51"'));
   assert.match((await launch(snap([game()], []), {}, "#perf")).html(), /<h1>Results<\/h1>/);

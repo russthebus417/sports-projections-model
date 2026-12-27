@@ -112,6 +112,7 @@ jobs:
           python -m tests.test_ufc
           python -m tests.test_soccer
           python -m tests.test_pregame
+          python -m tests.test_clv_gate
       - name: Test mixed-sport UI probability and filter regressions
         run: |
           node tests/publication-qc.test.js
@@ -129,6 +130,7 @@ jobs:
           if git ls-remote --exit-code origin refs/heads/model-data >/dev/null; then
             git fetch --no-tags origin refs/heads/model-data
             git show FETCH_HEAD:dashboard.json > "$RUNNER_TEMP/previous-dashboard.json"
+            git show FETCH_HEAD:props.json > "$RUNNER_TEMP/previous-props.json" || true
           fi
           mkdir -p model/output
           if [ -f data/backtest_v25_report.json ]; then
@@ -136,6 +138,8 @@ jobs:
           fi
       - name: Generate fresh pregame projections with free feeds
         working-directory: model
+        env:
+          POSTED_PROPS: ${{ runner.temp }}/previous-props.json     # tells the NFL model which quarterback the books expect
         run: python automation_cycle.py --out "$RUNNER_TEMP/dashboard.json" --previous "$RUNNER_TEMP/previous-dashboard.json"
       - name: Go faster from three hours before a game until it ends
         id: pace

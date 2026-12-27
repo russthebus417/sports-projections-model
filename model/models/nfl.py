@@ -12,7 +12,10 @@ Blueprint (research-brief.md + quant_spec.md):
 """
 from __future__ import annotations
 
+import json
+import os
 from datetime import datetime, timezone
+from pathlib import Path
 from typing import Any
 
 import pandas as pd
@@ -43,6 +46,28 @@ OL_POS = {"OT", "T", "G", "OG", "C", "OL"}
 DB_POS = {"CB", "S", "FS", "SS", "DB"}
 OFF_POS = {"QB", "WR", "TE", "RB", "OT", "T", "G", "OG", "C", "OL"}
 DEF_POS = {"DE", "EDGE", "OLB", "CB", "DT", "NT", "LB", "ILB", "MLB", "S", "FS", "SS", "DB"}
+
+
+# Research/qb_status.py: starters listed questionable who practiced fully sat 3 times in 35 (2016-26). The rest sat about half the time.
+QB_FULL_PRACTICE = 0.10
+
+
+def posted_starters(path: str | None = None, now: datetime | None = None) -> dict[str, str]:
+    """{team: quarterback} where three or more sportsbooks have passing lines on exactly one of a team's players."""
+    path = path or os.environ.get("POSTED_PROPS")
+    try:
+        board = json.loads(Path(path).read_text()); now = now or datetime.now(timezone.utc)
+        if (now - datetime.fromisoformat(board["generated_at"])).total_seconds() > 12 * 3600:
+            return {}
+        found: dict[str, set[str]] = {}
+        for key, players in board["games"].items():
+            if key.startswith("nfl:"):
+                for name, r in players.items():
+                    if len({b["book"] for b in ((r.get("stats") or {}).get("pass_yds") or {}).get("books") or []}) >= 3:
+                        found.setdefault(config.norm_nfl(str(r["team"])), set()).add(name)
+        return {t: next(iter(n)) for t, n in found.items() if len(n) == 1}
+    except (TypeError, OSError, ValueError, KeyError, AttributeError):
+        return {}
 
 
 def _last(name: str) -> str:
@@ -281,12 +306,18 @@ class NFLEngine(ProjectionEngine):
                         hurt = set(inj[(inj["week"] == week - 1) & (inj["position"] == "QB") & inj["report_status"].isin(["Out", "Doubtful"])]["gsis_id"])
                     except Exception:
                         pass
-                    self._margin = {"rating": rating, "names": names, "hurt": hurt}
+                    full: set[str] = set()
+                    try:
+                        inj = advanced.nflverse_injuries(self.season)
+                        full = set(inj[(inj["week"] == week) & (inj["position"] == "QB") & inj["practice_status"].astype(str).str.startswith("Full")]["gsis_id"])
+                    except Exception:
+                        pass
+                    self._margin = {"rating": rating, "names": names, "hurt": hurt, "full": full, "posted": posted_starters()}
             except Exception as exc:   # the older margin still works
                 print(f"NFL margin rating unavailable: {type(exc).__name__}: {exc}")
         return self._margin or None
 
-    def _new_margin(self, game: Game, ctx: GameContext, h_nf: str, a_nf: str, now_utc: datetime, details: dict[str, list[dict]] | None = None, research: dict | None = None) -> tuple[float, dict[str, str]] | None:
+    def _new_margin(self, game: Game, ctx: GameContext, h_nf: str, a_nf: str, now_utc: datetime, details: dict[str, list[dict]] | None = None, research: dict | None = None, starters: list[str] | None = None) -> tuple[float, dict[str, str]] | None:
         m = self._margin_rating()
         if not m:
             return None
@@ -298,9 +329,15 @@ class NFLEngine(ProjectionEngine):
                 if (x.get("position") or "").upper() == "QB":
                     pid = str(x.get("player_id") or "")
                     q = pid[5:] if pid.startswith("gsis:") else m["names"].get((nf, _last(x.get("player") or "")))
-                    if q: miss[q] = max(miss.get(q, 0.0), injury_miss_prob(x.get("status"))); listed[q] = x.get("player") or "?"
+                    p = injury_miss_prob(x.get("status"))
+                    if p == 0.5 and q in m.get("full", ()): p = QB_FULL_PRACTICE
+                    if q: miss[q] = max(miss.get(q, 0.0), p); listed[q] = x.get("player") or "?"
             value[nf], who[side.abbr] = m["rating"].tonight(nf, miss, m["hurt"])
-            if research is not None and any(p > 0 for p in miss.values()) and who[side.abbr]:
+            name = m.get("posted", {}).get(nf); pid = m["names"].get((nf, _last(name))) if name else None
+            if name and who[side.abbr] and pid != who[side.abbr]:      # the books know the starter before the injury report says so
+                value[nf], who[side.abbr] = m["rating"].value(pid), pid or name
+                if starters is not None: starters.append(f"{side.abbr} QB {name} expected to start, going by sportsbooks' player lines")
+            elif research is not None and any(p > 0 for p in miss.values()) and who[side.abbr]:
                 try:
                     healthy, _ = m["rating"].tonight(nf, {}, m["hurt"])
                     availability_deltas[nf] = value[nf] - healthy
@@ -539,7 +576,8 @@ class NFLEngine(ProjectionEngine):
 
         proj_margin = (h_pts - a_pts) + margin_inj_delta
         weight_research = {}
-        newer = self._new_margin(game, ctx, h_nf, a_nf, now_utc, {game.home.abbr: h_det, game.away.abbr: a_det}, research=weight_research)
+        starters: list[str] = []
+        newer = self._new_margin(game, ctx, h_nf, a_nf, now_utc, {game.home.abbr: h_det, game.away.abbr: a_det}, research=weight_research, starters=starters)
         if newer:
             proj_margin = newer[0]
         proj_total = (h_pts + a_pts) + total_inj_delta
@@ -560,7 +598,7 @@ class NFLEngine(ProjectionEngine):
         w, p, l = settle_moneyline(m_pmf, "nfl")
         ml_home = conditional_win_prob(w, l)
 
-        notes = h_notes + a_notes
+        notes = starters + h_notes + a_notes
         if wx["applied"] and abs(wx["delta_total"]) >= 0.5:
             notes.append(f"wx: {wx['note']}")
 
