@@ -1,4 +1,4 @@
-# Sports Projections
+# The Russdex
 
 Interactive, mobile-first dashboard for the Bertino sports projection model. It is a static site: plain HTML, CSS, and JavaScript, with no build step and no external CDNs.
 

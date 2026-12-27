@@ -169,7 +169,7 @@ test("NFL and NBA combine as per-sport percentages while single sports retain po
    const trend=section(html,"rc-trend");
    assert.match(trend,/Cumulative (spread|total) error, % vs books/);
    assert.doesNotMatch(trend,/average miss \(points\)/);
-   assert.ok(trend.includes("Model · Dec 25 AAA at HHH: "+(expected>0?"+":"")+expected.toFixed(2)+"%"),trend);
+   assert.ok(trend.includes("Russdex · Dec 25 AAA at HHH: "+(expected>0?"+":"")+expected.toFixed(2)+"%"),trend);
    const weights=section(html,"rc-weights");
    assert.match(weights,/Vertical axis: % vs books/);
    const w=t.rcWeightData("all",rows,m,"recent");
@@ -178,7 +178,7 @@ test("NFL and NBA combine as per-sport percentages while single sports retain po
    for(const sport of ["nfl","nba"]) {
      const single=t.resultsDashboard(sport);
      const st=t.rcStats(rows.filter(r=>r.g.sport===sport&&r.m===m));
-     assert.ok(kpi(single,m).includes(st.model.toFixed(1)+"<small>points · model</small>"),kpi(single,m));
+     assert.ok(kpi(single,m).includes(st.model.toFixed(1)+"<small>points · Russdex</small>"),kpi(single,m));
      assert.doesNotMatch(kpi(single,m),/% vs books/);
      assert.match(section(single,"rc-trend"),/average miss \(points\)/);
      assert.match(section(single,"rc-weights"),/Vertical axis: points/);
@@ -199,7 +199,7 @@ test("NFL and NBA combine as per-sport percentages while single sports retain po
  // All view remains literal when only one sport has graded games.
  t.state.data.recent=t.state.data.recent.filter(g=>g.sport==="nfl");
  const only=t.resultsDashboard("all");
- assert.match(kpi(only,"margin"),/points · model/);
+ assert.match(kpi(only,"margin"),/points · Russdex/);
  assert.match(section(only,"rc-trend"),/average miss \(points\)/);
  assert.doesNotMatch(section(only,"rc-head"),/data-rc-combined/);
  assert.deepEqual(errors,[]);

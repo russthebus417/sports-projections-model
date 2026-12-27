@@ -101,10 +101,10 @@ const finished = (h, a) => game({start_utc: new Date(Date.now() - 4 * HOUR).toIS
   // Upcoming cards: best price per side, our number above the market's, and the opening line only if it moved.
   const upCard = async o => openGame(await launch(snap([game(o)], [])), "nfl:1");
   let uc = await upCard({movement: {spread_open: -2.5, spread_now: -3.5, total_open: 45.5, total_now: 45.5}});
-  assert.match(uc, /<b>−3\.5<\/b><small>-105/); assert.match(uc, /Our model<\/th><td>CHI −4<\/td><td>44<\/td><td>CHI 60%/);
+  assert.match(uc, /<b>−3\.5<\/b><small>-105/); assert.match(uc, /Russdex<\/th><td>CHI −4<\/td><td>44<\/td><td>CHI 60%/);
   assert.match(uc, /Line now<\/th><td>CHI −3\.5<\/td><td>45\.5<\/td><td>CHI 58%/); assert.match(uc, /Opened<\/th><td>CHI −2\.5/);
   assert.doesNotMatch(await upCard({}), /Opened/);
-  assert.match(await upCard({markets: []}), /Our model<\/th><td>CHI −4/);
+  assert.match(await upCard({markets: []}), /Russdex<\/th><td>CHI −4/);
 
   // Finished cards: score, our score, what covered, and whether our side won. We had CHI by 4 and 44 against −3.5 and 45.5.
   const fin = async (h, a) => openGame(await launch(snap([finished(h, a)], [])), "nfl:1");
@@ -166,7 +166,7 @@ const finished = (h, a) => game({start_utc: new Date(Date.now() - 4 * HOUR).toIS
   // Damaged data in one section never stops Results from opening.
   for (const bad of [{performance: {updated_at: "x"}}, {price_watch: {latest: [null], all: null}}]) {
     const x = await launch(snap([game()], [], bad)); x.click(view("results"));
-    assert.match(x.html(), /<h1>Results<\/h1>/); assert.match(x.html(), /How the model did on past seasons/);
+    assert.match(x.html(), /<h1>Results<\/h1>/); assert.match(x.html(), /How Russdex did on past seasons/);
   }
 
   // Yesterday's games stay available, with projections, below today's.
