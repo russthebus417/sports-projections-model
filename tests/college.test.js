@@ -76,7 +76,8 @@ function college(sport, n, o = {}) {
   assert(h.includes("Games: top 25 teams") && h.includes("Show all 40 games") && h.includes('aria-label="Ranked 2"') && !h.includes("Home 7<"));
   a.click({"data-act": "open", "data-id": "longUpcomingGames"}); assert(a.html().includes("Home 7<"));
   a.click({"data-act": "toggle", "data-id": "ncaab:c0"}); h = a.html();
-  assert(h.includes("Texas A&amp;M") && h.includes("Why our numbers differ") && !h.includes("Player availability") && !h.includes("teamlogos/ncaa"));
+  assert(h.includes("Texas A&amp;M") && h.includes("Why our numbers differ") && !h.includes("Player availability") && h.includes("teamlogos/ncaa/500/245.png"));
+  assert(/class="team-badge[^"]*"[^>]*>H0<\/span><\/span>/.test(h), "unknown college teams fall back to initials");
   a.click({"data-act": "view", "data-v": "stats"}); a.click({"data-act": "team-sport", "data-k": "ncaab"}); h = a.html();
   assert(h.includes("Show all 60 teams") && h.includes("+60.0") && !h.includes("School 30"), "standings open on the top 25 by rating");
   a.click({"data-act": "team-sort", "data-k": "scored"}); assert(/data-k="scored" aria-pressed="true"/.test(a.html()));
