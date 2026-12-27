@@ -1688,3 +1688,57 @@ p > .league-logo, p > .league-soccer { margin-right: 5px; }
 .slip-icon-btn:hover { border-color: var(--blue); color: var(--ink); }
 .slip-icon-btn svg { width: 14px; height: 14px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
 .slip-pick-icon.saved { background: color-mix(in srgb, var(--blue) 22%, var(--sunk)); border-color: var(--blue); color: var(--blue); }
+
+/* Site experience 4: clear results counts, saved prices, conflicting signals, and readable odds */
+.result-counts { margin: 8px 0; border-top: 1px solid var(--line); border-bottom: 1px solid var(--line); }
+.result-counts > summary { cursor: pointer; padding: 11px 0; font-size: .9rem; font-weight: 650; color: var(--ink); }
+.result-counts dl { margin: 0; }
+.result-counts dl > div { display: grid; grid-template-columns: minmax(0, 1fr); gap: 3px; padding: 10px 0; border-top: 1px solid var(--line); }
+.result-counts dt { font-weight: 650; font-size: .9rem; }
+.result-counts dd { margin: 0; display: flex; align-items: baseline; gap: 10px; color: var(--muted); font-size: .86rem; line-height: 1.4; }
+.result-counts dd b { color: var(--ink); font-size: 1.1rem; min-width: 2.2em; }
+
+.pick-prices { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; margin-top: 7px; padding-top: 7px; border-top: 1px solid var(--line); }
+.pick-prices > div { min-width: 0; display: grid; gap: 2px; align-content: start; }
+.pick-prices small, .pick-prices span { color: var(--muted); font-size: .78rem; line-height: 1.3; overflow-wrap: anywhere; }
+.pick-prices b { font-size: .9rem; line-height: 1.3; overflow-wrap: anywhere; }
+.slip:has(.slip-pick-icon) .slip-game { padding-right: 68px; }
+.slip-pick-icon { color: var(--ink); font-size: 1.15rem; }
+
+.md-conflicts { margin: 12px 0; padding: 12px 14px; border: 1px solid var(--line2); border-left: 3px solid var(--blue); border-radius: 12px; background: var(--paper); }
+.md-conflicts h3 { margin: 0 0 8px; font-size: 1rem; }
+.md-conflict-item + .md-conflict-item { margin-top: 10px; padding-top: 10px; border-top: 1px solid var(--line); }
+.md-conflict-market { font-size: .9rem; }
+.md-conflicts ul { margin: 5px 0; padding-left: 18px; font-size: .9rem; line-height: 1.45; }
+.md-conflicts p { margin: 6px 0 0; color: var(--muted); font-size: .86rem; line-height: 1.45; }
+.md-conflicts summary { margin-top: 10px; cursor: pointer; }
+
+.odds-note { display: grid; gap: 2px; margin: 10px 0 6px; font-size: .84rem; line-height: 1.4; color: var(--muted); }
+.odds-note b { color: var(--ink); font-size: .92rem; }
+.odds-best .team td .odds-book { display: block; margin-top: 2px; font-size: .73rem; line-height: 1.25; white-space: normal; overflow-wrap: anywhere; color: var(--muted); }
+
+.props-jump { margin: 12px 0 4px; }
+.props-jump .btn, .props-toggle { width: 100%; min-height: 44px; }
+.props-toggle { margin-top: 10px; }
+#props-every-player { scroll-margin-top: 90px; outline: none; }
+
+/* Keep scroll arrows in their own space beside the scrolling content. */
+.scroll-wrap.pills-wrap { display: flex; align-items: center; gap: 4px; }
+.scroll-wrap.pills-wrap > .pills { flex: 1 1 0; min-width: 0; width: auto; margin-left: 0; margin-right: 0; padding-left: 0; padding-right: 0; }
+.scroll-wrap.pills-wrap > .scroll-cue,
+.scroll-wrap.table-wrap > .scroll-cue { position: static; transform: none; flex: 0 0 24px; width: 24px; height: 28px; display: none; }
+.scroll-wrap.pills-wrap > .scroll-cue.left,
+.scroll-wrap.table-wrap > .scroll-cue.left { order: -1; }
+.scroll-wrap.pills-wrap > .scroll-cue.right,
+.scroll-wrap.table-wrap > .scroll-cue.right { order: 1; }
+.scroll-wrap.pills-wrap.has-left > .scroll-cue.left,
+.scroll-wrap.pills-wrap.has-right > .scroll-cue.right,
+.scroll-wrap.table-wrap.has-left > .scroll-cue.left,
+.scroll-wrap.table-wrap.has-right > .scroll-cue.right { display: flex; }
+.scroll-wrap.pills-wrap::before, .scroll-wrap.pills-wrap::after,
+.scroll-wrap.table-wrap::before, .scroll-wrap.table-wrap::after { display: none; }
+
+.scroll-wrap.table-wrap { display: flex; flex-wrap: wrap; align-items: flex-start; gap: 4px; }
+.scroll-wrap.table-wrap > .scroll-hint-note { flex: 0 0 100%; }
+.scroll-wrap.table-wrap > .table-scroll { flex: 1 1 0; min-width: 0; }
+.scroll-wrap.table-wrap > .scroll-cue { margin-top: 6px; }
