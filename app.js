@@ -464,7 +464,7 @@
       return '<section class="market-card"><h4>' + label + '</h4>' +
         (ok ? '<table class="data chance"><thead><tr><th>Chance of</th><th>Russdex</th><th>Market</th></tr></thead><tbody>' + row("a", model.prob_a, cons.fair_prob_a) + row("b", model.prob_b, cons.fair_prob_b) + "</tbody></table>"
           : '<p class="muted small">' + (totalOrderKnown(m) ? "No market line yet." : "Side order unverified, so chances are hidden.") + "</p>") +
-        (shopTable(m) || (quotes ? '<div class="bookpills">' + quotes + '</div>' : "")) + '</section>';
+        (shopTable(m, g) || (quotes ? '<div class="bookpills">' + quotes + '</div>' : "")) + '</section>';
     }).join("");
   }
 
@@ -568,6 +568,27 @@
   }
   function favChance(g, p) { return num(p) ? (p >= 0.5 ? g.home : g.away).abbr + " " + pct(Math.max(p, 1 - p), 0) : "—"; }
   function halfPoint(x) { return num(x) ? lineFmt(Math.round(x * 2) / 2) : "—"; }
+  function projTotalFmt(sport, x) {
+    if (!num(x)) return "—";
+    if (isUfc(sport)) return fixed(x, 2) + " rds";
+    return points(sport) ? halfPoint(x) : fixed(x, 1);
+  }
+  function consensusLineFor(m) {
+    if (m && m.consensus && num(m.consensus.line)) return m.consensus.line;
+    var all = (m && m.books || []).filter(function (b) { return b && b.a && b.b && num(b.b.line); });
+    var fresh = all.filter(function (b) { return !b.stale; });
+    var lines = (fresh.length ? fresh : all).map(function (b) { return b.b.line; }).sort(function (x, y) { return x - y; });
+    return lines.length ? lines[Math.floor(lines.length / 2)] : null;
+  }
+  function altLineLimit(sport) { return isSoccer(sport) || sport === "nhl" || sport === "mlb" ? 0.5 : 1.5; }
+  function isAltBookLine(g, m, q) {
+    if (!m || (m.market !== "spread" && m.market !== "total")) return false;
+    if (!q || !q.a || !q.b || !num(q.a.line) || !num(q.b.line)) return false;
+    if (m.market === "spread" && Math.abs(q.a.line + q.b.line) >= 0.01) return true;
+    var mid = consensusLineFor(m);
+    if (!num(mid)) return false;
+    return Math.abs(q.b.line - mid) > altLineLimit(g && g.sport);
+  }
   function numbers(g) {
     var p = g.proj || {}, ml = marketOf(g, "moneyline"), sp = marketOf(g, "spread"), tot = marketOf(g, "total"), mod = (ml.model || {}).prob_b;
     return { margin: num(p.margin_home) ? p.margin_home : null, total: num(p.total) ? p.total : null, win: num(mod) ? mod : num(p.home_win_prob) ? p.home_win_prob : null,
@@ -618,11 +639,45 @@
     var q = !x ? [] : (m.books || []).filter(function (b) { return mine(b.book) && !b.stale && b[x] && num(b[x].price); }).map(function (b) { return { line: b[x].line, price: b[x].price }; });
     return q.sort(function (a, b) { return (k === "moneyline" ? 0 : k === "total" && side === "over" ? a.line - b.line : b.line - a.line) || americanToDecimal(b.price) - americanToDecimal(a.price); })[0] || null;
   }
+  function mainPairQuotes(g, m) {
+    var k = m && m.market;
+    if (!m || (k !== "spread" && k !== "total")) return null;
+    var all = (m.books || []).filter(function (b) { return b && b.a && b.b && num(b.a.price) && num(b.b.price) && num(b.a.line) && num(b.b.line) && !isAltBookLine(g, m, b); });
+    var fresh = all.filter(function (b) { return !b.stale; });
+    var pool = fresh.length ? fresh : all;
+    if (state.books) {
+      var own = pool.filter(function (b) { return mine(b.book); });
+      if (own.length) pool = own;
+    }
+    if (!pool.length) return null;
+    function bestSide(slot) {
+      return pool.map(function (b) { return { line: b[slot].line, price: b[slot].price, book: b.book }; })
+        .sort(function (a, b) {
+          var lineCmp = k === "total" && slot === "a" ? a.line - b.line : b.line - a.line;
+          return lineCmp || americanToDecimal(b.price) - americanToDecimal(a.price);
+        })[0] || null;
+    }
+    var L = m.side_labels || {}, out = {};
+    if (L.a) out[L.a] = bestSide("a");
+    if (L.b) out[L.b] = bestSide("b");
+    return out;
+  }
   function oddsGrid(g) {
     var n = numbers(g), mv = g.movement || {};
+    var mainPairs = { spread: mainPairQuotes(g, marketOf(g, "spread")), total: mainPairQuotes(g, marketOf(g, "total")) };
     function cell(k, side) {
-      var m = marketOf(g, k), q = (m.best || []).filter(function (x) { return x.side === side; })[0];
-      if (state.books) q = ownBest(m, k, side) || q;
+      var m = marketOf(g, k), q = null;
+      if (k !== "moneyline" && mainPairs[k] && mainPairs[k][side]) {
+        q = mainPairs[k][side];
+      } else {
+        q = (m.best || []).filter(function (x) { return x.side === side; })[0] || null;
+        if (state.books) q = ownBest(m, k, side) || q;
+        if (q && k !== "moneyline") {
+          var mid = consensusLineFor(m), L = m.side_labels || {};
+          var homeEquiv = k === "spread" && L.a === side ? -q.line : q.line;
+          if (num(mid) && num(homeEquiv) && Math.abs(homeEquiv - mid) > altLineLimit(g.sport)) q = null;
+        }
+      }
       if (!q || !num(q.price) || (k === "total" && !totalOrderKnown(m))) return "<td>—</td>";
       var label = k === "moneyline" ? "" : k === "total" ? (side === "over" ? "O " : "U ") + lineFmt(q.line) : spreadFmt(q.line);
       return "<td>" + (label ? "<b>" + label + "</b><small>" + american(q.price) + "</small>" : "<b>" + american(q.price) + "</b>") + "</td>";
@@ -631,7 +686,7 @@
     function row(name, cls, a, b, c) { return '<tr class="' + cls + '"><th scope="row">' + name + "</th><td>" + a + "</td><td>" + b + "</td><td>" + c + "</td></tr>"; }
     var moved = (num(mv.spread_open) && num(n.line) && mv.spread_open !== n.line) || (num(mv.total_open) && num(n.tline) && mv.total_open !== n.tline);
     return '<table class="odds"><thead><tr><th></th><th scope="col">Spread</th><th scope="col">Total</th><th scope="col">To win</th></tr></thead><tbody>' + team(g.away, "over") + team(g.home, "under") +
-      row("Russdex", "ours", esc(favLine(g, num(n.margin) ? -n.margin : null)), halfPoint(n.total), esc(favChance(g, n.win))) +
+      row("Russdex", "ours", esc(favLine(g, num(n.margin) ? -n.margin : null)), projTotalFmt(g.sport, n.total), esc(favChance(g, n.win))) +
       row(started(g) ? "Last line" : "Line now", "", esc(favLine(g, n.line)), lineFmt(n.tline), esc(favChance(g, n.mwin))) +
       (moved ? row("Opened", "", esc(favLine(g, mv.spread_open)), lineFmt(mv.total_open), "") : "") + "</tbody></table>";
   }
@@ -646,7 +701,7 @@
     }
     if (num(n.tline) && num(total)) {
       var t = total - n.tline, ou = t > 0 ? "Over" : t < 0 ? "Under" : null, tg = num(n.total) ? n.total - n.tline : 0;
-      row("total", isUfc(g.sport) ? "Rounds" : "Total", isUfc(g.sport) ? fixed(n.total, 2) + " rds" : halfPoint(n.total), lineFmt(n.tline), (isUfc(g.sport) ? fixed(total, 2) + " rds " : total + " ") + (ou || "Push"), Math.abs(tg) < 0.15 ? null : tg > 0 ? "Over" : "Under", ou);
+      row("total", isUfc(g.sport) ? "Rounds" : "Total", projTotalFmt(g.sport, n.total), lineFmt(n.tline), (isUfc(g.sport) ? fixed(total, 2) + " rds " : total + " ") + (ou || "Push"), Math.abs(tg) < 0.15 ? null : tg > 0 ? "Over" : "Under", ou);
     }
     var pd = (marketOf(g, "moneyline").model || {}).prob_draw;
     if (isSoccer(g.sport) && num(n.win) && num(pd)) {      // three-way: our pick is the likeliest of home, draw and away
@@ -1007,7 +1062,7 @@
       x.rows.forEach(function (r) { by[r.k] = r; });
       cells = pair(g.result.away_score, g.result.home_score, "score" + (g.result.home_score > g.result.away_score ? " second" : g.result.home_score < g.result.away_score ? " first" : "")) + '<span class="cell marks">' + mark(by.spread) + mark(by.total) + mark(by.win) + "</span>";
     } else {
-      cells = live ? (g.now ? pair(g.now.a, g.now.h, "score" + (g.now.h > g.now.a ? " second" : g.now.h < g.now.a ? " first" : "")) : pair("–", "–", "score")) + pair(esc(favLine(g, n.line)), lineFmt(n.tline)) : pair(esc(favLine(g, num(n.margin) ? -n.margin : null)), halfPoint(n.total), "model-main") + pair(esc(favLine(g, n.line)), lineFmt(n.tline), "us");
+      cells = live ? (g.now ? pair(g.now.a, g.now.h, "score" + (g.now.h > g.now.a ? " second" : g.now.h < g.now.a ? " first" : "")) : pair("–", "–", "score")) + pair(esc(favLine(g, n.line)), lineFmt(n.tline)) : pair(esc(favLine(g, num(n.margin) ? -n.margin : null)), projTotalFmt(g.sport, n.total), "model-main") + pair(esc(favLine(g, n.line)), lineFmt(n.tline), "us");
     }
     return '<article class="row' + (open ? " open" : "") + (live ? " live" : "") + '" data-game="' + esc(id) + '"><button class="row-main" type="button" data-act="toggle" data-id="' + esc(id) + '" aria-expanded="' + open + '"><span class="row-time"><b>' + esc(time) + "</b>" + rowLeague(g) + (count ? '<em>' + count + (count === 1 ? " play" : " plays") + "</em>" : "") + '</span><span class="row-teams">' + [g.away, g.home].map(function (t) { return "<span>" + teamLink(g.sport, t.abbr, matchLogo(g, t, "row-logo") + (t.rank ? '<i class="rank" aria-label="Ranked ' + esc(t.rank) + '">' + esc(t.rank) + "</i>" : "") + "<b>" + esc(nick(g.sport, t)) + "</b>", "row-team") + "</span>"; }).join("") + "</span>" + cells + "</button>" + (open ? gameDetail(g, ended, live) : "") + (open ? "" : safely("Preview", function () { return previewStrip(g); })) + (open || !live ? "" : safely("Live tracker", function () { return liveTracker(g, true); })) + "</article>";
   }
@@ -1798,22 +1853,27 @@
 
 
 
-  function shopTable(m) {
-    var L = m.side_labels || {}, rows = (m.books || []).filter(function (q) { return q.a && q.b; });
+  function shopTable(m, g) {
+    var L = m.side_labels || {}, rows = (m.books || []).filter(function (q) { return q.a && q.b; }).map(function (q) {
+      return { q: q, alt: isAltBookLine(g, m, q) };
+    });
     if (rows.length < 2) return "";
+    rows.sort(function (x, y) { return (x.alt ? 1 : 0) - (y.alt ? 1 : 0); });
+    var mainOnly = rows.filter(function (r) { return !r.alt; }), bestPool = mainOnly.length ? mainOnly : rows;
     function best(k) {
       var top = null;
-      rows.forEach(function (q) {
-        var x = q[k]; if (q.stale || !num(x.price)) return;
+      bestPool.forEach(function (r) {
+        var q = r.q, x = q[k]; if (q.stale || !num(x.price)) return;
         var ln = num(x.line) ? (m.market === "total" && k === "a" ? -x.line : x.line) : 0, d = americanToDecimal(x.price);
         if (!top || ln > top.ln || (ln === top.ln && d > top.d)) top = { ln: ln, d: d };
       });
-      return function (q) { var x = q[k], ln = num(x.line) ? (m.market === "total" && k === "a" ? -x.line : x.line) : 0; return !!top && !q.stale && ln === top.ln && americanToDecimal(x.price) === top.d; };
+      return function (r) { var q = r.q, x = q[k], ln = num(x.line) ? (m.market === "total" && k === "a" ? -x.line : x.line) : 0; return !!top && !q.stale && (!mainOnly.length || !r.alt) && ln === top.ln && americanToDecimal(x.price) === top.d; };
     }
     var ba = best("a"), bb = best("b");
     function cell(x, hit) { return "<td" + (hit ? ' class="best"' : "") + ">" + (num(x.price) ? (m.market === "spread" ? spreadFmt(x.line) + " " : m.market === "total" ? lineFmt(x.line) + " " : "") + american(x.price) : "—") + "</td>"; }
-    return '<table class="data shop"><thead><tr><th>Book</th><th>' + esc(titleCase(L.a)) + "</th><th>" + esc(titleCase(L.b)) + "</th></tr></thead><tbody>" + rows.map(function (q) {
-      return "<tr><td>" + esc(q.book) + (q.stale ? ' <span class="warn-text">old</span>' : "") + "</td>" + cell(q.a, ba(q)) + cell(q.b, bb(q)) + "</tr>";
+    return '<table class="data shop"><thead><tr><th>Book</th><th>' + esc(titleCase(L.a)) + "</th><th>" + esc(titleCase(L.b)) + "</th></tr></thead><tbody>" + rows.map(function (r) {
+      var q = r.q;
+      return "<tr" + (r.alt ? ' class="alt-row"' : "") + "><td>" + esc(q.book) + (r.alt ? ' <span class="alt-tag">Alternate</span>' : "") + (q.stale ? ' <span class="warn-text">old</span>' : "") + "</td>" + cell(q.a, ba(r)) + cell(q.b, bb(r)) + "</tr>";
     }).join("") + "</tbody></table>";
   }
 
@@ -1852,7 +1912,7 @@
     if (!stats.length) return "";
     var k = (stats.filter(function (s) { return s[0] === state.propStat[id]; })[0] || stats[0])[0], full = !!state.open["pa:" + id];
     var rows = Object.keys(all).filter(function (n) { return all[n].stats[k]; }).sort(function (a, b) { return all[b].stats[k].line - all[a].stats[k].line || a.localeCompare(b); });
-    return '<section class="props">' + propsAge() + statTabs(stats, k, "prop-stat", id) + PROP_HEAD + rows.slice(0, full ? rows.length : 8).map(function (n) { return propRow(g, n, all[n], k); }).join("") +
+    return '<section class="props">' + propsAge() + statTabs(stats, k, "prop-stat", id) + PROP_L10_NOTE + PROP_HEAD + rows.slice(0, full ? rows.length : 8).map(function (n) { return propRow(g, n, all[n], k); }).join("") +
       (rows.length > 8 ? '<button class="btn" type="button" data-act="props-all" data-id="' + esc(id) + '">' + (full ? "Show fewer" : "Show all " + rows.length + " players") + "</button>" : "") + "</section>";
   }
   // Last ten games as bars, with the line drawn across.
@@ -1872,7 +1932,8 @@
     function cell(b, side) { var t = side === "over" ? o : u; return "<td" + (b.line === t.line && americanToDecimal(b[side]) === americanToDecimal(t[side]) ? ' class="best"' : "") + ">" + lineFmt(b.line) + " " + american(b[side]) + "</td>"; }
     return '<table class="data shop"><thead><tr><th>Book</th><th>Over</th><th>Under</th></tr></thead><tbody>' + m.books.slice().sort(function (a, b) { return mine(b.book) - mine(a.book); }).map(function (b) { return "<tr" + (state.books && !mine(b.book) ? ' class="not-mine"' : "") + "><td>" + esc(b.book) + "</td>" + cell(b, "over") + cell(b, "under") + "</tr>"; }).join("") + "</tbody></table>";
   }
-  var PROP_HEAD = '<div class="prop-head" aria-hidden="true"><span>Player</span><span>Line</span><span>Us</span><span>Last 10</span></div>';
+  var PROP_HEAD = '<div class="prop-head" aria-hidden="true"><span>Player</span><span>Line</span><span>Russdex</span><span>Over (L10)</span></div>';
+  var PROP_L10_NOTE = '<p class="muted small prop-l10-note">Over (L10) counts how many of the last 10 logged games went over today\'s line.</p>';
   function playerProfile(g,name,p,k) {
     var m=p.stats[k], v=(m.l10||[]).filter(num), n=v.length, avg=n?mean(v):null, five=n?mean(v.slice(-5)):null;
     var over=v.filter(function(x){return num(m.line)&&x>m.line;}).length, under=v.filter(function(x){return num(m.line)&&x<m.line;}).length;
@@ -1942,7 +2003,7 @@
     html += "<h2>Every player</h2>" + statTabs(list, k, "pv-stat", "") + '<div class="toolbar"><div class="field search"><label for="pq">Find a player or team</label><input id="pq" type="search" value="' + esc(v.query) + '" data-act="prop-query"></div><div class="field"><label for="psort">Sort by</label><select id="psort" data-act="prop-sort">' +
       [["line", "Highest line"], ["gap", "Our number vs line"], ["hit", "Last 10 streaks"]].map(function (x) { return '<option value="' + x[0] + '"' + (v.sort === x[0] ? " selected" : "") + ">" + x[1] + "</option>"; }).join("") + "</select></div></div>" +
       (v.sort === "hit" ? '<p class="section-note">Streaks are interesting, not predictive. In testing, following them lost money on the newest games.</p>' : "");
-    return html + (rows.length ? '<section class="sheet">' + PROP_HEAD + rows.slice(0, state.open.pvall ? 400 : 25).map(function (x) { return propRow(x[0], x[1], x[2], k); }).join("") + "</section>" + (rows.length > 25 ? '<button class="btn" type="button" data-act="open" data-id="pvall">' + (state.open.pvall ? "Show fewer" : "Show all " + rows.length) + "</button>" : "") : '<div class="empty">No match.</div>');
+    return html + (rows.length ? PROP_L10_NOTE + '<section class="sheet">' + PROP_HEAD + rows.slice(0, state.open.pvall ? 400 : 25).map(function (x) { return propRow(x[0], x[1], x[2], k); }).join("") + "</section>" + (rows.length > 25 ? '<button class="btn" type="button" data-act="open" data-id="pvall">' + (state.open.pvall ? "Show fewer" : "Show all " + rows.length) + "</button>" : "") : '<div class="empty">No match.</div>');
   }
 
   function propDone(g) { var r = state.propResults && state.propResults.games[gameKey(g)]; return r && r.final && Object.keys(r.players || {}).length ? r : null; }
@@ -2019,7 +2080,7 @@
     else if (act === "open") state.open[id] = !state.open[id];
     else if (act === "props-all") state.open["pa:" + id] = !state.open["pa:" + id];
     else if (act === "prop-stat") state.propStat[id] = k;
-    else if (act === "game-tab") state.gameTab[id] = k;
+    else if (act === "game-tab") { state.gameTab[id] = k; if ((state.view === "game" && state.game === id) || state.open[id]) { try { history.replaceState(history.state, "", gameUrlFor(id)); } catch (e) {} } }
     else if (act === "how-view") state.howView[id] = k;
     else if (act === "pv-stat") state.propView.stat = k;
     else if (act === "team-sport") { state.teamSport = k; if (COLLEGE[k]) loadTeamFile(k, 18e5); }
@@ -2393,9 +2454,9 @@
       }
       return "";
     }
-    return '<div class="toolbar"><div class="pills" role="group" aria-label="Sport">' + tabs.map(function (t) {
+    return '<div class="toolbar"><div class="scroll-wrap pills-wrap"><div class="pills" role="group" aria-label="Sport">' + tabs.map(function (t) {
       return '<button type="button" class="pill' + (t[2] ? " active" : "") + '" ' + t[1] + ' aria-pressed="' + !!t[2] + '">' + pillLogo(t[1]) + t[0] + "</button>";
-    }).join("") + "</div></div>";
+    }).join("") + '</div><span class="scroll-cue left" aria-hidden="true">‹</span><span class="scroll-cue right" aria-hidden="true">›</span></div></div>';
   }
   function pagePills(act, cur, all) {
     return pills((all ? ["all"] : []).concat(sportList()).map(function (x) { return [x === "all" ? "All" : sportLabel(x), 'data-act="' + act + '" data-k="' + x + '"', x === cur]; }));
@@ -3256,11 +3317,12 @@
         .sort(function (a, b) { return (b.pts || 0) - (a.pts || 0) || (b.gd || 0) - (a.gd || 0) || (b.gf || 0) - (a.gf || 0); });
       return "<h1>Soccer clubs</h1>" + pagePills("team-sport", s, false) +
         soccerLeagueStrip(allClubs, state.soccerStatsLeague, "soccer-stats-league") +
-        '<section class="card"><div class="table-scroll"><table class="data teams"><thead><tr><th scope="col">Club</th><th scope="col">League</th><th scope="col">W-D-L</th><th scope="col">Pts</th><th scope="col">PPG</th><th scope="col">GF</th><th scope="col">GA</th><th scope="col">GD</th></tr></thead><tbody>' +
+        '<section class="card"><div class="scroll-wrap table-wrap"><p class="scroll-hint-note">Swipe table for more stats ›</p><div class="table-scroll"><table class="data teams soccer-clubs"><thead><tr><th scope="col">Club</th><th scope="col">Pts</th><th scope="col">W-D-L</th><th scope="col">GD</th><th scope="col">PPG</th><th scope="col">GF</th><th scope="col">GA</th></tr></thead><tbody>' +
         scRows.map(function (c) {
           var gd = num(c.gd) ? (c.gd > 0 ? "+" + c.gd : String(c.gd)) : "0";
-          return '<tr><td><button type="button" class="team-open" data-act="team" data-k="soccer" data-id="' + esc(c.abbr) + '" aria-label="Open ' + esc(c.name || c.abbr) + '">' + clubCrest(c, false) + "<b>" + esc(c.name || c.abbr) + '</b></button></td><td><span class="sc-lg-pill">' + soccerLeagueLogo(c.league_code) + esc(c.league_code || "—") + "</span></td><td>" + esc(c.record || "—") + "</td><td><b>" + (num(c.pts) ? c.pts : "—") + "</b></td><td>" + (num(c.ppg) ? fixed(c.ppg, 2) : "—") + "</td><td>" + (num(c.gf) ? c.gf : "—") + "</td><td>" + (num(c.ga) ? c.ga : "—") + "</td><td>" + esc(gd) + "</td></tr>";
-        }).join("") + '</tbody></table></div><p class="muted small">Tap any club to open their standings profile, xG splits, and match log.</p></section><p><button class="btn" type="button" data-act="view" data-v="calc">Open the odds calculator</button></p>';
+          var gdCls = num(c.gd) ? (c.gd > 0 ? "up" : c.gd < 0 ? "down" : "") : "";
+          return '<tr><td><button type="button" class="team-open club-open" data-act="team" data-k="soccer" data-id="' + esc(c.abbr) + '" aria-label="Open ' + esc(c.name || c.abbr) + '">' + clubCrest(c, false) + '<span class="club-meta"><b>' + esc(c.name || c.abbr) + '</b><small class="sc-lg-sub">' + soccerLeagueLogo(c.league_code) + esc(c.league_code || "—") + '</small></span></button></td><td><b>' + (num(c.pts) ? c.pts : "—") + "</b></td><td>" + esc(c.record || "—") + '</td><td class="' + gdCls + '">' + esc(gd) + "</td><td>" + (num(c.ppg) ? fixed(c.ppg, 2) : "—") + "</td><td>" + (num(c.gf) ? c.gf : "—") + "</td><td>" + (num(c.ga) ? c.ga : "—") + "</td></tr>";
+        }).join("") + '</tbody></table></div><span class="scroll-cue left" aria-hidden="true">‹</span><span class="scroll-cue right" aria-hidden="true">›</span></div><p class="muted small">Tap any club to open their standings profile, xG splits, and match log.</p></section><p><button class="btn" type="button" data-act="view" data-v="calc">Open the odds calculator</button></p>';
     }
     if (isUfc(s)) {
       var frows = (T.ufc.teams || []).slice().sort(function (a, b) { return (b.w || 0) - (a.w || 0); });
@@ -3700,6 +3762,7 @@
     renderTicker();
     hydrateMedia();
     animateView();
+    syncScrollHints();
     document.querySelectorAll(".tab").forEach(function (t) {
       var active = t.getAttribute("data-view") === (state.view === "moves" || state.view === "game" ? "slate" : state.view === "audit" ? "results" : state.view === "calc" || state.view === "team" || state.view === "player" ? "stats" : state.view);
       t.classList.toggle("active", active);
@@ -3718,11 +3781,64 @@
     el.textContent = (state.source === "live" ? (state.liveStatus === "connected" ? "Live feed · " : "Last live · ") : state.source === "automation" ? "Auto-updated " : "Published ") + formatET(gen);
   }
 
+  function syncScrollHints() {
+    if (typeof document === "undefined" || !document.querySelectorAll) return;
+    var run = function () {
+      var update = function (wrap) {
+        var sc = wrap.querySelector(".pills, .table-scroll");
+        if (!sc) return;
+        wrap.classList.toggle("has-left", sc.scrollLeft > 4);
+        wrap.classList.toggle("has-right", sc.scrollLeft + sc.clientWidth < sc.scrollWidth - 4);
+      };
+      document.querySelectorAll(".scroll-wrap").forEach(function (wrap) {
+        var sc = wrap.querySelector(".pills, .table-scroll");
+        if (!sc) return;
+        update(wrap);
+        if (!sc._scrollCueBound) {
+          sc._scrollCueBound = true;
+          sc.addEventListener("scroll", function () { update(wrap); }, { passive: true });
+        }
+      });
+    };
+    run();
+    if (typeof requestAnimationFrame === "function") requestAnimationFrame(run);
+  }
+  function gameUrlFor(id) {
+    var tab = id && state.gameTab[id];
+    return "#game/" + encodeURIComponent(id || "") + (tab && tab !== "main" ? "/" + encodeURIComponent(tab) : "");
+  }
+  function viewHash(v) {
+    if (v === "team" && state.team) return "#team/" + state.team.sport + "/" + encodeURIComponent(state.team.abbr);
+    if (v === "player" && state.player) return "#player/" + state.player.sport + "/" + encodeURIComponent(state.player.team || "-") + "/" + encodeURIComponent(state.player.slug);
+    if (v === "game") return gameUrlFor(state.game);
+    return "#" + v;
+  }
+  function saveScroll() {
+    var y = 0;
+    try { y = window.scrollY || window.pageYOffset || 0; } catch (e) {}
+    var curHash = location.hash || ("#" + state.view);
+    state.scrollByHash = state.scrollByHash || {};
+    state.scrollByHash[curHash] = y;
+    try {
+      var st = (history.state && typeof history.state === "object") ? Object.assign({}, history.state, { scrollY: y }) : { scrollY: y };
+      history.replaceState(st, "", curHash);
+    } catch (e) {}
+    return y;
+  }
+  function restoreScroll(y) {
+    var target = num(y) ? y : 0;
+    try { window.scrollTo(0, target); } catch (e) {}
+    if (typeof requestAnimationFrame === "function") {
+      requestAnimationFrame(function () { try { window.scrollTo(0, target); } catch (e) {} });
+    }
+  }
   function setView(v) {
-    var tag = "#" + v + (v === "team" && state.team ? "/" + state.team.sport + "/" + encodeURIComponent(state.team.abbr) : v === "player" && state.player ? "/" + state.player.sport + "/" + encodeURIComponent(state.player.team || "-") + "/" + encodeURIComponent(state.player.slug) : v === "game" ? "/" + encodeURIComponent(state.game || "") : "");
+    var push = v === "team" || v === "player" || v === "game";
+    if (push) saveScroll();
+    var tag = viewHash(v);
     state.view = v;
     if (location.hash !== tag) {
-      try { history[v === "team" || v === "player" || v === "game" ? "pushState" : "replaceState"](null, "", tag); } catch (e) {}
+      try { history[push ? "pushState" : "replaceState"]({ scrollY: 0 }, "", tag); } catch (e) {}
     }
     render();
     window.scrollTo(0, 0);
@@ -3898,7 +4014,18 @@
     else if (act === "save") { var key = t.getAttribute("data-id"); if (state.saved[key]) delete state.saved[key]; else state.saved[key] = true; saveSaved(); render(); }
     else if (act === "toggle") {
       var id = t.getAttribute("data-id");
-      state.open[id] = !state.open[id];
+      var opening = !state.open[id];
+      if (opening) {
+        saveScroll();
+        state.open[id] = true;
+        try { history.pushState({ inlineGame: id, scrollY: 0 }, "", gameUrlFor(id)); } catch (e) {}
+      } else {
+        state.open[id] = false;
+        var anyOpen = Object.keys(state.open).some(function (k) { return state.open[k] && k.indexOf(":") !== -1 && k.indexOf("m:") !== 0 && k.indexOf("pa:") !== 0 && k.indexOf("st:") !== 0; });
+        if (!anyOpen && state.view === "slate" && /^#game\//.test(location.hash || "")) {
+          try { history.replaceState(history.state, "", "#slate"); } catch (e) {}
+        }
+      }
       render();
     } else if (act === "sc-mode") {
       var sid = t.getAttribute("data-id");
@@ -3975,7 +4102,7 @@
     var pl = /^player\/([a-z0-9]{2,12})\/([^\/]{1,40})\/([^\/]{1,120})$/.exec(hash);
     if (t) { state.view = "team"; state.team = { sport: t[1], abbr: decodeURIComponent(t[2]) }; }
     else if (pl) { var pn = decodeURIComponent(pl[3]); state.view = "player"; state.player = { sport: pl[1], team: pl[2] === "-" ? "" : decodeURIComponent(pl[2]), name: pn.replace(/-/g, " "), slug: pn }; }
-    else if (/^game\/[a-z0-9]{2,12}:.{1,80}$/.test(hash)) { state.view = "game"; state.game = hash.slice(5); }
+    else if (/^game\/([a-z0-9]{2,12}:[^\/]{1,80})(?:\/(main|stats|players|books))?$/.test(hash)) { var gm = /^game\/([a-z0-9]{2,12}:[^\/]{1,80})(?:\/(main|stats|players|books))?$/.exec(hash); state.view = "game"; state.game = gm[1]; state.gameTab[gm[1]] = gm[2] || "main"; }
     else if (["slate", "props", "results", "stats", "calc", "audit", "moves"].indexOf(hash) !== -1) state.view = hash;
   }
   // Refresh used to reload only the numbers, so an open page could run an old version of the site for days. This swaps in the new
@@ -3997,7 +4124,27 @@
     var hash = (location.hash || "").replace("#", "");
     if (hash === "perf") hash = "results";
     openHash(hash); setBooks(readStore(BOOKS_KEY, null));
-    if (window.addEventListener) window.addEventListener("popstate", function () { openHash((location.hash || "#slate").replace("#", "")); if (state.view === "team") loadTeam(); if (state.view === "player" && state.player) loadTeamFile(state.player.sport, 3e5); render(); window.scrollTo(0, 0); });
+    try { if (history && "scrollRestoration" in history) history.scrollRestoration = "manual"; } catch (e) {}
+    if (window.addEventListener) {
+      window.addEventListener("resize", syncScrollHints, { passive: true });
+      if (document.fonts && document.fonts.ready) document.fonts.ready.then(syncScrollHints);
+      window.addEventListener("popstate", function (e) {
+        var raw = (location.hash || "#slate").replace("#", "");
+        var prev = state.trail && state.trail.length ? state.trail.pop() : null;
+        if (!/^game\//.test(raw)) {
+          Object.keys(state.open).forEach(function (k) { if (k.indexOf(":") !== -1 && k.indexOf("m:") !== 0 && k.indexOf("pa:") !== 0 && k.indexOf("st:") !== 0) delete state.open[k]; });
+        }
+        openHash(raw);
+        if (state.view === "team") loadTeam();
+        if (state.view === "player" && state.player) loadTeamFile(state.player.sport, 3e5);
+        render();
+        var y = (e && e.state && num(e.state.scrollY)) ? e.state.scrollY
+          : (prev && num(prev.y)) ? prev.y
+          : (state.scrollByHash && num(state.scrollByHash[location.hash || ("#" + raw)])) ? state.scrollByHash[location.hash || ("#" + raw)]
+          : 0;
+        restoreScroll(y);
+      });
+    }
     document.addEventListener("load", mediaEvent, true);
     document.addEventListener("error", mediaEvent, true);
     document.addEventListener("click", onClick);
@@ -4151,6 +4298,7 @@
         '<small>' + (Math.abs(diff) < 0.05 ? "Russdex matches the total" : "Russdex total " + fixed(Math.abs(diff), 1) + " " + unitOf(g.sport) + " " + (diff > 0 ? "higher" : "lower")) + "</small></div>";
     }
     return '<div class="hero-score' + (Math.max(p.away_score, p.home_score) >= 99.95 ? " wide" : "") + '"><div class="hs-team">' + teamLink(g.sport, g.away.abbr, teamBadge(g.sport, g.away.abbr) + "<span>" + esc(g.away.abbr) + "</span>", "hs-link") + "<b>" + fixed(p.away_score, d) + "</b></div>" +
+      '<span class="hs-separator" aria-hidden="true">–</span>' +
       '<div class="hs-mid"><small>Russdex margin</small><b class="margin-pill">' + esc(marginLabel(g, n.margin, 1)) + "</b></div>" +
       '<div class="hs-team right"><b>' + fixed(p.home_score, d) + "</b>" + teamLink(g.sport, g.home.abbr, "<span>" + esc(g.home.abbr) + "</span>" + teamBadge(g.sport, g.home.abbr), "hs-link") + "</div></div>" + total;
   }
@@ -5124,7 +5272,7 @@
     if (state.view === "team" && state.team) loadTeamFile(state.team.sport, 3e5);
     if (state.view === "player" && state.player) loadTeamFile(state.player.sport, 3e5);
     render();
-    try { window.scrollTo(0, prev.y || 0); } catch (e) {}
+    restoreScroll(prev.y || 0);
   }
   function backLabel() {
     var prev = state.trail[state.trail.length - 1];

@@ -105,7 +105,7 @@ table { width: 100%; border-collapse: collapse; } th { font-weight: 500; color: 
 .lines li { display: flex; justify-content: space-between; align-items: center; gap: 12px; padding: 9px 0; font-size: .94rem; } .lines li + li { border-top: 1px solid var(--line); } .lines b { font-weight: 650; } .lines small { display: block; color: var(--muted); font-size: .82rem; } .lines .end { text-align: right; flex: none; } .lines .hit, .lines .miss { font-weight: 800; font-size: 1.05rem; }
 
 /* Players */
-.prop-head, .prop summary { display: grid; grid-template-columns: minmax(0, 1fr) 46px 46px 62px; gap: 8px; align-items: center; } .prop-head { color: var(--muted); font-size: .78rem; padding: 9px 12px 7px; border-bottom: 1px solid var(--line); } .prop-head span:nth-child(n+2), .prop summary > :nth-child(n+2) { text-align: right; }
+.prop-head, .prop summary { display: grid; grid-template-columns: minmax(0, 1fr) 44px 58px 72px; gap: 8px; align-items: center; } .prop-head { color: var(--muted); font-size: .76rem; padding: 9px 12px 7px; border-bottom: 1px solid var(--line); } .prop-head span { white-space: nowrap; } .prop-head span:nth-child(n+2), .prop summary > :nth-child(n+2) { text-align: right; } .prop-l10-note { margin: 4px 0 8px; }
 .prop + .prop { border-top: 1px solid var(--line); } .prop summary { min-height: 54px; padding: 7px 12px; cursor: pointer; list-style: none; font-size: .95rem; } .prop summary::-webkit-details-marker { display: none; } .prop summary > b { font-weight: 700; } .prop summary b.us { font-weight: 500; }
 .prop-who { min-width: 0; line-height: 1.25; } .prop-who b { font-weight: 650; } .prop-who small { display: block; color: var(--muted); } .prop[open] summary { background: var(--sunk); } .prop-more { padding: 12px; background: var(--sunk); font-size: .88rem; color: var(--muted); } .prop-more table { color: var(--ink); } .prop-more p { margin-top: 8px; }
 .row-detail .prop-head, .row-detail .prop summary, .row-detail .prop-more { padding-inline: 0; }
@@ -1457,3 +1457,93 @@ p > .league-logo, p > .league-soccer { margin-right: 5px; }
 .how-tabs { display: flex; margin: 4px 0 12px; } .how-tabs button { flex: 1; min-height: 44px; }
 .how-ou { font-weight: 700; font-size: .86rem; color: var(--push); } .how-start { border-top: 0; padding-top: 0; padding-bottom: 12px; } .how-ends + .how-start { padding-top: 4px; }
 .how-more { border-top: 1px solid var(--line); } .how-more > summary { min-height: 48px; display: flex; align-items: center; cursor: pointer; color: var(--accent); font-weight: 600; }
+
+/* Batch 1 UX upgrades: alternate line badge, scroll cues, soccer clubs layout, projected score spacing */
+.alt-tag { display: inline-block; margin-left: 5px; padding: 1px 6px; border-radius: 999px; font-size: .68rem; font-weight: 700; letter-spacing: .03em; text-transform: uppercase; color: var(--muted); background: var(--sunk); border: 1px solid var(--line2); vertical-align: middle; }
+.data.shop tr.alt-row td { color: var(--muted); }
+
+/* Horizontal scroll cues for sport filter pills and wide tables */
+.scroll-wrap { position: relative; width: 100%; min-width: 0; max-width: 100%; }
+.scroll-wrap::before, .scroll-wrap::after {
+  content: ""; position: absolute; top: 0; bottom: 0; width: 32px;
+  pointer-events: none; opacity: 0; transition: opacity .18s ease; z-index: 2;
+}
+.scroll-wrap::before { left: 0; }
+.scroll-wrap::after { right: 0; }
+.pills-wrap::before { left: -16px; background: linear-gradient(to right, var(--bg) 35%, transparent); }
+.pills-wrap::after { right: -16px; background: linear-gradient(to left, var(--bg) 35%, transparent); }
+.table-wrap::before { background: linear-gradient(to right, var(--paper) 20%, transparent); }
+.table-wrap::after { background: linear-gradient(to left, var(--paper) 25%, transparent); }
+.scroll-wrap.has-left::before, .scroll-wrap.has-right::after { opacity: 1; }
+.scroll-cue {
+  position: absolute; top: 50%; transform: translateY(-50%); z-index: 3;
+  width: 22px; height: 22px; border-radius: 999px;
+  display: flex; align-items: center; justify-content: center;
+  font-size: .95rem; font-weight: 800; line-height: 1;
+  color: var(--ink); background: color-mix(in srgb, var(--paper) 88%, var(--blue) 12%);
+  border: 1px solid var(--line2); box-shadow: 0 2px 8px rgba(0, 0, 0, .35);
+  pointer-events: none; opacity: 0; transition: opacity .18s ease;
+}
+.scroll-cue.left { left: 2px; }
+.scroll-cue.right { right: 2px; }
+.pills-wrap > .scroll-cue.left { left: -12px; }
+.pills-wrap > .scroll-cue.right { right: -12px; }
+.scroll-wrap.has-left > .scroll-cue.left, .scroll-wrap.has-right > .scroll-cue.right { opacity: 1; }
+.scroll-hint-note { display: none; position: relative; z-index: 3; margin: 0 0 6px; font-size: .76rem; color: var(--muted); text-align: right; }
+.table-wrap > .scroll-cue { top: 38px; transform: none; }
+.scroll-wrap.has-right > .scroll-hint-note { display: block; }
+@media (min-width: 720px) {
+  .pills-wrap::before { left: 0; }
+  .pills-wrap::after { right: 0; }
+  .pills-wrap > .scroll-cue.left { left: 2px; }
+  .pills-wrap > .scroll-cue.right { right: 2px; }
+}
+@media (max-width: 390px) {
+  .pills-wrap::before { left: -10px; }
+  .pills-wrap::after { right: -10px; }
+  .pills-wrap > .scroll-cue.left { left: -6px; }
+  .pills-wrap > .scroll-cue.right { right: -6px; }
+}
+
+/* Compact soccer club table: keep Club, Pts, W-D-L, GD visible on mobile without swiping */
+.data.teams.soccer-clubs th, .data.teams.soccer-clubs td { padding: 8px 7px; white-space: nowrap; }
+.data.teams.soccer-clubs th:first-child, .data.teams.soccer-clubs td:first-child {
+  position: sticky; left: 0; background: var(--paper); z-index: 1;
+  max-width: 162px; padding-left: 2px; padding-right: 10px;
+}
+.data.teams.soccer-clubs .club-open { align-items: center; gap: 7px; max-width: 152px; }
+.data.teams.soccer-clubs .club-meta { display: grid; gap: 1px; min-width: 0; text-align: left; }
+.data.teams.soccer-clubs .club-meta b { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: .88rem; }
+.data.teams.soccer-clubs .sc-lg-sub { display: inline-flex; align-items: center; gap: 4px; color: var(--muted); font-size: .7rem; font-weight: 600; }
+.data.teams.soccer-clubs .sc-lg-sub img { width: 12px; height: 12px; object-fit: contain; }
+
+/* Clear separation between projected scores (from PR #13, compatible with .hero-score.wide) */
+.hero-score > .hs-separator { display: none; color: var(--muted); font-size: 1.25rem; font-weight: 500; line-height: 1; text-align: center; }
+.hs-team > b { flex: none; white-space: nowrap; font-variant-numeric: tabular-nums; line-height: 1.1; }
+.hs-link { min-width: 0; }
+.hs-link > span { white-space: nowrap; }
+
+@media (max-width: 520px) {
+  .hero-score, .hero-score.wide { grid-template-columns: minmax(0, 1fr) 14px minmax(0, 1fr); column-gap: 8px; row-gap: 10px; }
+  .hero-score > .hs-team:first-child { grid-column: 1; grid-row: 1; justify-content: space-between; }
+  .hero-score > .hs-separator { display: block; grid-column: 2; grid-row: 1; }
+  .hero-score > .hs-team.right { grid-column: 3; grid-row: 1; justify-content: space-between; }
+  .hero-score > .hs-mid { grid-column: 1 / -1; grid-row: 2; }
+}
+@media (max-width: 420px) {
+  .hero-score, .hero-score.wide { padding: 12px 8px; column-gap: 10px; }
+  .hero-score > .hs-team, .hero-score > .hs-team.right {
+    flex-direction: column; justify-content: center; align-items: center; gap: 6px;
+  }
+  .hero-score > .hs-team.right > .hs-link { order: -1; }
+  .hero-score > .hs-team:first-child > b { align-self: flex-end; padding-right: 2px; }
+  .hero-score > .hs-team.right > b { align-self: flex-start; padding-left: 2px; }
+  .hero-score > .hs-separator { align-self: end; padding-bottom: 5px; }
+  .hero-score .hs-team > b, .hero-score.wide .hs-team > b { font-size: 1.55rem; }
+}
+@media (max-width: 340px) {
+  .hero-score, .hero-score.wide { padding-inline: 5px; column-gap: 8px; }
+  .hero-score .hs-team > b, .hero-score.wide .hs-team > b { font-size: 1.4rem; }
+  .hs-link { gap: 4px; }
+  .hs-link > span { font-size: .78rem; }
+}
