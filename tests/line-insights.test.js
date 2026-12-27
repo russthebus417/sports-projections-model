@@ -22,6 +22,7 @@ t.state.lineInsights={updated_at:new Date().toISOString(),games:{
 assert.deepEqual(Array.from(t.liRanked(),x=>x.g.event_id),["2","1"]);
 let html=t.liRankSection();
 assert.match(html,/Experimental/);
+assert.match(html,/Lines with reasons they could move/);
 assert.match(html,/not a proven edge or a betting recommendation/);
 assert.doesNotMatch(html,/<script>/);
 assert.match(html,/&lt;script&gt;/);

@@ -2240,7 +2240,7 @@
     if (state.sport === "soccer") html += soccerLeagueStrip(all.filter(function (g) { return isSoccer(g.sport); }), state.soccerLeague, "soccer-league");
     html += safely("Featured matchup", function () { return featuredMatchup(groups[0][1]); });
     html += safely("Watchlist", function () { return watchlistStrip(); });
-    html += safely("Lines most likely to move", function () { return liRankSection(); });
+    html += safely("Lines with reasons they could move", function () { return liRankSection(); });
     if (plain) html += safely("Slate view toggle", function () { return pulseToggle(); });
     if (plain && state.pulseView === "lines") html += safely("Best lines", function () { return bestLinesBlock(); });
     else if (plain) html += safely("Slate pulse", function () { return pulseBlock(); });
@@ -4463,8 +4463,8 @@
   function liRankSection() {
     var data = state.lineInsights, filter = state.liMarket || "all", list = liRanked();
     var limit = state.liAll ? 20 : 5;
-    var html = '<section class="li-rank" id="lines-likely-to-move" aria-labelledby="li-rank-title"><div class="li-head"><div><p class="eyebrow">Before the start</p><h2 id="li-rank-title">Lines most likely to move</h2></div><span class="li-badge">Experimental</span></div>' +
-      '<p class="muted small">Upcoming games ranked by signs that a line could change before the start. This is not a proven edge or a betting recommendation.</p>';
+    var html = '<section class="li-rank" id="lines-likely-to-move" aria-labelledby="li-rank-title"><div class="li-head"><div><p class="eyebrow">Before the start</p><h2 id="li-rank-title">Lines with reasons they could move</h2></div><span class="li-badge">Experimental</span></div>' +
+      '<p class="muted small">Upcoming games with active factors that can move a line before the start. Higher signal means more active factors, not a proven chance of moving — not a proven edge or a betting recommendation.</p>';
     if (!data) return html + '<p class="muted small li-empty">Line movement insights are not available for this update yet.</p></section>';
     html += '<div class="li-filters" role="group" aria-label="Ranked line market">' + [["all", "All markets"], ["spread", "Spread"], ["total", "Total"], ["moneyline", "Win chance"]].map(function (x) {
       return '<button type="button" data-act="li-market" data-k="' + x[0] + '" aria-pressed="' + (filter === x[0]) + '">' + x[1] + "</button>";
@@ -4487,9 +4487,9 @@
         "</li>";
     }).join("") + "</ol>";
     if (list.length > 5) html += '<button type="button" class="btn li-expand" data-act="li-expand" aria-expanded="' + !!state.liAll + '">' + (state.liAll ? "Show fewer" : "Show more (" + Math.min(20, list.length) + ")") + "</button>";
-    var how = '<p>Lines are ranked by unresolved key injuries, unconfirmed starters, recent updates, disagreement between books, lagging books, recent movement, price leans, key-number pressure, outdoor weather, and back-to-back lineup uncertainty. Russdex projections are not used.</p>' +
-      '<p>With All markets selected, each game shows its highest-ranked line. A possible lean is shown only when recent movement, prices, lagging books, or news point one way.</p>' +
-      '<p>A replay across 311 saved snapshots (30 finished games, 257 overlapping samples) did not show that higher-ranked signals reliably came before later moves (Higher 1/8, Moderate 7/27, Lower 106/222). The first score for each line is saved so it can be graded over a larger sample.</p>';
+    var how = '<p>Lines are grouped by unresolved key injuries, unconfirmed starters, public betting splits (Action Network), recent team news and transactions (ESPN), disagreement between books, lagging books, recent movement, price leans, key-number pressure, outdoor weather, and back-to-back lineup uncertainty. Russdex projections are not used.</p>' +
+      '<p>With All markets selected, each game shows its highest-signal line. A possible lean is shown only when recent movement, betting splits, prices, lagging books, or news point one way.</p>' +
+      '<p>A non-overlapping replay across 312 saved snapshots (Dec 25–27, excluding fixed ±1.5 puck/run lines) did not show higher scores predicting later moves (Higher 2/17, Moderate 9/45, Lower 26/74), largely because higher-signal tiers appear later with fewer hours left before start. Each line is saved once per tier so grading can be checked over a larger sample.</p>';
     var ev = data.evaluation || {}, levels = ["Higher", "Moderate", "Lower"].filter(function (l) { return ev[l] && ev[l].n; });
     if (levels.length) how += "<p>Saved scores so far: " + levels.map(function (l) { return esc(l) + " " + esc(ev[l].moved) + " of " + esc(ev[l].n) + " moved"; }).join(" · ") + ".</p>";
     html += liMore("li-how", "How this ranking works", how);

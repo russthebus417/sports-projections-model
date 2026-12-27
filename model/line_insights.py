@@ -20,7 +20,7 @@ _MODEL_DIR = Path(__file__).resolve().parent
 if str(_MODEL_DIR) not in sys.path:
     sys.path.insert(0, str(_MODEL_DIR))
 
-VERSION = "li_v2"
+VERSION = "li_v3"
 ET = ZoneInfo("America/New_York")
 MARKETS = ("spread", "total", "moneyline")
 BOOKS = {
@@ -53,6 +53,8 @@ WEIGHTS = {
     "weather": 12,
     "rest_travel": 8,
     "venue": 12,
+    "betting_splits": 12,
+    "team_news": 10,
     "time": 8,
 }
 
@@ -597,6 +599,128 @@ def weather_change(old, new):
     return {"text": ", ".join(bits), "direction": d}
 
 
+ACTION_BASE = "https://api.actionnetwork.com/web/v2/scoreboard"
+ESPN_BASE = "https://site.api.espn.com/apis/site/v2/sports"
+ESPN_LEAGUE_PATHS = {
+    "nfl": "football/nfl",
+    "nba": "basketball/nba",
+    "nhl": "hockey/nhl",
+    "mlb": "baseball/mlb",
+    "ncaaf": "football/college-football",
+    "ncaab": "basketball/mens-college-basketball",
+}
+HTTP_HEADERS = {"User-Agent": "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36"}
+
+_ABBR_ALIASES = {
+    "WSH": ("WAS", "WSH"), "WAS": ("WAS", "WSH"),
+    "GS": ("GSW", "GS"), "GSW": ("GSW", "GS"),
+    "SA": ("SAS", "SA"), "SAS": ("SAS", "SA"),
+    "NO": ("NOP", "NO"), "NOP": ("NOP", "NO"),
+    "NY": ("NYK", "NY"), "NYK": ("NYK", "NY"),
+    "UTAH": ("UTA", "UTAH"), "UTA": ("UTA", "UTAH"),
+    "SJ": ("SJS", "SJ"), "SJS": ("SJS", "SJ"),
+    "TB": ("TBL", "TB"), "TBL": ("TBL", "TB"),
+    "NJ": ("NJD", "NJ"), "NJD": ("NJD", "NJ"),
+    "LA": ("LAR", "LAK", "LA"), "LAR": ("LAR", "LA"), "LAK": ("LAK", "LA"),
+    "CLB": ("CBJ", "CLB"), "CBJ": ("CBJ", "CLB"),
+    "ARI": ("ARI", "AZ"), "AZ": ("ARI", "AZ"),
+    "JAX": ("JAX", "JAC"), "JAC": ("JAX", "JAC"),
+    "LV": ("LV", "LVR"), "LVR": ("LV", "LVR"),
+}
+
+_NEWS_FLUFF_RE = re.compile(
+    r"\b(takes?\s+(?:road\s+)?(?:win|losing)\s+streak|hosts?\s+|visits?\s+|face[sd]?\s+the\s+|"
+    r"take[s]?\s+on\s+the\s+|fantasy\s+|betting\s+odds|picks?,\s+predictions|how\s+to\s+watch|"
+    r"power\s+rankings|mock\s+draft|grade[sd]?\b|clock\s+management|what\s+to\s+know|preview|recap)\b",
+    re.I,
+)
+_NEWS_CATEGORY_RES = (
+    ("trade", re.compile(r"\b(trade[sd]?|trading|acquir\w+)\b", re.I)),
+    ("coaching", re.compile(r"\b(fir(?:e[sd]?|ing)|hir(?:e[sd]?|ing)|interim\s+coach|coaching\s+change|dismiss(?:ed|al)|parts?\s+ways\s+with\s+coach)\b", re.I)),
+    ("suspension", re.compile(r"\b(suspend\w+|suspension)\b", re.I)),
+    ("resting", re.compile(r"\b(rest(?:s|ed|ing)?\s+(?:starters?|key|players?)|load\s+management|sit(?:s|ting)?\s+starters?|bench(?:es|ed|ing)?)\b", re.I)),
+    ("return", re.compile(r"\b(activat\w+\s+.*?(?:ir|injured\s+reserve|pup|il|injured\s+list)|return(?:s|ed|ing)?\s+to\s+(?:lineup|action|play)|cleared\s+to\s+play|back\s+in\s+lineup)\b", re.I)),
+    ("roster", re.compile(r"\b(sign(?:s|ed|ing)?\s+|waiv\w+|releas\w+|out\s+for\s+(?:the\s+)?season|not\s+expected\s+to\s+play\s+again|shut\s+down|named\s+starting\s+(?:qb|quarterback|goalie|pitcher)|starting\s+(?:qb|quarterback|goalie|pitcher)\s+change)\b", re.I)),
+)
+_TX_MINOR_RE = re.compile(r"\b(practice\s+squad|ahl|echl|g\s+league|triple-a|minor\s+league|recalled\s+.*\(ahl\)|assigned\s+to)\b", re.I)
+_TX_MAJOR_RES = (
+    ("trade", re.compile(r"\b(acquired|traded)\b", re.I)),
+    ("suspension", re.compile(r"\b(suspended)\b", re.I)),
+    ("return", re.compile(r"\b(activated\s+.*?(?:injured\s+reserve|pup|injured\s+list)|activated\s+[A-Z])\b", re.I)),
+    ("roster", re.compile(r"\b(signed\s+.*?(?:active\s+roster|contract)|released|waived)\b", re.I)),
+)
+
+
+def _abbr_variants(abbr):
+    a = str(abbr or "").upper().strip()
+    return _ABBR_ALIASES.get(a, (a,))
+
+
+def normalize_splits(s):
+    """Normalize public betting splits (Action Network bet_info)."""
+    if not isinstance(s, dict):
+        return None
+    nb = s.get("num_bets")
+    out = {"num_bets": int(nb) if num(nb) else 0}
+    for m in MARKETS:
+        sides = s.get(m)
+        if not isinstance(sides, dict):
+            continue
+        clean = {}
+        for side, vals in sides.items():
+            if not isinstance(vals, dict):
+                continue
+            tp, mp = vals.get("tickets"), vals.get("money")
+            if num(tp) and num(mp) and (tp > 0 or mp > 0):
+                clean[str(side).lower()] = {"tickets": int(round(tp)), "money": int(round(mp))}
+        if len(clean) >= 2:
+            out[m] = clean
+    return out if any(m in out for m in MARKETS) else None
+
+
+def normalize_team_news(items):
+    """Normalize recent relevant team news & transactions."""
+    if not isinstance(items, list):
+        return []
+    out, seen = [], set()
+    for it in items:
+        if not isinstance(it, dict):
+            continue
+        tm = str(it.get("team") or "").upper().strip()
+        txt = str(it.get("text") or "").strip()
+        cat = str(it.get("category") or "roster").lower().strip()
+        t = it.get("t")
+        if not tm or not txt:
+            continue
+        k = (tm, re.sub(r"[^a-z0-9]+", "", txt.lower())[:48])
+        if k in seen:
+            continue
+        seen.add(k)
+        out.append({"team": tm, "category": cat, "text": txt, "t": t, "source": str(it.get("source") or "ESPN")})
+    return out[:6]
+
+
+def _split_side_label(g, market, side):
+    if market == "total":
+        return "Over" if side == "over" else "Under"
+    return team(g, "home") if side == "home" else team(g, "away")
+
+
+def _split_side_direction(g, market, side):
+    if market == "total":
+        return 1 if side == "over" else -1
+    return team_direction(g, market, team(g, "home" if side == "home" else "away"))
+
+
+def _split_moved_side(market, overall):
+    if not overall:
+        return None, None
+    if market == "total":
+        return ("over", "under") if overall > 0 else ("under", "over")
+    if market == "spread":
+        return ("home", "away") if overall < 0 else ("away", "home")
+    return ("home", "away") if overall > 0 else ("away", "home")
+
 def rest_travel_signals(g):
     """Extract verified back-to-back, rest, travel distance, and time-zone factors."""
     out = []
@@ -692,7 +816,7 @@ def price_index(data_dir):
 def new_record(g):
     return {"sport": g.get("sport"), "event_id": str(g.get("event_id")), "away": team(g, "away"), "home": team(g, "home"),
             "start_utc": g.get("start_utc"), "markets": {}, "injuries": None, "injuries_seen": False,
-            "starters": {}, "weather": None, "venue": None, "events": [], "last_seen": None}
+            "starters": {}, "weather": None, "venue": None, "splits": None, "team_news": [], "events": [], "last_seen": None}
 
 
 def seed(rec, g, history, now):
@@ -833,6 +957,21 @@ def observe(rec, g, now, props=None):
             if bits:
                 add_event(rec, {"t": t, "kind": "venue", "text": "; ".join(bits)})
         rec["venue"] = v
+
+    sp_data = normalize_splits((g.get("line_context") or {}).get("splits"))
+    if sp_data:
+        rec["splits"] = sp_data
+
+    tn_items = normalize_team_news((g.get("line_context") or {}).get("team_news"))
+    if tn_items:
+        existing_tn = {(e.get("team"), re.sub(r"[^a-z0-9]+", "", str(e.get("text") or "").lower())[:48])
+                       for e in rec.get("events") or [] if e.get("kind") == "team_news"}
+        for item in tn_items:
+            tk = (item["team"], re.sub(r"[^a-z0-9]+", "", item["text"].lower())[:48])
+            if tk not in existing_tn:
+                existing_tn.add(tk)
+                add_event(rec, {"t": item.get("t") or t, "kind": "team_news", **item})
+        rec["team_news"] = tn_items
 
     rec["last_seen"] = t
     return True
@@ -1137,6 +1276,62 @@ def explain(rec, g, market, now, team_stats=None, props=None):
         non_inj.append({"priority": 5.2, "kind": "steam", "major": True, "is_early": False,
                         "text": steam["text"]})
 
+    # Public betting splits (Action Network): RLM, sharp money > tickets, or heavy one-sided action.
+    splits = rec.get("splits") or normalize_splits((g.get("line_context") or {}).get("splits"))
+    if splits and splits.get("num_bets", 0) >= 500 and overall and isinstance(splits.get(market), dict):
+        mside, oside = _split_moved_side(market, overall)
+        ms = splits[market].get(mside) if mside else None
+        os_ = splits[market].get(oside) if oside else None
+        if ms and os_:
+            mlbl = _split_side_label(g, market, mside)
+            olbl = _split_side_label(g, market, oside)
+            diff = ms["money"] - ms["tickets"]
+            if os_["tickets"] >= 60:
+                money_bit = f" ({ms['money']}% of money is on {mlbl})" if ms["money"] >= 45 else ""
+                non_inj.append({
+                    "priority": 6.8, "kind": "betting_splits", "major": True, "is_early": False,
+                    "text": f"Reverse line movement: the line moved toward {mlbl} despite {os_['tickets']}% of tickets on {olbl}{money_bit} (Action Network).",
+                })
+            elif diff >= 12 and ms["money"] >= 50:
+                non_inj.append({
+                    "priority": 6.2, "kind": "betting_splits", "major": True, "is_early": False,
+                    "text": f"Money outpaces tickets on {mlbl}: {ms['money']}% of money on {ms['tickets']}% of tickets (Action Network).",
+                })
+            elif ms["money"] >= 68 or (ms["tickets"] >= 70 and ms["money"] >= 65):
+                nb_bit = f" across {splits['num_bets']:,} tracked bets" if splits["num_bets"] >= 2000 else ""
+                non_inj.append({
+                    "priority": 5.6, "kind": "betting_splits", "major": True, "is_early": False,
+                    "text": f"Heavy {mlbl} action: {ms['money']}% of money and {ms['tickets']}% of tickets are on {mlbl}{nb_bit} (Action Network).",
+                })
+
+    # Recent team news & transactions (trades, coaching changes, activations, signings/releases, resting starters).
+    tn_list = rec.get("team_news") or normalize_team_news((g.get("line_context") or {}).get("team_news"))
+    inj_names_lower = {norm_name(x["player"]) for x in inj_items}
+    cat_labels = {
+        "trade": "Trade", "coaching": "Coaching news", "suspension": "Suspension",
+        "resting": "Lineup/rest news", "return": "Player return", "roster": "Roster move",
+    }
+    for item in tn_list[:3]:
+        it_t = when(item.get("t"))
+        if it_t and (it_t > now or hours(now, it_t) > 72):
+            continue
+        txt_norm = norm_name(item["text"])
+        if item["category"] == "roster" and any(pn and len(pn) >= 6 and pn in txt_norm for pn in inj_names_lower):
+            continue
+        if market in ("spread", "moneyline") and overall:
+            td = team_direction(g, market, item["team"])
+            if item["category"] == "return" and td and td != overall:
+                continue
+            if item["category"] in ("suspension", "resting") and td and td == overall:
+                continue
+        is_early = bool(it_t and first_t and it_t < first_t)
+        lbl = cat_labels.get(item["category"], "Team news")
+        prio = 6.6 if item["category"] in ("trade", "coaching", "resting", "suspension") else 5.4
+        non_inj.append({
+            "priority": prio, "kind": "team_news", "major": True, "is_early": is_early,
+            "text": end_period(f"{lbl} ({item['team']}): {item['text']} ({item.get('source') or 'ESPN'})"),
+        })
+
     # Group injuries by team + status bucket + timing mode, sorted by player impact.
     grouped_inj = []
     if inj_items:
@@ -1322,6 +1517,8 @@ def forecast(rec, g, market, now, team_stats=None, props=None):
     if not pregame(g, now) or g.get("carried_snapshot"):
         return None
     sport = str(g.get("sport") or "").lower()
+    if market == "spread" and sport in ("nhl", "mlb"):
+        return None
     bs = book_signals(g, market, rec, now)
     cur = bs["current"]
     if cur is None:
@@ -1501,6 +1698,44 @@ def forecast(rec, g, market, now, team_stats=None, props=None):
                 add("rest", WEIGHTS["rest_travel"], f"{rt_sig['team']} is on a back-to-back with {detail}.")
                 break
 
+    # 10. Public betting splits (Action Network): sharp money > tickets or heavy lopsided money.
+    splits = rec.get("splits") or normalize_splits((g.get("line_context") or {}).get("splits"))
+    if splits and splits.get("num_bets", 0) >= 500 and isinstance(splits.get(market), dict):
+        best_sharp = None
+        best_heavy = None
+        for side, vals in splits[market].items():
+            diff = vals["money"] - vals["tickets"]
+            if diff >= 15 and vals["money"] >= 55:
+                if not best_sharp or diff > best_sharp[0]:
+                    best_sharp = (diff, side, vals)
+            elif vals["money"] >= 75 and splits["num_bets"] >= 1000:
+                if not best_heavy or vals["money"] > best_heavy[0]:
+                    best_heavy = (vals["money"], side, vals)
+        if best_sharp:
+            _, side, vals = best_sharp
+            lbl = _split_side_label(g, market, side)
+            sd = _split_side_direction(g, market, side)
+            add("betting_splits", WEIGHTS["betting_splits"],
+                f"Money well above tickets on {lbl}: {vals['money']}% of money on {vals['tickets']}% of tickets (Action Network).",
+                sd, 10)
+        elif best_heavy:
+            _, side, vals = best_heavy
+            lbl = _split_side_label(g, market, side)
+            sd = _split_side_direction(g, market, side)
+            add("betting_splits", 8,
+                f"Heavy {lbl} action: {vals['money']}% of money and {vals['tickets']}% of tickets (Action Network).",
+                sd, 6)
+
+    # 11. Recent team news & transactions (trades, coaching, resting starters, returns, roster moves).
+    tn_list = rec.get("team_news") or normalize_team_news((g.get("line_context") or {}).get("team_news"))
+    for item in tn_list[:2]:
+        it_t = when(item.get("t"))
+        max_age = 48 if item["category"] in ("trade", "coaching", "resting", "suspension", "return") else 24
+        if it_t and (it_t > now or hours(now, it_t) > max_age):
+            continue
+        pts = WEIGHTS["team_news"] if item["category"] in ("trade", "coaching", "resting", "suspension") else 7
+        add("team_news", pts, end_period(f"Recent {item['team']} news: {item['text']} ({item.get('source') or 'ESPN'})"))
+
     substantive = bool(signals)
     if left >= 48:
         add("time", WEIGHTS["time"], f"Starts in about {round(left / 24, 1):g} days, leaving time for news.")
@@ -1524,14 +1759,18 @@ def forecast(rec, g, market, now, team_stats=None, props=None):
 
 
 def record_prediction(state, g, f, now):
-    """Keep the first forecast for each game and market unchanged for later evaluation."""
-    k = f"{key_of(g)}|{f['market']}"
+    """Keep the first substantive forecast at each signal tier for later evaluation."""
+    if not f.get("substantive"):
+        return
+    k = f"{key_of(g)}|{f['market']}|{f['level']}"
     preds = state.setdefault("predictions", {})
     if k in preds:
         return
+    start = when(g.get("start_utc"))
+    hrs = round(hours(start, now), 2) if start else None
     preds[k] = {"game": key_of(g), "sport": g.get("sport"), "market": f["market"], "t": iso(now),
-                "start_utc": g["start_utc"], "line": f["line"], "score": f["score"], "level": f["level"],
-                "direction": f["direction"], "signals": [s["kind"] for s in f["signals"]],
+                "start_utc": g["start_utc"], "hours_to_start": hrs, "line": f["line"], "score": f["score"],
+                "level": f["level"], "direction": f["direction"], "signals": [s["kind"] for s in f["signals"]],
                 "last_line": f["line"], "last_t": iso(now), "any_move": False, "status": "pending"}
 
 
@@ -1666,6 +1905,200 @@ def add_weather(dash, now):
             print(f"Line insights weather unavailable: {type(exc).__name__}", file=sys.stderr)
 
 
+def add_betting_splits(dash, now):
+    """Fetch free public betting splits (tickets % and money %) from Action Network v2 scoreboard."""
+    try:
+        import requests
+    except ImportError:
+        return
+    pregames = [g for g in dash.get("slate") or [] if isinstance(g, dict) and pregame(g, now) and not g.get("carried_snapshot")]
+    if not pregames:
+        return
+    by_sport_date = {}
+    for g in pregames:
+        sp = str(g.get("sport") or "").lower()
+        if sp not in ("nfl", "nba", "nhl", "mlb", "ncaaf", "ncaab", "soccer"):
+            continue
+        st = when(g.get("start_utc"))
+        if not st or hours(st, now) > 48:
+            continue
+        d_et = st.astimezone(ET).strftime("%Y%m%d")
+        by_sport_date.setdefault((sp, d_et), []).append(g)
+
+    an_map = {}
+    failures = 0
+    for (sp, d_et) in sorted(by_sport_date):
+        if failures >= 3:
+            break
+        params = {"date": d_et, "period": "game"}
+        if sp == "ncaab":
+            params["division"] = "D1"
+        try:
+            r = requests.get(f"{ACTION_BASE}/{sp}", params=params, headers=HTTP_HEADERS, timeout=10)
+            if r.status_code != 200:
+                continue
+            data = r.json()
+        except Exception as exc:
+            failures += 1
+            print(f"Line insights splits unavailable ({sp}): {type(exc).__name__}", file=sys.stderr)
+            continue
+        for ag in data.get("games") or []:
+            tmap = {t.get("id"): str(t.get("abbr") or "").upper() for t in (ag.get("teams") or []) if isinstance(t, dict)}
+            hm = tmap.get(ag.get("home_team_id"))
+            aw = tmap.get(ag.get("away_team_id"))
+            if not hm or not aw:
+                continue
+            mkts = ag.get("markets") or {}
+            book = mkts.get("15") or next((v for k, v in mkts.items() if k != "30" and isinstance(v, dict) and v.get("event")), None)
+            if not isinstance(book, dict):
+                continue
+            ev = book.get("event") or {}
+            raw = {"num_bets": ag.get("num_bets") or 0}
+            for mt in MARKETS:
+                sides = {}
+                for item in ev.get(mt) or []:
+                    if not isinstance(item, dict) or item.get("line_status") == "alt":
+                        continue
+                    bi = item.get("bet_info")
+                    if not isinstance(bi, dict):
+                        continue
+                    tp = (bi.get("tickets") or {}).get("percent")
+                    mp = (bi.get("money") or {}).get("percent")
+                    side = str(item.get("side") or "").lower()
+                    if side and num(tp) and num(mp) and (tp > 0 or mp > 0):
+                        sides[side] = {"tickets": tp, "money": mp}
+                if len(sides) >= 2:
+                    raw[mt] = sides
+            norm = normalize_splits(raw)
+            if norm:
+                for av in _abbr_variants(aw):
+                    for hv in _abbr_variants(hm):
+                        an_map[(sp, av, hv)] = norm
+
+    for g in pregames:
+        ctx = g.get("line_context") or {}
+        if ctx.get("splits"):
+            continue
+        sp = str(g.get("sport") or "").lower()
+        aw, hm = team(g, "away").upper(), team(g, "home").upper()
+        found = an_map.get((sp, aw, hm))
+        if not found:
+            for av in _abbr_variants(aw):
+                for hv in _abbr_variants(hm):
+                    if (sp, av, hv) in an_map:
+                        found = an_map[(sp, av, hv)]
+                        break
+                if found:
+                    break
+        if found:
+            g["line_context"] = {**ctx, "splits": found}
+
+
+def _classify_news(headline):
+    if not headline or _NEWS_FLUFF_RE.search(headline):
+        return None
+    for cat, rx in _NEWS_CATEGORY_RES:
+        if rx.search(headline):
+            return cat
+    return None
+
+
+def _classify_tx(desc):
+    if not desc or _TX_MINOR_RE.search(desc):
+        return None
+    for cat, rx in _TX_MAJOR_RES:
+        if rx.search(desc):
+            return cat
+    return None
+
+
+def add_team_news(dash, now):
+    """Fetch recent relevant team news and roster transactions from free public ESPN endpoints."""
+    try:
+        import requests
+    except ImportError:
+        return
+    pregames = [g for g in dash.get("slate") or [] if isinstance(g, dict) and pregame(g, now) and not g.get("carried_snapshot")]
+    if not pregames:
+        return
+    slate_teams = {}
+    sports = set()
+    for g in pregames:
+        sp = str(g.get("sport") or "").lower()
+        if sp not in ESPN_LEAGUE_PATHS:
+            continue
+        sports.add(sp)
+        for side in ("home", "away"):
+            canon = team(g, side).upper()
+            for v in _abbr_variants(canon):
+                slate_teams[(sp, v)] = canon
+
+    by_team = {}
+    failures = 0
+    for sp in sorted(sports):
+        if failures >= 3:
+            break
+        path = ESPN_LEAGUE_PATHS[sp]
+        try:
+            r = requests.get(f"{ESPN_BASE}/{path}/news", params={"limit": 40}, headers=HTTP_HEADERS, timeout=10)
+            if r.status_code == 200:
+                for a in r.json().get("articles") or []:
+                    pub = when(a.get("published"))
+                    if not pub or pub > now or hours(now, pub) > 48:
+                        continue
+                    hl = str(a.get("headline") or "").strip()
+                    cat = _classify_news(hl)
+                    if not cat:
+                        continue
+                    for c in a.get("categories") or []:
+                        if c.get("type") != "team":
+                            continue
+                        abbr = str((c.get("team") or {}).get("abbreviation") or "").upper()
+                        canon = slate_teams.get((sp, abbr))
+                        if canon:
+                            by_team.setdefault((sp, canon), []).append({
+                                "team": canon, "category": cat, "text": hl, "t": iso(pub), "source": "ESPN",
+                            })
+        except Exception as exc:
+            failures += 1
+            print(f"Line insights news unavailable ({sp}): {type(exc).__name__}", file=sys.stderr)
+
+        if sp in ("nfl", "nba", "nhl", "mlb"):
+            try:
+                r2 = requests.get(f"{ESPN_BASE}/{path}/transactions", params={"limit": 50}, headers=HTTP_HEADERS, timeout=10)
+                if r2.status_code == 200:
+                    for tx in r2.json().get("transactions") or []:
+                        dt = when(tx.get("date"))
+                        if not dt or dt > now or hours(now, dt) > 72:
+                            continue
+                        abbr = str((tx.get("team") or {}).get("abbreviation") or "").upper()
+                        canon = slate_teams.get((sp, abbr))
+                        if not canon:
+                            continue
+                        desc = str(tx.get("description") or "").strip()
+                        for sent in [s.strip() for s in re.split(r"(?<=[.])\s+", desc) if s.strip()]:
+                            cat = _classify_tx(sent)
+                            if cat:
+                                by_team.setdefault((sp, canon), []).append({
+                                    "team": canon, "category": cat, "text": sent.rstrip("."), "t": iso(dt), "source": "ESPN",
+                                })
+            except Exception as exc:
+                failures += 1
+                print(f"Line insights transactions unavailable ({sp}): {type(exc).__name__}", file=sys.stderr)
+
+    for g in pregames:
+        ctx = g.get("line_context") or {}
+        if ctx.get("team_news"):
+            continue
+        sp = str(g.get("sport") or "").lower()
+        items = []
+        for side in ("away", "home"):
+            canon = team(g, side).upper()
+            items.extend(by_team.get((sp, canon), [])[:2])
+        norm = normalize_team_news(items)
+        if norm:
+            g["line_context"] = {**ctx, "team_news": norm}
+
 def main(argv=None):
     ap = argparse.ArgumentParser()
     ap.add_argument("--dashboard", type=Path, required=True)
@@ -1685,6 +2118,8 @@ def main(argv=None):
     team_stats = load_team_stats(args.data_dir)
     if not args.no_weather:
         add_weather(dash, now)
+        add_betting_splits(dash, now)
+        add_team_news(dash, now)
     out = update(state, dash, now, props=props, prices=price_index(args.data_dir), team_stats=team_stats)
     write_json(state_path, state)
     write_json(args.data_dir / "line_insights.json", out)

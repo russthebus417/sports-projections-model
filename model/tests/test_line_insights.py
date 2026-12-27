@@ -166,7 +166,7 @@ class LineInsightsTest(unittest.TestCase):
         _, out = self.run_steps([(0, a), (15, b)])
         x = out["games"]["nhl:1"]
         self.assertIn("Goalie Three", x["explanations"]["spread"]["reasons"][0]["text"])
-        self.assertIn("unconfirmed_starter", [s["kind"] for s in x["forecasts"]["spread"]["signals"]])
+        self.assertIn("unconfirmed_starter", [s["kind"] for s in x["forecasts"]["total"]["signals"]])
 
         w1, w2 = game(), game(total=42.0)
         w1["line_context"] = {"weather": {"indoor": False, "wind_speed_10m": 5, "precipitation_probability": 10}}
@@ -192,19 +192,81 @@ class LineInsightsTest(unittest.TestCase):
     def test_started_games_are_frozen_and_predictions_graded(self):
         first = game(injuries=[injury()])
         state, _ = self.run_steps([(0, first)])
-        saved = copy.deepcopy(state["predictions"]["nfl:1|spread"])
+        sp_keys = [k for k in state["predictions"] if k.startswith("nfl:1|spread|")]
+        self.assertEqual(len(sp_keys), 1)
+        pk = sp_keys[0]
+        saved = copy.deepcopy(state["predictions"][pk])
+        self.assertIsNotNone(saved["hours_to_start"])
         L.update(state, {"slate": [game(spread=-5.0)]}, T0 + timedelta(hours=1))
-        p = state["predictions"]["nfl:1|spread"]
+        p = state["predictions"][pk]
         self.assertEqual(p["line"], saved["line"])
         self.assertEqual(p["score"], saved["score"])
         out = L.update(state, {"slate": [game(spread=10.0)]}, T0 + timedelta(hours=9))
         x = out["games"]["nfl:1"]
         self.assertEqual(x["forecasts"], {})
         self.assertEqual(x["explanations"]["spread"]["to"], -5.0)
-        self.assertEqual(state["predictions"]["nfl:1|spread"]["status"], "graded")
-        self.assertTrue(state["predictions"]["nfl:1|spread"]["moved"])
+        self.assertEqual(state["predictions"][pk]["status"], "graded")
+        self.assertTrue(state["predictions"][pk]["moved"])
         L.update(state, {"slate": []}, T0 + timedelta(hours=10))
-        self.assertEqual(sum(v["n"] for v in state["evaluation"].values()), 2)
+        self.assertGreaterEqual(sum(v["n"] for v in state["evaluation"].values()), 2)
+
+    def test_betting_splits_rlm_heavy_and_forecast(self):
+        # RLM: total moved Under despite 71% of tickets on Over
+        g_rlm = game(total=41.0, total_open=45.5)
+        g_rlm["line_context"] = {"splits": {"num_bets": 12000, "total": {"over": {"tickets": 71, "money": 66}, "under": {"tickets": 29, "money": 34}}}}
+        _, out = self.run_steps([(0, g_rlm)])
+        reasons = out["games"]["nfl:1"]["explanations"]["total"]["reasons"]
+        self.assertEqual(reasons[0]["kind"], "betting_splits")
+        self.assertIn("Reverse line movement", reasons[0]["text"])
+
+        # Heavy action: TEN @ LV style 42.5 -> 51.5 with 70% money / 64% tickets on Over
+        g_heavy = game(total=51.5, total_open=42.5)
+        g_heavy["line_context"] = {"splits": {"num_bets": 28343, "total": {"over": {"tickets": 64, "money": 70}, "under": {"tickets": 36, "money": 30}}}}
+        _, out2 = self.run_steps([(0, g_heavy)])
+        r2 = out2["games"]["nfl:1"]["explanations"]["total"]["reasons"]
+        self.assertEqual(r2[0]["kind"], "betting_splits")
+        self.assertIn("Heavy Over action", r2[0]["text"])
+        self.assertIn("70% of money", r2[0]["text"])
+
+        # Forecast sharp split: money% well above tickets%
+        g_fc = game(spread=-3.0, spread_open=-3.0)
+        g_fc["line_context"] = {"splits": {"num_bets": 2000, "spread": {"home": {"tickets": 38, "money": 66}, "away": {"tickets": 62, "money": 34}}}}
+        _, out3 = self.run_steps([(0, g_fc)])
+        fc = out3["games"]["nfl:1"]["forecasts"]["spread"]
+        self.assertIn("betting_splits", [s["kind"] for s in fc["signals"]])
+        self.assertEqual(fc["direction"], -1)  # toward home (ATL)
+
+    def test_team_news_filtering_and_direction(self):
+        self.assertIsNone(L._classify_news("Kings face the Jazz on 3-game skid"))
+        self.assertEqual(L._classify_news("Team fires head coach after loss"), "coaching")
+        self.assertEqual(L._classify_news("Panthers activate lineman Ickey Ekwonu from PUP list"), "return")
+        self.assertIsNone(L._classify_tx("Recalled F Alex Bump from Lehigh Valley (AHL)."))
+        self.assertEqual(L._classify_tx("Activated S Andrew Wingard from injured reserve."), "return")
+        self.assertEqual(L._classify_tx("Acquired G Guard from Clippers in trade."), "trade")
+
+        # Return news matching move direction is included; opposite direction is excluded
+        g_ok = game(spread=-5.0, spread_open=-3.0)  # moved toward ATL (home)
+        g_ok["line_context"] = {"team_news": [
+            {"team": "ATL", "category": "return", "text": "Activated star LT from PUP list", "t": L.iso(T0 - timedelta(hours=4)), "source": "ESPN"},
+            {"team": "TB", "category": "return", "text": "Activated starter from IR", "t": L.iso(T0 - timedelta(hours=4)), "source": "ESPN"},
+        ]}
+        _, out = self.run_steps([(0, g_ok)])
+        tn_reasons = [r for r in out["games"]["nfl:1"]["explanations"]["spread"]["reasons"] if r["kind"] == "team_news"]
+        self.assertEqual(len(tn_reasons), 1)
+        self.assertIn("ATL", tn_reasons[0]["text"])
+
+    def test_nhl_puck_line_excluded_from_forecast_and_tiers_recorded(self):
+        g_nhl = game(spread=-1.5, spread_open=-1.5, sport="nhl", injuries=[injury("Questionable", T0, "ATL", "Star Goalie", "G")])
+        _, out = self.run_steps([(0, g_nhl)])
+        self.assertNotIn("spread", (out["games"].get("nhl:1") or {}).get("forecasts", {}))
+
+        # Per-tier recording captures both Lower and Moderate/Higher when signals grow
+        g1 = game(spread=-3.0, books={"DraftKings": -3.0, "FanDuel": -4.0, "BetMGM": -3.0})
+        g2 = game(spread=-5.0, books={"DraftKings": -5.0, "FanDuel": -3.0, "BetMGM": -5.0}, injuries=[injury("Questionable", T0, "ATL", "Star QB", "QB")])
+        g2["line_context"] = {"splits": {"num_bets": 5000, "spread": {"home": {"tickets": 35, "money": 65}, "away": {"tickets": 65, "money": 35}}}}
+        state, _ = self.run_steps([(0, g1), (60, g2)])
+        sp_tiers = {k.split("|")[2] for k in state["predictions"] if k.startswith("nfl:1|spread|")}
+        self.assertGreaterEqual(len(sp_tiers), 2)
 
     def test_seed_from_existing_prices_and_cli(self):
         g = game(spread=-4.0)
