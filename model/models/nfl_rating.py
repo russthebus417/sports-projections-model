@@ -14,6 +14,10 @@ import pandas as pd
 HALF, OFFSEASON, RIDGE, CLIP = 12.0, 0.6, 7.0, 24.0
 QB_HALF, QB_K, QB_NEW, QB_PLAYS = 34.0, 250.0, -0.18, 34 * 0.8     # QB_NEW: points per dropback for an unknown passer
 REST = 0.12
+# The published margin is half this rating and half a scores-only Elo, which can't see who plays quarterback. So Elo gets the difference
+# between tonight's quarterbacks and the ones in the games it learned from. Picked on 2021-24 (research/qb_blend.py); on 2025-26 the
+# average miss fell from 9.74 to 9.63 points, and from 10.38 to 9.87 in the 85 games with a real quarterback change.
+BLEND, ELO_QB, ELO_QB_HALF = 0.5, 1.25, 5.0
 STATE = Path(__file__).with_name("nfl_qb_state.json")              # decayed passing totals through the season named in it
 clock = lambda season, week: (season - 2020) * 22 + week
 
@@ -48,6 +52,9 @@ class NFLRating:
         self.qb = {q: (num[q] - lg * den[q] + QB_K * QB_NEW) / (den[q] + QB_K) * QB_PLAYS for q in num}
         self.passes = d[d["season"] == season]
         self.starts = g[g["season"] == season].sort_values("week")
+        two = g[g["season"] >= season - 1]
+        if "game_type" in two: two = two[(two["season"] == season) | (two["game_type"] == "REG")]
+        self.two = two.sort_values(["season", "week"])
         teams = sorted(set(g["home_team"]) | set(g["away_team"])); ix = {x: i for i, x in enumerate(teams)}; k = len(teams)
         r = np.arange(len(g)); X = np.zeros((len(g), k + 1)); X[r, g["home_team"].map(ix)] = 1; X[r, g["away_team"].map(ix)] = -1
         X[:, k] = g["location"].ne("Neutral")
@@ -63,6 +70,14 @@ class NFLRating:
     def starters(self, team: str) -> list[str]:
         g = self.starts; h = g[(g["home_team"] == team) | (g["away_team"] == team)]
         return [q for q in np.where(h["home_team"] == team, h["home_qb_id"], h["away_qb_id"]) if isinstance(q, str)]
+
+    def recent(self, team: str) -> float | None:
+        """Average value of the quarterbacks who started this team's games since last season, recent games counting most."""
+        g = self.two; h = g[(g["home_team"] == team) | (g["away_team"] == team)]
+        q = np.where(h["home_team"] == team, h["home_qb_id"], h["away_qb_id"])[::-1]
+        if not len(q): return None
+        w = 0.5 ** (np.arange(len(q)) / ELO_QB_HALF)
+        return float(np.dot(w, [self.value(x) for x in q]) / w.sum())
 
     def tonight(self, team: str, miss: dict[str, float], missed_last: set[str] = frozenset()) -> tuple[float, str | None]:
         """Expected value of the starter. miss: chance each quarterback sits. missed_last: listed out last week.
