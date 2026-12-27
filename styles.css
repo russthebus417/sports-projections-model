@@ -1548,12 +1548,25 @@ p > .league-logo, p > .league-soccer { margin-right: 5px; }
 /* ---------- Site experience batch 2 ---------- */
 .sr-only { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip: rect(0, 0, 0, 0); white-space: nowrap; border: 0; }
 
-/* Header search button */
+/* Header search button & single-line timestamp */
+.brand { flex: 1 1 auto; }
+.brand > div { min-width: 0; flex: 1; }
+.brand .sub { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .top-actions { display: flex; align-items: center; gap: 8px; flex: none; }
 .top-search-btn { display: inline-flex; align-items: center; gap: 6px; min-height: 40px; padding: 0 13px; border-radius: 20px; background: var(--paper); color: var(--ink); border: 1px solid var(--line2); font-weight: 600; font-size: .86rem; flex: none; }
 .top-search-btn:hover { border-color: var(--blue); }
 .top-search-btn svg { width: 17px; height: 17px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; flex: none; }
-@media (max-width: 520px) { .top-search-btn { width: 40px; height: 40px; padding: 0; justify-content: center; border-radius: 50%; } .top-search-btn span { display: none; } }
+@media (max-width: 520px) {
+  .topbar { gap: 8px; padding-inline: 12px; }
+  .brand { gap: 8px; }
+  .brand img { width: 40px; height: 40px; border-radius: 10px; }
+  .brand h1 { font-size: 1.48rem; }
+  .brand .sub { margin-top: 2px; font-size: .67rem; }
+  .top-actions { gap: 6px; }
+  .top-search-btn { width: 36px; height: 36px; min-height: 36px; padding: 0; justify-content: center; border-radius: 50%; }
+  .top-search-btn span { display: none; }
+  #refreshBtn { min-height: 36px; padding: 0 11px; font-size: .82rem; }
+}
 
 /* Global search modal */
 .gsearch-overlay { position: fixed; inset: 0; z-index: 60; background: rgba(3, 7, 20, .8); backdrop-filter: blur(4px); display: flex; align-items: flex-start; justify-content: center; padding: calc(14px + env(safe-area-inset-top)) 12px 24px; }
@@ -1663,3 +1676,12 @@ p > .league-logo, p > .league-soccer { margin-right: 5px; }
 .inj-status.inj-other { background: var(--sunk); color: var(--muted); border: 1px solid var(--line); }
 .inj-who { min-width: 0; flex: 1; display: grid; gap: 1px; }
 .inj-player { font-weight: 650; color: var(--ink); }
+
+/* Compact play-card corner actions (no extra bottom row) */
+.slip-game { padding-right: 34px; }
+.slip-has-pick .slip-game { padding-right: 68px; }
+.slip-corner-acts { position: absolute; top: 8px; right: calc(var(--stub) + 8px); z-index: 2; display: inline-flex; align-items: center; gap: 4px; }
+.slip-icon-btn { width: 28px; height: 28px; padding: 0; border-radius: 50%; display: inline-flex; align-items: center; justify-content: center; background: color-mix(in srgb, var(--sunk) 88%, transparent); border: 1px solid var(--line2); color: var(--muted); font-size: .95rem; font-weight: 700; line-height: 1; }
+.slip-icon-btn:hover { border-color: var(--blue); color: var(--ink); }
+.slip-icon-btn svg { width: 14px; height: 14px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+.slip-pick-icon.saved { background: color-mix(in srgb, var(--blue) 22%, var(--sunk)); border-color: var(--blue); color: var(--blue); }

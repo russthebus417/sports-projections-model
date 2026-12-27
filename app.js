@@ -1019,7 +1019,8 @@
     var key = (place === "game" ? "g:" : "s:") + p.id, open = !!state.open[key], ten = p.m && (p.m.l10 || []), n = ten ? ten.length : 0, hit = n ? ten.filter(function (v) { return p.side === "under" ? v < p.m.line : v > p.m.line; }).length : 0;
     var them = (p.kind === "gap" || p.kind === "prop_gap") ? "Other books" : "We", profileRow = p.playerStat && (propsFor(p.g)||{})[p.title];
     var meter = p.us == null ? "" : '<span class="meter" role="img" aria-label="' + them + " say " + pct(p.us, 0) + ", the odds need " + pct(p.need, 0) + '"><i style="width:' + (100 * p.us).toFixed(1) + '%"></i><em style="left:' + (100 * p.need).toFixed(1) + '%"></em></span><span class="slip-why">' + them + " say " + pct(p.us, 0) + ", odds need " + pct(p.need, 0) + "</span>";
-    return '<article class="slip' + (open ? " open" : "") + '"><button class="slip-main" type="button" data-act="open" data-id="' + esc(key) + '" aria-expanded="' + open + '"><span class="slip-game">' + (place === "game" ? (p.kind === "gap" || p.kind === "prop_gap" ? "Price Watch" : "Official play") : sportLabel(p.g.sport) + ", " + esc(when(p.g)) + ", " + esc(p.g.away.abbr + " at " + p.g.home.abbr)) + '</span><span class="slip-identity">' + (p.m ? playerPicture(p.g.sport,p.team,p.title) : p.team ? teamBadge(p.g.sport,p.team) : '<span class="pair">' + teamBadge(p.g.sport,p.g.away.abbr,true) + teamBadge(p.g.sport,p.g.home.abbr,true) + '</span>') + '<span class="slip-name"><strong>' + esc(p.title) + '</strong><span class="slip-pick">' + esc(p.pick).replace(/([a-z])\+/g, "$1+<wbr>") + "</span></span></span>" + meter + (p.why ? '<span class="slip-why">' + esc(p.why) + "</span>" : "") + (p.sit >= 0.25 ? '<span class="slip-why warn-text">He may sit out.</span>' : "") + '</button>' +
+    var hasGamePick = !p.m && (p.market === "spread" || p.market === "total" || p.market === "moneyline");
+    return '<article class="slip' + (open ? " open" : "") + (hasGamePick ? " slip-has-pick" : "") + '"><button class="slip-main" type="button" data-act="open" data-id="' + esc(key) + '" aria-expanded="' + open + '"><span class="slip-game">' + (place === "game" ? (p.kind === "gap" || p.kind === "prop_gap" ? "Price Watch" : "Official play") : sportLabel(p.g.sport) + ", " + esc(when(p.g)) + ", " + esc(p.g.away.abbr + " at " + p.g.home.abbr)) + '</span><span class="slip-identity">' + (p.m ? playerPicture(p.g.sport,p.team,p.title) : p.team ? teamBadge(p.g.sport,p.team) : '<span class="pair">' + teamBadge(p.g.sport,p.g.away.abbr,true) + teamBadge(p.g.sport,p.g.home.abbr,true) + '</span>') + '<span class="slip-name"><strong>' + esc(p.title) + '</strong><span class="slip-pick">' + esc(p.pick).replace(/([a-z])\+/g, "$1+<wbr>") + "</span></span></span>" + meter + (p.why ? '<span class="slip-why">' + esc(p.why) + "</span>" : "") + (p.sit >= 0.25 ? '<span class="slip-why warn-text">He may sit out.</span>' : "") + '</button>' +
       '<div class="slip-stub s' + strength(p) + '"><em>' + STRENGTH[strength(p)] + "</em><b>" + american(p.price) + "</b><span>" + esc(p.book) + "</span><small>" + american(oddsAtLeast(p.floor)) + " or better</small></div>" +
       slipActionBar(p) +
       (open ? '<div class="slip-more">' + (n ? "<p><b>" + titleCase(p.side) + " in " + hit + " of his last " + n + ".</b></p>" + (profileRow ? "" : lastTen(p.m)) : "") + (profileRow ? playerProfile(p.g,p.title,profileRow,p.playerStat) : "") + (p.m ? bookTable(p.m) : "") + "<p><b>" + STRENGTH[strength(p)] + ".</b> " + esc(strengthNote(p)) + "</p><p>" + esc(kindNote(p.kind)) + "</p></div>" : "") + "</article>";
@@ -3565,7 +3566,7 @@
     } else {
       inner = teamBadge(sport, t.abbr, false);
     }
-    if (size === "feature-logo") inner = inner.replace(/loading="lazy"/g, 'loading="eager"');
+    if (size === "feature-logo" || size === "detail-logo") inner = inner.replace(/loading="lazy"/g, 'loading="eager"');
     return '<span class="match-logo ' + (size || "") + '" aria-hidden="true">' + inner + "</span>";
   }
   function matchName(g, t) {
@@ -6122,11 +6123,21 @@
         if (side === "away") side = p.g.away.abbr;
         else if (side === "home") side = p.g.home.abbr;
       }
-      if (side) pickHtml = pickBtnHtml(p.g, p.market, side, num(p.line) ? p.line : null, p.pick || p.title, "play", "slip-act-btn");
+      if (side) {
+        var pid = makePickId(gid, p.market, side, num(p.line) ? p.line : null), saved = hasMyPick(pid);
+        pickHtml = '<button type="button" class="slip-icon-btn slip-pick-icon' + (saved ? " saved" : "") + '" data-act="toggle-pick"' +
+          ' data-id="' + esc(pid) + '" data-gid="' + esc(gid) + '" data-sport="' + esc(p.g.sport) + '"' +
+          ' data-away="' + esc(p.g.away.abbr) + '" data-home="' + esc(p.g.home.abbr) + '"' +
+          ' data-matchup="' + esc(matchupName(p.g)) + '" data-start="' + esc(p.g.start_utc || "") + '"' +
+          ' data-market="' + esc(p.market) + '" data-side="' + esc(side) + '"' +
+          ' data-line="' + (num(p.line) ? esc(String(p.line)) : "") + '"' +
+          ' data-label="' + esc(p.pick || p.title) + '" data-source="play"' +
+          ' aria-pressed="' + saved + '" aria-label="' + (saved ? "Remove saved pick" : "Save pick") + '" title="' + (saved ? "Saved to My Picks" : "Save pick") + '">' + (saved ? "✓" : "+") + "</button>";
+      }
     }
-    return '<div class="slip-bar">' +
-      '<button type="button" class="slip-act-btn" data-act="share-play" data-id="' + esc(gid) + '" data-share-title="' + esc(shareTitle) + '" data-share-text="' + esc(shareText) + '" aria-label="Share play link">' + SHARE_ICON + " Share</button>" +
+    return '<div class="slip-corner-acts">' +
       pickHtml +
+      '<button type="button" class="slip-icon-btn" data-act="share-play" data-id="' + esc(gid) + '" data-share-title="' + esc(shareTitle) + '" data-share-text="' + esc(shareText) + '" aria-label="Share play link" title="Share play">' + SHARE_ICON + "</button>" +
       "</div>";
   }
 
@@ -6325,10 +6336,65 @@
   }
 
   // ----- 14. Injury board -----
-  function isKeyAbsence(r) {
+  function isAbsenceStatus(r) {
     if (!r) return false;
     if (r.group === "out") return true;
-    return /doubtful|suspended|opt[s-]?out|injured reserve|ir|dnp/i.test(String(r.status || "") + " " + String(r.label || ""));
+    return /doubtful|suspended|opt[s-]?out|injured reserve|\bir\b|\bdnp\b/i.test(String(r.status || "") + " " + String(r.label || ""));
+  }
+
+  function injuryContext(g) {
+    var gid = gameKey(g);
+    var drivers = (g && Array.isArray(g.drivers) ? g.drivers : []).map(String);
+    var chips = (g && Array.isArray(g.context_chips) ? g.context_chips : []).map(function (c) { return String((c && c.text) || "").toLowerCase(); });
+    var liGame = state.lineInsights && state.lineInsights.games ? state.lineInsights.games[gid] : null;
+    var liText = liGame ? JSON.stringify(liGame).toLowerCase() : "";
+    var propMap = propsFor(g) || {};
+    var propNames = Object.create(null);
+    Object.keys(propMap).forEach(function (k) { propNames[k.toLowerCase()] = true; });
+    return { drivers: drivers, chips: chips, liText: liText, propNames: propNames };
+  }
+
+  function injuryImportance(g, r, ctx) {
+    if (!r) return { score: 0, impactText: "" };
+    var c = ctx || injuryContext(g);
+    var name = String(r.player || "").trim();
+    var nl = name.toLowerCase();
+    var st = String(r.status || "") + " " + String(r.label || "");
+    var isIr = /injured reserve|\bir\b|\bpup\b|\bltir\b/i.test(st);
+    var pos = String(r.position || "").toUpperCase();
+    var score = 0, impactText = "";
+
+    if (nl) {
+      for (var i = 0; i < c.drivers.length; i++) {
+        var d = c.drivers[i];
+        if (d.toLowerCase().indexOf(nl) !== -1) {
+          var pm = d.match(/([+-]?\d+(?:\.\d+)?)\s*p(?:ts?|oints?)/i);
+          var pts = pm ? Math.abs(parseFloat(pm[1])) : 0;
+          if (pts >= 1) {
+            score += 50 + Math.round(pts * 10);
+            impactText = "~" + fixed(pts, 1) + " pts";
+          } else {
+            score += isIr ? 18 : 30;
+          }
+          break;
+        }
+      }
+      if (c.liText && c.liText.indexOf(nl) !== -1) score += 35;
+      if (c.propNames[nl]) score += 25;
+      for (var j = 0; j < c.chips.length; j++) {
+        if (c.chips[j].indexOf(nl) !== -1) { score += 15; break; }
+      }
+    }
+    if (!isIr && g && ((g.sport === "nfl" && pos === "QB") || (g.sport === "nhl" && pos === "G"))) {
+      score += 30;
+    }
+    return { score: score, impactText: impactText };
+  }
+
+  function isKeyAbsence(r, g, ctx) {
+    if (!isAbsenceStatus(r)) return false;
+    if (!g) return true;
+    return injuryImportance(g, r, ctx).score >= 25;
   }
 
   function slateInjuries(filter) {
@@ -6338,18 +6404,23 @@
     }
     var out = [];
     list.forEach(function (g) {
-      var rows = availabilityReport(g).filter(function (r) {
-        if (r.group === "available") return false;
-        if (filter === "key") return isKeyAbsence(r);
-        if (filter === "questionable") return r.group === "uncertain";
-        return true;
+      var ctx = injuryContext(g);
+      var rows = [];
+      availabilityReport(g).forEach(function (r) {
+        if (r.group === "available") return;
+        var imp = injuryImportance(g, r, ctx);
+        if (filter === "key" && !(isAbsenceStatus(r) && imp.score >= 25)) return;
+        if (filter === "questionable" && r.group !== "uncertain") return;
+        rows.push(Object.assign({}, r, { _imp: imp }));
       });
       if (!rows.length) return;
-      var keyCount = rows.filter(isKeyAbsence).length;
-      out.push({ g: g, rows: rows, keyCount: keyCount });
+      rows.sort(function (a, b) { return (b._imp.score - a._imp.score) || String(a.player || "").localeCompare(String(b.player || "")); });
+      var keyCount = rows.filter(function (r) { return isAbsenceStatus(r) && r._imp.score >= 25; }).length;
+      var maxScore = rows[0] ? rows[0]._imp.score : 0;
+      out.push({ g: g, rows: rows, keyCount: keyCount, maxScore: maxScore });
     });
     return out.sort(function (a, b) {
-      return (b.keyCount - a.keyCount) || (b.rows.length - a.rows.length) || ((Date.parse(a.g.start_utc) || 9e15) - (Date.parse(b.g.start_utc) || 9e15));
+      return (b.maxScore - a.maxScore) || (b.keyCount - a.keyCount) || (b.rows.length - a.rows.length) || ((Date.parse(a.g.start_utc) || 9e15) - (Date.parse(b.g.start_utc) || 9e15));
     });
   }
 
@@ -6387,7 +6458,7 @@
             '<ul class="inj-list">' + list.map(function (r) {
               var stCls = r.group === "out" ? "out" : r.group === "uncertain" ? "uncertain" : "other";
               var who = teamKnown(g.sport, tm.abbr) ? playerLink(g.sport, tm.abbr, r.player, esc(r.player), "inj-player") : '<span class="inj-player">' + esc(r.player) + "</span>";
-              var meta = [r.position, r.detail].filter(Boolean).join(" · ");
+              var meta = [r.position, r._imp && r._imp.impactText, r.detail].filter(Boolean).join(" · ");
               return '<li class="inj-row"><span class="inj-status inj-' + stCls + '">' + esc(r.label || r.status || "Out") + '</span><span class="inj-who">' + who + (meta ? '<small class="muted">' + esc(meta) + "</small>" : "") + "</span></li>";
             }).join("") + "</ul></div>";
         }).join("") +

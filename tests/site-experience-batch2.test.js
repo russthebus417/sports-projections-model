@@ -51,7 +51,7 @@ function makeEnv(opts = {}) {
 
   const hooked = appSource.replace(
     /\}\)\(\);\s*$/,
-    "globalThis.t2 = { state, searchCatalog, renderGlobalSearchHtml, pulseToggle, slateGaps, biggestGapsBlock, applySlateSortFilter, renderSlate, gameDetail, slip, fullGameUrl, shareItem, loadMyPicks, toggleMyPick, gradeUserPick, myPicksSummary, renderMyPicks, renderResults, slateInjuries, injuryBoardBlock, gamePickBar }; })();"
+    "globalThis.t2 = { state, searchCatalog, renderGlobalSearchHtml, pulseToggle, slateGaps, biggestGapsBlock, applySlateSortFilter, renderSlate, gameDetail, slip, fullGameUrl, shareItem, loadMyPicks, toggleMyPick, gradeUserPick, myPicksSummary, renderMyPicks, renderResults, slateInjuries, injuryBoardBlock, mdDiscrepancies, mdPickAction, handleTogglePickBtn, gamePickBar }; })();"
   );
   vm.runInNewContext(hooked, sandbox);
   return { t2: sandbox.t2, storage, toastEl, searchEl };
@@ -73,8 +73,10 @@ function sampleData() {
       { market: "total", consensus: { line: 224.5, fair_prob_a: 0.5, fair_prob_b: 0.5 }, model: { prob_a: 0.64, prob_b: 0.36 }, books: [{ book: "DraftKings", line: 224.5, price_a: -110, price_b: -110 }] },
       { market: "moneyline", consensus: { fair_prob_a: 0.42, fair_prob_b: 0.58 }, model: { prob_a: 0.56, prob_b: 0.44 }, books: [{ book: "DraftKings", price_a: 130, price_b: -150 }] },
     ],
+    drivers: ["CHA PG LaMelo Ball (Out: -4.2pts)"],
     injury_report: [
       { team: "CHA", player: "LaMelo Ball", status: "Out", position: "PG", detail: "Ankle" },
+      { team: "CHA", player: "Depth Bench Guy", status: "Injured Reserve", position: "F", detail: "Foot" },
       { team: "MIA", player: "Jimmy Butler", status: "Questionable", position: "SF", detail: "Knee" },
       { team: "MIA", player: "Bam Adebayo", status: "Active", position: "C", detail: "" },
     ],
@@ -91,6 +93,7 @@ function sampleData() {
       { market: "total", consensus: { line: 220.5, fair_prob_a: 0.5, fair_prob_b: 0.5 }, model: { prob_a: 0.51, prob_b: 0.49 }, books: [{ book: "FanDuel", line: 220.5, price_a: -110, price_b: -110 }] },
       { market: "moneyline", consensus: { fair_prob_a: 0.47, fair_prob_b: 0.53 }, model: { prob_a: 0.47, prob_b: 0.53 }, books: [{ book: "FanDuel", price_a: 110, price_b: -130 }] },
     ],
+    drivers: ["BOS C Kristaps Porzingis (Doubtful: -2.1pts)"],
     injury_report: [
       { team: "BOS", player: "Kristaps Porzingis", status: "Doubtful", position: "C", detail: "Calf" },
     ],
@@ -330,4 +333,75 @@ test("Item 14: Injury board lists key absences across today's games with filters
   assert.match(html, /Kristaps Porzingis/);
   assert.doesNotMatch(html, /Bam Adebayo/);
   assert.doesNotMatch(html, /\b(paper|bankroll|stake|model)\b/i);
+});
+
+test("Part A.2: Injury board Key absences excludes low-impact depth IR players while All listed keeps them", () => {
+  const { t2 } = makeEnv();
+  t2.state.data = sampleData();
+
+  const keyNames = t2.slateInjuries("key").flatMap((x) => x.rows.map((r) => r.player));
+  assert.ok(keyNames.includes("LaMelo Ball"), "High-impact driver player included in Key absences");
+  assert.ok(!keyNames.includes("Depth Bench Guy"), "Low-impact IR player excluded from Key absences");
+
+  const allNames = t2.slateInjuries("all").flatMap((x) => x.rows.map((r) => r.player));
+  assert.ok(allNames.includes("Depth Bench Guy"), "Low-impact IR player kept under All listed");
+
+  const html = t2.injuryBoardBlock();
+  assert.match(html, /~4\.2 pts/, "Displays driver impact estimate");
+});
+
+test("Part A.3: Play card Share uses compact corner icon instead of a full bottom bar", () => {
+  const { t2 } = makeEnv();
+  t2.state.data = sampleData();
+  const g = t2.state.data.slate[0];
+  const slipHtml = t2.slip({
+    id: "p1", g, kind: "nhl", market: "prop", side: "under", line: 1.5,
+    title: "Jamie Benn", pick: "Under 1.5 shots on goal", price: 140, floor: 125, book: "Caesars",
+    us: 0.46, need: 0.42, m: { line: 1.5, l10: [1, 2, 0] },
+  }, "slate");
+  assert.match(slipHtml, /class="slip-corner-acts"/);
+  assert.match(slipHtml, /class="slip-icon-btn"[^>]*data-act="share-play"/);
+  assert.doesNotMatch(slipHtml, /class="slip-bar"/);
+});
+
+test("Part A.4: Saving a pick from a Russdex lean card stores that card's side (Dolphins +4.5 -> MIA +4.5)", () => {
+  const { t2 } = makeEnv();
+  const lacMia = {
+    sport: "nfl", event_id: "nfl_lac_mia", status: "pre", data_quality_badge: "good", model_weight: 0,
+    start_utc: futureIso(3),
+    away: { abbr: "LAC", name: "Los Angeles Chargers" },
+    home: { abbr: "MIA", name: "Miami Dolphins" },
+    proj: { margin_home: -0.07, total: 42.75, home_win_prob: 0.4972, away_win_prob: 0.5028 },
+    markets: [
+      { market: "spread", consensus: { line: 4.5, fair_prob_a: 0.4908, fair_prob_b: 0.5092 }, model: { prob_a: 0.4, prob_b: 0.6 }, books: [{ book: "BetMGM", a: { line: -4.5, price: -102 }, b: { line: 4.5, price: -108 } }] },
+    ],
+  };
+  t2.state.data = { meta: { generated_at_et: new Date().toISOString(), sports: ["nfl"] }, slate: [lacMia], recent: [] };
+  const rows = t2.mdDiscrepancies(lacMia);
+  const spreadRow = rows.find((r) => r.market === "spread");
+  assert.ok(spreadRow, "Spread discrepancy exists");
+  assert.equal(spreadRow.side, "MIA");
+  assert.equal(spreadRow.line, 4.5);
+  assert.match(spreadRow.title, /Dolphins \+4\.5/);
+
+  const actionHtml = t2.mdPickAction(lacMia, spreadRow, false);
+  assert.match(actionHtml, /data-side="MIA"/);
+  assert.match(actionHtml, /data-line="4\.5"/);
+  assert.match(actionHtml, /data-label="Dolphins \+4\.5"/);
+
+  // Simulate clicking that exact button
+  const attrs = {};
+  actionHtml.replace(/data-([a-z-]+)="([^"]*)"/g, (_, k, v) => { attrs["data-" + k] = v; });
+  t2.handleTogglePickBtn({ getAttribute: (k) => (k in attrs ? attrs[k] : null) });
+
+  assert.equal(t2.state.myPicks.length, 1);
+  assert.equal(t2.state.myPicks[0].side, "MIA");
+  assert.equal(t2.state.myPicks[0].line, 4.5);
+  assert.equal(t2.state.myPicks[0].label, "Dolphins +4.5");
+
+  // Grade when LAC wins 24-21 (MIA +4.5 covers!)
+  lacMia.status = "final";
+  lacMia.result = { away_score: 24, home_score: 21 };
+  const gr = t2.gradeUserPick(t2.state.myPicks[0]);
+  assert.equal(gr.status, "won");
 });
