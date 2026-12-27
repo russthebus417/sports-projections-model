@@ -1,0 +1,146 @@
+{
+  "source": "American Soccer Analysis (CC BY-SA 4.0)",
+  "url": "https://app.americansocceranalysis.com/api/v1/mls/games/xgoals",
+  "license": "CC BY-SA 4.0",
+  "through": "2026-12-26",
+  "coverage": {
+    "2023": {
+      "finished": 521,
+      "paired_xg": 521,
+      "latest": "2023-12-09"
+    },
+    "2024": {
+      "finished": 522,
+      "paired_xg": 522,
+      "latest": "2024-12-07"
+    },
+    "2025": {
+      "finished": 540,
+      "paired_xg": 540,
+      "latest": "2025-12-06"
+    },
+    "2026": {
+      "finished": 538,
+      "paired_xg": 538,
+      "latest": "2026-12-19"
+    }
+  },
+  "scope": "Regular season; prior UTC day only. Historical source updates may be retrospective. No closing odds benchmark; tandem fixed at 50/50.",
+  "all": {
+    "n": 1702,
+    "baseline": {
+      "brier": 0.636948,
+      "log_loss": 1.058489,
+      "accuracy": 0.459459
+    },
+    "goals": {
+      "brier": 0.63258,
+      "log_loss": 1.051368,
+      "accuracy": 0.468273
+    },
+    "xg": {
+      "brier": 0.630715,
+      "log_loss": 1.047919,
+      "accuracy": 0.47121
+    },
+    "tandem": {
+      "brier": 0.629054,
+      "log_loss": 1.045908,
+      "accuracy": 0.46651
+    }
+  },
+  "by_year": {
+    "2023": {
+      "n": 417,
+      "baseline": {
+        "brier": 0.644768,
+        "log_loss": 1.069263,
+        "accuracy": 0.431655
+      },
+      "goals": {
+        "brier": 0.640486,
+        "log_loss": 1.062216,
+        "accuracy": 0.453237
+      },
+      "xg": {
+        "brier": 0.63529,
+        "log_loss": 1.054289,
+        "accuracy": 0.477218
+      },
+      "tandem": {
+        "brier": 0.635873,
+        "log_loss": 1.055322,
+        "accuracy": 0.460432
+      }
+    },
+    "2024": {
+      "n": 417,
+      "baseline": {
+        "brier": 0.624495,
+        "log_loss": 1.040638,
+        "accuracy": 0.472422
+      },
+      "goals": {
+        "brier": 0.624895,
+        "log_loss": 1.040514,
+        "accuracy": 0.472422
+      },
+      "xg": {
+        "brier": 0.633757,
+        "log_loss": 1.051852,
+        "accuracy": 0.46283
+      },
+      "tandem": {
+        "brier": 0.626419,
+        "log_loss": 1.042031,
+        "accuracy": 0.458034
+      }
+    },
+    "2025": {
+      "n": 434,
+      "baseline": {
+        "brier": 0.631223,
+        "log_loss": 1.049319,
+        "accuracy": 0.481567
+      },
+      "goals": {
+        "brier": 0.629149,
+        "log_loss": 1.04684,
+        "accuracy": 0.476959
+      },
+      "xg": {
+        "brier": 0.624553,
+        "log_loss": 1.038875,
+        "accuracy": 0.465438
+      },
+      "tandem": {
+        "brier": 0.624294,
+        "log_loss": 1.039049,
+        "accuracy": 0.476959
+      }
+    },
+    "2026": {
+      "n": 434,
+      "baseline": {
+        "brier": 0.647127,
+        "log_loss": 1.07446,
+        "accuracy": 0.451613
+      },
+      "goals": {
+        "brier": 0.635797,
+        "log_loss": 1.055901,
+        "accuracy": 0.470046
+      },
+      "xg": {
+        "brier": 0.629558,
+        "log_loss": 1.047063,
+        "accuracy": 0.479263
+      },
+      "tandem": {
+        "brier": 0.629794,
+        "log_loss": 1.047447,
+        "accuracy": 0.470046
+      }
+    }
+  }
+}
