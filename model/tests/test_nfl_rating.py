@@ -38,6 +38,32 @@ class RatingTest(unittest.TestCase):
         self.assertEqual(r.tonight("AAA", {}, {"A1"})[1], "A1")            # hurt last week, healthy now
         self.assertEqual(r.tonight("AAA", {"A1": 1.0}, {"A1"})[1], "A2")
 
+    def test_books_name_the_starter(self):
+        import json, tempfile
+        from datetime import datetime, timedelta, timezone
+        from types import SimpleNamespace as O
+        from unittest import mock
+        from models import nfl
+        now = datetime(2026, 12, 27, 12, tzinfo=timezone.utc); qb = lambda team, n=3: {"team": team, "stats": {"pass_yds": {"books": [{"book": str(i)} for i in range(n)]}}}
+        def read(games, at=now):
+            with tempfile.NamedTemporaryFile("w", suffix=".json") as f:
+                json.dump({"generated_at": at.isoformat(), "games": games}, f); f.flush(); return nfl.posted_starters(f.name, now)
+        self.assertEqual(read({"nfl:1": {"New Guy": qb("NE"), "Solo Book": qb("NYJ", 2), "One": qb("KC"), "Two": qb("KC")}, "nba:1": {"X": qb("BOS")}}), {"NE": "New Guy"})
+        self.assertEqual(read({"nfl:1": {"New Guy": qb("NE")}}, now - timedelta(hours=13)), {}); self.assertEqual(nfl.posted_starters("/missing"), {})
+
+        r = N.NFLRating(season(), PASSES, 2026, 9); m = nfl.NFLEngine.__new__(nfl.NFLEngine)
+        g = season(); g["gameday"] = "2026-12-20"; m._get_games = lambda: g; m._injury_delta = lambda *a, **k: (0.0, 0.0, [])
+        game = O(home=O(abbr="AAA"), away=O(abbr="CCC"), neutral_site=False)
+        def run(posted=None, status=None, full=()):
+            m._margin_rating = lambda: {"rating": r, "names": {("AAA", "one"): "A1", ("AAA", "two"): "A2"}, "hurt": set(), "full": set(full), "posted": posted or {}}
+            notes = []; inj = {"AAA": [{"position": "QB", "player": "Al One", "status": status}]} if status else {}
+            return m._new_margin(game, O(injuries=inj), "AAA", "CCC", now, starters=notes)[0], notes
+        base, _ = run(); out, _ = run(status="Out"); half, _ = run(status="Questionable")
+        self.assertEqual(run({"AAA": "Al One"}), (base, []))                                    # same man: nothing changes
+        got, notes = run({"AAA": "Bo Two"}); self.assertAlmostEqual(got, out); self.assertIn("Bo Two", notes[0]); self.assertIn(f"({out - base:+.1f} points)", notes[0])
+        self.assertAlmostEqual(run({"AAA": "Cy New"})[0], base - r.value("A1") + N.QB_NEW * N.QB_PLAYS)
+        self.assertAlmostEqual(run(status="Questionable", full=["A1"])[0], base - .1 * (base - out)); self.assertAlmostEqual(half, (base + out) / 2)
+
     def test_state_file(self):
         s = N._state(); self.assertEqual(s["season"], 2025); self.assertGreater(len(s["qb"]), 60)
 

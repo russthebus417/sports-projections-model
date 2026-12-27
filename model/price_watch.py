@@ -43,6 +43,8 @@ except Exception:  # pragma: no cover - standalone fallback
 
 from functools import lru_cache
 
+import clv_gate
+
 try:
     from models.distributions import conditional_win_prob, game_pmfs, settle_spread, settle_total
 except Exception:  # pragma: no cover
@@ -439,6 +441,7 @@ def update_props(ledger, props_board, prop_results, dash, now):
             "flagged_at": now.isoformat(timespec="seconds"),
             "ev": round(f["ev"], 4), "p": round(f["p"], 4),
             "status": "open", "close": None, "result": None,
+            **({"held": True} if f"prop_price:{f['sport']}" in clv_gate.paused(ledger.get("kinds")) else {}),
         })
     slate_starts = {f"{g['sport']}:{g['event_id']}": g.get("start_utc") for g in [*(dash.get("recent") or []), *(dash.get("slate") or [])]}
     board_at = when((props_board or {}).get("generated_at")) or now
@@ -509,6 +512,7 @@ def update(ledger, dash, now, props_board=None, prop_results=None):
     key = lambda g: f"{g['sport']}:{g['event_id']}"
     games = {key(g): g for g in [*(dash.get("recent") or []), *slate]}
     logged = {(b["game"], b["market"]) for b in bets}
+    off = clv_gate.paused(ledger.get("kinds")); held = lambda k: {"held": True} if k in off else {}      # recorded, but not shown or alerted
     for g in slate:
         if not pregame(g, now):
             continue
@@ -517,14 +521,14 @@ def update(ledger, dash, now, props_board=None, prop_results=None):
                 continue
             bets.append({"game": key(g), "sport": g["sport"], "matchup": f"{g['away']['abbr']} @ {g['home']['abbr']}",
                          "start_utc": g["start_utc"], "flagged_at": now.isoformat(timespec="seconds"),
-                         **{**f, "ev": round(f["ev"], 4), "p": round(f["p"], 4)}, "status": "open", "close": None})
+                         **{**f, "ev": round(f["ev"], 4), "p": round(f["p"], 4)}, "status": "open", "close": None, **held(f"price:{g['sport']}")})
     early = ledger.setdefault("early", [])       # kept apart, so each kind of play has its own record
     taken = {b["game"] for b in early}
     for g in slate:
         f = find_early(g) if pregame(g, now) and key(g) not in taken else None
         if f:
             early.append({"game": key(g), "sport": g["sport"], "matchup": f"{g['away']['abbr']} @ {g['home']['abbr']}", "start_utc": g["start_utc"],
-                          "flagged_at": now.isoformat(timespec="seconds"), **f, "status": "open", "close": None})
+                          "flagged_at": now.isoformat(timespec="seconds"), **f, "status": "open", "close": None, **held(f"early:{g['sport']}")})
     for b in [*bets, *early]:
         if b["status"] != "open":
             continue
@@ -546,6 +550,7 @@ def update(ledger, dash, now, props_board=None, prop_results=None):
     if props_board is not None or prop_results is not None or ledger.get("prop_bets"):
         update_props(ledger, props_board, prop_results, dash, now)
     ledger["updated_at"] = now.isoformat(timespec="seconds")
+    ledger["kinds"] = clv_gate.watch_kinds(ledger)
     return ledger
 
 
@@ -664,14 +669,13 @@ def performance(ledger):
 
 
 def summary(ledger):
-    bets = ledger["bets"]
-    early = ledger.get("early") or []
-    prop_bets = ledger.get("prop_bets") or []
+    bets, early, prop_bets = ([b for b in ledger.get(k) or [] if not b.get("held")] for k in ("bets", "early", "prop_bets"))
     public = ("sport", "matchup", "start_utc", "market", "side", "line", "price", "book", "ev", "status", "score", "flagged_at", "close", "rule_version", "exact_others", "interp_others")
     prop_public = ("sport", "matchup", "start_utc", "player", "team", "stat", "side", "line", "price", "book", "ev", "status", "result", "flagged_at", "close", "rule_version", "others")
     versions = sorted({b.get("rule_version") or LEGACY_RULE_VERSION for b in bets})
     return {
         "rule_version": RULE_VERSION,
+        "kinds": ledger.get("kinds") or {},
         "started_at": ledger.setdefault("started_at", ledger["updated_at"]),
         "open": sum(b["status"] == "open" for b in bets),
         "all": stats(bets),
@@ -775,7 +779,7 @@ def main(argv=None):
     write(path, ledger)
     write(args.dashboard, dash, indent=2)
     if args.outbox:   # written last, so an alert is only sent for a flag that was saved
-        write(args.outbox, {"flags": ledger["bets"][before:] + ledger["early"][early_before:], "welcome": welcome})
+        write(args.outbox, {"flags": [b for b in ledger["bets"][before:] + ledger["early"][early_before:] if not b.get("held")], "welcome": welcome})
     s = dash["price_watch"]
     ps = s.get("props") or {}
     print(f"Price watch ({RULE_VERSION}): {s['open']} open, {s['all']['graded']} graded | props: {ps.get('open', 0)} open, {(ps.get('all') or {}).get('graded', 0)} graded")

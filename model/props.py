@@ -19,6 +19,7 @@ from pathlib import Path
 import pandas as pd
 import requests
 
+import clv_gate
 import config
 from models.nba_lineup import norm_name
 from price_watch import ET, dec, logit_mean, when, write
@@ -428,7 +429,7 @@ def strength(t: dict) -> int | None:
 EARLIER = Path(__file__).with_name("strength_backfill.json")
 
 
-def track_prop_prices(g, rows, picks, now, game_key=None):
+def track_prop_prices(g, rows, picks, now, game_key=None, held=()):
     """First observed flagged prop and later pregame consensus, separate from last-pick grading."""
     tracked = g.setdefault("clv_picks", {})
     if game_key and any("strength" not in t for t in tracked.values()):
@@ -440,6 +441,9 @@ def track_prop_prices(g, rows, picks, now, game_key=None):
         key = f"{t['player']}:{t['stat']}:{t['side']}"
         tracked.setdefault(key, {"player": t["player"], "stat": t["stat"], "side": t["side"], "line": t["line"], "price": t["price"],
                                  "book": t.get("book"), "team": t.get("team"), "proj": t.get("proj"), "strength": strength(t), "entry": now.isoformat()})
+    for t in held:
+        tracked.setdefault(f"{t['player']}:{t['stat']}:{t['side']}", {"player": t["player"], "stat": t["stat"], "side": t["side"], "line": t["line"], "price": t["price"],
+                                                                       "book": t.get("book"), "team": t.get("team"), "strength": strength(t), "entry": now.isoformat(), "held": True})
     for t in tracked.values():
         m = (rows.get(t["player"], {}).get("stats") or {}).get(t["stat"]) or {}
         if not isinstance(m.get("n"), int) or m["n"] < 2 or not isinstance(m.get("line"), (int, float)):
@@ -459,6 +463,16 @@ def one_side(top, saved):
         top[key] = [t for t in picks if first.get((t["player"], t["stat"])) != other[t["side"]]]
 
 
+def hold_back(found, saved):
+    """Kinds that keep losing to the closing price are no longer shown, but are still recorded so they can earn their way back."""
+    off = clv_gate.paused(saved.get("kinds"))
+    found["held"] = {}
+    for key, picks in found["top"].items():
+        out = [t for t in picks if f"{key.split(':')[0]}:{t['stat']}" in off]
+        if out:
+            found["held"][key] = out; found["top"][key] = [t for t in picks if t not in out]
+
+
 def grade_prop_prices(saved, game, sport):
     start = when(game["start"])
     for t in game.get("clv_picks", {}).values():
@@ -466,7 +480,7 @@ def grade_prop_prices(saved, game, sport):
         at, entry = when(c.get("at")), when(t["entry"])
         if not at or not start or not entry or not entry < at < start or start-at > timedelta(minutes=60):
             continue
-        if not isinstance(game["final"].get(t["player"]), dict):
+        if t.get("held") or not isinstance(game["final"].get(t["player"]), dict):
             continue
         d = dec(t["price"])
         if d is None:
@@ -507,12 +521,17 @@ def grade_posted(saved, key, game, sport):
             continue
         diff = (value - t["line"]) * (1 if t["side"] == "over" else -1)
         t["status"], t["result"], t["beat"] = "W" if diff > 0 else "L" if diff < 0 else "P", value, beat_close(t, when(game["start"]))
+        if t.get("held"):
+            continue
         record[t["status"].lower()] += 1
         record["units"] = round(record["units"] + (dec(t["price"]) - 1 if diff > 0 else -1 if diff < 0 else 0), 4)
         if t["beat"] is not None:
             record["closed"] += 1
             record["beat"] += int(t["beat"])
-    saved["posted"][key] = {"start": game["start"], "plays": plays}
+    saved["posted"][key] = {"start": game["start"], "plays": [t for t in plays if not t.get("held")]}
+    held = [t for t in plays if t.get("held")]
+    if held:
+        saved.setdefault("paused_plays", {})[key] = {"start": game["start"], "plays": held}
 
 
 def update_results(saved: dict, board: dict, dash: dict, now: datetime, summary) -> dict:
@@ -527,7 +546,7 @@ def update_results(saved: dict, board: dict, dash: dict, now: datetime, summary)
         if key in board.get("top", {}):
             g["top"] = board["top"][key]      # the picks shown at the last update before the start are the ones graded
         g["start"] = starts.get(key) or g.get("start")
-        track_prop_prices(g, rows, board.get("top", {}).get(key, []), now, key)
+        track_prop_prices(g, rows, board.get("top", {}).get(key, []), now, key, (board.get("held") or {}).get(key, ()))
         for name, r in rows.items():
             p = g["players"].setdefault(name, {"team": r["team"], "close": {}})
             p["close"].update({s: [m["line"], m["p_over"]] for s, m in r["stats"].items()})
@@ -604,12 +623,16 @@ def main(argv=None) -> None:
     found = build(dash, now)
     saved = json.loads(args.results.read_text()) if args.results and args.results.exists() else {}
     one_side(found["top"], saved)
+    hold_back(found, saved)
     write(args.out, found, indent=None)
     rows = [r for g in found["games"].values() for r in g.values()]
     print(f"Props: {len(found['games'])} games, {len(rows)} players, {sum('minutes' in r for r in rows)} projected, missing {found['missing']}")
     if args.results:
         from data import espn
-        write(args.results, update_results(saved, found, dash, datetime.now(timezone.utc), espn.summary), indent=None)
+        saved = update_results(saved, found, dash, datetime.now(timezone.utc), espn.summary)
+        saved["kinds"] = clv_gate.prop_kinds(saved)
+        write(args.results, saved, indent=None)
+        print("Closing value:", ", ".join(f"{k} {r['avg']:+.1%} over {r['n']} ({r['status']})" for k, r in saved["kinds"].items() if r["n"]))
 
 
 if __name__ == "__main__":
