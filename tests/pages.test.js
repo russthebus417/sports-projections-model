@@ -52,9 +52,11 @@ const finished = (h, a) => game({start_utc: new Date(Date.now() - 4 * HOUR).toIS
 
 (async () => {
   // A model edge shows on its card, and never when the data behind it is incomplete.
-  let a = await launch(snap([game()], [signal()])); assert.match(openGame(a, "nfl:1"), /Edge: CHI to win -140/);
+  let a = await launch(snap([game()], [signal()])); const good = openGame(a, "nfl:1");
+  assert.match(good, /<small>Official play<\/small><strong>CHI to win<\/strong><\/div><div class="md-price"><b>-140<\/b>/);
+  assert(good.indexOf("md-official") < good.indexOf('class="forecast-overview"'));
   const poor = openGame(await launch(snap([game({data_quality_badge: "degraded", data_quality_reasons: ["league_injuries"]})], [signal({dq: "degraded"})])), "nfl:1");
-  assert.doesNotMatch(poor, /Edge: /); assert.match(poor, /Incomplete data: the injury report is missing/);
+  assert.doesNotMatch(poor, /Edge: |md-official/); assert.match(poor, /Incomplete data: the injury report is missing/);
 
   // Badges: team colors, readable text, player initials, and a safe fallback for unknown teams.
   const pl = await launch(snap([game({drivers: ["OUT: GB Sam O'Neil-Jones (-2.3pts)"], scenarios: [{player: "Al Bo", team: "CHI", status: "Questionable"}], away: {abbr: "ZZZ", name: "New Team"}})], []));
