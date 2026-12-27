@@ -314,7 +314,7 @@ test("an open page swaps itself for a newer version, once", async () => {
   const go = async (served, tried) => {
     let to = null; const store = { russdex_version: tried }, ctx = { document: { readyState: "loading", addEventListener() {}, querySelector: () => ({ getAttribute: () => "./app.js?v=old-1" }) }, console, Date, Intl, setTimeout, clearTimeout,
       fetch: async () => ({ ok: true, text: async () => '<script src="./app.js?v=' + served + '"></script>' }), sessionStorage: { getItem: (k) => store[k] || null, setItem: (k, v) => { store[k] = v; } }, location: { pathname: "/site/", hash: "#results", replace: (u) => { to = u; } } };
-    vm.runInNewContext(source.replace(/\}\)\(\);\s*$/, "globalThis.test={newerApp};})();"), ctx); await ctx.test.newerApp(); return to;
+    vm.runInNewContext(fs.readFileSync(path.join(__dirname, "../app.js"), "utf8").replace(/\}\)\(\);\s*$/, "globalThis.test={newerApp};})();"), ctx); await ctx.test.newerApp(); return to;
   };
   assert.equal(await go("new-2"), "/site/?u=new-2#results"); assert.equal(await go("old-1"), null); assert.equal(await go("new-2", "new-2"), null);
 });
