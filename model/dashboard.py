@@ -478,6 +478,9 @@ def build_card(con, g: dict, snap: dict | None, downgrade: bool, results: dict) 
         card["football_inputs"] = (proj.get("adjustments") or {}).get("football_research")
         card["football_venue"] = {"name": gj.get("venue_name"), "indoor": gj.get("venue_indoor"), "neutral": gj.get("neutral_site")}
 
+    if sport == "nba":
+        card["nba_inputs"] = (proj.get("adjustments") or {}).get("nba_research")
+
     sp = [ln.get("spread_home") for ln in lines_raw if ln.get("spread_home") is not None]
     so = [ln.get("open_spread_home") for ln in lines_raw if ln.get("open_spread_home") is not None]
     tt = [ln.get("total") for ln in lines_raw if ln.get("total") is not None]

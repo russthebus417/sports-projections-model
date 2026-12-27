@@ -30,6 +30,9 @@ def norm_name(name) -> str:
 class TeamHistory:
     net: list = field(default_factory=list)        # net rating per game, home court removed
     minutes: list = field(default_factory=list)    # {player_id: minutes} per game
+    pace: list = field(default_factory=list)       # estimated possessions, including overtime
+    ortg: list = field(default_factory=list)       # own points/100 possessions
+    drtg: list = field(default_factory=list)       # opponent points/100 possessions
 
 
 def build_history(team_logs: pd.DataFrame, player_logs: pd.DataFrame, before: str) -> tuple[dict[str, TeamHistory], dict[str, dict[str, int]]]:
@@ -56,6 +59,9 @@ def build_history(team_logs: pd.DataFrame, player_logs: pd.DataFrame, before: st
             h = hist.setdefault(x["team"], TeamHistory())
             h.net.append(100.0 * (float(x["pts"]) - float(y["pts"])) / pace - (0.0 if x["home"] == y["home"] else 2.0 if x["home"] else -2.0))   # no edge at neutral sites
             h.minutes.append(mins.get((int(x["game_id"]), x["team"]), {}))
+            h.pace.append(float(pace))
+            h.ortg.append(100.0 * float(x["pts"]) / pace)
+            h.drtg.append(100.0 * float(y["pts"]) / pace)
     return hist, names
 
 

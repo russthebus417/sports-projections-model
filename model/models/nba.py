@@ -26,7 +26,7 @@ import config
 from data import advanced, espn
 from data.quality import DataProvenance
 from data.types import Game
-from models import nba_lineup
+from models import nba_lineup, nba_context
 from models.adjustments import injury_miss_prob
 from models.base import GameContext, Projection, ProjectionEngine
 from models.distributions import (
@@ -116,7 +116,7 @@ class NBAEngine(ProjectionEngine):
             imp = imp[imp["as_of"].astype(str) <= before].sort_values("as_of").groupby("player_id").last()
             hist, names = nba_lineup.build_history(teams, players, before)
             self._lineup_data = {"hist": hist, "names": names, "rating": {int(p): float(v) for p, v in imp["current_impact"].items()},
-                                 "latest": max(players["game_date"].astype(str).str[:10])}
+                                 "latest": max(players["game_date"].astype(str).str[:10]), "before": before}
         return self._lineup_data
 
     def _lineup_view(self, abbr: str, inj_list: list[dict], before: str) -> tuple[dict, list[dict], list[str]]:
@@ -246,11 +246,13 @@ class NBAEngine(ProjectionEngine):
                 a_ab = config.norm_nba(g.away.abbr)
                 by_team.setdefault(h_ab, []).append({
                     "date": gd, "opp": a_ab, "home": True, "done": done,
+                    "start_utc": g.start_utc.isoformat() if g.start_utc else None, "venue_team": h_ab, "neutral": g.neutral_site,
                     "margin": (g.home.score - g.away.score) if done else None,
                     "total": (g.home.score + g.away.score) if done else None,
                 })
                 by_team.setdefault(a_ab, []).append({
                     "date": gd, "opp": h_ab, "home": False, "done": done,
+                    "start_utc": g.start_utc.isoformat() if g.start_utc else None, "venue_team": h_ab, "neutral": g.neutral_site,
                     "margin": (g.away.score - g.home.score) if done else None,
                     "total": (g.home.score + g.away.score) if done else None,
                 })
@@ -467,6 +469,8 @@ class NBAEngine(ProjectionEngine):
         # Player-aware injuries
         h_inj, h_notes, h_det = self._injury_delta(game.home.abbr, ctx.injuries.get(game.home.abbr, []), ref_dt, ctx)
         a_inj, a_notes, a_det = self._injury_delta(game.away.abbr, ctx.injuries.get(game.away.abbr, []), ref_dt, ctx)
+        research_old_injury_total = -0.4 * (h_inj + a_inj)
+        rotation_research = None
         # Missing a star hurts team margin by full impact; ~70% on offense, ~30% on defense (opponent scores more)
         h_pts -= 0.70 * h_inj
         a_pts += 0.30 * h_inj
@@ -487,6 +491,24 @@ class NBAEngine(ProjectionEngine):
         except Exception as e:  # the older method still gives a usable number, but say so
             print(f"WARNING: lineup model unavailable for {game.label}: {e!r}")
             ctx.data_quality.mark_fallback("nba_lineup_unavailable", 0.90)
+
+        # Shadow research must not affect production even if inputs are unavailable.
+        try:
+            if method == "lineup" and self._lineup_data.get("before") == gdate.isoformat():
+                rh = nba_context.rotation_context(self._lineup_data["hist"][h_ab], hv["minutes"])
+                ra = nba_context.rotation_context(self._lineup_data["hist"][a_ab], av["minutes"])
+                if rh and ra:
+                    rotation_research = {"home": rh, "away": ra}
+        except Exception as e:
+            print(f"NBA rotation research skipped: {type(e).__name__}")
+        travel_research = None
+        try:
+            th = nba_context.travel_context(recent.get(h_ab, []), h_ab, ref_dt, game.neutral_site)
+            ta = nba_context.travel_context(recent.get(a_ab, []), h_ab, ref_dt, game.neutral_site)
+            if th and ta:
+                travel_research = {"home": th, "away": ta}
+        except Exception as e:
+            print(f"NBA travel research skipped: {type(e).__name__}")
 
         m_pmf = nba_margin_pmf(proj_margin)
         w, _, _ = settle_moneyline(m_pmf, "nba")
@@ -512,6 +534,8 @@ class NBAEngine(ProjectionEngine):
             confidence=conf,
             adjustments={
                 "method": method,
+                "nba_research": {"rotation": rotation_research, "travel": travel_research, "baseline_pace": game_pace,
+                                 "baseline_injury_total": research_old_injury_total, "points_per_possession": (h_ortg_exp + a_ortg_exp)/100},
                 "home_injury_details": h_det, "away_injury_details": a_det,   # both methods price these players
                 "net_rtg": {
                     game.home.abbr: round(hr["net"], 2),

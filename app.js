@@ -1106,6 +1106,22 @@
     });
     return '<section class="card"><h2>Football challenger results</h2><p class="section-note">Same first saved pregame forecast and same games for each comparison. Lower average miss is better.</p>'+(rows.length?'<div class="table-scroll"><table class="data"><thead><tr><th>Test</th><th>Graded / pending</th><th>Russdex</th><th>Test</th><th>Books</th></tr></thead><tbody>'+rows.map(function(x){var r=x[3];return '<tr><th scope="row">'+esc(sportLabel(x[0])+" · "+footballResearchName(x[1]))+'<small>'+ (x[2]==="margin"?"Spread":"Total")+' · '+r.active+' changed</small></th><td>'+r.graded+' / '+r.pending+'</td><td>'+fixed(r.baseline,2)+'</td><td>'+fixed(r.challenger,2)+'</td><td>'+fixed(r.market,2)+'</td></tr>';}).join("")+'</tbody></table></div>':'<p class="muted small">Waiting for eligible pregame forecasts.</p>')+'<p class="muted small">Research only. No automatic promotion; a small sample is not proof.</p></section>';
   }
+  function nbaResearchName(k) { return {pace:"Lineup pace",scoring:"Lineup scoring",travel:"Travel fatigue",combined:"Combined"}[k] || k; }
+  function nbaChallengerBlock(g) {
+    var f=g.nba_challenger;if(!f)return "";
+    var rows=[],r=f.rotation||{},tr=f.travel||{};
+    Object.keys(f.variants||{}).forEach(function(k){Object.keys(f.variants[k]||{}).forEach(function(m){var x=f.variants[k][m];if(num(x.baseline)&&num(x.challenger))rows.push([k,m,x]);});});
+    function value(m,v){return m==="margin"?favLine(g,-v):fixed(v,1);}
+    function distance(side,x){return x&&num(x.miles)?esc(side.abbr)+" "+fixed(x.miles,0)+" mi · "+fixed(x.hours_between_starts,0)+"h between games":esc(side.abbr)+" unavailable";}
+    var schedule=tr.away&&tr.home?'<p class="muted small">'+distance(g.away,tr.away)+' / '+distance(g.home,tr.home)+'. Approximate distance between home markets, not an actual itinerary.</p>':'<p class="muted small">Travel sequence not verified.</p>';
+    var rotation=r.away&&r.home?'<p class="muted small">Rotation comparison: '+esc(g.away.abbr)+" "+fixed(r.away.effective_games,1)+" · "+esc(g.home.abbr)+" "+fixed(r.home.effective_games,1)+" effective historical games.</p>":'<p class="muted small">Comparable lineup history unavailable.</p>';
+    return '<section class="card"><h3>NBA research</h3>'+rotation+schedule+(rows.length?'<div class="table-scroll"><table class="data"><thead><tr><th>Test</th><th>Our model</th><th>Challenger</th></tr></thead><tbody>'+rows.map(function(x){return '<tr><th scope="row">'+esc(nbaResearchName(x[0]))+'<small>'+(x[1]==="margin"?"Spread":"Total")+'</small></th><td>'+esc(value(x[1],x[2].baseline))+'</td><td>'+esc(value(x[1],x[2].challenger))+'</td></tr>';}).join("")+'</tbody></table></div>':'<p class="muted small">No eligible challenger forecast yet.</p>')+'<p class="muted small">Research only. Does not change posted projections or plays.</p></section>';
+  }
+  function nbaChallengerResults(sport) {
+    var f=state.data.nba_challenger_results;if(!f||["all","nba"].indexOf(sport)<0)return "";
+    var rows=[];Object.keys(f.variants||{}).forEach(function(k){Object.keys(f.variants[k]).forEach(function(m){rows.push([k,m,f.variants[k][m]]);});});
+    return '<section class="card"><h2>NBA challenger results</h2><p class="section-note">Each challenger is compared with our first saved pregame forecast and the market on the same games. Lower error is better.</p>'+(rows.length?'<div class="table-scroll"><table class="data"><thead><tr><th>Test</th><th>Graded / pending</th><th>Model</th><th>Test</th><th>Books</th></tr></thead><tbody>'+rows.map(function(x){var r=x[2];return '<tr><th scope="row">'+esc(nbaResearchName(x[0]))+'<small>'+(x[1]==="margin"?"Spread":"Total")+' · '+r.active+' changed</small></th><td>'+r.graded+' / '+r.pending+'</td><td>'+fixed(r.baseline,2)+'</td><td>'+fixed(r.challenger,2)+'</td><td>'+fixed(r.market,2)+'</td></tr>';}).join("")+'</tbody></table></div>':'<p class="muted small">Waiting for first eligible games.</p>')+'<p class="muted small">No automatic promotion. Small samples can mislead.</p></section>';
+  }
   function gameDetail(g, ended, live) {
     var id = gameKey(g), done = ended && propDone(g), all = propsFor(g), past = !!g.past, tabs = [["main", ended ? "Result" : live ? "Now" : "Forecast"]];
     if (all || done) tabs.push(["players", "Players"]);
@@ -1114,7 +1130,7 @@
     if (cur === "main") {
       var picks = ended || live ? [] : allSignals().filter(function (s) { return gameKey(s) === id && verdict(s).level === "pick"; });
       var mine = ended || live ? [] : plays("all").filter(function (p) { return p.g === g; });
-      html = (ended || live ? "" : forecastComparison(g,false) + footballChallengerBlock(g)) + (mine.length ? "<h3>" + (mine.length === 1 ? "Play" : mine.length + " plays") + '</h3><div class="slips">' + strongest(mine).map(function (p) { return slip(p, "game"); }).join("") + "</div><h3>Odds</h3>" : "") + (ended ? finalBlock(g) : live && g.now ? nowBlock(g) : oddsGrid(g)) + (picks.length ? '<p class="card-verdict yes">Edge: ' + picks.map(function (s) { return esc(pickName(s)) + " " + american(s.price); }).join(", ") + "</p>" : "") +
+      html = (ended || live ? "" : forecastComparison(g,false) + footballChallengerBlock(g) + nbaChallengerBlock(g)) + (mine.length ? "<h3>" + (mine.length === 1 ? "Play" : mine.length + " plays") + '</h3><div class="slips">' + strongest(mine).map(function (p) { return slip(p, "game"); }).join("") + "</div><h3>Odds</h3>" : "") + (ended ? finalBlock(g) : live && g.now ? nowBlock(g) : oddsGrid(g)) + (picks.length ? '<p class="card-verdict yes">Edge: ' + picks.map(function (s) { return esc(pickName(s)) + " " + american(s.price); }).join(", ") + "</p>" : "") +
         (ended || live || quality === "good" ? "" : '<p class="card-verdict warn-text">Incomplete data: ' + esc(dqText(g) || "some inputs are missing") + ".</p>") + (ended || live ? "" : projectionExplanation(g) + (COLLEGE[g.sport] && !Array.isArray(g.injury_report) ? "" : injuryLine(g))) + (ended || live ? donePlays(g) : "") + (ended ? "" : safely("Worth knowing", function () { return notesBlock(g); })) + (ended || live ? "" : keyBlock(g, all));
     } else if (cur === "players") html = done ? propResultsBlock(g) : propsBlock(g);
     else if (cur === "books") html = '<div class="market-cards">' + marketCards(g) + "</div>";
@@ -2755,6 +2771,7 @@
     html += safely("Weight experiment", function () { return weightStudyBlock(sport); });
     html += safely("Russdex version accuracy", function () { return modelVersionBlock(sport); });
     html += safely("Football challenger results", function () { return footballChallengerResults(sport); });
+    html += safely("NBA challenger results", function () { return nbaChallengerResults(sport); });
     if (COLLEGE[sport]) html += collegeRosterResults(sport);
     if (list.length) {
       html += '<h2>Picking every game</h2><section class="card"><p class="section-note">How our number did on every game from the last ' + (sport === "ncaab" ? "5 days" : "10 days" + (sport === "all" ? " (5 for college basketball)" : "")) + ', including all the ones we wouldn\'t call a play.</p><div class="table-scroll"><table class="data"><thead><tr><th></th><th>Spread</th><th>Total</th><th>Winner</th></tr></thead><tbody>' + (sport === "all" ? SPORTS : [sport]).map(function (s) {
