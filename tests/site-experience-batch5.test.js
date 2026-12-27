@@ -229,5 +229,5 @@ test("Schedule-only times are read as Eastern time across New Year and daylight 
 });
 
 test("Batch 5 uses its own cache key", () => {
-  for (const text of [indexHtml, manifestJson]) assert.match(text, /\?v=site-ux-5/);
+  for (const text of [indexHtml, manifestJson]) assert.match(text, /\?v=site-ux-6/);
 });
