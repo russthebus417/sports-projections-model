@@ -537,7 +537,7 @@ def rate_fighter(fighter: dict) -> tuple[float, list[str], dict[str, float]]:
     return round(score, 4), notes, part
 
 
-def explain(away: dict, home: dict, p_home: float) -> dict | None:
+def explain(away: dict, home: dict, p_home: float, rounds: tuple[float, list, float] | None = None) -> dict | None:
     """What moves our win chance off 50-50, in percentage points toward the home-listed fighter. Adds up to p_home."""
     try:
         a, h = rate_fighter(away)[2], rate_fighter(home)[2]; gap = {k: h.get(k, 0.0) - a.get(k, 0.0) for k in {**a, **h}}; ra, rh = away.get("reach_in"), home.get("reach_in")
@@ -550,6 +550,12 @@ def explain(away: dict, home: dict, p_home: float) -> dict | None:
                  "submissions": pair("submissionAvg", "{:.1f} submission tries per 15 minutes"), "age": pair("age", "is {}", False), "reach": pair("reach_in", "{:.0f}-inch reach", False),
                  "experience": how.said(*(f"{f['name']} {sum(parse_record(f.get('record')))} fights" for f in (away, home)))}
         out = how.finish(pieces, round(100 * p_home - 50, 2), {k: v for k, v in notes.items() if v and k in keys})
+        if rounds:
+            out["total"] = how.finish_total(*rounds); pace, ko = pair("strikeLPM", "{:.1f} strikes landed a minute"), []
+            for f in (away, home):
+                st = f.get("stats") or {}; share = (st.get("koPercentage") or 0) + (st.get("tkoPercentage") or 0)
+                if share: ko.append(f"{f['name']} {share:.0f}% of wins by knockout")
+            out["notes"].update({k: v for k, v in (("strikepace", pace), ("knockouts", how.said(*ko))) if v})
         return {"kind": "win", **out}
     except Exception as e:      # an extra, never a reason to lose the bout
         print(f"WARNING: no UFC breakdown: {e!r}"); return None
@@ -572,11 +578,12 @@ def project_bout(away: dict, home: dict, weight_class: str, scheduled_rounds: in
     # Round total projection
     base3 = WEIGHT_CLASS_ROUNDS_3.get(str(weight_class or "").lower(), 2.35)
     base = base3 * (1.55 if scheduled_rounds >= 5 else 1.0)
+    start, moved = base, []
     # Adjust slightly for combined striking pace and KO/TKO rates if available
     pace_vals = [f.get("stats", {}).get("strikeLPM") for f in (away, home) if finite((f.get("stats") or {}).get("strikeLPM"))]
     if pace_vals:
         avg_pace = sum(pace_vals) / len(pace_vals)
-        base -= max(-0.22, min(0.28, (avg_pace - 4.0) * 0.08))
+        moved.append(("strikepace", -max(-0.22, min(0.28, (avg_pace - 4.0) * 0.08)))); base += moved[-1][1]
     ko_vals = [
         ((f.get("stats") or {}).get("koPercentage") or 0) + ((f.get("stats") or {}).get("tkoPercentage") or 0)
         for f in (away, home)
@@ -584,7 +591,7 @@ def project_bout(away: dict, home: dict, weight_class: str, scheduled_rounds: in
     ]
     if ko_vals:
         avg_ko = sum(ko_vals) / len(ko_vals)
-        base -= max(-0.20, min(0.25, (avg_ko - 35.0) * 0.005))
+        moved.append(("knockouts", -max(-0.20, min(0.25, (avg_ko - 35.0) * 0.005)))); base += moved[-1][1]
 
     proj_rounds = round(max(1.15, min(float(scheduled_rounds) - 0.10, base)), 2)
     round_sd = 1.25 if scheduled_rounds >= 5 else 0.90
@@ -609,7 +616,7 @@ def project_bout(away: dict, home: dict, weight_class: str, scheduled_rounds: in
         "rating_home": rh,
         "rating_away": ra,
         "drivers": drivers,
-        "how": explain(away, home, p_home),
+        "how": explain(away, home, p_home, (start, moved, proj_rounds)),
     }
 
 

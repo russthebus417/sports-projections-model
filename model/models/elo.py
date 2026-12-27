@@ -125,7 +125,8 @@ class EloRatingEngine:
         if self.sport == "nhl":
             # Split total into regulation team rates consistent with elo_margin
             # Regulation total is ~0.35 goals less than final (OT/SO + EN adds ~0.35)
-            reg_tot = max(3.6, min(8.2, proj_total - 0.35))
+            reg_tot = max(3.6, min(8.2, proj_total - 0.35)); usual = 0.5 * (2 * base_lg - 0.35)
+            total_parts["start"] = nhl_game_distribution(usual, usual)["mean_total"]
             mu_h = max(1.1, min(4.8, 0.5 * (reg_tot + elo_margin)))
             mu_a = max(1.1, min(4.8, 0.5 * (reg_tot - elo_margin)))
             dist = nhl_game_distribution(mu_h, mu_a)
@@ -145,7 +146,8 @@ class EloRatingEngine:
 
         if self.sport == "mlb":
             # Extra innings adds ~0.18 runs to total on average
-            reg_tot = max(5.5, min(14.5, proj_total - 0.18))
+            reg_tot = max(5.5, min(14.5, proj_total - 0.18)); usual = 0.5 * (2 * base_lg - 0.18)
+            total_parts["start"] = mlb_game_distribution(usual, usual)["mean_total"]
             mu_h = max(1.6, min(8.0, 0.5 * (reg_tot + elo_margin)))
             mu_a = max(1.6, min(8.0, 0.5 * (reg_tot - elo_margin)))
             dist = mlb_game_distribution(mu_h, mu_a)

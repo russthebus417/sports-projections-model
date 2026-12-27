@@ -386,8 +386,9 @@ class NFLEngine(ProjectionEngine):
                 for s, sign, side, nf in (("home", 1, game.home, h_nf), ("away", -1, game.away, a_nf)):
                     worth = {k: sum(x["applied_pts"] for x in hurt[nf] if (x["position"] in DEF_POS) == (k == "hurtdef")) for k in ("hurtoff", "hurtdef")}; scale = other[nf] / sum(worth.values()) if sum(worth.values()) else 0.0
                     pieces += [(f"team_{s}", sign * (rt.team[nf] - mid)), (f"qb_{s}", sign * value[nf])] + [(f"{k}_{s}", -sign * v * scale) for k, v in worth.items()]
+                    recent = {t: rt.recent(t) for t in (h_nf, a_nf)}; step = lambda t: "" if recent[t] is None or abs(value[t] - recent[t]) < 1 else f"a step {'up' if value[t] > recent[t] else 'down'} from who has been starting"
                     name = "".join(how_names(full.get(who[side.abbr]))); w = value[nf]
-                    notes.update({f"team_{s}": how.said("results with the quarterback taken out", how.place(strength, nf)), f"qb_{s}": how.said(f"{name + ', ' if name else ''}{abs(w):.1f} points a game {'better' if w >= 0 else 'worse'} than an average passer"),
+                    notes.update({f"team_{s}": how.said("results with the quarterback taken out", how.place(strength, nf)), f"qb_{s}": how.said(f"{name + ', ' if name else ''}{abs(w):.1f} points a game {'better' if w >= 0 else 'worse'} than an average passer", step(nf)),
                                   f"hurtoff_{s}": how.said(*how.names(hurt[nf], only=OFF_POS)), f"hurtdef_{s}": how.said(*how.names(hurt[nf], only=DEF_POS))})
                 parts.update(pieces=pieces, notes=notes, results="team")
             except Exception as e:

@@ -283,7 +283,7 @@ def explain(sport: str, g: dict, r, skip: set[str], audit: dict, pm: float, pt: 
             who = [x["player"] for x in mine] + [n + " (sat last game)" for n in sat(r, g[s], skip)]
             notes.update({f"attack_{s}": how.said(f"about {r.me + r.O[t]:.0f} points per 100 possessions" if full and t in r.O else "points scored, adjusted for schedule", how.place(off, t)), f"defense_{s}": how.said(f"allows about {r.me - r.D[t]:.0f} per 100 possessions" if full and t in r.D else "points allowed, adjusted for schedule", how.place(dfn, t)),
                           f"missing_{s}": how.said(*who[:4]), f"tired_{s}": how.said("played yesterday")})
-            if full and t in r.P: notes[f"pace_{s}"] = how.said(f"{r.mp + 2 * r.P[t]:.0f} possessions a game", how.place({x: r.P[x] for x in teams}, t) + " fastest")
+            if full and t in r.P: notes[f"pace_{s}"] = how.said(f"{r.mp + 2 * r.P[t]:.0f} possessions a game", "pace " + how.place({x: r.P[x] for x in teams}, t))
         return {**how.finish(margin, round(pm, 2), {k: v for k, v in notes.items() if v}), "total": how.finish_total(start, total, round(pt, 2))}
     except Exception as e:      # an extra, never a reason to lose the card
         print(f"WARNING: no {sport} breakdown: {e!r}"); return None
