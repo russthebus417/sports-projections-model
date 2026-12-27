@@ -96,7 +96,7 @@ const finished = (h, a) => game({start_utc: new Date(Date.now() - 4 * HOUR).toIS
   const st = {graded: 3, w: 2, l: 1, p: 0, units: .9, roi: .3, beat_close: 2, close_n: 3};
   const led = {started_at: new Date().toISOString(), open: 2, all: st, by_sport: {nfl: st}, latest: [{sport: "nfl", matchup: "GB @ CHI", market: "spread", side: "CHI", line: -3.5, price: 105, book: "Book2", status: "W", score: "<b>X"}]};
   const rec = await launch(snap([game()], [], {price_watch: led}), {}, "#perf");
-  assert.match(rec.html(), /Better prices<\/td><td>2-1<\/td><td class="up">\+30\.0%/); assert.match(rec.html(), /3 graded so far\. It takes several hundred/); assert.match(rec.html(), /&lt;b&gt;X/);
+  assert.match(rec.html(), /Better prices<\/td><td>2-1<\/td><td class="up">\+30\.0%/); assert.match(rec.html(), /3 official plays graded so far\. It takes several hundred/); assert.match(rec.html(), /&lt;b&gt;X/);
   assert.match((await launch(snap([game()], []), {}, "#perf")).html(), /Better prices<\/td><td>0-0/);
 
   // Calculator answers in plain words, and its stake respects the 1% limit.

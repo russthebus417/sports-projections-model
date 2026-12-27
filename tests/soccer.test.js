@@ -165,7 +165,7 @@ test("Soccer Deep Dive renders 3-way Model vs Books table and club form comparis
   const m = sampleSoccerMatch(false, "EPL", "700101");
   t.state.data = { meta: { sports: ["soccer"] }, slate: [m], recent: [] };
   const tab = (k) => { t.state.gameTab["soccer:700101"] = k; return t.gameDetail(m, false, false); }, html = tab("main") + tab("stats"); t.state.gameTab = {};
-  assert.ok(html.includes("Win, draw or win"));
+  assert.ok(html.includes("Win, draw or loss"));
   assert.ok(html.includes("Projected goals"));
   assert.ok(html.includes("Season so far"));
   assert.ok(html.includes("DraftKings"));
