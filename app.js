@@ -747,12 +747,12 @@
   }
   // The pieces of our line (model/how.py), in points for the home team. They add up to it exactly.
   var HOW = {
-    team: ["Results this season", "Who they beat, who they lost to and by how much. Recent games count more."], chances: ["Chances and goals", "How many good chances each side creates and allows, and how many goals follow."], talent: ["Players", "How good each regular rotation is, beyond what the results show."],
+    team: ["Results this season", "Who they beat, who they lost to and by how much. Recent games count more."], attack_away: ["attack", "Chances made, against an average club."], attack_home: ["attack", "Chances made, against an average club."], defense_away: ["defense", "Chances allowed, against an average club."], defense_home: ["defense", "Chances allowed, against an average club."], goals: ["Finishing and saves", "Goals scored and allowed, against what the chances were worth."], chances: ["Chances and goals", "How many good chances each side creates and allows, and how many goals follow."], talent: ["Players", "How good each regular rotation is, beyond what the results show."],
     missing: ["Injuries", "Players listed out or questionable."], qb: ["Quarterbacks", "How each has played, runs included. New starters count for more."], shots: ["Shot quality", "Scoring chances made and allowed at even strength."],
     special: ["Special teams", "Power play and penalty kill."], finishing: ["Finishing", "Scoring more or less than their chances say they should."], goalie: ["Goalies", "Goals saved above expected."],
     home: ["Home field", "Playing at home."], rest: ["Rest", "Days off and back-to-backs."], other: ["Everything else", "Rounding, and the chance of overtime or a clipped score."]
   };
-  function howName(g, k) { return k !== "home" ? HOW[k][0] : /^(nba|ncaab)$/.test(g.sport) ? "Home court" : g.sport === "nhl" ? "Home ice" : HOW[k][0]; }
+  function howName(g, k) { var s = /^(attack|defense)_(home|away)$/.exec(k); if (s) return nick(g.sport, g[s[2]]) + " " + s[1]; return k !== "home" ? HOW[k][0] : /^(nba|ncaab)$/.test(g.sport) ? "Home court" : g.sport === "nhl" ? "Home ice" : HOW[k][0]; }
   function lowScoring(g) { return g.sport === "nhl" || g.sport === "soccer"; }
   function howParts(g) {
     var x = g.how, n = numbers(g); if (!x || !Array.isArray(x.pieces) || !num(n.margin) || Math.abs(x.margin_home - n.margin) > 0.011) return [];     // never explain a number we aren't showing
@@ -760,7 +760,8 @@
     return x.pieces.filter(function (p) { return Array.isArray(p) && HOW[p[0]] && num(p[1]); }).map(function (p) { return { k: p[0], v: p[1], team: p[1] >= 0 ? g.home : g.away, small: Math.abs(p[1]) < small }; });
   }
   function howNote(g, k) {
-    var x = ((g.how || {}).notes || {})[k] || {}, h = (x.home || []).join(", "), a = (x.away || []).join(", ");
+    var x = ((g.how || {}).notes || {})[k] || {}; if (x.text) return x.text;
+    var h = (x.home || []).join(", "), a = (x.away || []).join(", ");
     if (k === "qb" || k === "goalie") return h && a ? a + " against " + h + "." : "";
     if (k === "missing" || k === "rest") return [[g.away, a], [g.home, h]].filter(function (y) { return y[1]; }).map(function (y) { return y[0].abbr + ": " + y[1] + "."; }).join(" ");
     if (k === "team" && g.away.record && g.home.record) return g.away.abbr + " are " + g.away.record + ", " + g.home.abbr + " are " + g.home.record + ".";

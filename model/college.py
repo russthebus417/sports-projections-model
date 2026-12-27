@@ -290,11 +290,14 @@ def build(sport: str, g: dict, lines: list[MarketLine], odds_id, r: ratings.Coll
     extra = r.pieces(g["home"]["id"], g["away"]["id"], g["neutral"], skip) if hasattr(r, "pieces") else {"home": 0.0 if g["neutral"] else r.set["home"], "rest": 0.0, "missing": 0.0}
     why = how.finish([("team", pm - delta - sum(extra.values())), ("home", extra["home"]), ("rest", extra["rest"]), ("missing", delta + extra["missing"])], round(pm, 2),
                      {"missing": {s: ([x["player"] for x in audit["players"] if x["status"] == "estimated" and x.get("team") == g[s]["abbr"]] + [n + " (sat last game)" for n in sat(r, g[s], skip)])[:3] for s in ("home", "away")}, "rest": {s: ["played yesterday"] if g[s]["id"] in getattr(r, "tired", ()) else [] for s in ("home", "away")}})
+    faced = versus(sport, g, r)
+    if faced and faced["away"]:      # each side's own offense and defense, from the two halves of the matchup
+        why["notes"]["team"] = {"text": " ".join(f"{g[s]['abbr']}: offense #{faced[s][0][1]}, defense #{faced[o][0][2]}." for s, o in (("away", "home"), ("home", "away"))) + f" Out of {faced['of']}."}
     limits = [x for x in audit["limitations"] if sport == "ncaaf" and g["note"] or x != "no verified player availability report"]      # normal for college, and said in the notes
     return {"sport": sport, "event_id": g["id"], "odds_id": odds_id, "model_version": getattr(r, "version", VERSIONS[sport]), "total_probability_order": "over_under", "football_venue": g.get("football_venue") if sport == "ncaaf" else None, "away": side(g["away"]), "home": side(g["home"]), "neutral": g["neutral"], "note": g["note"],
             "start_time_et": dashboard._fmt_start(g["start"].isoformat()), "start_utc": g["start"].isoformat(), "status": g["status"], "result": None,
             "data_quality_badge": "missing_odds" if not lines else "degraded" if few or limits else "good", "data_quality_reasons": ([f"only a few games to judge {' and '.join(few)} by"] if few else []) + limits,
-            "top_tier": "none", "markets": ms, "alerts": [], "suspects": [], "scenarios": [], "context_chips": [], "drivers": drivers(sport, g, r, missing, audit), "how": why, "matchup": versus(sport, g, r), "injury_report": missing, "availability_adjustment": audit,
+            "top_tier": "none", "markets": ms, "alerts": [], "suspects": [], "scenarios": [], "context_chips": [], "drivers": drivers(sport, g, r, missing, audit), "how": why, "matchup": faced, "injury_report": missing, "availability_adjustment": audit,
             "uncertainty": {"source": "sigma_prior", "margin_home": quantiles(pm, sd[0]), "total": quantiles(pt, sd[1]), "home_win_prob_ci80": None},
             "movement": {"spread_open": med("open_spread_home"), "spread_now": by["spread"]["line"], "total_open": med("open_total"), "total_now": by["total"]["line"]},
             "snapshot_captured_at": stamp, "model_weight": {"moneyline": 0, "spread": 0, "total": 0}, "line_history": history,

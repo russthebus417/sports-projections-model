@@ -279,6 +279,8 @@ test("a game page has no test tables or model jargon", () => {
 
 test("soccer shows how we got our number in goals", () => {
   const { t } = loadApp(), g = { sport: "soccer", home: { abbr: "MAN" }, away: { abbr: "NFO" }, proj: { margin_home: 0.53 }, markets: [{ market: "spread", consensus: { line: -0.5 } }], how: { margin_home: 0.53, pieces: [["home", 0.41], ["chances", 0.12]], notes: {} } };
+  const deep = t.howBlock({ ...g, away: { abbr: "NFO", name: "Nottingham Forest", short_name: "Forest" }, how: { margin_home: 0.53, pieces: [["attack_away", 0.3], ["home", 0.23]], notes: { attack_away: { text: "Makes 1.62 expected goals a match, #8 of 20." } } } });
+  assert.match(deep, /Forest attack<\/b><small>Makes 1\.62 expected goals a match, #8 of 20\./);
   const html = t.howBlock(g); assert.match(html, /how many goals/); assert.match(html, /Chances and goals/); assert.match(html, /MAN by 0\.53/); assert.match(html, /MAN by 0\.5</);
 });
 

@@ -647,7 +647,7 @@ def project_match(away: dict, home: dict, league: dict, rated: dict | None = Non
         "away_win_prob": r_away,
         "grid": grid,
         "drivers": drivers,
-        "how": how.finish([("chances", exp_margin - rated["home_edge"]), ("home", rated["home_edge"])], exp_margin) if rated else None,
+        "how": how.finish(list((rated.get("reasons") or {"chances": exp_margin - rated["home_edge"], "home": rated["home_edge"]}).items()), exp_margin) if rated else None,
     }
 
 
@@ -931,6 +931,17 @@ def build_markets(quotes: list[dict], away_abbr: str, home_abbr: str, proj: dict
     return markets
 
 
+def goal_notes(versus: dict) -> dict:
+    """The season numbers behind each piece of our margin."""
+    m = {r[0]: r[1:] for r in versus.get("more") or []}; of = versus["of"]; out = {}
+    for side, i in (("away", 0), ("home", 2)):
+        for key, stat, text in (("attack", "Expected goals a match", "Makes {} expected goals a match"), ("defense", "Expected goals allowed", "Allows {} expected goals a match")):
+            if stat in m: out[f"{key}_{side}"] = {"text": f"{text.format(m[stat][i])}, #{m[stat][i + 1]} of {of}."}
+    if all(k in m for k in ("Goals a match", "Goals allowed")):
+        out["goals"] = {"text": "Goals scored and allowed, against what the chances were worth."}
+    return out
+
+
 def build_card(match: dict, quotes: list[dict], now: datetime, ratings: soccer_xg.Ratings | None = None) -> dict:
     """Build a dashboard-compatible Soccer fixture card."""
     league = LEAGUE_BY_SLUG[match["league"]]
@@ -946,6 +957,8 @@ def build_card(match: dict, quotes: list[dict], now: datetime, ratings: soccer_x
         print(f"WARNING: no soccer matchup for {away['name']} at {home['name']}: {e!r}")
         versus = None
     proj = project_match(away, home, league, rated)
+    if proj["how"] and versus:
+        proj["how"]["notes"] = goal_notes(versus)
     mkts = build_markets(quotes, away["abbr"], home["abbr"], proj)
     has_odds = any(bool(m.get("books")) for m in mkts)
     dq = "good" if has_odds else "missing_odds"

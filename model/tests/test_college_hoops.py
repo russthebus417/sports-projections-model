@@ -55,7 +55,7 @@ class HoopsTest(unittest.TestCase):
         g = {"id": "9", "start": now + timedelta(hours=5), "home": side("1"), "away": side("2"), "neutral": False, "note": "", "status": "STATUS_SCHEDULED", "final": False, "detail": ""}
         r = K.HoopsRating(self.full, "2027-01-20", out={"1": [("a", "Al Ace", 6.0)]}); r.version = "college_hoops_v1"
         c = C.build("ncaab", g, [], None, r, None, now); self.assertEqual(c["model_version"], "college_hoops_v1"); self.assertAlmostEqual(sum(v for _, v in c["how"]["pieces"]), c["proj"]["margin_home"], 2)
-        self.assertIn(["missing", round(-6 * K.MARGIN[6], 2)], c["how"]["pieces"]); self.assertEqual(c["how"]["notes"]["missing"]["home"], ["Al Ace (sat last game)"]); self.assertTrue(any("Al Ace sat out Team 1's last game" in d for d in c["drivers"]))
+        self.assertIn(["missing", round(-6 * K.MARGIN[6], 2)], c["how"]["pieces"]); self.assertEqual(c["how"]["notes"]["missing"]["home"], ["Al Ace (sat last game)"]); self.assertNotIn("team", c["how"]["notes"]); self.assertTrue(any("Al Ace sat out Team 1's last game" in d for d in c["drivers"]))
         self.assertEqual(C.known_out("ncaab", g, r, [{"team": "T1", "player": "Al Ace", "status": "Out"}]), {"a"})
 
     def test_early_college_totals_are_recorded_not_played(self):

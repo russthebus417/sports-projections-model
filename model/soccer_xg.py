@@ -34,7 +34,7 @@ def fit(h, a, yh, ya, w, n, ridge, prior_home=.2):
     for _ in range(6):
         mu = np.exp(np.clip(X @ x, -3, 2)); x = x + np.linalg.solve((X * (W * mu)[:, None]).T @ X + np.diag(pen), X.T @ (W * (y - mu)) - pen * (x - x0))
     f = lambda p, q, home=1.: (np.exp(x[-2] + home * x[-1] + x[p] - x[n + q]), np.exp(x[-2] + x[q] - x[n + p]))
-    f.attack, f.defence = x[:n], x[n:2 * n]; return f
+    f.attack, f.defence, f.level, f.home = x[:n], x[n:2 * n], float(x[-2]), float(x[-1]); return f
 
 
 def team_xg(match, payload):
@@ -121,12 +121,29 @@ class Ratings:
             else:
                 ix = {t: i for i, t in enumerate(sorted({m[1] for m in rows} | {m[2] for m in rows}))}; h, a = (np.array([ix[m[k]] for m in rows]) for k in (1, 2)); y = [np.array([m[g] if m[x] is None else MIX * m[x] + (1 - MIX) * m[g] for m in rows], float) for g, x in ((3, 5), (4, 6))]
                 age = np.array([(self.today - date.fromisoformat(m[0])).days for m in rows]); recent = [m for m in rows if (self.today - date.fromisoformat(m[0])).days <= 200]; played = {t: sum(t in (m[1], m[2]) for m in recent) for t in ix}
-                self.fits[code] = (fit(h, a, *y, .5 ** (age / HALF), len(ix), RIDGE), ix, played)
+                w = .5 ** (age / HALF); f = fit(h, a, *y, w, len(ix), RIDGE)
+                f.chances = fit(h, a, *(np.array([m[g] if m[x] is None else m[x] for m in rows], float) for g, x in ((3, 5), (4, 6))), w, len(ix), RIDGE)      # shot quality alone, to show what finishing adds
+                self.fits[code] = (f, ix, played)
         return self.fits[code]
 
     def club(self, code: str, team: dict) -> str | None:
         i = str(team.get("team_id") or ""); names = self.store["leagues"].get(code, {}).get("names", {}); known = self.store.get("clubs", {}).get(i)
         return known if known in names else same_club([team.get("name"), team.get("short_name")], names)
+
+    def reasons(self, code: str, home: dict, away: dict) -> dict | None:
+        """What moves our margin off level, in goals: each club's attack and defence by the chances they make and allow, then finishing
+        (goals against what those chances were worth), then playing at home. Each is its average effect over every order of adding them."""
+        got = self._league(code); h, a = self.club(code, home), self.club(code, away)
+        if not got or h not in got[1] or a not in got[1]: return None
+        f, ix, _ = got; c = f.chances; i, j = ix[h], ix[a]
+        parts = {"attack_home": (c.attack[i], 0), "defense_home": (0, -c.defence[i]), "attack_away": (0, c.attack[j]), "defense_away": (-c.defence[j], 0),
+                 "goals": ((f.attack[i] - c.attack[i]) - (f.defence[j] - c.defence[j]), (f.attack[j] - c.attack[j]) - (f.defence[i] - c.defence[i])), "home": (f.home, 0)}
+        keys = list(parts); n = len(keys); cap = lambda v, l: min(max(math.exp(v), l[0]), l[1])
+        value = [cap(f.level + sum(parts[k][0] for b, k in enumerate(keys) if s >> b & 1), LIMITS[0]) - cap(f.level + sum(parts[k][1] for b, k in enumerate(keys) if s >> b & 1), LIMITS[1]) for s in range(1 << n)]
+        base = value[0]; out = {}
+        for b, k in enumerate(keys):
+            out[k] = sum(math.factorial(bin(s).count("1")) * math.factorial(n - 1 - bin(s).count("1")) / math.factorial(n) * (value[s | 1 << b] - value[s]) for s in range(1 << n) if not s >> b & 1)
+        out["other"] = base; return {k: float(v) for k, v in out.items()}
 
     def versus(self, code: str, home: dict, away: dict) -> dict | None:
         """Strength against weakness for the Matchup tab: this season's matches, plus the ratings behind our number."""
@@ -153,4 +170,4 @@ class Ratings:
         f, ix, played = got; h, a = self.club(code, home), self.club(code, away)
         if h == a or h not in ix or a not in ix or min(played[h], played[a]) < MIN_GAMES: return None
         cap = lambda v: [float(np.clip(x, *l)) for x, l in zip(v, LIMITS)]; lh, la = cap(f(ix[h], ix[a])); nh, na = cap(f(ix[h], ix[a], 0.))
-        return {"home": lh, "away": la, "home_edge": (lh - la) - (nh - na)}
+        return {"home": lh, "away": la, "home_edge": (lh - la) - (nh - na), "reasons": self.reasons(code, home, away)}
