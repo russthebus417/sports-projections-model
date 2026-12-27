@@ -29,14 +29,23 @@ def lines():
 def venues():
     out = {}
     def one(q):
-        a, b = q; j = get(f"https://site.api.espn.com/apis/site/v2/sports/football/college-football/scoreboard?dates={a}-{b}&groups=80&limit=900"); r = {}
+        y, t, k = q; j = get(f"https://site.api.espn.com/apis/site/v2/sports/football/college-football/scoreboard?dates={y}&seasontype={t}&week={k}&groups=80&limit=300"); r = {}
         for e in j.get("events") or []:
             v = e["competitions"][0].get("venue") or {}; ad = v.get("address") or {}; r[str(e["id"])] = [v.get("fullName"), v.get("indoor"), ad.get("city"), ad.get("state")]
         return r
-    Q = [(f"{d:%Y%m%d}", f"{d + pd.Timedelta(days=6):%Y%m%d}") for y in range(2017, 2027) for d in pd.date_range(f"{y}-08-20", f"{y + 1}-01-20", freq="7D")]
     with ThreadPoolExecutor(6) as p:
-        for r in p.map(one, Q): out.update(r)
+        for r in p.map(one, [(y, t, k) for y in range(2017, 2027) for t, W in ((2, range(1, 17)), (3, (1,))) for k in W]): out.update(r)
     return out
+
+SKIP = ("live", "numberfire", "accuscore", "teamrankings")
+def closes(ids):
+    def one(i):
+        try: it = get(f"https://sports.core.api.espn.com/v2/sports/football/leagues/college-football/events/{i}/competitions/{i}/odds?limit=40").get("items") or []
+        except Exception: return i, None
+        ok = [x for x in it if isinstance(x.get("overUnder"), (int, float)) and 25 <= x["overUnder"] <= 95 and not any(s in x["provider"]["name"].lower() for s in SKIP)]; u = [x["underOdds"] for x in ok if isinstance(x.get("underOdds"), (int, float)) and -135 <= x["underOdds"] <= 125 and abs(x["underOdds"]) >= 100]
+        op = [((x.get("open") or {}).get("total") or {}).get("american") for x in ok]; op = [float(o) for o in op if o and str(o).replace(".", "").isdigit()]
+        return i, [float(np.median([x["overUnder"] for x in ok])), float(np.median(u)) if u else None, len(ok), float(np.median(op)) if op else None] if ok else None
+    with ThreadPoolExecutor(12) as p: return {k: v for k, v in p.map(one, ids) if v}
 
 ST = dict(AL="Alabama", AK="Alaska", AZ="Arizona", AR="Arkansas", CA="California", CO="Colorado", CT="Connecticut", DE="Delaware", FL="Florida", GA="Georgia", HI="Hawaii", ID="Idaho", IL="Illinois", IN="Indiana", IA="Iowa", KS="Kansas", KY="Kentucky", LA="Louisiana", ME="Maine", MD="Maryland", MA="Massachusetts", MI="Michigan", MN="Minnesota", MS="Mississippi", MO="Missouri", MT="Montana", NE="Nebraska", NV="Nevada", NH="New Hampshire", NJ="New Jersey", NM="New Mexico", NY="New York", NC="North Carolina", ND="North Dakota", OH="Ohio", OK="Oklahoma", OR="Oregon", PA="Pennsylvania", RI="Rhode Island", SC="South Carolina", SD="South Dakota", TN="Tennessee", TX="Texas", UT="Utah", VT="Vermont", VA="Virginia", WA="Washington", WV="West Virginia", WI="Wisconsin", WY="Wyoming", DC="District of Columbia")
 def places(cs):
@@ -52,7 +61,9 @@ def places(cs):
 def main():
     g = pd.concat([C.tidy("ncaaf", pd.read_csv(C.FILES["ncaaf"].format(season=y), low_memory=False)) for y in range(2016, 2027)]); w, _ = C.walk("ncaaf", g); w = w[w.own & (w.season >= 2017)].copy(); w["hk"], w["ak"] = w.hn.map(nm), w.an.map(nm)
     l = pd.DataFrame(cached("cfb_lines", lines), columns=["id", "t", "hk", "ak", "line", "open", "under"]); l["t"] = pd.to_datetime(l.t, utc=True, format="ISO8601"); say("line rows", len(l), l[l.line.notna()].groupby(l.t.dt.year).size().to_dict()); V = cached("cfb_venues", venues); say("venues", len(V))
-    d = w.merge(l.drop_duplicates("id"), on=["hk", "ak"], how="left"); d.loc[(d.start - d.t).abs() > pd.Timedelta(hours=20), ["line", "open", "under"]] = np.nan; d = d.sort_values("line", na_position="last").drop_duplicates("gid"); v = d.gid.map(V); d["indoor"] = [x[1] if isinstance(x, list) else None for x in v]; d["city"] = [f"{x[2]}|{x[3]}" if isinstance(x, list) and x[2] and x[3] else None for x in v]
+    d = w.merge(l.drop_duplicates("id"), on=["hk", "ak"], how="left"); d.loc[(d.start - d.t).abs() > pd.Timedelta(hours=20), ["line", "open", "under"]] = np.nan; d = d.sort_values("line", na_position="last").drop_duplicates("gid"); v = d.gid.map(V); d = d[[isinstance(x, list) for x in v]].copy(); Q = cached("cfb_closes", lambda: closes(list(d.gid))); q = d.gid.map(Q); mine = [isinstance(x, list) for x in q]
+    both = d[mine].assign(e=[x[0] for x in q if isinstance(x, list)]).dropna(subset=["line"]); say("ESPN closes", sum(mine), "of", len(d), "| same games in both sources", len(both), "average gap", round(float((both.e - both.line).abs().mean()), 2))
+    d["line"] = [x[0] if isinstance(x, list) else y for x, y in zip(q, d.line)]; d["under"] = [x[1] if isinstance(x, list) else y for x, y in zip(q, d.under)]; d["open"] = [x[3] if isinstance(x, list) and x[3] else y for x, y in zip(q, d.open)]; v = d.gid.map(V); d["indoor"] = [x[1] if isinstance(x, list) else None for x in v]; d["city"] = [f"{x[2]}|{x[3]}" if isinstance(x, list) and x[2] and x[3] else None for x in v]
     P = cached("cfb_places", lambda: places(sorted(d.city.dropna().unique()))); say("cities", len(P), "found", sum(x is not None for x in P.values())); d["at"] = d.city.map(P); d["out"] = d.indoor.eq(False) & d["at"].notna(); d["y"] = d.hs + d.as_; say("games", len(d), "outdoor and placed", int(d.out.sum()), "indoor", int(d.indoor.eq(True).sum()), "with a closing total by season", d[d.line.notna()].groupby("season").size().to_dict())
     for src, lo, need in (("forecast", 2021, False), ("era5", 2017, True), ("day_before", 2024, True)):
         f = D / f"cfb_wind_{src}.json"; got = json.loads(f.read_text()) if f.exists() else {}; hi = 2020 if src == "era5" else 2026
