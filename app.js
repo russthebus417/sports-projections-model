@@ -3613,6 +3613,10 @@
     var html = '<section class="card rc-card" id="rc-trend"><h2>Russdex vs Books over time</h2>';
     if (!rows.length) return html + rcEmpty("The trend will appear after the first graded game.") + "</section>";
     var m = markets.length === 1 ? markets[0] : RC_MARKETS[state.resultTrendMarket] ? state.resultTrendMarket : "margin";
+    if (markets.length > 1 && !rows.some(function (r) { return r.m === m; })) {
+      var available = markets.filter(function (k) { return rows.some(function (r) { return r.m === k; }); });
+      if (available.length) m = available[0];
+    }
     var trendRows = rows.filter(function (r) { return r.m === m; });
     var mixed = m !== "win" && rcSports(trendRows).length > 1;
     var order = [], by = {};
@@ -3639,9 +3643,12 @@
       return '<button type="button" data-act="result-trend-market" data-k="' + k + '" aria-pressed="' + (k === m) + '">' + RC_MARKETS[k] + "</button>";
     }).join("") + "</div>";
     if (!order.length) return html + rcEmpty("No graded games for this trend yet.") + "</section>";
-    html += '<p class="rc-note">' + (!m ? "Running count: comparisons where Russdex was closer, minus those where the books were closer. Above zero, Russdex leads; below zero, the books lead." :
+    var trendNote = (!m ? "Running count: comparisons where Russdex was closer, minus those where the books were closer. Above zero, Russdex leads; below zero, the books lead." :
       mixed ? "Cumulative " + RC_MARKETS[m].toLowerCase() + " error, % vs books. " + RC_NORM_NOTE + " Recalculated after each game; below 0% beats the books. " + RC_LITERAL_NOTE + rcExcluded(rcRelative(cumulative).excluded) :
-      "Cumulative " + (m === "win" ? "win probability error × 100" : RC_MARKETS[m].toLowerCase() + " average miss (" + esc(rcUnits(trendRows)[0]) + ")") + " after each game. Lower is better.") + "</p>";
+      "Cumulative " + (m === "win" ? "win probability error × 100" : RC_MARKETS[m].toLowerCase() + " average miss (" + esc(rcUnits(trendRows)[0]) + ")") + " after each game. Lower is better.");
+    html += '<p class="rc-note">' + (mixed ? RC_MARKETS[m] + " error vs books. Below 0%, Russdex is more accurate." :
+      m === "win" ? "Win probability error × 100. Lower is better." :
+      RC_MARKETS[m] + " average miss (" + esc(rcUnits(trendRows)[0]) + "). Lower is better.") + "</p>";
     var series;
     if (relative) {
       var last = net[net.length - 1];
@@ -3656,12 +3663,14 @@
       includeZero: relative || mixed, zero: !relative && !mixed, fit: mixed, percentChange: mixed, xlabel: "Finished games, oldest to newest",
       tip: function (i) { var g = by[order[i]][0].g; return formatDay(g.start_utc) + " " + g.away.abbr + " at " + g.home.abbr; }
     });
+    html += '<details class="rc-details rc-chart-about"' + (state.open["m:rc-chart-about"] ? " open" : "") + '><summary data-act="more" data-id="rc-chart-about">Chart notes and daily results</summary><p class="rc-note">' + trendNote + "</p>";
     html += '<p class="rc-note">' + (days.length === 1 ? "All " + rcCount(order.length, "graded game") + " so far " + (order.length === 1 ? "is" : "are") + " from " + esc(shortDay(days[0])) + " (ET). This shows game-by-game progress, not yet a multi-day trend." :
       esc(shortDay(days[0])) + " to " + esc(shortDay(days[days.length - 1])) + " (ET). " + rcCount(order.length, "game") + " across " + rcCount(days.length, "day") + ".") + "</p>";
     if (days.length > 1) {
       html += '<details class="rc-details"' + (state.open["m:rc-days"] ? " open" : "") + '><summary data-act="more" data-id="rc-days">Daily breakdown</summary><table class="rc-table"><thead><tr><th>Date (ET)</th><th>Games</th><th>Russdex closer</th><th>Books closer</th></tr></thead><tbody>' +
         days.slice().reverse().map(function (d) { var list = trendRows.filter(function (r) { return isFinite(r.start) && etDay(r.g.start_utc) === d; }), s = rcStats(list); return "<tr><th>" + esc(shortDay(d)) + "</th><td>" + rcGames(list) + '</td><td class="rc-model">' + s.closer + '</td><td class="rc-books">' + s.books + "</td></tr>"; }).join("") + "</tbody></table></details>";
     }
+    html += "</details>";
     return html + "</section>";
   }
 
@@ -3886,20 +3895,80 @@
       (groups ? '<div class="rc-bars">' + groups + "</div>" : rcEmpty("No historical closing-line comparison is available for this selection.")) + "</details>";
   }
 
-  function resultsDashboard(sport) {
+  function rcOverview(sport, rows, markets) {
+    var n = rcGames(rows);
+    var html = '<section class="card results-accuracy" id="results-accuracy"><div class="results-card-head"><h2>Russdex vs Books</h2>' +
+      (n ? "<span>" + rcCount(n, "game") + "</span>" : "") + "</div>";
+    if (!n) return html + rcEmpty("No finished " + (sport === "all" ? "" : sportLabel(sport) + " ") + "games with both Russdex and a sportsbook line yet.") + "</section>";
+    var normalized = sport === "all";
+    var shown = markets.filter(function (m) { return !isUfc(sport) || m !== "margin" || rows.some(function (r) { return r.m === m; }); });
+    if (normalized) {
+      html += '<div class="results-compare">';
+      shown.forEach(function (m) {
+        var list = rows.filter(function (r) { return r.m === m; }), x = rcStats(list);
+        html += '<div class="results-compare-row" data-results-market="' + m + '"><span>' + (m === "win" ? "Winners picked" : RC_MARKETS[m] + " error") + "</span>";
+        if (!x.n) html += '<span class="muted">No games yet</span>';
+        else if (m === "win") {
+          var w = x.modelHits > x.marketHits ? "model" : x.modelHits < x.marketHits ? "books" : "tie";
+          html += '<span class="results-compare-value"><b class="rc-' + w + '">' + x.modelHits + " of " + x.modelPicks + "</b><small>Books: " + x.marketHits + " of " + x.marketPicks + "</small></span>";
+        } else {
+          var rel = rcRelative(list), who = rcWho(rel.model, rel.market);
+          html += '<span class="results-compare-value"><b class="rc-' + who + '">' + rcSigned(rel.model) + "</b>" +
+            (num(rel.model) ? "<small>vs books</small>" : "") + "</span>";
+        }
+        html += "</div>";
+      });
+      html += "</div>";
+      if (shown.indexOf("margin") >= 0 || shown.indexOf("total") >= 0)
+        html += '<p class="rc-note">Negative % means Russdex missed by less than the books.</p>';
+    } else {
+      html += '<table class="data results-compare-table"><thead><tr><th scope="col">Average miss</th><th scope="col">Russdex</th><th scope="col">Books</th></tr></thead><tbody>';
+      shown.forEach(function (m) {
+        var x = rcStats(rows.filter(function (r) { return r.m === m; })), win = m === "win";
+        var us = win ? (x.modelPicks ? x.modelHits / x.modelPicks : null) : x.model;
+        var them = win ? (x.marketPicks ? x.marketHits / x.marketPicks : null) : x.market;
+        var who = win ? rcWho(them, us) : rcWho(us, them);
+        html += '<tr data-results-market="' + m + '"><th scope="row">' + (win ? "Winners picked" : RC_MARKETS[m]) + "</th>" +
+          '<td class="' + (who === "model" ? "rc-model" : "") + '">' + (!x.n ? "—" : win ? x.modelHits + " of " + x.modelPicks : rcFmt(m, x.model)) + "</td>" +
+          '<td class="' + (who === "books" ? "rc-model" : "") + '">' + (!x.n ? "—" : win ? x.marketHits + " of " + x.marketPicks : rcFmt(m, x.market)) + "</td></tr>";
+      });
+      html += "</tbody></table>";
+      if (shown.indexOf("margin") >= 0 || shown.indexOf("total") >= 0)
+        html += '<p class="rc-note">Misses are in ' + esc(unitOf(sport)) + ". Smaller is better.</p>";
+    }
+    return html + "</section>";
+  }
+
+  function resultsDashboard(sport, part) {
     var data = rcData(sport), markets = rcMarkets(), rows = data.rows.filter(function (r) { return markets.indexOf(r.m) >= 0; });
     var current = markets.length === 1 ? markets[0] : "all";
-    var html = '<div class="rc-dashboard"><div class="rc-market-filter" role="group" aria-label="Market">' + [["all", "All markets"], ["margin", "Spread"], ["total", "Total"], ["win", "Winner"]].map(function (m) {
+    var filter = '<div class="rc-market-filter" role="group" aria-label="Market">' + [["all", "All markets"], ["margin", "Spread"], ["total", "Total"], ["win", "Winner"]].map(function (m) {
       return '<button type="button" data-act="result-market" data-k="' + m[0] + '" aria-pressed="' + (current === m[0]) + '">' + m[1] + "</button>";
     }).join("") + "</div>";
-    html += safely("Scorecard", function () { return rcScore(sport, data, rows, markets); });
-    html += fold("charts", "Charts", "By sport, over time, and how reliable the win chances are", safely("Head-to-head chart", function () { return rcHead(sport, rows, markets); }) + '<div class="rc-chart-grid">' + safely("Performance trend", function () { return rcTrend(rows, markets); }) +
+    var top = "", details = "";
+    if (part !== "details") {
+      top = safely("Accuracy summary", function () { return rcOverview(sport, rows, markets); });
+      if (rows.length || part !== "summary") top += '<div class="results-main-chart">' + safely("Performance trend", function () { return rcTrend(rows, markets); }) + "</div>";
+      if (current !== "all" && part === "summary") top += '<p class="results-filter-note">Showing ' + esc(RC_MARKETS[current].toLowerCase()) + ' only. <button type="button" class="text-link" data-act="result-market" data-k="all">Show all markets</button></p>';
+    }
+    if (part !== "summary") {
+      details = fold("accuracy-details", "Accuracy details", "Every sport and market, compared with the books",
+        '<div class="rc-dashboard">' + filter + safely("Scorecard", function () { return rcScore(sport, data, rows, markets); }) +
+        (part === "details" ? safely("Accuracy", function () { return accuracyBlock(sport); }) : "") + "</div>") +
+      '<div class="rc-dashboard results-secondary">' +
+      fold("charts", "More charts", "By sport, reliability, and closing lines", safely("Head-to-head chart", function () { return rcHead(sport, rows, markets); }) + '<div class="rc-chart-grid">' +
       safely("Weight chart", function () { return rcWeights(sport, rows, markets); }) +
       safely("Calibration chart", function () { return rcCalibration(rows, markets); }) +
-      safely("Closing-line breakdown", function () { return rcClosingBlock(sport, markets); }) + "</div>");
-    html += fold("games", "Game by game", "Our number, the sportsbooks' number and the final", safely("Game comparisons", function () { return rcGameList(sport, data, rows, markets); }));
-    html += safely("Historical comparison", function () { return rcHistorical(sport, markets); });
-    return html + "</div>";
+      safely("Closing-line breakdown", function () { return rcClosingBlock(sport, markets); }) + "</div>") +
+      (part === "details" ? "" : fold("games", "Game by game", "Russdex, the sportsbooks and the final", safely("Game comparisons", function () { return rcGameList(sport, data, rows, markets); })) +
+      safely("Historical comparison", function () { return rcHistorical(sport, markets); })) + "</div>";
+    }
+    return '<div class="rc-dashboard' + (part ? " results-" + part : "") + '">' + top + details + "</div>";
+  }
+
+  function resultsGameComparisons(sport) {
+    var data = rcData(sport), markets = rcMarkets(), rows = data.rows.filter(function (r) { return markets.indexOf(r.m) >= 0; });
+    return '<div class="rc-dashboard results-secondary">' + fold("games", "Game by game", "Russdex, the sportsbooks and the final", safely("Game comparisons", function () { return rcGameList(sport, data, rows, markets); })) + "</div>";
   }
 
   // Long sections stay folded until tapped, so the page opens on the record itself.
@@ -3920,32 +3989,47 @@
     var tabBar = '<div class="seg results-mode" role="group" aria-label="Results view">' +
       '<button type="button" data-act="results-tab" data-k="russdex" aria-pressed="' + (rTab === "russdex") + '">Russdex record</button>' +
       '<button type="button" data-act="results-tab" data-k="picks" aria-pressed="' + (rTab === "picks") + '">My Picks' + (pickCount ? " (" + pickCount + ")" : "") + "</button></div>";
-    if (rTab === "picks") return "<h1>Results</h1>" + tabBar + safely("My Picks", function () { return renderMyPicks(); });
-    var sport = state.resultSport, all = allFinals(), list = all.filter(function (g) { return sport === "all" || g.sport === sport; }), html = "<h1>Results</h1>" + tabBar + '<div class="rc-results-sports">' + pagePills("result-sport", sport, true) + "</div>" +
-      (COLLEGE[sport] ? '<section class="card"><p>We don\'t make ' + COLLEGE[sport] + " plays yet, so there's no betting record. Below is how close our number came on every game.</p></section>" : '<h2>Our plays</h2>' + safely("Our plays", function () { return proofBlock(sport); })) +
-      safely("Results dashboard", function () { return resultsDashboard(sport); });
-    if (COLLEGE[sport]) html += collegeRosterResults(sport);
+    var header = '<div class="results-header"><h1>Results</h1>' + tabBar + "</div>";
+    if (rTab === "picks") return '<div class="results-page">' + header + safely("My Picks", function () { return renderMyPicks(); }) + "</div>";
+    var sport = state.resultSport, all = allFinals(), list = all.filter(function (g) { return sport === "all" || g.sport === sport; });
+    var html = '<div class="results-page">' + header + '<div class="rc-results-sports">' + pagePills("result-sport", sport, true) + "</div>" +
+      (COLLEGE[sport] ? '<p class="results-college">No ' + COLLEGE[sport] + " plays yet. Below is how close Russdex came on every game.</p>" :
+        safely("Our plays", function () { return proofBlock(sport, "summary"); })) +
+      safely("Results dashboard", function () { return resultsDashboard(sport, "summary"); });
+
+    html += '<section class="results-details" aria-label="Detailed results"><h2>More details</h2>';
+    if (!COLLEGE[sport]) html += safely("Play details", function () { return proofBlock(sport, "details"); });
+    html += safely("Results details", function () { return resultsDashboard(sport, "details"); });
+
+    var every = "", dayHtml = "";
     if (list.length) {
       var life = lifetimePicks(sport);
-      html += '<h2>Picking every game</h2>' + (life || '<section class="card"><p class="section-note">How our number did on every game from the last ' + (sport === "ncaab" ? "5 days" : "10 days" + (sport === "all" ? " (5 for college basketball)" : "")) + ", including all the ones we wouldn't call a play.</p>" + '<div class="table-scroll"><table class="data"><thead><tr><th></th><th>Spread</th><th>Total</th><th>Winner</th></tr></thead><tbody>' + (sport === "all" ? SPORTS : [sport]).map(function (s) {
+      every = '<h2>Picking every game</h2>' + (life || '<section class="card"><p class="section-note">How our number did on every game from the last ' + (sport === "ncaab" ? "5 days" : "10 days" + (sport === "all" ? " (5 for college basketball)" : "")) + ", including all the ones we wouldn't call a play.</p>" + '<div class="table-scroll"><table class="data"><thead><tr><th></th><th>Spread</th><th>Total</th><th>Winner</th></tr></thead><tbody>' + (sport === "all" ? SPORTS : [sport]).map(function (s) {
         var x = list.filter(function (g) { return g.sport === s; }), c = tally(x);
         return c.spread.concat(c.total, c.win).some(Boolean) ? "<tr><td><b>" + sportLabel(s) + "</b></td><td>" + c.spread.join("-") + "</td><td>" + c.total.join("-") + "</td><td>" + c.win.join("-") + "</td></tr>" : "";
       }).join("") + "</tbody></table></div>" + "</section>");
-    } else html += '<div class="empty">No finished ' + (sport === "all" ? "" : sportLabel(sport) + " ") + "games in the last " + (sport === "ncaab" ? 5 : 10) + " days.</div>";
+    } else every = '<div class="empty">No finished ' + (sport === "all" ? "" : sportLabel(sport) + " ") + "games in the last " + (sport === "ncaab" ? 5 : 10) + " days.</div>";
     var days = [];
     list.forEach(function (g) { var d = etDay(g.start_utc), x = days[days.length - 1]; if (!x || x[0] !== d) days.push(x = [d, []]); x[1].push(g); });
     days.forEach(function (d, i) {
       var id = "day" + d[0], open = !!state.open["m:" + id];
-      html += '<details class="more day"' + (open ? " open" : "") + '><summary data-act="day" data-id="' + id + '" data-k="' + (open ? "" : "1") + '">' + esc(dayTitle(d[1][0].start_utc)) + " (" + d[1].length + (d[1].length === 1 ? " game" : " games") + ")</summary>" + (open ? longBoard("", d[1], "Final") : "") + "</details>";
+      dayHtml += '<details class="more day"' + (open ? " open" : "") + '><summary data-act="day" data-id="' + id + '" data-k="' + (open ? "" : "1") + '">' + esc(dayTitle(d[1][0].start_utc)) + " (" + d[1].length + (d[1].length === 1 ? " game" : " games") + ")</summary>" + (open ? longBoard("", d[1], "Final") : "") + "</details>";
     });
-    html += fold("tests", "Experiments", "Changes we're testing before they count", safely("Russdex tracker", function () { return forecastTrackerBlock(sport); }) +
+    html += fold("past-games", "Past games", "Every game, by day", every +
+      safely("Game comparisons", function () { return resultsGameComparisons(sport); }) + dayHtml);
+    var experiments = fold("tests", "Experiments", "Changes we're testing before they count", safely("Russdex tracker", function () { return forecastTrackerBlock(sport); }) +
       safely("Weight experiment", function () { return weightStudyBlock(sport); }) +
       safely("Russdex version accuracy", function () { return modelVersionBlock(sport); }) +
       safely("Football challenger results", function () { return footballChallengerResults(sport); }) +
       safely("NBA challenger results", function () { return nbaChallengerResults(sport); }) +
       safely("NHL/MLB challenger results", function () { return iceDiamondChallengerResults(sport); }) +
       safely("Internal weight research", function () { return weightResearchResults(sport); }));
-    return html + safely("Accuracy", function () { return accuracyBlock(sport); }) + safely("Updates", updatesBlock) + '<p><button class="btn" type="button" data-act="view" data-v="audit">How Russdex did on past seasons</button></p>';
+    if (COLLEGE[sport]) html += fold("college-roster", "Roster adjustments", "", safely("College roster results", function () { return collegeRosterResults(sport); }));
+    html += experiments;
+    html += fold("results-history", "Past seasons and updates", "", '<div class="rc-dashboard results-secondary">' +
+      safely("Historical comparison", function () { return rcHistorical(sport, rcMarkets()); }) + "</div>" +
+      safely("Updates", updatesBlock) + '<p><button class="btn" type="button" data-act="view" data-v="audit">How Russdex did on past seasons</button></p>');
+    return html + "</section></div>";
   }
   function dayTitle(t) { try { return new Intl.DateTimeFormat("en-US", { timeZone: "America/New_York", weekday: "long", month: "short", day: "numeric" }).format(new Date(t)); } catch (e) { return String(t).slice(0, 10); } }
   // ----- Proof: every play we posted, at the first price we showed -----
@@ -3991,7 +4075,7 @@
     });
     return out.sort(function (a, b) { return String(b.start).localeCompare(String(a.start)); });
   }
-  function proofBlock(sport) {
+  function proofBlock(sport, part) {
     var R = state.propResults || {}, W = state.data.price_watch || {}, list = ledger(sport), zero = { w: 0, l: 0, p: 0, units: 0, beat: 0, closed: 0 }, rows = [];
     var fromWatch = function (x) { return x ? { w: x.w, l: x.l, p: x.p, units: x.units, beat: x.beat_close || 0, closed: x.close_n || 0 } : zero; };
     ["nba", "nhl"].forEach(function (k) { if (sport === "all" || sport === k) rows.push([sportLabel(k) + " props", (R.posted_record || {})[k] || zero]); });
@@ -4002,16 +4086,29 @@
     if (wp.open || (wp.all && wp.all.graded)) rows.push(["Better prop prices", fromWatch(sport === "all" ? wp.all : (wp.by_sport || {})[sport])]);
     var t = rows.reduce(function (a, x) { Object.keys(zero).forEach(function (k) { a[k] += x[1][k] || 0; }); return a; }, Object.assign({}, zero)), n = t.w + t.l + t.p, risked = t.w + t.l;
     var K = playKinds(), worth = Object.keys(K).filter(function (k) { return K[k].n && (sport === "all" || k.split(":").indexOf(sport) >= 0); }).reduce(function (a, k) { return [a[0] + K[k].n, a[1] + K[k].n * K[k].avg]; }, [0, 0]);
-    var html = '<section class="card proof"><div class="proof-main"><b>' + (worth[0] ? signedPct(worth[1] / worth[0]) : "–") + "</b><span>" + (worth[0] ? "average value at the closing price, across " + worth[0] + " tracked plays used to judge each kind" : "of value at the closing price. None have closed yet.") + '</span></div><p class="muted small">The closing price is the last one before a game starts, and it\'s the hardest to beat. Above zero means we got better prices than the final, fair ones. That shows real skill much sooner than wins and losses do.' + (worth[0] < 500 ? " It still takes several hundred plays to know." : "") + "</p>" + kindsTable(sport) +
+    var avg = worth[0] ? worth[1] / worth[0] : null;
+    var rounded = num(avg) ? Number((avg * 100).toFixed(1)) : null;
+    var closeVerdict = rounded == null ? "No closing prices yet" : rounded > 0 ? "Ahead of the close" : rounded < 0 ? "Behind the close" : "Even with the close";
+    var summary = '<section class="card results-overview" id="results-overview"><div class="results-overview-grid">' +
+      '<div><span class="results-label">Official record</span><b class="results-number">' + (n ? recordText(t) : "—") + "</b>" +
+      '<span class="results-sub">' + (risked ? '<b class="' + (t.units > 0 ? "up" : t.units < 0 ? "down" : "") + '">' + signedPct(t.units / risked) + "</b> return" : "No graded plays yet") + "</span></div>" +
+      '<div><span class="results-label">Closing-line value</span><b class="results-number ' + (rounded > 0 ? "up" : rounded < 0 ? "down" : "") + '">' + (worth[0] ? signedPct(avg) : "–") + "</b>" +
+      '<span class="results-sub">' + closeVerdict + "</span></div></div>" +
+      (risked && risked < 500 ? '<p class="results-early">Early sample. It takes several hundred plays to tell skill from luck.</p>' : "") + "</section>";
+    var detail = '<section class="card proof"><div class="proof-main"><b>' + (worth[0] ? signedPct(worth[1] / worth[0]) : "–") + "</b><span>" + (worth[0] ? "average value at the closing price, across " + worth[0] + " tracked plays used to judge each kind" : "of value at the closing price. None have closed yet.") + '</span></div><p class="muted small">The closing price is the last one before a game starts, and it\'s the hardest to beat. Above zero means we got better prices than the final, fair ones. That shows real skill much sooner than wins and losses do.' + (worth[0] < 500 ? " It still takes several hundred plays to know." : "") + "</p>" + kindsTable(sport) +
       '<h3 class="kinds-head">Official plays: wins and losses</h3><table class="data record"><thead><tr><th></th><th>Record</th><th>Return</th><th>Beat close</th></tr></thead><tbody>' + rows.concat(rows.length > 1 ? [["All plays", t]] : []).map(function (x) {
         var r = x[1], k = r.w + r.l, all = x[0] === "All plays";
         return "<tr" + (all ? ' class="all"' : "") + "><td>" + x[0] + "</td><td>" + recordText(r) + '</td><td class="' + (k && r.units > 0 ? "up" : k && r.units < 0 ? "down" : "") + '">' + (k ? signedPct(r.units / k) : "–") + "</td><td>" + (r.closed ? r.beat + " of " + r.closed : "–") + "</td></tr>";
       }).join("") + '</tbody></table><p class="muted small">' + (risked < 500 ? (n ? n + " official plays graded so far" + (t.p ? ", including " + t.p + " push" + (t.p === 1 ? "" : "es") : "") + ". " : "") + "It takes several hundred to tell skill from luck. " : "") + "Every play counts at the first price we posted, win or lose, even if it was gone by game time.</p>" + asideRecord(sport, t) + "</section>";
     var graded = list.filter(function (x) { return x.status; }).length;
     var counts = resultLogCounts(list);
-    html += resultCountsBlock(t, worth[0], counts);
-    return html + fold("strength", "Record by strength", "Do the greens beat the reds?", strengthRecord(sport, list)) +
-      fold("plays", "Every play", counts.official + " official graded" + (counts.aside ? " + " + counts.aside + " tracked only" : "") + (counts.voids ? " + " + counts.voids + " void" : "") + ", " + (list.length - graded) + " waiting", playLog(list));
+    var logNote = '<p class="muted small">Play log: ' + counts.official + " official graded" + (counts.aside ? " + " + counts.aside + " tracked only" : "") + (counts.voids ? " + " + counts.voids + " void" : "") + ", " + (list.length - graded) + " waiting.</p>";
+    var html = fold("play-breakdown", "Play breakdown", "By type of play and strength", detail + resultCountsBlock(t, worth[0], counts) +
+      fold("strength", "Record by strength", "Do the greens beat the reds?", strengthRecord(sport, list))) +
+      fold("plays", "Play log", "Every recorded play and its result", (function () { var log = playLog(list); return log ? logNote + log : ""; })());
+    if (part === "summary") return summary;
+    if (part === "details") return html;
+    return summary + html;
   }
   function resultLogCounts(list) {
     var c = { official: 0, aside: 0, voids: 0, other: 0, total: 0, waiting: 0 };

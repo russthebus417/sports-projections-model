@@ -201,5 +201,5 @@ test("January 16 UFC fights are reachable in the day picker with the full date",
 });
 
 test("frontend assets use the batch 6 cache key", () => {
-  for (const text of [indexHtml, manifestJson]) assert.match(text, /\?v=site-ux-6/);
+  for (const text of [indexHtml, manifestJson]) assert.match(text, /\?v=results-1/);
 });
