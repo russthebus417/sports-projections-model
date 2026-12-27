@@ -810,14 +810,21 @@
     if (k === "team" && g.away.record && g.home.record) return g.away.abbr + " are " + g.away.record + ", " + g.home.abbr + " are " + g.home.record + ".";
     return "";
   }
+  // Every piece sits on the side of the team it helps: away on the left, home on the right, with an arrow pointing that way.
   function howBlock(g) {
-    var parts = howParts(g), n = numbers(g), d = g.sport === "nhl" ? 2 : 1, unit = g.sport === "nhl" ? "goals" : "points"; if (!parts.length) return "";
+    var parts = howParts(g), n = numbers(g), d = g.sport === "nhl" ? 2 : 1; if (!parts.length) return "";
     var shown = parts.filter(function (p) { return !p.small; }), top = Math.max.apply(null, shown.map(function (p) { return Math.abs(p.v); }).concat(0.01));
-    var rest = parts.filter(function (p) { return p.small; }).reduce(function (s, p) { return s + p.v; }, 0), sign = function (v) { return (v >= 0 ? g.home : g.away).abbr + " +" + fixed(Math.abs(v), d); };
-    var row = function (name, note, v, cls) { return '<li class="how-row ' + (cls || "") + '"><span><b>' + esc(name) + "</b>" + (note ? "<small>" + esc(note) + "</small>" : "") + "</span><strong>" + esc(sign(v)) + '</strong><i class="how-bar ' + (v >= 0 ? "to-home" : "to-away") + '" aria-hidden="true"><em style="width:' + (Math.abs(v) / top * 50).toFixed(1) + '%"></em></i></li>'; };
-    return '<div class="how"><p class="how-intro">Each piece pushes our line toward one team. Together they make our number.</p><div class="how-ends" aria-hidden="true"><span>' + esc(g.away.abbr) + "</span><span>" + esc(g.home.abbr) + "</span></div><ul>" +
+    var rest = parts.filter(function (p) { return p.small; }).reduce(function (s, p) { return s + p.v; }, 0), even = Math.abs(n.margin) < (d === 2 ? 0.005 : 0.05);
+    var logo = function (t) { return safely("Logo", function () { return matchLogo(g, t, "how-logo"); }); };
+    var row = function (name, note, v) {
+      var home = v >= 0, t = home ? g.home : g.away, push = '<span class="how-push">' + logo(t) + "<strong>" + (home ? "" : '<i aria-hidden="true">◀</i>') + '<span class="sr">' + esc(t.abbr) + " </span>+" + fixed(Math.abs(v), d) + (home ? '<i aria-hidden="true">▶</i>' : "") + "</strong></span>";
+      return '<li class="how-row ' + (home ? "to-home" : "to-away") + '"><span class="how-side">' + (home ? "" : push) + '</span><span class="how-what"><b>' + esc(name) + "</b>" + (note ? "<small>" + esc(note) + "</small>" : "") + '</span><span class="how-side">' + (home ? push : "") + '</span><i class="how-bar" aria-hidden="true"><em style="width:' + Math.max(3, Math.abs(v) / top * 49).toFixed(1) + '%"></em></i></li>';
+    };
+    var end = function (t, home) { return '<span class="how-end ' + (home ? "to-home" : "to-away") + '">' + logo(t) + "<span>" + (home ? "" : '<i aria-hidden="true">◀</i> ') + "Helps " + esc(t.abbr) + (home ? ' <i aria-hidden="true">▶</i>' : "") + "</span></span>"; };
+    var by = function (m, line) { var t = m > 0 ? g.home : g.away; return logo(t) + "<b>" + esc(t.abbr) + " by " + (line ? lineFmt(Math.round(Math.abs(m) * 2) / 2) : fixed(Math.abs(m), d)) + "</b>"; };
+    return '<div class="how"><p class="how-intro">Each arrow points to the team that factor helps, and by how many ' + (g.sport === "nhl" ? "goals" : "points") + '.</p><div class="how-ends">' + end(g.away, false) + end(g.home, true) + "</div><ul>" +
       shown.map(function (p) { return row(howName(g, p.k), howNote(g, p.k) || HOW[p.k][1], p.v); }).join("") + (Math.abs(rest) >= (d === 2 ? 0.005 : 0.05) ? row("Small pieces", "Everything too small to list.", rest) : "") +
-      '</ul><p class="how-total"><span>Our number</span><b>' + (Math.abs(n.margin) < (d === 2 ? 0.005 : 0.05) ? "Even" : esc((n.margin > 0 ? g.home : g.away).abbr) + " by " + fixed(Math.abs(n.margin), d) + (d === 2 ? " " + unit : "")) + "</b></p>" + (num(n.line) && g.sport !== "nhl" ? '<p class="how-books muted"><span>Sportsbooks</span><span>' + esc(favLine(g, n.line)) + "</span></p>" : "") + "</div>";
+      '</ul><p class="how-total"><span>Our number</span><span>' + (even ? "<b>Even</b>" : by(n.margin)) + "</span></p>" + (num(n.line) && g.sport !== "nhl" ? '<p class="how-total how-books"><span>Sportsbooks</span><span>' + (Math.abs(n.line) < 0.05 ? "<b>Even</b>" : by(-n.line, true)) + "</span></p>" : "") + "</div>";
   }
   // The two biggest pieces, for the closed card.
   function howShort(g) {

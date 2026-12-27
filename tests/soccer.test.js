@@ -261,8 +261,10 @@ test("the breakdown adds up to our line, and never explains a different one", ()
   const { t } = loadApp(), g = { sport: "nfl", home: { abbr: "ATL", record: "5-9" }, away: { abbr: "TB", record: "7-7" }, proj: { margin_home: -2.91 }, markets: [{ market: "spread", consensus: { line: 3.5 } }],
     how: { margin_home: -2.91, pieces: [["qb", -3.5], ["home", 1.9], ["team", -1.27], ["missing", 0.04], ["other", -0.08]], notes: { qb: { home: ["Daniel Jones"], away: ["Baker <b>Mayfield"] } } } };
   const flat = t.howBlock(g).replace(/<[^>]+>/g, "|").replace(/\|+/g, "|");
-  assert.match(flat, /Quarterbacks\|Baker &lt;b&gt;Mayfield against Daniel Jones\.\|TB \+3\.5\|Home field\|Playing at home\.\|ATL \+1\.9\|Results this season\|TB are 7-7, ATL are 5-9\.\|TB \+1\.3\|/);
-  assert.match(flat, /Our number\|TB by 2\.9\|Sportsbooks\|TB −3\.5/); assert.equal(t.howShort(g), "Biggest reasons for our number: quarterbacks (TB +3.5) and home field (ATL +1.9).");
+  const row = (name) => t.howBlock(g).split("<li ").filter((x) => x.includes("<b>" + name))[0], side = (name) => row(name).split('class="how-side">').map((x) => /\+[\d.]+/.exec(x.split("how-what")[0]));
+  assert.match(row("Quarterbacks"), /to-away.*◀.*TB <\/span>\+3\.5.*Baker &lt;b&gt;Mayfield against Daniel Jones\./); assert.match(row("Home field"), /to-home.*ATL <\/span>\+1\.9<i[^>]*>▶/); assert.match(row("Results this season"), /TB are 7-7, ATL are 5-9\./);
+  assert.ok(side("Quarterbacks")[1] && !side("Quarterbacks")[2]); assert.ok(!side("Home field")[1] && side("Home field")[2]);
+  assert.match(flat, /Our number\|.*TB by 2\.9\|Sportsbooks\|.*TB by 3\.5/); assert.equal(t.howShort(g), "Biggest reasons for our number: quarterbacks (TB +3.5) and home field (ATL +1.9).");
   g.proj.margin_home = -1; assert.equal(t.howBlock(g), "");
 });
 
