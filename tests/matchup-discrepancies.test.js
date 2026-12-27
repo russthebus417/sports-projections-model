@@ -43,7 +43,7 @@ test("Chelsea vs Coventry shows the total gap at the top as a Russdex lean", () 
   const h = t.gameDetail(g, false, false), text = plain(h);
   assert.match(text, /Where Russdex differs/);
   assert.match(text, /Total · Russdex lean Over 2\.5 Russdex 3\.6 Line 2\.5 Gap 1\.1 goals/);
-  assert.match(text, /Moneyline · Russdex lean Coventry to win Russdex 27% Market 19% Gap 7\.7/);
+  assert.match(text, /Moneyline · Russdex lean Coventry moneyline Russdex rates them higher than the market Russdex 27% Market 19% Gap 7\.7/);
   assert.match(text, /Soccer isn't included|Soccer isn&#39;t included/);
   assert.ok(h.indexOf("md-section") < h.indexOf('class="forecast-overview"'));
   assert.match(h, /388\.png/);
@@ -88,14 +88,17 @@ test("moneylines include draws and UFC fighters; fixed puck and run lines use co
   g.proj.home_win_prob = .20;
   r = rows(t, g);
   assert.equal(r[0].side, "DRAW");
-  assert.equal(r[0].title, "Draw");
+  assert.equal(r[0].title, "Draw moneyline");
+  assert.equal(r[0].cue, "Russdex rates it higher than the market");
+  assert.match(plain(t.gameDetail(g, false, false)), /Draw moneyline Russdex rates it higher than the market/);
 
   const u = game("ufc");
   u.proj = { home_win_prob: .60 };
   u.markets = [{ market: "moneyline", model: { prob_a: .40, prob_b: .60 }, consensus: { fair_prob_a: .48, fair_prob_b: .52 } }];
   r = rows(t, u);
   assert.equal(r.length, 1);
-  assert.equal(r[0].title, "Coventry to win");
+  assert.equal(r[0].title, "Coventry moneyline");
+  assert.equal(r[0].cue, "Russdex rates them higher than the market");
   u.proj.home_win_prob = .55; u.markets[0].model = { prob_a: .45, prob_b: .55 };
   assert.equal(rows(t, u).length, 0);
 
@@ -212,4 +215,82 @@ test("live, finished and cancelled games do not show pregame differences", () =>
   assert.doesNotMatch(t.gameDetail(g, false, false), /md-section|md-plays/);
   g.status = "Final"; g.result = { away_score: 1, home_score: 1 };
   assert.doesNotMatch(t.gameDetail(g, true, false), /md-section|md-plays/);
+});
+
+test("moneyline headlines describe value against the market, never a predicted winner", () => {
+  let checked = 0;
+  for (const sport of ["soccer", "ufc", "nba", "nfl", "nhl", "mlb", "ncaaf", "ncaab"]) {
+    const g = game(sport), { t } = setup(g);
+    const h = t.gameDetail(g, false, false);
+    const ml = h.match(/<article class="md-card[^"]*" data-md-market="moneyline">[\s\S]*?<\/article>/);
+    if (!ml) continue;
+    checked++;
+    assert.doesNotMatch(plain(ml[0]), /to win/, sport);
+    assert.match(plain(ml[0]), /moneyline Russdex rates (them|it) higher than the market/, sport);
+  }
+  assert.ok(checked >= 1);
+  const g = game(), { t } = setup(g);
+  assert.doesNotMatch(plain(t.gameDetail(g, false, false)), /Coventry to win/);
+});
+
+function earlyNba(o = {}) {
+  const books = ["BetMGM", "Caesars", "DraftKings", "FanDuel"].map(book => ({ book, a: { line: 233.5, price: -112 }, b: { line: 233.5, price: -105 }, stale: false }));
+  const g = game("nba", Object.assign({ movement: { total_open: 233.5, total_now: 233.5 } }, o));
+  g.proj = Object.assign({}, g.proj, { total: 226.87, margin_home: 0, away_win_prob: .5, home_win_prob: .5 });
+  g.markets = [{ market: "total", total_probability_order: "over_under", model: {}, consensus: { line: 233.5, fair_prob_a: .49, fair_prob_b: .51 }, books }];
+  return g;
+}
+
+test("an early total shown as an official play is not repeated, and the section hides when nothing else differs", () => {
+  const g = earlyNba(), { t, errors } = setup(g);
+  assert.ok(t.plays("all").some(p => p.kind === "early"), "fixture has the early total official play");
+  const h = t.gameDetail(g, false, false);
+  assert.match(h, /Official play/);
+  assert.match(h, /Under 233\.5/);
+  assert.equal(rows(t, g).length, 1, "the total difference itself is still computed");
+  assert.doesNotMatch(h, /Where Russdex differs|md-section|Russdex lean/);
+  assert.deepEqual(errors, []);
+});
+
+test("other markets stay visible when only the total is an official play", () => {
+  const g = earlyNba();
+  g.proj.home_win_prob = .62; g.proj.away_win_prob = .38;
+  g.markets.push({ market: "moneyline", model: {}, consensus: { fair_prob_a: .5, fair_prob_b: .5 }, books: [] });
+  const { t } = setup(g);
+  assert.ok(t.plays("all").some(p => p.kind === "early"));
+  const h = t.gameDetail(g, false, false);
+  assert.match(h, /Where Russdex differs/);
+  assert.doesNotMatch(h, /data-md-market="total"/);
+  assert.match(h, /data-md-market="moneyline"/);
+});
+
+test("Price Watch plays do not hide a game market difference", () => {
+  const g = game("nba");
+  g.proj.total = 230;
+  g.markets.push({
+    market: "moneyline", side_labels: { a: "CHE", b: "COV" }, model: {}, consensus: { fair_prob_a: .5, fair_prob_b: .5 },
+    books: [
+      { book: "DraftKings", a: { price: -110 }, b: { price: -110 }, stale: false },
+      { book: "FanDuel", a: { price: -110 }, b: { price: -110 }, stale: false },
+      { book: "BetMGM", a: { price: 105 }, b: { price: -125 }, stale: false }
+    ]
+  });
+  const { t } = setup(g);
+  assert.ok(t.plays("all").some(p => p.kind === "gap"), "fixture has a Price Watch opportunity");
+  const h = t.gameDetail(g, false, false);
+  assert.match(h, /Price Watch/);
+  assert.doesNotMatch(h, /Official play/);
+  assert.match(h, /data-md-market="total"/);
+});
+
+test("a consolidated official pick on a game market is not repeated", () => {
+  const g = game("nfl");
+  g.proj.total = 40;
+  g.markets = [{ market: "total", total_probability_order: "over_under", model: {}, consensus: { line: 45.5 }, books: [] }];
+  const pick = { sport: "nfl", event_id: "1", market: "total", side: "under", line: 45.5, price: -110, book: "FanDuel", tier: "actionable", dq: "good", p_indep: .6, p_market: .5, ev_cons: .03, stake_fraction: .01 };
+  assert.match(setup(g).t.gameDetail(g, false, false), /data-md-market="total"/);
+  const x = setup(g, [pick]);
+  const h = x.t.gameDetail(g, false, false);
+  assert.match(h, /md-official/, "fixture shows the consolidated pick as an official play");
+  assert.doesNotMatch(h, /md-section/);
 });

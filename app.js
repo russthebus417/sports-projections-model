@@ -1298,7 +1298,8 @@
     if (best) {
       var mt = best.k === "draw" ? null : best.k === "a" ? g.away : g.home;
       add("moneyline", { gap: best.gap, side: mt ? mt.abbr : "DRAW", team: mt,
-        title: mt ? matchName(g, mt) + " to win" : "Draw", label: "Moneyline",
+        // A moneyline lean is about price, not the likely winner: say Russdex rates this side higher than the market does.
+        title: (mt ? matchName(g, mt) : "Draw") + " moneyline", cue: "Russdex rates " + (mt ? "them" : "it") + " higher than the market", label: "Moneyline",
         ours: pct(best.a, 0), lineText: pct(best.b, 0), oursLabel: "Russdex", marketLabel: "Market",
         gapText: amount(best.gap * 100, "percentage points") }, MD_PROB_GAP, best.k);
     }
@@ -1312,7 +1313,7 @@
     var gap = r.gapText.replace(/ percentage points?$/, "");
     var probability = / percentage points?$/.test(r.gapText);
     return '<article class="md-card' + (r.flags.length ? " md-flagged" : r.score >= 2 ? " md-big" : "") + '" data-md-market="' + esc(r.market) + '">' +
-      '<div class="md-head">' + icon + '<div class="md-title"><small>' + esc(r.label) + " · " + (r.untrusted || r.flags.length ? "Russdex lean" : "Russdex difference") + "</small><strong>" + esc(r.title) + "</strong></div></div>" +
+      '<div class="md-head">' + icon + '<div class="md-title"><small>' + esc(r.label) + " · " + (r.untrusted || r.flags.length ? "Russdex lean" : "Russdex difference") + "</small><strong>" + esc(r.title) + "</strong>" + (r.cue ? '<span class="md-cue">' + esc(r.cue) + "</span>" : "") + "</div></div>" +
       '<div class="md-values"><div><small>' + esc(r.oursLabel) + "</small><b>" + esc(r.ours) + "</b></div>" +
       "<div><small>" + esc(r.marketLabel) + "</small><b>" + esc(r.lineText) + "</b></div>" +
       '<div class="md-gap"><small>Gap</small><b>' + esc(gap) + (probability ? "<em>percentage points</em>" : "") + "</b></div></div>" +
@@ -1326,10 +1327,19 @@
       '<div class="md-price"><b>' + american(s.price) + "</b><small>" + esc(s.book || "") + "</small></div></div></article>";
   }
 
+  // Markets already shown as an official play for this game (early totals, or a consolidated pick on a game market).
+  function mdOfficialMarkets(minePlays, picks) {
+    var seen = {};
+    (minePlays || []).forEach(function (p) { if (p && p.kind === "early") seen.total = true; });
+    (picks || []).forEach(function (s) { if (s && ["total", "spread", "moneyline"].indexOf(s.market) >= 0) seen[s.market] = true; });
+    return seen;
+  }
+
   function matchupDiscrepancies(g, minePlays, picks) {
     var status = String(g.status || "").toUpperCase();
     if (isFinal(g) || g.past || /CANCEL|POSTPON|FINAL|SUSPEND|IN_PROGRESS/.test(status)) return "";
-    var rows = mdDiscrepancies(g), list = strongest(minePlays || []), html = "";
+    var shown = mdOfficialMarkets(minePlays, picks);
+    var rows = mdDiscrepancies(g).filter(function (r) { return !shown[r.market]; }), list = strongest(minePlays || []), html = "";
     picks = picks || [];
     var total = list.length + picks.length;
     if (total) {
