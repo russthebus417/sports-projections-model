@@ -1,0 +1,93 @@
+name: Model promotion review
+on:
+  workflow_dispatch:
+  schedule:
+    - cron: '27 12 * * 1'
+  push:
+    branches: [main]
+    paths:
+      - '.github/workflows/model-promotion-review.yml'
+      - 'model/research/promotion_review.py'
+      - 'model/research/mlb_total_small.py'
+      - 'model/tests/test_promotion_review.py'
+permissions:
+  contents: read
+jobs:
+  prospective:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/checkout@v6
+        with:
+          ref: model-data
+          path: live-ledger
+          sparse-checkout: forecast_tracker.json
+          sparse-checkout-cone-mode: false
+      - uses: actions/setup-python@v6
+        with:
+          python-version: '3.13'
+      - run: python -m pip install numpy pandas
+      - name: Test validation safeguards
+        working-directory: model
+        run: python -m unittest discover -s tests -p test_promotion_review.py -v
+      - name: Review current frozen forecasts
+        working-directory: model
+        run: |
+          mkdir -p output
+          python -m research.promotion_review --ledger ../live-ledger/forecast_tracker.json --out output/live-promotion-review.json --summary output/live-promotion-review.md
+          cat output/live-promotion-review.md >> "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: live-promotion-review
+          path: model/output/live-promotion-review.*
+          if-no-files-found: error
+  mlb:
+    if: github.event_name != 'schedule'
+    runs-on: ubuntu-latest
+    timeout-minutes: 55
+    env:
+      ODDS_API_KEY: ''
+      OPENBLAS_NUM_THREADS: '2'
+      OMP_NUM_THREADS: '2'
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/setup-python@v6
+        with:
+          python-version: '3.13'
+          cache: pip
+          cache-dependency-path: model/requirements.txt
+      - run: python -m pip install -r model/requirements.txt
+      - uses: actions/cache/restore@v4
+        with:
+          path: |
+            model/storage/cache
+            model/output/hist_cache
+            model/research/data
+          key: mlb-total-replay-${{ github.run_id }}
+          restore-keys: |
+            mlb-total-replay-
+            spm-research-mlb-
+            spm-feeds-v25-
+      - name: Replay MLB totals
+        working-directory: model
+        run: |
+          mkdir -p output
+          python -u -m research.mlb_total_small --out output/mlb-total-small.json
+          python - <<'PY' >> "$GITHUB_STEP_SUMMARY"
+          import json
+          r=json.load(open("output/mlb-total-small.json"))
+          print(f"## MLB totals — exploratory only\n\nMatched {r['joined']}/{r['replay_rows']} games, fitted on {r['training']}; tested on {r['test']} after {r['cut']}.")
+          print("\n| Variant | RMSE | MAE | MSE improvement vs baseline |")
+          print("|---|---:|---:|---:|")
+          for n in ('baseline','challenger','market'):
+              s=r[n]
+              print(f"| {n} | {s['rmse']:.3f} | {s['mae']:.3f} | {s['gain_pct']:+.2f}% |")
+          print(f"\nChallenger mean absolute adjustment: {r['mean_abs_adjustment']:.3f} runs; 90% paired MSE gain interval: {r['challenger']['gain_ci90']}.")
+          for line in r['limitations']: print("- "+line)
+          PY
+      - uses: actions/upload-artifact@v4
+        with:
+          name: mlb-total-small
+          path: model/output/mlb-total-small.json
+          if-no-files-found: error
