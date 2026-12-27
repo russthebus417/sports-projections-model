@@ -496,8 +496,11 @@ def load_mlb_historical(seasons: tuple[int, ...] = (2026,)) -> pd.DataFrame:
         _download_cached(MLB_TEAMS_URL, teams_path, params={"sportId": 1, "season": yr}, timeout=30)
         teams_data = json.loads(teams_path.read_text())
         id_to_abbr: dict[int, str] = {}
+        id_to_venue: dict[int, int] = {}
         for t in teams_data.get("teams") or []:
             id_to_abbr[int(t["id"])] = norm_team("mlb", t.get("abbreviation") or "")
+            if isinstance((t.get("venue") or {}).get("id"), int):
+                id_to_venue[int(t["id"])] = t["venue"]["id"]
 
         sched_path = HIST_CACHE_DIR / f"mlb_schedule_{yr}.json"
         _download_cached(
@@ -530,6 +533,7 @@ def load_mlb_historical(seasons: tuple[int, ...] = (2026,)) -> pd.DataFrame:
                     "season": yr,
                     "game_date": gdate,
                     "game_datetime": str(g.get("gameDate") or ""),
+                    "home_park_verified": hid in id_to_venue and (g.get("venue") or {}).get("id") == id_to_venue[hid],
                     "home_abbr": h_ab,
                     "away_abbr": a_ab,
                     "home_score": int(h_sc),

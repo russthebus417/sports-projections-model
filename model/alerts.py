@@ -25,7 +25,7 @@ SENT = "Sent {} alert(s)"
 
 
 def pick(b):
-    price = f"{b['price']:+d}"
+    price = f"{round(b['price']):+d}"
     if b["market"] == "moneyline":
         return f"{b['side']} to win {price}"
     if b["market"] == "total":

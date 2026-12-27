@@ -22,6 +22,7 @@ import urllib.request
 from zoneinfo import ZoneInfo
 
 import dashboard
+import pregame
 def american_to_prob(price: float) -> float | None:
     if not finite(price) or price == 0:
         return None
@@ -40,6 +41,7 @@ MODEL_VERSION = "soccer-dixon-coles-v1"
 SOCCER_WEIGHT = 0.15
 ET = ZoneInfo("America/New_York")
 MAX_AGE = 6 * 3600
+MAX_QUOTE_AGE_MIN = 90.0
 CACHE_DIR = Path(__file__).resolve().parent / "storage" / "cache" / "soccer"
 UA = (
     "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 "
@@ -64,19 +66,24 @@ ACTION_BOOKS = {
     68: "draftkings",
     69: "fanduel",
     75: "betmgm",
+    71: "betrivers",
     123: "bet365",
 }
-ACTION_BOOK_IDS = "68,69,75,30,123,15"
+ACTION_BOOK_IDS = "68,69,75,71,30,123,15"
 
 BOOK_DISPLAY = {
     "draftkings": "DraftKings",
     "fanduel": "FanDuel",
     "betmgm": "BetMGM",
+    "betrivers": "BetRivers",
     "caesars": "Caesars",
     "bet365": "bet365",
     "espnbet": "ESPN BET",
     "consensus": "Consensus",
 }
+
+# ESPN gives these clubs the same code as another club, which sent people to the wrong club's page.
+CLUB_CODES = {"174": "ASM", "6851": "PFC", "6997": "SBR", "7318": "TFC", "2250": "SPO"}   # Monaco, Paris FC, Brest, Toronto, Sporting CP
 
 PRIOR_GP = 8.0
 DC_RHO = -0.08
@@ -205,7 +212,7 @@ def parse_standings(data: dict | None, league: dict) -> dict[str, dict]:
             ppg = round(pts / gp, 2) if gp > 0 else 0.0
             logos = team.get("logos") or []
             logo = logos[0].get("href", "") if logos and isinstance(logos[0], dict) else ""
-            abbr = str(team.get("abbreviation") or "").upper()
+            abbr = CLUB_CODES.get(tid) or str(team.get("abbreviation") or "").upper()
             if not abbr:
                 abbr = re.sub(r"[^A-Z0-9]", "", str(team.get("displayName") or "CLB").upper())[:3] or "CLB"
             clubs[tid] = {
@@ -314,7 +321,7 @@ def parse_espn_events(data: dict | None, league: dict, clubs_by_id: dict[str, di
             t = c.get("team") or {}
             tid = str(t.get("id") or "")
             st = clubs_by_id.get(tid) or {}
-            abbr = str(t.get("abbreviation") or st.get("abbr") or "").upper()
+            abbr = CLUB_CODES.get(tid) or str(t.get("abbreviation") or st.get("abbr") or "").upper()
             if not abbr:
                 abbr = re.sub(r"[^A-Z0-9]", "", str(t.get("displayName") or "CLB").upper())[:3] or "CLB"
             rec = ""
@@ -453,6 +460,9 @@ def parse_action_game_odds(game: dict, now: datetime) -> list[dict]:
             continue
         ev = (mwrap or {}).get("event") or {}
         q: dict = {"book": book, "captured_at": now.isoformat(timespec="seconds")}
+        _upd = [x.get("updated_at") for k in ("moneyline", "total", "spread") for x in (ev.get(k) or []) if x.get("updated_at")]
+        if _upd:
+            q["updated_at"] = max(_upd)
 
         # 3-way moneyline
         ml_items = [x for x in (ev.get("moneyline") or []) if not x.get("is_live")]
@@ -702,7 +712,19 @@ def _better_price(p1: float | None, p2: float | None) -> bool:
     return p1 > p2
 
 
-def build_markets(quotes: list[dict], away_abbr: str, home_abbr: str, proj: dict) -> list[dict]:
+def _quote_staleness(q: dict, now: datetime) -> tuple[bool, float | None]:
+    raw = q.get("updated_at") or q.get("captured_at")
+    if not raw:
+        return True, None
+    try:
+        ts = when(str(raw))
+    except (ValueError, TypeError):
+        return True, None
+    age_min = max(0.0, (now - ts).total_seconds() / 60.0)
+    return age_min > MAX_QUOTE_AGE_MIN, round(age_min, 1)
+
+
+def build_markets(quotes: list[dict], away_abbr: str, home_abbr: str, proj: dict, now: datetime | None = None) -> list[dict]:
     """Build 3-way moneyline, goal total, and (when posted) goal spread markets."""
     # Deduplicate quotes by book, preserving preferred order
     by_book: dict[str, dict] = {}
@@ -714,7 +736,13 @@ def build_markets(quotes: list[dict], away_abbr: str, home_abbr: str, proj: dict
             for k in ("moneyline", "total", "spread"):
                 if k in q and k not in by_book[b]:
                     by_book[b][k] = q[k]
+    # "Consensus" is an average, not a place to bet: use it only for a market no real sportsbook has posted
+    posted = {k for b, q in by_book.items() if b != "consensus" for k in ("moneyline", "total", "spread") if q.get(k)}
+    if "consensus" in by_book:
+        for k in posted:
+            by_book["consensus"].pop(k, None)
     deduped = list(by_book.values())
+    ref_now = now or datetime.now(timezone.utc)
 
     markets = []
 
@@ -728,12 +756,14 @@ def build_markets(quotes: list[dict], away_abbr: str, home_abbr: str, proj: dict
             continue
         b = q["book"]
         lbl = book_label(b)
+        is_stale, age_min = _quote_staleness(q, ref_now)
         ml_books.append({
             "book": lbl,
             "a": {"line": None, "price": ml["away"]},
             "d": {"line": None, "price": ml["draw"]},
             "b": {"line": None, "price": ml["home"]},
-            "stale": False,
+            "stale": is_stale,
+            "quote_age_min": age_min,
         })
         dv = _devig_3way(ml["away"], ml["draw"], ml["home"])
         if dv:
@@ -791,11 +821,13 @@ def build_markets(quotes: list[dict], away_abbr: str, home_abbr: str, proj: dict
             continue
         b = q["book"]
         lbl = book_label(b)
+        is_stale, age_min = _quote_staleness(q, ref_now)
         tot_books.append({
             "book": lbl,
             "a": {"line": t["line"], "price": t["over"]},
             "b": {"line": t["line"], "price": t["under"]},
-            "stale": False,
+            "stale": is_stale,
+            "quote_age_min": age_min,
         })
         dv = _devig_2way(t["over"], t["under"])
         if dv:
@@ -846,11 +878,13 @@ def build_markets(quotes: list[dict], away_abbr: str, home_abbr: str, proj: dict
         lbl = book_label(b)
         hline = s["line"]
         aline = -hline
+        is_stale, age_min = _quote_staleness(q, ref_now)
         sp_books.append({
             "book": lbl,
             "a": {"line": aline, "price": s["away"]},
             "b": {"line": hline, "price": s["home"]},
-            "stale": False,
+            "stale": is_stale,
+            "quote_age_min": age_min,
         })
         dv = _devig_2way(s["away"], s["home"])
         if dv:
@@ -1172,29 +1206,15 @@ def run_update(dash: dict, state: dict, today: date, now: datetime) -> tuple[dic
     slate_cards = [_build_with_odds(m) for m in slate_matches]
     recent_cards = [build_card(m, list(m.get("espn_odds") or []), now) for m in recent_matches]
 
-    # Preserve pregame projections from persisted state when a match settles
+    # Once a match starts, keep the last card made before it
     prior_by_id = {
         c["event_id"]: c
         for c in (state.get("cards") or []) + (state.get("recent") or [])
         if c.get("event_id")
     }
-    def _preserve(cards: list[dict]) -> list[dict]:
-        out = []
-        for c in cards:
-            old = prior_by_id.get(c["event_id"])
-            if old and not old.get("result") and c.get("result"):
-                copy = dict(old)
-                copy["status"] = c["status"]
-                copy["result"] = c["result"]
-                out.append(copy)
-            else:
-                out.append(c)
-        return out
+    slate_cards = [pregame.lock(c, prior_by_id.get(c["event_id"]), now) for c in slate_cards]
+    recent_cards = [pregame.lock(c, prior_by_id.get(c["event_id"]), now) for c in recent_cards]
 
-    slate_cards = _preserve(slate_cards)
-    recent_cards = _preserve(recent_cards)
-
-    # Disambiguate club abbreviations on cards consistently with standings if needed
     new_state = {
         "updated_at": now.isoformat(timespec="seconds"),
         "date": today.isoformat(),

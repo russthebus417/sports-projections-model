@@ -18,6 +18,7 @@ from data import http, mlb as mlb_api
 from data.quality import DataProvenance
 from data.types import Game
 from models.adjustments import mlb_weather_and_park_delta
+from models.mlb_context import research_inputs
 from models.base import GameContext, Projection, ProjectionEngine
 from models.distributions import load_quant_defaults, mlb_game_distribution, shrinkage, total_shift
 
@@ -206,6 +207,10 @@ class MLBEngine(ProjectionEngine):
         mu_a = max(1.8, min(9.5, mu_a + shift + 0.5 * wp["delta_runs"]))
 
         dist = mlb_game_distribution(mu_h, mu_a)
+        try:
+            research = research_inputs(game, ctx, self.season, h_st, a_st, mu_h, mu_a, h_bp_pen, a_bp_pen, pf, self._pitcher_fips or {})
+        except Exception:
+            research = {}
         notes = [f"SP: {game.home.abbr} {h_pname} (FIP {h_fip:.2f}) vs {game.away.abbr} {a_pname} (FIP {a_fip:.2f})",
                  wp["note"]]
 
@@ -221,6 +226,7 @@ class MLBEngine(ProjectionEngine):
             sigma_total_mult=wp["sigma_total_mult"],
             confidence=round((min(1.0, min(h_st["games"], a_st["games"]) / 30.0) if h_st["games"] else 0.3) * ctx.data_quality.confidence_multiplier, 3),
             adjustments={
+                "mlb_research": research,
                 "pitching": {
                     game.home.abbr: {"pitcher": h_pname, "fip": round(h_fip, 2)},
                     game.away.abbr: {"pitcher": a_pname, "fip": round(a_fip, 2)},

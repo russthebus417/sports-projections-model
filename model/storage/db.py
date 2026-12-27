@@ -303,7 +303,7 @@ CREATE INDEX IF NOT EXISTS idx_graded_pred_sport ON graded_predictions(sport, mo
 # Current live engine per sport (models/registry.py names + the V2.2 Elo/stacking suffix set in run.py).
 CHAMPION_VERSIONS = {
     "nfl": "nfl_epa_v2+elo_v22",
-    "nba": "nba_netrtg_v2+elo_v22",
+    "nba": "nba_netrtg_v2_altitude+elo_v22",
     "nhl": "nhl_xg_gsax_v1+elo_v22",
     "mlb": "mlb_3comp_v2+elo_v22",
 }
@@ -312,6 +312,8 @@ CHAMPION_VERSIONS = {
 def migrate_schema_v3(con: sqlite3.Connection) -> int:
     """Idempotently apply V2.4 migration v3 (additive tables only) and seed champions."""
     con.executescript(_V3_TABLES)
+    # Preserve the prior NBA version and grades, retiring only the superseded champion.
+    con.execute("UPDATE model_registry SET role='retired', retired_at=? WHERE sport='nba' AND model_version='nba_netrtg_v2+elo_v22' AND role='champion'", (now_iso(),))
     for sport, mv in CHAMPION_VERSIONS.items():
         con.execute(
             """INSERT OR IGNORE INTO model_registry (sport, model_version, role, registered_at, notes)

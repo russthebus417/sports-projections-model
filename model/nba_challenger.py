@@ -10,6 +10,7 @@ from datetime import datetime, timezone
 import json
 from pathlib import Path
 from forecast_tracker import finite, iso, write
+from models.player_factor_context import internal_weight
 
 VERSION="nba_context_v1"
 
@@ -37,6 +38,17 @@ def candidates(game):
             # original generic net injury adjustment; never count it twice.
             scoring=(h["off_delta"]+a["def_delta"]+a["off_delta"]+h["def_delta"])*pace/100
             out["scoring"]={"total":cap(.5*(scoring-old),5)}
+    # These two alternatives overlap with the existing rotation scoring test.
+    # Keep them separate; never stack them into the combined variant.
+    w=internal_weight(game,"total")
+    split=x.get("player_split") or {}
+    hs,aas=split.get("home") or {},split.get("away") or {}
+    if finite(w) and finite(pace) and 75<=pace<=125 and finite(old) and all(all(finite(r.get(k)) for k in ("off_delta","def_delta","games","rated_minutes_pct")) and r["games"]>=8 and r["rated_minutes_pct"]>=85 for r in (hs,aas)):
+        scoring=(hs["off_delta"]-hs["def_delta"]+aas["off_delta"]-aas["def_delta"])*pace/100
+        out["player_split_lineup"]={"total":w*cap(.5*(scoring-old),5)}
+    fallback=x.get("injury_split") or {}
+    if finite(w) and finite(fallback.get("total_delta")):
+        out["player_split_injuries"]={"total":w*cap(fallback["total_delta"],5)}
     travel=x.get("travel") or {}
     h,a=travel.get("home") or {},travel.get("away") or {}
     if all(finite(r.get("penalty")) and 0<=r["penalty"]<=1.8 for r in (h,a)):
@@ -68,7 +80,7 @@ def update(dash,ledger,now):
             continue
         trials=candidates(g)
         x=g.get("nba_inputs") or {}
-        g["nba_challenger"]={"version":VERSION,"variants":trials,"rotation":x.get("rotation"),"travel":x.get("travel"),
+        g["nba_challenger"]={"version":VERSION,"variants":trials,"rotation":x.get("rotation"),"travel":x.get("travel"),"player_split":x.get("player_split"),"injury_split":x.get("injury_split"),
                              "research_only":True,"captured_at":now.isoformat()}
         lines={q.get("market"):(q.get("consensus") or {}).get("line") for q in g.get("markets") or []}
         for name,metrics in trials.items():

@@ -28,6 +28,7 @@ from data.quality import DataProvenance
 from data.types import Game
 from models import nba_lineup, nba_context
 from models.adjustments import injury_miss_prob
+from models.player_factor_context import valid_split, nba_split_ratings, nba_rotation_split, nba_injury_split
 from models.base import GameContext, Projection, ProjectionEngine
 from models.distributions import (
     load_quant_defaults,
@@ -96,7 +97,7 @@ def estimate_nba_player_impact(row: dict[str, Any]) -> float:
 
 
 class NBAEngine(ProjectionEngine):
-    name = "nba_netrtg_v2"
+    name = "nba_netrtg_v2_altitude"
 
     def __init__(self, season: str | None = None, adjustments=None):
         super().__init__("nba", adjustments)
@@ -112,11 +113,15 @@ class NBAEngine(ProjectionEngine):
         if self._lineup_data is None:
             sy = int(self.season.split("-")[0]) + 1 if "-" in self.season else int(self.season)
             teams, players = advanced.nba_season_logs(sy)
-            imp = advanced.nba_current_impact(sy)
-            imp = imp[imp["as_of"].astype(str) <= before].sort_values("as_of").groupby("player_id").last()
+            imp_raw = advanced.nba_current_impact(sy)
+            imp = imp_raw[imp_raw["as_of"].astype(str) <= before].sort_values("as_of").groupby("player_id").last()
             hist, names = nba_lineup.build_history(teams, players, before)
             self._lineup_data = {"hist": hist, "names": names, "rating": {int(p): float(v) for p, v in imp["current_impact"].items()},
                                  "latest": max(players["game_date"].astype(str).str[:10]), "before": before}
+            try:
+                self._lineup_data["split_rating"] = nba_split_ratings(imp_raw, before)
+            except Exception:
+                self._lineup_data["split_rating"] = {}
         return self._lineup_data
 
     def _lineup_view(self, abbr: str, inj_list: list[dict], before: str) -> tuple[dict, list[dict], list[str]]:
@@ -170,6 +175,8 @@ class NBAEngine(ProjectionEngine):
                             "o_imp": float(ir.get("o_current_impact") or 0.0),
                             "d_imp": float(ir.get("d_current_impact") or 0.0),
                             "imp": float(ir.get("current_impact") or 0.0),
+                            "as_of": str(ir.get("as_of") or "")[:10],
+                            "split_available": all(pd.notna(ir.get(k)) for k in ("o_current_impact", "d_current_impact", "current_impact")),
                         }
                 self._sdv_impact_loaded = bool(sdv_by_pid)
         except Exception as e:  # keep running on backup ratings, but never silently
@@ -199,10 +206,12 @@ class NBAEngine(ProjectionEngine):
                         d_vor = max(0.0, si["d_imp"] - (-1.25))
                         tot_vor = o_vor + d_vor
                         off_share = (o_vor / tot_vor) if tot_vor > 0.05 else 0.65
+                        split_verified = si["split_available"] and valid_split(si["o_imp"], si["d_imp"], si["imp"])
                         imp_src = "sdv_current_impact"
                     else:
                         impact = estimate_nba_player_impact(rd)
                         off_share = 0.70
+                        split_verified = False
                         imp_src = "pbpstats"
                     entry = {
                         "player_id": f"nba:{eid}" if eid else None,
@@ -213,6 +222,8 @@ class NBAEngine(ProjectionEngine):
                         "mpg": round(mpg, 1),
                         "impact_pts": impact,
                         "off_share": round(off_share, 3),
+                        "split_verified": split_verified,
+                        "split_as_of": si["as_of"] if split_verified else None,
                         "source": imp_src,
                     }
                     by_team_name[(tm, nm)] = entry
@@ -406,6 +417,7 @@ class NBAEngine(ProjectionEngine):
                 "baked_mult": round(baked, 2),
                 "applied_pts": round(val, 2),
                 "source": source_tag,
+                "off_share": p_entry.get("off_share") if p_entry and p_entry.get("team")==team_norm and p_entry.get("split_verified") and (now_utc.astimezone(ZoneInfo(config.LOCAL_TZ)).date()-timedelta(days=21)).isoformat() <= str(p_entry.get("split_as_of") or "") < now_utc.astimezone(ZoneInfo(config.LOCAL_TZ)).date().isoformat() else None,
             })
             if val >= 0.45:
                 if 0.4 <= mp < 0.7:
@@ -451,11 +463,8 @@ class NBAEngine(ProjectionEngine):
 
         # HFA + altitude
         hfa = 0.0 if game.neutral_site else config.SPORTS["nba"].home_adv_pts
-        if not game.neutral_site:
-            if h_ab == "DEN":
-                hfa += 0.8
-            elif h_ab == "UTA":
-                hfa += 0.5
+        altitude = nba_lineup.altitude_bonus(h_ab, game.neutral_site)
+        hfa += altitude
         h_pts += 0.5 * hfa
         a_pts -= 0.5 * hfa
 
@@ -471,6 +480,14 @@ class NBAEngine(ProjectionEngine):
         a_inj, a_notes, a_det = self._injury_delta(game.away.abbr, ctx.injuries.get(game.away.abbr, []), ref_dt, ctx)
         research_old_injury_total = -0.4 * (h_inj + a_inj)
         rotation_research = None
+        player_split_research = None
+        injury_split_research = None
+        try:
+            hi, ai = nba_injury_split(h_det, h_inj), nba_injury_split(a_det, a_inj)
+            if hi or ai:
+                injury_split_research = {"home": hi, "away": ai, "total_delta": (hi or {}).get("delta", 0.) + (ai or {}).get("delta", 0.)}
+        except Exception:
+            pass
         # Missing a star hurts team margin by full impact; ~70% on offense, ~30% on defense (opponent scores more)
         h_pts -= 0.70 * h_inj
         a_pts += 0.30 * h_inj
@@ -485,7 +502,7 @@ class NBAEngine(ProjectionEngine):
         try:
             hv, h_det, h_notes = self._lineup_view(game.home.abbr, ctx.injuries.get(game.home.abbr, []), gdate.isoformat())
             av, a_det, a_notes = self._lineup_view(game.away.abbr, ctx.injuries.get(game.away.abbr, []), gdate.isoformat())
-            proj_margin = nba_lineup.margin(hv, av, h_rest, a_rest, game.neutral_site)
+            proj_margin = nba_lineup.margin(hv, av, h_rest, a_rest, game.neutral_site, home_abbr=h_ab)
             h_pts, a_pts = (proj_total + proj_margin) / 2.0, (proj_total - proj_margin) / 2.0
             method = "lineup"
         except Exception as e:  # the older method still gives a usable number, but say so
@@ -501,6 +518,15 @@ class NBAEngine(ProjectionEngine):
                     rotation_research = {"home": rh, "away": ra}
         except Exception as e:
             print(f"NBA rotation research skipped: {type(e).__name__}")
+        try:
+            if method == "lineup" and self._lineup_data.get("before") == gdate.isoformat():
+                split = self._lineup_data.get("split_rating") or {}
+                hs = nba_rotation_split(self._lineup_data["hist"][h_ab], hv["minutes"], split)
+                aas = nba_rotation_split(self._lineup_data["hist"][a_ab], av["minutes"], split)
+                if hs and aas:
+                    player_split_research = {"home": hs, "away": aas}
+        except Exception:
+            pass
         travel_research = None
         try:
             th = nba_context.travel_context(recent.get(h_ab, []), h_ab, ref_dt, game.neutral_site)
@@ -535,6 +561,7 @@ class NBAEngine(ProjectionEngine):
             adjustments={
                 "method": method,
                 "nba_research": {"rotation": rotation_research, "travel": travel_research, "baseline_pace": game_pace,
+                                 "player_split": player_split_research, "injury_split": injury_split_research,
                                  "baseline_injury_total": research_old_injury_total, "points_per_possession": (h_ortg_exp + a_ortg_exp)/100},
                 "home_injury_details": h_det, "away_injury_details": a_det,   # both methods price these players
                 "net_rtg": {
@@ -543,6 +570,7 @@ class NBAEngine(ProjectionEngine):
                     "proj_pace": round(game_pace, 1),
                 },
                 "hfa": hfa,
+                "altitude_bonus": altitude,
                 "rest": {game.home.abbr: h_rest, game.away.abbr: a_rest},
                 "injuries": {
                     game.home.abbr: {"penalty_pts": h_inj, "flags": h_notes, "players": h_det},

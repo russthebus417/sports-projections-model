@@ -27,8 +27,8 @@ DEFAULT_TTL = 600
 CACHE_DIR = config.CACHE_DIR / "actionnetwork"
 
 # Action Network book id -> canonical key. Caesars NJ preferred, Caesars NV fallback.
-BOOK_IDS = {"68": "draftkings", "69": "fanduel", "75": "betmgm", "123": "williamhill_us", "49": "williamhill_us"}
-REQUEST_IDS = "15,30,68,69,75,123,49,1,3"
+BOOK_IDS = {"68": "draftkings", "69": "fanduel", "75": "betmgm", "123": "williamhill_us", "49": "williamhill_us", "71": "betrivers"}
+REQUEST_IDS = "15,30,68,69,75,123,49,71,1,3"
 OPEN_ID = "30"
 
 # Provider baseline reliability scores (adjusted downward if markets are quarantined)
@@ -39,6 +39,7 @@ PROVIDER_BASE_QUALITY = {
     "fanduel": 0.95,
     "williamhill_us": 0.92,
     "betmgm": 0.85,
+    "betrivers": 0.90,
     "espn_draftkings": 0.90,
 }
 

@@ -58,7 +58,7 @@ def dailyfaceoff_starting_goalies(date_str: str) -> dict[str, dict]:
                 continue
             ab = config.norm_nhl(ab_raw)
             strength = (g.get(f"{side}NewsStrengthName") or "").strip().lower()
-            if "confirm" in strength:
+            if strength in ("confirmed", "confirmed starter"):
                 status = "confirmed"
             elif "likely" in strength or "expect" in strength or "project" in strength:
                 status = "expected"

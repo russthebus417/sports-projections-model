@@ -64,6 +64,7 @@ def update(dashboard,ledger,now):
         c=comparison(g); g["forecast_comparison"]=c
         if not all(teams(g)): continue
         r=records.get(k)
+        if r is not None and g["sport"]=="soccer" and sum(a==b for a,b in zip(r["teams"],teams(g)))==1: r["teams"]=list(teams(g))   # one club's code changed
         if r is not None and tuple(r["teams"])!=teams(g): continue
         complete={m:v for m,v in c.items() if all(finite(v[x]) for x in ("model","market","calibrated"))}
         if not complete: continue

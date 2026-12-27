@@ -474,12 +474,22 @@ def build_card(con, g: dict, snap: dict | None, downgrade: bool, results: dict) 
     card["injury_report"] = _injury_report(ctx)
     card["context_chips"] = _chips(sport, ctx, lines_raw, proj)
     card["drivers"] = [str(n) for n in (proj.get("notes") or [])][:8]
+    adj = proj.get("adjustments") or {}
+    if adj.get("model_A") and adj.get("model_B_elo") and adj.get("ensemble"):
+        ensemble = adj["ensemble"]
+        card["ensemble_inputs"] = {k: adj.get(k) for k in ("model_A", "model_B_elo", "mlb_park_research", "internal_weight_research")}
+        card["ensemble_inputs"]["ensemble"] = {
+            **{k: {p: (ensemble.get(k) or {}).get(p) for p in ("weights", "temperature", "mode")} for k in ("ml", "total")},
+            "fallback_weights_used": ensemble.get("fallback_weights_used", False),
+        }
     if sport == "nfl":
         card["football_inputs"] = (proj.get("adjustments") or {}).get("football_research")
         card["football_venue"] = {"name": gj.get("venue_name"), "indoor": gj.get("venue_indoor"), "neutral": gj.get("neutral_site")}
 
     if sport == "nba":
         card["nba_inputs"] = (proj.get("adjustments") or {}).get("nba_research")
+    if sport in ("nhl", "mlb"):
+        card["ice_diamond_inputs"] = (proj.get("adjustments") or {}).get(sport + "_research")
 
     sp = [ln.get("spread_home") for ln in lines_raw if ln.get("spread_home") is not None]
     so = [ln.get("open_spread_home") for ln in lines_raw if ln.get("open_spread_home") is not None]

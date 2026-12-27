@@ -219,5 +219,26 @@ class TestSoccerModel(unittest.TestCase):
         self.assertEqual(qs[0]["spread"]["line"], -0.5)
 
 
+
+    def test_quote_staleness_not_hardcoded(self):
+        from datetime import datetime, timezone
+        now = datetime(2026, 12, 27, 15, 0, tzinfo=timezone.utc)
+        proj = soccer.project_match(
+            {"name": "Away FC", "short_name": "Away", "abbr": "AWY", "gp": 10, "gf": 15, "ga": 12, "points": 16},
+            {"name": "Home FC", "short_name": "Home", "abbr": "HOM", "gp": 10, "gf": 18, "ga": 10, "points": 20},
+            soccer.LEAGUES[0],
+        )
+        quotes = [
+            {"book": "draftkings", "captured_at": "2026-12-27T14:45:00+00:00", "total": {"line": 2.5, "over": -110, "under": -110}},
+            {"book": "betrivers", "captured_at": "2026-12-27T10:00:00+00:00", "total": {"line": 2.5, "over": -105, "under": -115}},
+        ]
+        mkts = soccer.build_markets(quotes, "AWY", "HOM", proj, now=now)
+        tot = [m for m in mkts if m["market"] == "total"][0]
+        by_book = {q["book"]: q for q in tot["books"]}
+        self.assertFalse(by_book["DraftKings"]["stale"])
+        self.assertTrue(by_book["BetRivers"]["stale"])
+        self.assertGreater(by_book["BetRivers"]["quote_age_min"], 90.0)
+
+
 if __name__ == "__main__":
     unittest.main()
