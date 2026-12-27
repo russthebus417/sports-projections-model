@@ -1308,12 +1308,27 @@
     });
   }
 
+  // Gap-size tiers: how many times the sport and market threshold the gap is. Presentation only.
+  // Cutoffs 1.15 / 1.35 / 1.55 / 2.0 put a gap of about 1.6x (Hornets moneyline, 8.0 vs 5 points) in the green tier 4.
+  var MD_TIER_CUTS = [1.15, 1.35, 1.55, 2];
+  var MD_TIER_NAMES = ["Smaller gap", "Modest gap", "Medium gap", "Larger gap", "Largest gap"];
+  function mdGapTier(score) {
+    var t = 1;
+    MD_TIER_CUTS.forEach(function (c) { if (score + 1e-9 >= c) t++; });
+    return t;
+  }
+  function mdGapKey() {
+    return '<div class="md-key" role="img" aria-label="Gap size, from smaller gap in dark red to largest gap in dark green. Color shows how big the gap is, not betting strength."><span>Smaller gap</span>' +
+      [1, 2, 3, 4, 5].map(function (n) { return '<i class="s' + n + '"></i>'; }).join("") + "<span>Largest gap</span></div>";
+  }
+
   function mdRow(g, r, common) {
     var icon = r.team ? liLeanLogo(g, r.team) : '<span class="md-icon" aria-hidden="true">' + (r.side === "over" ? "↑" : r.side === "under" ? "↓" : "=") + "</span>";
     var gap = r.gapText.replace(/ percentage points?$/, "");
     var probability = / percentage points?$/.test(r.gapText);
-    return '<article class="md-card' + (r.flags.length ? " md-flagged" : r.score >= 2 ? " md-big" : "") + '" data-md-market="' + esc(r.market) + '">' +
-      '<div class="md-head">' + icon + '<div class="md-title"><small>' + esc(r.label) + " · " + (r.untrusted || r.flags.length ? "Russdex lean" : "Russdex difference") + "</small><strong>" + esc(r.title) + "</strong>" + (r.cue ? '<span class="md-cue">' + esc(r.cue) + "</span>" : "") + "</div></div>" +
+    var tier = r.flags.length ? 0 : mdGapTier(r.score);
+    return '<article class="md-card' + (r.flags.length ? " md-flagged" : " md-t" + tier) + '" data-md-market="' + esc(r.market) + '"' + (tier ? ' data-md-tier="' + tier + '"' : "") + '>' +
+      '<div class="md-head">' + icon + '<div class="md-title"><small>' + esc(r.label) + " · " + (r.untrusted || r.flags.length ? "Russdex lean" : "Russdex difference") + "</small><strong>" + esc(r.title) + "</strong>" + (r.cue ? '<span class="md-cue">' + esc(r.cue) + "</span>" : "") + (tier ? '<span class="md-tier">' + MD_TIER_NAMES[tier - 1] + "</span>" : "") + "</div></div>" +
       '<div class="md-values"><div><small>' + esc(r.oursLabel) + "</small><b>" + esc(r.ours) + "</b></div>" +
       "<div><small>" + esc(r.marketLabel) + "</small><b>" + esc(r.lineText) + "</b></div>" +
       '<div class="md-gap"><small>Gap</small><b>' + esc(gap) + (probability ? "<em>percentage points</em>" : "") + "</b></div></div>" +
@@ -1356,7 +1371,7 @@
       var note = mdExcluded(g) ? "Russdex leans only. " + sportLabel(g.sport) + " isn't included in Russdex plays." :
         untrusted ? "Russdex leans only. These differences haven't been shown to be a reliable betting edge." :
         "A difference from the line is not by itself a recommended play.";
-      html += '<section class="md-section" aria-label="Where Russdex differs from the line"><h3>Where Russdex differs</h3>' + (mdGameFlags(g).length ? '<p class="md-warning md-common">' + mdGameFlags(g).map(esc).join(" ") + '</p>' : '') + '<div class="md-list">' +
+      html += '<section class="md-section" aria-label="Where Russdex differs from the line"><h3>Where Russdex differs</h3>' + (mdGameFlags(g).length ? '<p class="md-warning md-common">' + mdGameFlags(g).map(esc).join(" ") + '</p>' : '') + (rows.some(function (r) { return !r.flags.length; }) ? mdGapKey() : "") + '<div class="md-list">' +
         rows.map(function (r) { return mdRow(g, r, mdGameFlags(g)); }).join("") + '</div><p class="md-note">' + esc(note) + "</p></section>";
     }
     return html;

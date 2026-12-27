@@ -9,7 +9,7 @@ function load() {
   const src = fs.readFileSync(path.join(__dirname, "..", "app.js"), "utf8");
   const errors = [];
   const sandbox = { document: { readyState: "loading", addEventListener() {} }, console: { ...console, error: (...a) => errors.push(a) }, Date, Intl, Math };
-  vm.runInNewContext(src.replace(/\}\)\(\);\s*$/, "globalThis.test={state,gameDetail,mdDiscrepancies,MD_THRESHOLDS,plays,slip};})();"), sandbox);
+  vm.runInNewContext(src.replace(/\}\)\(\);\s*$/, "globalThis.test={state,gameDetail,mdDiscrepancies,MD_THRESHOLDS,mdGapTier,plays,slip};})();"), sandbox);
   const t = sandbox.test;
   t.state.data = { meta: { generated_at_et: new Date().toISOString(), client_total_order: "verified" }, slate: [], consolidated_discrepancies: [] };
   return { t, errors };
@@ -42,8 +42,8 @@ test("Chelsea vs Coventry shows the total gap at the top as a Russdex lean", () 
   const g = game(), { t, errors } = setup(g), before = JSON.stringify(t.state.data);
   const h = t.gameDetail(g, false, false), text = plain(h);
   assert.match(text, /Where Russdex differs/);
-  assert.match(text, /Total · Russdex lean Over 2\.5 Russdex 3\.6 Line 2\.5 Gap 1\.1 goals/);
-  assert.match(text, /Moneyline · Russdex lean Coventry moneyline Russdex rates them higher than the market Russdex 27% Market 19% Gap 7\.7/);
+  assert.match(text, /Total · Russdex lean Over 2\.5 Largest gap Russdex 3\.6 Line 2\.5 Gap 1\.1 goals/);
+  assert.match(text, /Moneyline · Russdex lean Coventry moneyline Russdex rates them higher than the market Medium gap Russdex 27% Market 19% Gap 7\.7/);
   assert.match(text, /Soccer isn't included|Soccer isn&#39;t included/);
   assert.ok(h.indexOf("md-section") < h.indexOf('class="forecast-overview"'));
   assert.match(h, /388\.png/);
@@ -90,7 +90,7 @@ test("moneylines include draws and UFC fighters; fixed puck and run lines use co
   assert.equal(r[0].side, "DRAW");
   assert.equal(r[0].title, "Draw moneyline");
   assert.equal(r[0].cue, "Russdex rates it higher than the market");
-  assert.match(plain(t.gameDetail(g, false, false)), /Draw moneyline Russdex rates it higher than the market/);
+  assert.match(plain(t.gameDetail(g, false, false)), /Draw moneyline Russdex rates it higher than the market (Smaller|Modest|Medium|Larger|Largest) gap/);
 
   const u = game("ufc");
   u.proj = { home_win_prob: .60 };
@@ -222,7 +222,7 @@ test("moneyline headlines describe value against the market, never a predicted w
   for (const sport of ["soccer", "ufc", "nba", "nfl", "nhl", "mlb", "ncaaf", "ncaab"]) {
     const g = game(sport), { t } = setup(g);
     const h = t.gameDetail(g, false, false);
-    const ml = h.match(/<article class="md-card[^"]*" data-md-market="moneyline">[\s\S]*?<\/article>/);
+    const ml = h.match(/<article class="md-card[^"]*" data-md-market="moneyline"[^>]*>[\s\S]*?<\/article>/);
     if (!ml) continue;
     checked++;
     assert.doesNotMatch(plain(ml[0]), /to win/, sport);
@@ -293,4 +293,47 @@ test("a consolidated official pick on a game market is not repeated", () => {
   const h = x.t.gameDetail(g, false, false);
   assert.match(h, /md-official/, "fixture shows the consolidated pick as an official play");
   assert.doesNotMatch(h, /md-section/);
+});
+
+test("gap-size tiers use the sport and market threshold, and the Hornets-sized moneyline gap is green", () => {
+  const { t } = load();
+  assert.equal(typeof t.mdGapTier, "function");
+  assert.deepEqual([1, 1.14, 1.15, 1.34, 1.35, 1.54, 1.55, 1.6, 1.99, 2, 3.5].map(t.mdGapTier), [1, 1, 2, 2, 3, 3, 4, 4, 4, 5, 5]);
+  // 8.0 percentage points against the 5 point moneyline threshold is 1.6x: tier 4, the green.
+  assert.equal(t.mdGapTier(8 / 5), 4);
+});
+
+test("cards carry a gap-size tier color and label, with a Smaller gap to Largest gap key", () => {
+  const g = game(), { t } = setup(g);
+  const h = t.gameDetail(g, false, false);
+  assert.match(h, /class="md-key"[^>]*aria-label="Gap size, from smaller gap in dark red to largest gap in dark green/);
+  assert.match(h, /Smaller gap<\/span>.*Largest gap<\/span>/);
+  assert.match(h, /<article class="md-card md-t5" data-md-market="total" data-md-tier="5">/);
+  assert.match(h, /<article class="md-card md-t3" data-md-market="moneyline" data-md-tier="3">/);
+  assert.match(h, /Russdex lean/);
+  assert.doesNotMatch(plain(h.match(/<section class="md-section"[\s\S]*?<\/section>/)[0]), /strongest|weakest|best play/i);
+  assert.doesNotMatch(h, /md-big/);
+});
+
+test("difference cards are sorted largest gap first", () => {
+  const g = game(), { t } = setup(g);
+  const h = t.gameDetail(g, false, false);
+  assert.ok(h.indexOf('data-md-market="total"') < h.indexOf('data-md-market="moneyline"'), "1.1 goals (2.2x) comes before 7.7 points (1.5x)");
+  const scores = rows(t, g).map(r => r.score);
+  assert.deepEqual(scores, scores.slice().sort((a, b) => b - a));
+});
+
+test("degraded or suspect cards get no tier color", () => {
+  let g = game("soccer", { data_quality_badge: "degraded", data_quality_reasons: ["league_injuries"] });
+  let h = setup(g).t.gameDetail(g, false, false);
+  assert.match(h, /md-card md-flagged/);
+  assert.doesNotMatch(h, /md-t[1-5]\b|data-md-tier|class="md-tier"|class="md-key"/);
+
+  g = game("soccer", { suspects: [{ market: "total", quarantine_reason: "check" }] });
+  h = setup(g).t.gameDetail(g, false, false);
+  const total = h.match(/<article class="md-card[^"]*" data-md-market="total"[^>]*>/)[0];
+  assert.match(total, /md-flagged/);
+  assert.doesNotMatch(total, /md-t\d|data-md-tier/);
+  assert.match(h, /data-md-market="moneyline" data-md-tier="\d"/, "unflagged cards on the same game keep their color");
+  assert.match(h, /class="md-key"/);
 });
