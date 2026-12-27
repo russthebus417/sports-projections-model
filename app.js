@@ -2239,7 +2239,7 @@
     if (state.sport === "soccer") html += soccerLeagueStrip(all.filter(function (g) { return isSoccer(g.sport); }), state.soccerLeague, "soccer-league");
     html += safely("Featured matchup", function () { return featuredMatchup(groups[0][1]); });
     html += safely("Watchlist", function () { return watchlistStrip(); });
-    html += safely("Lines with reasons they could move", function () { return liRankSection(); });
+    html += safely("Lines with biggest potential moves", function () { return liRankSection(); });
     if (plain) html += safely("Slate view toggle", function () { return pulseToggle(); });
     if (plain && state.pulseView === "lines") html += safely("Best lines", function () { return bestLinesBlock(); });
     else if (plain) html += safely("Slate pulse", function () { return pulseBlock(); });
@@ -4459,11 +4459,14 @@
     var moved = ["spread", "total", "moneyline"].filter(function (k) { return x.explanations[k] && x.explanations[k].moved; });
     if (!moved.length) return "";
     var anyEarly = moved.some(function (k) { return !!x.explanations[k].early_timing; });
-    var body = moved.map(function (k) {
-      var e = x.explanations[k];
-      return '<div class="li-detail-item"><p><b>' + esc(e.summary) + "</b></p>" + liList(e.reasons || []) +
-        ((e.market_notes || []).length ? liList(e.market_notes) : "") + ((e.context || []).length ? liList(e.context) : "") + "</div>";
-    }).join("");
+    var extraBlocks = moved.map(function (k) {
+      var e = x.explanations[k], lbl = { spread: "Spread", total: "Total", moneyline: "Win chance" }[k];
+      var extraReasons = (e.reasons || []).slice(1);
+      var notes = (e.market_notes || []).concat(e.context || []);
+      if (!extraReasons.length && !notes.length) return "";
+      return '<div class="li-detail-item"><p><b>' + esc(lbl) + " — book &amp; other context</b></p>" +
+        liList(extraReasons) + liList(notes) + "</div>";
+    }).filter(Boolean).join("");
     return '<div class="li-why li-detail"><h4>Why these lines may have moved</h4><p class="muted small">Possible reasons, not proven causes.' +
       (anyEarly ? " Some reports predate saved line history (opening time unknown)." : "") + "</p>" +
       moved.map(function (k) {
@@ -4471,7 +4474,16 @@
         var rng = liMoveRange(g, k, e);
         return "<p><b>" + esc(lbl) + (rng ? " (" + esc(rng) + ")" : "") + ":</b> " + esc(liShort(g, k)) + "</p>";
       }).join("") +
-      liMore("li-detail:" + gameKey(g), "See all movement details", body) + "</div>";
+      (extraBlocks ? liMore("li-detail:" + gameKey(g), "More movement details", extraBlocks) : "") + "</div>";
+  }
+  function liTierNum(f) {
+    if (num(f && f.tier) && f.tier >= 1 && f.tier <= 5) return Math.round(f.tier);
+    var lvl = String((f && f.level) || "").toLowerCase();
+    return lvl === "higher" ? 4 : lvl === "moderate" ? 3 : 2;
+  }
+  function liRankMetric(f) { return num(f && f.norm_move) ? f.norm_move : (num(f && f.score) ? f.score / 25 : 0); }
+  function liMoveKey() {
+    return '<div class="strength-key li-move-key" role="img" aria-label="Potential move size, from dark red for smaller to dark green for largest"><span>Smaller</span>' + [1, 2, 3, 4, 5].map(function (n) { return '<i class="s' + n + '"></i>'; }).join("") + "<span>Largest move</span></div>";
   }
   function liRanked() {
     var filter = state.liMarket || "all", out = [];
@@ -4484,19 +4496,20 @@
       var best = null;
       ["spread", "total", "moneyline"].forEach(function (k) {
         var f = fs[k];
-        if (!f || !f.substantive || !num(f.score) || (filter !== "all" && filter !== k)) return;
-        if (!best || f.score > best.f.score) best = { g: g, f: f, k: k };
+        if (!f || !f.substantive || (!num(f.norm_move) && !num(f.score)) || (filter !== "all" && filter !== k)) return;
+        if (!best || liRankMetric(f) > liRankMetric(best.f) || (liRankMetric(f) === liRankMetric(best.f) && (f.score || 0) > (best.f.score || 0))) best = { g: g, f: f, k: k };
       });
       if (best) out.push(best);
     });
-    return out.sort(function (a, b) { return b.f.score - a.f.score || Date.parse(a.g.start_utc) - Date.parse(b.g.start_utc); });
+    return out.sort(function (a, b) { return liRankMetric(b.f) - liRankMetric(a.f) || (b.f.score || 0) - (a.f.score || 0) || Date.parse(a.g.start_utc) - Date.parse(b.g.start_utc); });
   }
   function liRankSection() {
     var data = state.lineInsights, filter = state.liMarket || "all", list = liRanked();
     var limit = state.liAll ? 20 : 5;
-    var html = '<section class="li-rank" id="lines-likely-to-move" aria-labelledby="li-rank-title"><div class="li-head"><div><p class="eyebrow">Before the start</p><h2 id="li-rank-title">Lines with reasons they could move</h2></div><span class="li-badge">Experimental</span></div>' +
-      '<p class="muted small">Upcoming games with active factors that can move a line before the start. Higher signal means more active factors, not a proven chance of moving — not a proven edge or a betting recommendation.</p>';
+    var html = '<section class="li-rank" id="lines-likely-to-move" aria-labelledby="li-rank-title"><div class="li-head"><div><p class="eyebrow">Before the start</p><h2 id="li-rank-title">Lines with biggest potential moves</h2></div><span class="li-badge">Experimental</span></div>' +
+      '<p class="muted small">Ranked by estimated potential move size across sports and markets. Estimates only — not a proven edge or a betting recommendation.</p>';
     if (!data) return html + '<p class="muted small li-empty">Line movement insights are not available for this update yet.</p></section>';
+    html += liMoveKey();
     html += '<div class="li-filters" role="group" aria-label="Ranked line market">' + [["all", "All markets"], ["spread", "Spread"], ["total", "Total"], ["moneyline", "Win chance"]].map(function (x) {
       return '<button type="button" data-act="li-market" data-k="' + x[0] + '" aria-pressed="' + (filter === x[0]) + '">' + x[1] + "</button>";
     }).join("") + "</div>";
@@ -4508,19 +4521,23 @@
       var label = { spread: "Spread", total: "Total", moneyline: "Win chance" }[k];
       var name = isUfc(g.sport) ? (g.away.name || g.away.abbr) + " vs " + (g.home.name || g.home.abbr) : g.away.abbr + " @ " + g.home.abbr;
       var item = function (s) { return "<li>" + esc(s.text) + "</li>"; };
-      var tierCls = "li-tier li-tier-" + String(f.level || "lower").toLowerCase();
+      var tNum = liTierNum(f);
+      var tLbl = f.tier_label || (["", "Smaller", "Modest", "Medium", "Large", "Largest"][tNum]);
+      var pillTxt = f.est_move_text ? (tLbl + " · " + f.est_move_text) : (tLbl + " potential");
+      var closeLbl = f.projected_close && f.projected_close.kind === "conditional" ? "Possible scenarios (est.): " : "Possible close (est.): ";
+      var closeHtml = f.projected_close && f.projected_close.text ? '<span>' + closeLbl + "<b>" + esc(f.projected_close.text) + "</b></span>" : "";
       var leanHtml = f.direction && f.direction_text ? '<span>Possible lean: <b>' + esc(f.direction_text) + "</b></span>" : "";
-      return '<li class="li-item"><div class="li-item-top"><button type="button" class="li-game" data-act="note" data-id="' + esc(gameKey(g)) + '"><span class="li-number">' + (i + 1) + "</span><span><b>" + esc(name) + "</b><small>" + esc(sportLabel(g.sport)) + " · " + esc(formatET(g.start_utc)) + "</small></span></button>" +
-        '<span class="' + esc(tierCls) + '">' + esc(f.level || "Lower") + " signal</span></div>" +
-        '<div class="li-line"><span>' + esc(label) + ": <b>" + esc(f.line_text) + "</b></span>" + leanHtml + "</div>" +
+      return '<li class="li-item li-s' + tNum + '"><div class="li-item-top"><button type="button" class="li-game" data-act="note" data-id="' + esc(gameKey(g)) + '"><span class="li-number">' + (i + 1) + "</span><span><b>" + esc(name) + "</b><small>" + esc(sportLabel(g.sport)) + " · " + esc(formatET(g.start_utc)) + "</small></span></button>" +
+        '<span class="li-tier li-s' + tNum + '">' + esc(pillTxt) + "</span></div>" +
+        '<div class="li-line"><span>' + esc(label) + ": <b>" + esc(f.line_text) + "</b></span>" + closeHtml + leanHtml + "</div>" +
         '<ul class="li-signals">' + sig.slice(0, 2).map(item).join("") + "</ul>" +
         (sig.length > 2 ? liMore("li-rank:" + gameKey(g) + ":" + k, (sig.length - 2) + " more reason" + (sig.length === 3 ? "" : "s"), '<ul class="li-signals">' + sig.slice(2).map(item).join("") + "</ul>") : "") +
         "</li>";
     }).join("") + "</ol>";
     if (list.length > 5) html += '<button type="button" class="btn li-expand" data-act="li-expand" aria-expanded="' + !!state.liAll + '">' + (state.liAll ? "Show fewer" : "Show more (" + Math.min(20, list.length) + ")") + "</button>";
-    var how = '<p>Lines are grouped by unresolved key injuries, unconfirmed starters, public betting splits (Action Network), recent team news and transactions (ESPN), disagreement between books, lagging books, recent movement, price leans, key-number pressure, outdoor weather, and back-to-back lineup uncertainty. Russdex projections are not used.</p>' +
-      '<p>With All markets selected, each game shows its highest-signal line. A possible lean is shown only when recent movement, betting splits, prices, lagging books, or news point one way.</p>' +
-      '<p>A non-overlapping replay across 312 saved snapshots (Dec 25–27, excluding fixed ±1.5 puck/run lines) did not show higher scores predicting later moves (Higher 2/17, Moderate 9/45, Lower 26/74), largely because higher-signal tiers appear later with fewer hours left before start. Each line is saved once per tier so grading can be checked over a larger sample.</p>';
+    var how = '<p>Each line\'s potential move size is estimated from unresolved key injuries (scaled for status already partly priced in), unconfirmed starters, book gaps, public betting splits (Action Network), recent team news and transactions (ESPN), lagging books, price/key-number pressure, weather, and back-to-back lineup uncertainty. Russdex projections are not used.</p>' +
+      '<p>To compare sports and markets fairly, estimated moves are normalized by each market\'s typical move unit (1 pt NFL/NBA spread, 1.5 pts NBA total, 0.5 NHL/MLB/soccer goals or runs, 3% win chance) and color-coded from dark red (smaller) to dark green (largest). Closing lines are shown as possible scenarios (e.g., if a questionable star sits vs. plays) or ranges rather than single-number forecasts, because single-point estimates were less accurate than assuming the line stays put on saved history.</p>' +
+      '<p>On a non-overlapping replay across 312 saved snapshots (Dec 25–27, 110 graded lines), the top two tiers moved more often (5 of 8, avg 1.23× typical move) than lower tiers (30 of 102, avg 0.56×; r = +0.15), but the top-tier sample is too small to treat as proven. Possible close ranges contained the actual close 66 of 110 times (60.0%) versus 61 of 110 (55.5%) for a same-width range centered on the current line. Estimates are saved to grade over a larger sample.</p>';
     var ev = data.evaluation || {}, levels = ["Higher", "Moderate", "Lower"].filter(function (l) { return ev[l] && ev[l].n; });
     if (levels.length) how += "<p>Saved scores so far: " + levels.map(function (l) { return esc(l) + " " + esc(ev[l].moved) + " of " + esc(ev[l].n) + " moved"; }).join(" · ") + ".</p>";
     html += liMore("li-how", "How this ranking works", how);

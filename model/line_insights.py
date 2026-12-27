@@ -20,7 +20,7 @@ _MODEL_DIR = Path(__file__).resolve().parent
 if str(_MODEL_DIR) not in sys.path:
     sys.path.insert(0, str(_MODEL_DIR))
 
-VERSION = "li_v3"
+VERSION = "li_v4"
 ET = ZoneInfo("America/New_York")
 MARKETS = ("spread", "total", "moneyline")
 BOOKS = {
@@ -1433,11 +1433,16 @@ def explain(rec, g, market, now, team_stats=None, props=None):
         if not diff:
             notes.append(f"All {len(qs)} books show {line_text(g, market, current)}.")
         else:
-            outliers = ", ".join(f"{b} ({line_text(g, market, qs[b]['v'])})" for b in diff[:4])
             if same:
-                notes.append(f"{len(same)} of {len(qs)} books are at {line_text(g, market, current)}; different: {outliers}.")
+                if len(diff) == 1:
+                    b0 = diff[0]
+                    notes.append(f"Consensus is {line_text(g, market, current)} across {len(same)} of {len(qs)} books ({b0} is at {line_text(g, market, qs[b0]['v'])}).")
+                else:
+                    outliers = ", ".join(f"{b} {line_text(g, market, qs[b]['v'])}" for b in diff[:3])
+                    notes.append(f"Consensus is {line_text(g, market, current)} across {len(same)} of {len(qs)} books ({outliers}).")
             else:
-                notes.append(f"Consensus {line_text(g, market, current)} sits between books: {outliers}.")
+                outliers = ", ".join(f"{b} {line_text(g, market, qs[b]['v'])}" for b in diff[:4])
+                notes.append(f"Consensus {line_text(g, market, current)} sits between books ({outliers}).")
     return result
 
 
@@ -1513,6 +1518,64 @@ def book_signals(g, market, rec, now):
     return out
 
 
+TIER_LABELS = {1: "Smaller", 2: "Modest", 3: "Medium", 4: "Large", 5: "Largest"}
+
+
+def pts_to_market(sport, market, spread_pts):
+    """Convert a spread-point impact estimate into the target market's native units."""
+    if not num(spread_pts) or spread_pts <= 0:
+        return 0.0
+    if market == "spread":
+        return float(spread_pts)
+    if market == "total":
+        return float(spread_pts) * (0.75 if sport not in ("nhl", "mlb", "soccer") else 0.8)
+    # moneyline: win-chance percentage points per spread point / goal
+    slope = 12.0 if sport in ("nhl", "mlb", "soccer") else (2.8 if sport in ("nfl", "ncaaf") else 3.0)
+    return min(18.0, float(spread_pts) * slope)
+
+
+def snap_move(sport, market, v):
+    if market == "moneyline":
+        return max(1.0, round(v))
+    if sport in ("nhl", "mlb", "soccer"):
+        return max(0.25, round(v * 4) / 4)
+    return max(0.5, round(v * 2) / 2)
+
+
+def snap_line(sport, market, v):
+    if market == "moneyline":
+        return max(1.0, min(99.0, round(v * 2) / 2))
+    if sport in ("nhl", "mlb", "soccer"):
+        return round(v * 4) / 4
+    return round(v * 2) / 2
+
+
+def format_move_size(sport, market, v):
+    if not num(v) or v <= 0:
+        return "—"
+    if market == "moneyline":
+        return f"~{fmt(round(v))}%"
+    if sport == "mlb":
+        unit = "run" if abs(v - 1.0) < 1e-9 else "runs"
+        return f"~{fmt(v)} {unit}"
+    if sport in ("nhl", "soccer"):
+        unit = "goal" if abs(v - 1.0) < 1e-9 else "goals"
+        return f"~{fmt(v)} {unit}"
+    unit = "pt" if abs(v - 1.0) < 1e-9 else "pts"
+    return f"~{fmt(v)} {unit}"
+
+
+def move_tier(norm_move):
+    if norm_move >= 2.5:
+        return 5
+    if norm_move >= 1.75:
+        return 4
+    if norm_move >= 1.2:
+        return 3
+    if norm_move >= 0.75:
+        return 2
+    return 1
+
 def forecast(rec, g, market, now, team_stats=None, props=None):
     if not pregame(g, now) or g.get("carried_snapshot"):
         return None
@@ -1525,15 +1588,20 @@ def forecast(rec, g, market, now, team_stats=None, props=None):
         return None
     slot = rec["markets"].get(market) or {}
     left = hours(when(g["start_utc"]), now)
-    signals, votes = [], []
+    th = threshold(sport, market)
+    signals, votes, move_parts, dir_moves = [], [], [], []
 
-    def add(kind, points, text, direction=0, vote=0):
+    def add(kind, points, text, direction=0, vote=0, move_est=0.0):
         points = int(round(points))
         if points <= 0:
             return
         signals.append({"kind": kind, "points": points, "text": text})
+        if move_est and move_est > 0:
+            move_parts.append((kind, float(move_est)))
         if direction:
             votes.append((direction, vote or points))
+            if move_est and move_est > 0:
+                dir_moves.append((direction, float(move_est)))
 
     # 1. Unresolved injuries weighted by player importance (cap minor-only sum low).
     pending_raw = [r for r in (injury_rows(g) or {}).values() if status_group(r.get("status")) == "pending"]
@@ -1556,7 +1624,25 @@ def forecast(rec, g, market, now, team_stats=None, props=None):
             parts = [f"{tm} {', '.join(plist)}" for tm, plist in by_team.items()]
             summary_txt = "; ".join(parts) + (f", plus {extra} more" if extra > 0 else "")
         if pts >= 4:
-            add("pending_injury", pts, end_period(f"Unresolved status: {summary_txt}"))
+            team_swings = {}
+            for r, imp in pending[:6]:
+                # Questionable/GTD status is partially priced in; scale to remaining sit-vs-play swing (~55%).
+                sw = pts_to_market(sport, market, (imp.get("est_pts") or 0.0) * 0.55)
+                if sw > 0:
+                    team_swings.setdefault(r["team"], []).append(sw)
+            per_team = []
+            for tm_sw in team_swings.values():
+                tm_sw.sort(reverse=True)
+                comb = tm_sw[0] + 0.5 * sum(tm_sw[1:2]) + 0.3 * sum(tm_sw[2:4])
+                per_team.append(comb)
+            if per_team:
+                per_team.sort(reverse=True)
+                inj_move = per_team[0] + (0.35 * per_team[1] if len(per_team) > 1 else 0.0)
+            else:
+                inj_move = 0.5 * th
+            cap = 16.0 if market == "moneyline" else (1.5 if sport in ("nhl", "mlb", "soccer") else 7.5)
+            inj_move = min(cap, max(0.35 * th, inj_move))
+            add("pending_injury", pts, end_period(f"Unresolved status: {summary_txt}"), move_est=inj_move)
 
     # 2. Unconfirmed / expected starters (QB, goalie, pitcher).
     st = starters(g, props, now)
@@ -1571,10 +1657,13 @@ def forecast(rec, g, market, now, team_stats=None, props=None):
             expected.append(f"{tm} {s.get('name')}")
     if uncertain:
         role = next((s.get("role") for s in st.values()), "starter")
-        add("unconfirmed_starter", WEIGHTS["unconfirmed_starter"], f"Starting {role} not confirmed: {', '.join(uncertain)}.")
+        st_base = 3.5 if role == "quarterback" else (0.45 if market != "moneyline" else 5.0)
+        st_move = pts_to_market(sport, market, st_base) if role == "quarterback" else st_base
+        add("unconfirmed_starter", WEIGHTS["unconfirmed_starter"], f"Starting {role} not confirmed: {', '.join(uncertain)}.", move_est=st_move)
     elif expected and left <= 24:
         role = next((s.get("role") for s in st.values()), "starter")
-        add("expected_starter", WEIGHTS["expected_starter"], f"Listed starting {role} not yet confirmed: {', '.join(expected)}.")
+        st_move = 0.25 if market != "moneyline" else 2.5
+        add("expected_starter", WEIGHTS["expected_starter"], f"Listed starting {role} not yet confirmed: {', '.join(expected)}.", move_est=st_move)
 
     # 3. Recent news (injuries, suspensions, starter changes, weather, venue).
     recent = []
@@ -1603,7 +1692,8 @@ def forecast(rec, g, market, now, team_stats=None, props=None):
             desc = f"forecast changed ({e['text']})"
             d = e.get("direction", 0)
         after = [c for c in changes(slot.get("history") or []) if c["t"] >= when(e["t"])]
-        add("recent_news", pts, end_period(f"Recent update ({clock(e['t'])}): {desc}"), d if not after else 0, 8)
+        rn_move = th * (1.2 if pts >= 14 else 0.75 if pts >= 10 else 0.45)
+        add("recent_news", pts, end_period(f"Recent update ({clock(e['t'])}): {desc}"), d if not after else 0, 8, move_est=rn_move)
 
     # 4. Book disagreement (0.5-point disagreements no longer rank near the top).
     if bs["disagreement"]:
@@ -1623,19 +1713,22 @@ def forecast(rec, g, market, now, team_stats=None, props=None):
                 pts = 14
             else:
                 pts = 10
-        add("disagreement", pts, bs["disagreement"]["text"], lean if not bs["lagging"] else 0, 6 if lean else 0)
+        dis_move = max(0.4 * th, 0.5 * rng)
+        add("disagreement", pts, bs["disagreement"]["text"], lean if not bs["lagging"] else 0, 6 if lean else 0, move_est=dis_move)
 
     # 5. Lagging book (provides a clear directional vote).
     if bs["lagging"]:
         lag_d = bs["lagging"][0]["direction"]
-        add("lagging_book", WEIGHTS["lagging_book"], " ".join(x["text"] for x in bs["lagging"][:2]), lag_d, 12)
+        lag_gap = max(abs(x["to"] - x["from"]) for x in bs["lagging"][:2])
+        add("lagging_book", WEIGHTS["lagging_book"], " ".join(x["text"] for x in bs["lagging"][:2]), lag_d, 12, move_est=max(0.5 * th, lag_gap))
 
     # 6. Recent momentum.
     mom = recent_momentum(slot, sport, market, now)
     if mom:
+        mom_move = min(th, 0.4 * abs(mom["delta"]))
         add("momentum", WEIGHTS["momentum"],
             f"Recent move: {line_text(g, market, mom['from'])} → {line_text(g, market, mom['to'])} in the last 6 hours.",
-            sign(mom["delta"]), 16)
+            sign(mom["delta"]), 16, move_est=mom_move)
 
     # 7. Price pressure & NFL/NCAAF key-number hook pressure (skip fixed-line NHL puck / MLB run lines).
     price_dir = 0
@@ -1652,7 +1745,7 @@ def forecast(rec, g, market, now, team_stats=None, props=None):
                     favored = "Over" if p > 0.5 else "Under"
                 add("price_pressure", WEIGHTS["price_pressure"],
                     f"Prices lean toward {favored} ({max(p, 1 - p) * 100:.1f}% fair) at {line_text(g, market, cur)}.",
-                    price_dir, 10)
+                    price_dir, 10, move_est=0.5 * th)
 
         if sport in ("nfl", "ncaaf") and market == "spread":
             for kn in (3.0, 7.0):
@@ -1662,7 +1755,7 @@ def forecast(rec, g, market, now, team_stats=None, props=None):
                     if price_dir == toward_kn or (bs["disagreement"] and bs["disagreement"]["lean"] == toward_kn):
                         add("key_number", WEIGHTS["key_number"],
                             f"Sitting a half-point off the key number {fmt(kn)} with market pressure toward {fmt(target)}.",
-                            toward_kn, 8)
+                            toward_kn, 8, move_est=0.5)
                         break
 
     # 8. Outdoor weather (total, plus severe wind >= 20 mph on spreads).
@@ -1685,7 +1778,8 @@ def forecast(rec, g, market, now, team_stats=None, props=None):
             if w.get("roof") in ("retractable", "canopy"):
                 text += " Retractable roof/canopy."
             wd = wc[-1].get("direction", 0) if wc and market == "total" else (-1 if market == "total" and ((num(wind) and wind >= 18) or (num(precip) and precip >= 65)) else 0)
-            add("weather", WEIGHTS["weather"] + (4 if left > 24 else 0), text, wd, 8 if wd else 0)
+            w_move = (0.5 if sport == "mlb" else (1.5 if market == "total" else 0.75)) * (1.2 if wc else 1.0)
+            add("weather", WEIGHTS["weather"] + (4 if left > 24 else 0), text, wd, 8 if wd else 0, move_est=w_move)
 
     # 9. Rest / back-to-back uncertainty (only when linked to unresolved lineup or starter status on that team).
     if market in ("spread", "moneyline"):
@@ -1695,7 +1789,7 @@ def forecast(rec, g, market, now, team_stats=None, props=None):
         for rt_sig in rest_travel_signals(g):
             if rt_sig["kind"] == "rest" and (rt_sig["team"] in pending_teams or rt_sig["team"] in uncertain_teams):
                 detail = "unconfirmed starter" if rt_sig["team"] in uncertain_teams else "unresolved player availability"
-                add("rest", WEIGHTS["rest_travel"], f"{rt_sig['team']} is on a back-to-back with {detail}.")
+                add("rest", WEIGHTS["rest_travel"], f"{rt_sig['team']} is on a back-to-back with {detail}.", move_est=0.5 * th)
                 break
 
     # 10. Public betting splits (Action Network): sharp money > tickets or heavy lopsided money.
@@ -1717,14 +1811,14 @@ def forecast(rec, g, market, now, team_stats=None, props=None):
             sd = _split_side_direction(g, market, side)
             add("betting_splits", WEIGHTS["betting_splits"],
                 f"Money well above tickets on {lbl}: {vals['money']}% of money on {vals['tickets']}% of tickets (Action Network).",
-                sd, 10)
+                sd, 10, move_est=0.8 * th)
         elif best_heavy:
             _, side, vals = best_heavy
             lbl = _split_side_label(g, market, side)
             sd = _split_side_direction(g, market, side)
             add("betting_splits", 8,
                 f"Heavy {lbl} action: {vals['money']}% of money and {vals['tickets']}% of tickets (Action Network).",
-                sd, 6)
+                sd, 6, move_est=0.5 * th)
 
     # 11. Recent team news & transactions (trades, coaching, resting starters, returns, roster moves).
     tn_list = rec.get("team_news") or normalize_team_news((g.get("line_context") or {}).get("team_news"))
@@ -1734,7 +1828,8 @@ def forecast(rec, g, market, now, team_stats=None, props=None):
         if it_t and (it_t > now or hours(now, it_t) > max_age):
             continue
         pts = WEIGHTS["team_news"] if item["category"] in ("trade", "coaching", "resting", "suspension") else 7
-        add("team_news", pts, end_period(f"Recent {item['team']} news: {item['text']} ({item.get('source') or 'ESPN'})"))
+        tn_move = th * (1.0 if pts >= WEIGHTS["team_news"] else 0.5)
+        add("team_news", pts, end_period(f"Recent {item['team']} news: {item['text']} ({item.get('source') or 'ESPN'})"), move_est=tn_move)
 
     substantive = bool(signals)
     if left >= 48:
@@ -1750,9 +1845,67 @@ def forecast(rec, g, market, now, team_stats=None, props=None):
     neg = sum(v for d, v in votes if d < 0)
     direction = 1 if pos > neg and pos >= 8 else -1 if neg > pos and neg >= 8 else 0
     signals.sort(key=lambda s: -s["points"])
-    level = "Higher" if score >= 40 else "Moderate" if score >= 22 else "Lower"
+
+    # Combine per-factor native move estimates with diminishing returns to avoid double-counting.
+    mags = sorted((m for _, m in move_parts), reverse=True)
+    if mags:
+        est_raw = mags[0] + (0.45 * mags[1] if len(mags) > 1 else 0.0) + (0.25 * mags[2] if len(mags) > 2 else 0.0) + 0.15 * sum(mags[3:])
+    else:
+        est_raw = 0.0
+    est_cap = 20.0 if market == "moneyline" else (2.0 if sport in ("nhl", "mlb", "soccer") else 9.0)
+    est_raw = min(est_cap, est_raw)
+    est_move = snap_move(sport, market, est_raw) if est_raw > 0 else 0.0
+    norm_move = round(est_raw / th, 2) if th > 0 and est_raw > 0 else 0.0
+    tier = move_tier(norm_move)
+    tier_label = TIER_LABELS[tier]
+    level = "Higher" if tier >= 4 else "Moderate" if tier == 3 else "Lower"
+
+    # Possible closing scenarios / ranges (never a single-point forecast, since point estimates lost to stay-put).
+    # Range width stays consistent with est_move.
+    projected_close = None
+    if substantive and est_move > 0:
+        pend_major = [(r, imp) for r, imp in pending if imp["tier"] in ("star", "key")]
+        pend_teams = {r["team"] for r, _ in pend_major}
+        if len(pend_teams) == 1 and market in ("spread", "moneyline"):
+            ptm = next(iter(pend_teams))
+            sit_dir = -team_direction(g, market, ptm)
+            if sit_dir:
+                sit_step = snap_move(sport, market, 0.75 * est_move)
+                play_step = snap_move(sport, market, max(0.25 * est_move, est_move - sit_step))
+                sit_val = snap_line(sport, market, cur + sit_dir * sit_step)
+                play_val = snap_line(sport, market, cur - sit_dir * play_step)
+                lo, hi = min(sit_val, play_val), max(sit_val, play_val)
+                top_names = [r["player"] for r, _ in pend_major if r["team"] == ptm]
+                if len(top_names) == 1:
+                    who = top_names[0]
+                    txt = f"If {who} sits: ~{line_text(g, market, sit_val)}; plays: ~{line_text(g, market, play_val)}"
+                else:
+                    txt = f"If {ptm} questionable players sit: ~{line_text(g, market, sit_val)}; play: ~{line_text(g, market, play_val)}"
+                projected_close = {"kind": "conditional", "value": None, "low": lo, "high": hi, "text": txt}
+        if projected_close is None:
+            if direction:
+                # Keep current line inside range, tilted toward directional lean, total width = est_move.
+                fwd = snap_move(sport, market, 0.75 * est_move)
+                back = snap_move(sport, market, max(0.0, est_move - fwd)) if est_move > fwd else 0.0
+                a = snap_line(sport, market, cur - direction * back)
+                b = snap_line(sport, market, cur + direction * fwd)
+                lo, hi = min(a, b), max(a, b)
+            else:
+                half = snap_move(sport, market, 0.5 * est_move)
+                lo, hi = snap_line(sport, market, cur - half), snap_line(sport, market, cur + half)
+            if abs(hi - lo) < 1e-9:
+                step = snap_move(sport, market, 0.5 * th)
+                lo, hi = snap_line(sport, market, cur - step), snap_line(sport, market, cur + step)
+            projected_close = {"kind": "range", "value": None, "low": lo, "high": hi, "text": f"{line_text(g, market, lo)} to {line_text(g, market, hi)}"}
+        # Keep displayed est_move consistent with the scenario/range width.
+        span = round(abs(projected_close["high"] - projected_close["low"]), 2)
+        if span > 0:
+            est_move = snap_move(sport, market, span)
+
     return {
         "market": market, "line": cur, "line_text": line_text(g, market, cur), "score": score, "level": level,
+        "tier": tier, "tier_label": tier_label, "est_move": est_move, "est_move_text": format_move_size(sport, market, est_move),
+        "norm_move": norm_move, "projected_close": projected_close,
         "direction": direction, "direction_text": direction_text(g, market, direction),
         "signals": signals, "substantive": substantive,
     }
@@ -1770,8 +1923,10 @@ def record_prediction(state, g, f, now):
     hrs = round(hours(start, now), 2) if start else None
     preds[k] = {"game": key_of(g), "sport": g.get("sport"), "market": f["market"], "t": iso(now),
                 "start_utc": g["start_utc"], "hours_to_start": hrs, "line": f["line"], "score": f["score"],
-                "level": f["level"], "direction": f["direction"], "signals": [s["kind"] for s in f["signals"]],
-                "last_line": f["line"], "last_t": iso(now), "any_move": False, "status": "pending"}
+                "level": f["level"], "tier": f.get("tier"), "est_move": f.get("est_move"), "norm_move": f.get("norm_move"),
+                "projected_close": f.get("projected_close"), "direction": f["direction"],
+                "signals": [s["kind"] for s in f["signals"]], "last_line": f["line"], "last_t": iso(now),
+                "any_move": False, "status": "pending"}
 
 
 def grade_predictions(state, now):
@@ -1799,12 +1954,23 @@ def grade_predictions(state, now):
                 p["status"] = "graded"
                 p["moved"] = bool(p.get("any_move"))
                 p["close_delta"] = round(delta, 2)
+                th_p = threshold(p["sport"], p["market"])
+                realized_norm = round(abs(delta) / th_p, 2) if th_p > 0 else 0.0
+                p["realized_norm_move"] = realized_norm
                 bucket = totals.setdefault(p["level"], {"n": 0, "moved": 0, "directional": 0, "correct": 0})
                 bucket["n"] += 1
                 bucket["moved"] += int(p["moved"])
-                if p["direction"] and abs(delta) + 1e-9 >= threshold(p["sport"], p["market"]):
+                if p["direction"] and abs(delta) + 1e-9 >= th_p:
                     bucket["directional"] += 1
                     bucket["correct"] += int(sign(delta) == p["direction"])
+                pc = p.get("projected_close") or {}
+                proj_stats = totals.setdefault("projected_close", {"range_n": 0, "range_hit": 0, "centered_hit": 0})
+                if pc.get("kind") in ("range", "conditional") and num(pc.get("low")) and num(pc.get("high")):
+                    w = abs(pc["high"] - pc["low"])
+                    half_w = w / 2.0
+                    proj_stats["range_n"] += 1
+                    proj_stats["range_hit"] += int(pc["low"] - 1e-9 <= p["last_line"] <= pc["high"] + 1e-9)
+                    proj_stats["centered_hit"] += int(p["line"] - half_w - 1e-9 <= p["last_line"] <= p["line"] + half_w + 1e-9)
             else:
                 p["status"] = "ungraded"
         if start and now - start > timedelta(days=14):

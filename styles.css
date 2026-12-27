@@ -1239,6 +1239,14 @@ p > .league-logo, p > .league-soccer { margin-right: 5px; }
 .li-tier { flex: 0 0 auto; border: 1px solid var(--line2); border-radius: 999px; padding: 3px 9px; font-size: .72rem; font-weight: 700; white-space: nowrap; color: var(--muted); }
 .li-tier-higher { border-color: var(--blue); color: var(--blue); background: color-mix(in srgb, var(--blue) 12%, var(--paper)); }
 .li-tier-moderate { border-color: var(--violet); color: var(--violet); background: color-mix(in srgb, var(--violet) 12%, var(--paper)); }
+.li-item.li-s1 { --li-edge: var(--s1); } .li-item.li-s2 { --li-edge: var(--s2); } .li-item.li-s3 { --li-edge: var(--s3); } .li-item.li-s4 { --li-edge: var(--s4); } .li-item.li-s5 { --li-edge: var(--s5); }
+.li-item[class*=" li-s"] { border: 2px solid var(--li-edge); box-shadow: 0 0 10px -4px color-mix(in srgb, var(--li-edge) 65%, transparent); }
+.li-tier.li-s1 { background: var(--s1); border-color: var(--s1); color: #fff; }
+.li-tier.li-s2 { background: var(--s2); border-color: var(--s2); color: #fff; }
+.li-tier.li-s3 { background: var(--s3); border-color: var(--s3); color: #fff; }
+.li-tier.li-s4 { background: var(--s4); border-color: var(--s4); color: #fff; }
+.li-tier.li-s5 { background: var(--s5); border-color: var(--s5); color: #fff; }
+.li-move-key { margin: 8px 0 10px; flex-wrap: nowrap; } .li-move-key span { white-space: nowrap; flex: 0 0 auto; } .li-move-key i { flex: 0 0 22px; width: 22px; }
 .li-expand { width: 100%; margin-top: 10px; min-height: 40px; }
 .li-rank > .li-more { margin-top: 10px; }
 .li-updated, .li-empty { margin-top: 8px; }

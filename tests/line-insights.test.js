@@ -9,7 +9,7 @@ function game(id,start){return {sport:"nba",event_id:id,away:{abbr:"AAA",name:"A
  markets:[{market:"spread",consensus:{line:-3}},{market:"total",consensus:{line:220}}],movement:{spread_open:-2,spread_now:-3,total_open:220,total_now:220},line_history:[]};}
 const a=game("1",future),b=game("2",future),c=game("3",past),d=game("4",future);
 d.status="STATUS_POSTPONED";
-const forecast=(score,text,dir=-1,dirText="Toward HHH")=>({score,level:score>=40?"Higher":"Moderate",line:-3,line_text:"HHH -3",direction:dir,direction_text:dirText,substantive:true,signals:[{kind:"momentum",points:score,text}]});
+const forecast=(score,text,dir=-1,dirText="Toward HHH",tier=4,norm=2.0)=>({score,level:score>=40?"Higher":"Moderate",tier,tier_label:tier>=5?"Largest":tier===4?"Large":"Medium",norm_move:norm,est_move:2,est_move_text:"~2 pts",projected_close:{kind:"range",low:-4,high:-2,text:"HHH -4 to HHH -2"},line:-3,line_text:"HHH -3",direction:dir,direction_text:dirText,substantive:true,signals:[{kind:"momentum",points:score,text}]});
 const explanation={market:"spread",from:-2,to:-3,move_text:"HHH -2 → HHH -3",moved:true,early_timing:true,summary:"Spread moved from HHH -2 to HHH -3.",reasons:[{kind:"injury",text:"AAA is missing Star Guard."}],market_notes:["DraftKings was first."],context:[]};
 t.state.data={meta:{generated_at_et:new Date().toISOString()},slate:[a,b,c,d],recent:[]};
 t.state.sport="all";t.state.scope="all";
@@ -22,7 +22,10 @@ t.state.lineInsights={updated_at:new Date().toISOString(),games:{
 assert.deepEqual(Array.from(t.liRanked(),x=>x.g.event_id),["2","1"]);
 let html=t.liRankSection();
 assert.match(html,/Experimental/);
-assert.match(html,/Lines with reasons they could move/);
+assert.match(html,/Lines with biggest potential moves/);
+assert.match(html,/li-move-key/);
+assert.match(html,/li-item li-s4/);
+assert.match(html,/Possible close \(est\.\):/);
 assert.match(html,/not a proven edge or a betting recommendation/);
 assert.doesNotMatch(html,/<script>/);
 assert.match(html,/&lt;script&gt;/);
@@ -37,6 +40,7 @@ assert.match(whyHtml,/AAA is missing Star Guard/);
 assert.match(whyHtml,/Some reports predate saved line history/);
 const detailHtml=t.liGameDetail(a);
 assert.match(detailHtml,/Spread \(HHH -2 → HHH -3\):/);
+assert.equal((detailHtml.match(/AAA is missing Star Guard/g)||[]).length,1);
 assert.match(t.intradayChart(a),/Why this line may have moved/);
 assert.match(t.movementChart(a),/Why this line may have moved/);
 assert.match(t.oddsGrid(a),/Why these lines may have moved/);

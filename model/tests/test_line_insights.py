@@ -208,7 +208,7 @@ class LineInsightsTest(unittest.TestCase):
         self.assertEqual(state["predictions"][pk]["status"], "graded")
         self.assertTrue(state["predictions"][pk]["moved"])
         L.update(state, {"slate": []}, T0 + timedelta(hours=10))
-        self.assertGreaterEqual(sum(v["n"] for v in state["evaluation"].values()), 2)
+        self.assertGreaterEqual(sum(v["n"] for k, v in state["evaluation"].items() if k in ("Higher", "Moderate", "Lower")), 2)
 
     def test_betting_splits_rlm_heavy_and_forecast(self):
         # RLM: total moved Under despite 71% of tickets on Over
@@ -290,6 +290,42 @@ class LineInsightsTest(unittest.TestCase):
         self.assertGreater(p, 0)
         self.assertLess(p, .5)
 
+    def test_potential_move_normalization_scenarios_and_book_copy(self):
+        # Single-team questionable star QB -> conditional scenario with span consistent with est_move
+        g_qb = game(spread=-3.0, injuries=[injury("Questionable", T0, "ATL", "Star Quarterback", "QB")])
+        state, out = self.run_steps([(0, g_qb)])
+        fc = out["games"]["nfl:1"]["forecasts"]["spread"]
+        self.assertGreaterEqual(fc["tier"], 3)
+        self.assertGreater(fc["norm_move"], 0)
+        self.assertEqual(fc["projected_close"]["kind"], "conditional")
+        self.assertIn("If Star Quarterback sits:", fc["projected_close"]["text"])
+        span = abs(fc["projected_close"]["high"] - fc["projected_close"]["low"])
+        self.assertAlmostEqual(fc["est_move"], L.snap_move("nfl", "spread", span), places=2)
+
+        # Directional non-injury move -> range (not single-point forecast) containing current line
+        g_dir = game(spread=-3.0, books={"DraftKings": -3.0, "FanDuel": -3.0, "BetMGM": -4.0})
+        g_dir["line_context"] = {"splits": {"num_bets": 3000, "spread": {"home": {"tickets": 35, "money": 65}, "away": {"tickets": 65, "money": 35}}}}
+        _, out2 = self.run_steps([(0, g_dir)])
+        fc2 = out2["games"]["nfl:1"]["forecasts"]["spread"]
+        self.assertEqual(fc2["projected_close"]["kind"], "range")
+        self.assertLessEqual(fc2["projected_close"]["low"], -3.0)
+        self.assertGreaterEqual(fc2["projected_close"]["high"], -3.0)
+
+        # Natural book consensus copy (no awkward "; different:")
+        g_mv = game(total=51.5, total_open=42.5, books={"DraftKings": -3.0, "FanDuel": -3.0, "Caesars": -3.0, "BetMGM": -3.0})
+        g_mv["markets"][1]["books"][3]["a"]["line"] = 52.0
+        g_mv["markets"][1]["books"][3]["b"]["line"] = 52.0
+        _, out3 = self.run_steps([(0, g_mv)])
+        notes = " ".join(out3["games"]["nfl:1"]["explanations"]["total"]["market_notes"])
+        self.assertNotIn("; different:", notes)
+        self.assertIn("Consensus is 51.5 across 3 of 4 books (BetMGM is at 52).", notes)
+
+        # Range grading records centered_hit baseline alongside range_hit
+        L.update(state, {"slate": [game(spread=-3.5)]}, T0 + timedelta(hours=1))
+        L.update(state, {"slate": []}, T0 + timedelta(hours=9))
+        pc_eval = state["evaluation"].get("projected_close") or {}
+        self.assertGreaterEqual(pc_eval.get("range_n", 0), 1)
+        self.assertIn("centered_hit", pc_eval)
 
 if __name__ == "__main__":
     unittest.main()
