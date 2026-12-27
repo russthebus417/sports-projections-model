@@ -8,8 +8,8 @@ from pathlib import Path
 import pandas as pd
 from research.next_stage import load_ufc, namekey, sigmoid, XG_URL, LEAGUES_XG, league_rows, lag_replay, league_forecast
 from research.extended_sports_audit import download, probability_metrics
-from forecast_tracker import iso, finite, probability, write
-from research import asa_mls
+from forecast_tracker import iso, finite, probability, write, blend
+from research import asa_mls, ufc_opposition
 
 VERSION=1
 
@@ -68,7 +68,7 @@ def card_probabilities(g):
     fresh=any(not b.get("stale",True) and finite(b.get("quote_age_min")) and 0<=b["quote_age_min"]<=90 for b in ml.get("books") or [])
     return base,market if fresh else None
 
-def update(dash,ledger,now,ufc,soccer,feed_status,mls=None):
+def update(dash,ledger,now,ufc,soccer,feed_status,mls=None,opposition=None):
     if ledger.get("version",VERSION)!=VERSION:raise ValueError("unsupported shadow ledger")
     ledger["version"]=VERSION; records=ledger.setdefault("games",{}); skipped=defaultdict(int)
     for g in dash.get("slate") or []:
@@ -89,6 +89,16 @@ def update(dash,ledger,now,ufc,soccer,feed_status,mls=None):
         # to an earlier candidate. Capture both predictions with their original timestamp.
         r.setdefault("independent",payload)
         if market is not None:r.setdefault("paired",{**payload,"market":market})
+        if sport=="ufc" and opposition:
+            alt=ufc_opposition.live_predict(g,opposition,start.date())
+            if alt:
+                shadow={**alt,"live_baseline":base,"old_candidate":prediction["candidate"],
+                        "snapshot_at":g["snapshot_captured_at"],"recorded_at":now.isoformat(),
+                        "start_utc":g["start_utc"],"model_version":"ufc_opposition_v1"}
+                r.setdefault("opposition_independent",shadow)
+                if market is not None:
+                    q=blend(alt["candidate"][0],market[0],.15,True)
+                    r.setdefault("opposition_paired",{**shadow,"market":market,"market_blend_15pct":[q,1-q]})
     for g in (dash.get("slate") or [])+(dash.get("recent") or []):
         r=records.get(matchup_key(g));actual=g.get("result") or {}
         start=iso(g.get("start_utc"))
@@ -104,6 +114,11 @@ def update(dash,ledger,now,ufc,soccer,feed_status,mls=None):
         summaries[sport]={"recorded":len(rows),"pending":sum("actual" not in r for r in rows),"missing_history_this_run":skipped[sport],
                           "independent":probability_metrics([{**r["independent"],"actual":r["actual"]} for r in rows if "actual" in r and "independent" in r],["candidate","live_baseline"]),
                           "paired_market":probability_metrics([{**r["paired"],"actual":r["actual"]} for r in rows if "actual" in r and "paired" in r],["candidate","live_baseline","market"])}
+    urows=[r for r in records.values() if r["sport"]=="ufc"]
+    summaries["ufc"]["opposition"]={
+        "recorded":sum("opposition_independent" in r for r in urows),
+        "independent":probability_metrics([{**r["opposition_independent"],"actual":r["actual"]} for r in urows if "actual" in r and "opposition_independent" in r],["candidate","old_candidate","elo_defense","live_baseline"]),
+        "paired_market":probability_metrics([{**r["opposition_paired"],"actual":r["actual"]} for r in urows if "actual" in r and "opposition_paired" in r],["candidate","old_candidate","elo_defense","live_baseline","market","market_blend_15pct"])}
     ledger.update({"updated_at":now.isoformat(),"source_status":feed_status,"summary":summaries,
                    "method":"Research only. Immutable first pregame forecasts, separate matched market cohort, no automatic promotion."})
     return ledger
@@ -130,13 +145,18 @@ def main():
             soccer[code]=(lg,d.day.max(),goals,xg,counts)
         status["soccer"]={"leagues":len(soccer),"latest":{c:str(v[1]) for c,v in soccer.items()}}
     except Exception as exc:status["soccer"]={"error":str(exc)}
+    opposition=None
+    try:
+        opposition=ufc_opposition.live_state(through)
+        status["ufc_opposition"]={"latest":opposition["latest"],"fighters":len(opposition["fighters"])}
+    except Exception as exc:status["ufc_opposition"]={"error":str(exc)}
     mls=None
     try:
         mls=asa_mls.state(through)
         status["mls_xg"]={"source":asa_mls.SOURCE,"latest_regular_season":str(mls["latest"]),"coverage":mls["coverage"]}
     except Exception as exc:status["mls_xg"]={"error":str(exc)}
     a.ledger.parent.mkdir(parents=True,exist_ok=True)
-    write(a.ledger,update(dash,ledger,now,ufc,soccer,status,mls=mls))
+    write(a.ledger,update(dash,ledger,now,ufc,soccer,status,mls=mls,opposition=opposition))
     print(json.dumps(ledger["summary"],indent=2))
 
 if __name__=="__main__":main()
