@@ -1027,3 +1027,45 @@ h3 { font-size: 1.25rem; line-height: 1.12; }
   .detail-logo { width: 28px; height: 28px; }
   .detail-matchup b { font-size: 1rem; }
 }
+
+/* League logos */
+.league-logo { display: inline-flex; align-items: center; justify-content: center; flex: none; width: 23px; height: 20px; padding: 2px; border-radius: 5px; background: #f1f4fc; vertical-align: middle; }
+.league-logo img { display: block; width: 100%; height: 100%; object-fit: contain; }
+.league-soccer { display: inline-block; flex: none; width: 18px; height: 18px; color: #dce6ff; vertical-align: middle; }
+.pill { flex: none; }
+.pill > .league-logo, .pill > .league-soccer { margin-right: 6px; }
+.sport-tag, .sc-lg-pill { gap: 5px; }
+.sport-tag .league-logo, .sc-lg-pill .league-logo { width: 21px; height: 18px; border-radius: 4px; }
+.sport-tag .league-soccer, .sc-lg-pill .league-soccer { width: 15px; height: 15px; }
+.row-league { display: inline-flex; align-items: center; flex-wrap: wrap; gap: 3px 4px; max-width: 100%; margin-top: 3px; line-height: 1.2; }
+.row-league .league-logo { width: 21px; height: 18px; }
+.row-league .league-soccer { width: 15px; height: 15px; }
+.ticker-sport { display: inline-flex; align-items: center; gap: 5px; }
+.ticker-sport .league-logo { width: 21px; height: 18px; border-radius: 4px; }
+.ticker-sport .league-soccer { width: 15px; height: 15px; }
+.league-inline { display: inline-flex; align-items: center; gap: 6px; vertical-align: middle; }
+p.league-inline { display: flex; }
+.stats-league { margin: 0 0 12px; }
+.stats-league .sport-tag { font-size: .78rem; padding: 4px 10px 4px 5px; }
+.stats-league .league-logo { width: 30px; height: 26px; }
+.stats-league .league-soccer { width: 22px; height: 22px; }
+.hero-tags .league-logo { width: 25px; height: 22px; }
+@media (max-width: 859px) {
+  .pills { gap: 14px; }
+  .row-league { display: flex; flex-direction: row; flex-wrap: wrap; align-items: center; gap: 2px 3px; font-size: .7rem; }
+  .row-league .league-logo { width: 18px; height: 17px; padding: 1px; }
+}
+@media (max-width: 480px) {
+  .rc-results-sports .pills { justify-content: flex-start; gap: 0 14px; overflow-x: auto; }
+}
+@media (max-width: 370px) {
+  .pills { gap: 12px; }
+  .pill > .league-logo, .pill > .league-soccer { margin-right: 4px; }
+  .feature-time .sport-tag { gap: 3px; }
+  .feature-time .league-logo { width: 18px; height: 16px; padding: 1px; }
+}
+
+p > .league-logo, p > .league-soccer { margin-right: 5px; }
+
+.club-crest.media-ready > .club-fallback { visibility: hidden; }
+.club-crest.media-ready { background: #e8edf8; border-radius: 50%; }
