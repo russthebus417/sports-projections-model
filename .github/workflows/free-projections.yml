@@ -113,6 +113,7 @@ jobs:
           python -m tests.test_soccer
           python -m tests.test_pregame
           python -m tests.test_clv_gate
+          python -m tests.test_line_insights
       - name: Test mixed-sport UI probability and filter regressions
         run: |
           node tests/publication-qc.test.js
@@ -122,6 +123,7 @@ jobs:
           node tests/weight-research.test.js
           node tests/player-factors.test.js
           node tests/price-watch-v2.test.js
+          node tests/line-insights.test.js
       - name: Get previous public dashboard for safe fallback
         shell: bash
         run: |
@@ -186,13 +188,14 @@ jobs:
           (cd model && timeout 240 python props.py --dashboard "$RUNNER_TEMP/dashboard.json" --out "$dest/props.json" --results "$dest/prop_results.json") || echo "::warning::Player props did not update"
           python model/price_watch.py --dashboard "$RUNNER_TEMP/dashboard.json" --data-dir "$dest" --props "$dest/props.json" --prop-results "$dest/prop_results.json" --outbox "$RUNNER_TEMP/alerts.json" || echo "::warning::Price watch did not update"
           python model/forecast_tracker.py --dashboard "$RUNNER_TEMP/dashboard.json" --ledger "$dest/forecast_tracker.json" || echo "::warning::Forecast tracker did not update"
+          (cd model && timeout 90 python line_insights.py --dashboard "$RUNNER_TEMP/dashboard.json" --data-dir "$dest" --props "$dest/props.json") || echo "::warning::Line insights did not update"
           cp "$RUNNER_TEMP/dashboard.json" "$dest/dashboard.json"
           (cd model && timeout 90 python team_stats.py --out "$dest/teams.json") || echo "::warning::Team stats did not update"
           (cd model && timeout 150 python team_pages.py --teams "$dest/teams.json" --dashboard "$dest/dashboard.json" --props "$dest/props.json" --out "$dest/teams") || echo "::warning::Team pages did not update"
           (cd model && timeout 120 python college.py --teams --dashboard "$dest/dashboard.json" --data-dir "$dest") || echo "::warning::College team pages did not update"
           (cd model && timeout 120 python ufc.py --teams --dashboard "$dest/dashboard.json" --data-dir "$dest") || echo "::warning::UFC fighter pages did not update"
           (cd model && timeout 120 python soccer.py --teams --dashboard "$dest/dashboard.json" --data-dir "$dest") || echo "::warning::Soccer club pages did not update"
-          git -C "$dest" add -A -- dashboard.json $(cd "$dest" && ls -d college.json ufc.json soccer.json college_availability_results.json forecast_tracker.json football_challenger.json nba_challenger.json ice_diamond_challenger.json weight_challenger.json price_watch.json prices props.json prop_results.json teams.json teams 2>/dev/null || true)
+          git -C "$dest" add -A -- dashboard.json $(cd "$dest" && ls -d college.json ufc.json soccer.json line_insights.json line_insights_state.json college_availability_results.json forecast_tracker.json football_challenger.json nba_challenger.json ice_diamond_challenger.json weight_challenger.json price_watch.json prices props.json prop_results.json teams.json teams 2>/dev/null || true)
           if ! git -C "$dest" diff --cached --quiet; then
             git -C "$dest" commit -m "Update automated projection snapshot"
             git -C "$dest" push origin HEAD:refs/heads/model-data

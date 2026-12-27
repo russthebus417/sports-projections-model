@@ -472,6 +472,21 @@ def build_card(con, g: dict, snap: dict | None, downgrade: bool, results: dict) 
     card["uncertainty"] = _uncertainty(sport, proj)
     card["scenarios"] = _scenarios(proj)
     card["injury_report"] = _injury_report(ctx)
+    # Read-only context for the separate line movement insights step.
+    line_ctx = {}
+    if isinstance(ctx.get("weather"), dict) and ctx.get("weather"):
+        line_ctx["weather"] = {k: ctx["weather"].get(k) for k in (
+            "indoor", "roof", "wind_speed_10m", "wind_mph", "precipitation_probability", "temperature_2m", "temperature_f"
+        ) if k in ctx["weather"]}
+    if sport == "mlb":
+        extra = ctx.get("extra") or {}
+        line_ctx["starters"] = {
+            tm: {"role": "pitcher", "name": extra.get(f"{side}_pitcher_name"),
+                 "status": "probable" if extra.get(f"{side}_pitcher_name") else "unannounced"}
+            for side, tm in (("home", home), ("away", away))
+        }
+    if line_ctx:
+        card["line_context"] = line_ctx
     card["context_chips"] = _chips(sport, ctx, lines_raw, proj)
     card["drivers"] = [str(n) for n in (proj.get("notes") or [])][:8]
     adj = proj.get("adjustments") or {}

@@ -1203,3 +1203,46 @@ p > .league-logo, p > .league-soccer { margin-right: 5px; }
 .fold > summary span { display: grid; gap: 1px; padding: 10px 0; } .fold > summary small { font-weight: 450; color: var(--muted); }
 .fold > .fold-body { margin: 0; padding: 0 10px; } .fold > .fold-body > h2:first-child { display: none; } .record td, .kinds td + td { white-space: nowrap; } .kinds td:first-child { white-space: normal; }
 .fold + .rc-dashboard { margin-top: 22px; }
+
+/* Line movement insights */
+.li-why { margin: 10px 0 0; padding: 11px 12px; border: 1px solid var(--line); border-left: 3px solid var(--violet); border-radius: 10px; background: var(--sunk); font-size: .86rem; line-height: 1.45; overflow-wrap: anywhere; min-width: 0; }
+.li-why h4 { margin: 0 0 5px; font-size: .9rem; color: var(--ink); }
+.li-why p + p { margin-top: 6px; }
+.li-why ul, .li-signals { margin: 6px 0 0; padding-left: 18px; list-style: disc; }
+.li-why li + li, .li-signals li + li { margin-top: 5px; }
+.li-why .li-label { margin-top: 7px; color: var(--violet); font-weight: 650; }
+.li-detail-item + .li-detail-item { margin-top: 12px; padding-top: 10px; border-top: 1px solid var(--line); }
+.li-pulse { margin: 2px 4px 8px; color: var(--muted); font-size: .8rem; line-height: 1.4; overflow-wrap: anywhere; }
+.li-more { margin-top: 7px; }
+.li-more > summary { cursor: pointer; color: var(--blue); font-size: .82rem; font-weight: 600; padding: 5px 0; }
+.li-more-body { font-size: .84rem; line-height: 1.45; }
+.li-more-body p + p { margin-top: 7px; }
+.li-rank { margin: 18px 0 22px; padding: 14px; border: 1px solid color-mix(in srgb, var(--violet) 55%, var(--line)); border-radius: 16px; background: linear-gradient(160deg, color-mix(in srgb, var(--violet) 12%, var(--paper)), var(--paper) 65%); box-shadow: 0 0 24px -16px var(--violet); min-width: 0; overflow-wrap: anywhere; }
+.li-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 8px; flex-wrap: wrap; margin-bottom: 8px; }
+.li-head h2 { margin: 0; font-size: 1.4rem; }
+.li-badge { border: 1px solid var(--violet); color: var(--violet); border-radius: 999px; padding: 2px 9px; font-size: .72rem; font-weight: 700; white-space: nowrap; }
+.li-filters { display: flex; flex-wrap: wrap; gap: 6px; margin: 12px 0; }
+.li-filters button { min-height: 36px; padding: 5px 11px; border: 1px solid var(--line2); border-radius: 999px; color: var(--muted); font-size: .8rem; font-weight: 600; }
+.li-filters button[aria-pressed="true"] { color: var(--ink); border-color: var(--blue); background: color-mix(in srgb, var(--blue) 18%, var(--paper)); }
+.li-list { display: grid; gap: 10px; margin: 0; padding: 0; list-style: none; }
+.li-item { min-width: 0; padding: 11px; border: 1px solid var(--line); border-radius: 12px; background: var(--sunk); font-size: .85rem; line-height: 1.45; }
+.li-item-top { display: flex; justify-content: space-between; align-items: center; gap: 8px; }
+.li-game { display: flex; align-items: center; gap: 8px; min-width: 0; flex: 1; text-align: left; }
+.li-game b { display: block; font-size: 1rem; }
+.li-game small, .li-score small { display: block; color: var(--muted); font-size: .72rem; }
+.li-number { display: inline-flex; align-items: center; justify-content: center; flex: 0 0 26px; height: 26px; border-radius: 50%; background: color-mix(in srgb, var(--blue) 16%, var(--paper)); color: var(--blue); font-weight: 800; }
+.li-score { text-align: right; flex: 0 0 auto; max-width: 42%; }
+.li-score b { display: block; color: var(--blue); font-size: 1.25rem; line-height: 1.1; }
+.li-line { display: flex; flex-wrap: wrap; gap: 4px 14px; margin: 9px 0 0; padding: 7px 0; border-top: 1px solid var(--line); border-bottom: 1px solid var(--line); color: var(--muted); }
+.li-line b { color: var(--ink); }
+.li-points { color: var(--violet); font-size: .75rem; font-weight: 700; white-space: nowrap; }
+.li-expand { width: 100%; margin-top: 10px; min-height: 40px; }
+.li-rank > .li-more { margin-top: 10px; }
+.li-updated, .li-empty { margin-top: 8px; }
+.li-stale { color: var(--warn); font-size: .82rem; margin-bottom: 8px; }
+@media (max-width: 420px) {
+  .li-rank { padding: 10px; }
+  .li-head h2 { font-size: 1.22rem; }
+  .li-filters { display: grid; grid-template-columns: 1fr 1fr; }
+  .li-item { padding: 10px 9px; }
+}

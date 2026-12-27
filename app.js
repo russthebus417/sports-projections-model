@@ -572,7 +572,7 @@
       function point(name,p) { return '<div><span>' + name + '</span><b>' + esc(display(key,p.v)) + '</b>' + (history && timeLabel(p.t) ? '<small>' + esc(timeLabel(p.t)) + '</small>' : '') + '</div>'; }
       return '<section class="analysis-card movement-card"><div class="range-title"><h4>' + label + '</h4><span>' + esc(note) + '</span></div><div class="movement-points">' + point(history?"First saved":first.t,first) +
         (series.length>1 ? '<span aria-hidden="true">→</span>' + point(history?"Latest saved":last.t,last) : '') + '</div>' + chart +
-        (history ? '<p class="muted small">' + series.length + ' saved snapshots</p>' : '') + '</section>';
+        (history ? '<p class="muted small">' + series.length + ' saved snapshots</p>' : '') + safely("Line movement explanation", function () { return liWhy(g, key, changed); }) + '</section>';
     }
     return draw("spread","Spread") + draw("total","Total");
   }
@@ -684,7 +684,7 @@
     return '<table class="odds"><thead><tr><th></th><th scope="col">Spread</th><th scope="col">Total</th><th scope="col">To win</th></tr></thead><tbody>' + team(g.away, "over") + team(g.home, "under") +
       row("Russdex", "ours", esc(favLine(g, num(n.margin) ? -n.margin : null)), halfPoint(n.total), esc(favChance(g, n.win))) +
       row(started(g) ? "Last line" : "Line now", "", esc(favLine(g, n.line)), lineFmt(n.tline), esc(favChance(g, n.mwin))) +
-      (moved ? row("Opened", "", esc(favLine(g, mv.spread_open)), lineFmt(mv.total_open), "") : "") + "</tbody></table>";
+      (moved ? row("Opened", "", esc(favLine(g, mv.spread_open)), lineFmt(mv.total_open), "") : "") + "</tbody></table>" + safely("Line movement explanation", function () { return liGameDetail(g); });
   }
 
   // What happened against the line, and whether the side our number pointed to would have won.
@@ -1250,8 +1250,8 @@
     });
     // Line moves. NHL opening numbers in this feed aren't reliable.
     var mv = g.movement || {}, a = mv.spread_open, b = num(n.line) ? n.line : mv.spread_now, c = mv.total_open, e = num(n.tline) ? n.tline : mv.total_now;
-    if (pts && num(a) && num(b) && Math.abs(b - a) >= 2) add("move", 5 + Math.min(4, Math.abs(b - a) / 1.5), "Big line move", "It opened at " + favLine(g, a) + " and is now " + favLine(g, b) + ".");
-    if (pts && num(c) && num(e) && Math.abs(e - c) >= 3) add("move", 4 + Math.min(3, Math.abs(e - c) / 2), "Total moving " + (e > c ? "up" : "down"), "It opened at " + lineFmt(c) + " and is now " + lineFmt(e) + ".");
+    if (pts && num(a) && num(b) && Math.abs(b - a) >= 2) add("move", 5 + Math.min(4, Math.abs(b - a) / 1.5), "Big line move", "It opened at " + favLine(g, a) + " and is now " + favLine(g, b) + ". " + liShort(g, "spread"));
+    if (pts && num(c) && num(e) && Math.abs(e - c) >= 3) add("move", 4 + Math.min(3, Math.abs(e - c) / 2), "Total moving " + (e > c ? "up" : "down"), "It opened at " + lineFmt(c) + " and is now " + lineFmt(e) + ". " + liShort(g, "total"));
     // Rest
     var off = sides.map(function (t) { var p = past(t), l = p[p.length - 1]; return l ? Math.round((Date.parse(day) - Date.parse(l[0])) / 864e5) : null; });
     sides.forEach(function (t, i) {
@@ -1793,6 +1793,10 @@
     if (state.team) loadTeam(true);
     SPORTS.forEach(function (x) { if (games().some(function (g) { return g.sport === x && !isFinal(g); })) loadTeamFile(x, 18e5); });
     loadPrices();
+    loadExtra("line_insights.json", function (x) {
+      if (!x.games || typeof x.games !== "object" || (state.lineInsights && state.lineInsights.updated_at === x.updated_at)) return false;
+      state.lineInsights = x; return true;
+    });
     loadExtra("teams.json", function (x) { if (!x.sports || (state.teams && state.teams.generated_at === x.generated_at)) return false; state.teams = x; learnColors(); return true; });
     try {
       var p = await getJSON(state.automationUrl.replace("dashboard.json", "props.json"));
@@ -2235,6 +2239,7 @@
     if (state.sport === "soccer") html += soccerLeagueStrip(all.filter(function (g) { return isSoccer(g.sport); }), state.soccerLeague, "soccer-league");
     html += safely("Featured matchup", function () { return featuredMatchup(groups[0][1]); });
     html += safely("Watchlist", function () { return watchlistStrip(); });
+    html += safely("Lines most likely to move", function () { return liRankSection(); });
     if (plain) html += safely("Slate view toggle", function () { return pulseToggle(); });
     if (plain && state.pulseView === "lines") html += safely("Best lines", function () { return bestLinesBlock(); });
     else if (plain) html += safely("Slate pulse", function () { return pulseBlock(); });
@@ -3739,6 +3744,8 @@
     else if (act === "soccer-stats-league") { state.soccerStatsLeague = t.getAttribute("data-league") || "all"; render(); }
     else if (act === "scope") { state.scope = t.getAttribute("data-scope"); render(); }
     else if (act === "pulse-view") { state.pulseView = t.getAttribute("data-k") === "lines" ? "lines" : "story"; render(); }
+    else if (act === "li-market") { var lm = t.getAttribute("data-k"); state.liMarket = ["spread", "total", "moneyline"].indexOf(lm) >= 0 ? lm : "all"; state.liAll = false; render(); }
+    else if (act === "li-expand") { state.liAll = !state.liAll; render(); }
     else if (act === "line-kind") { state.lineKind[t.getAttribute("data-id")] = t.getAttribute("data-k") === "total" ? "total" : "spread"; render(); }
     else if (act === "save") { var key = t.getAttribute("data-id"); if (state.saved[key]) delete state.saved[key]; else state.saved[key] = true; saveSaved(); render(); }
     else if (act === "toggle") {
@@ -4237,7 +4244,7 @@
       var g = x.g, mv = g.movement || {}, n = numbers(g), useSpread = Math.abs(x.m.spread || 0) >= Math.abs(x.m.total || 0) * 0.8;
       var d = useSpread ? x.m.spread : x.m.total;
       var txt = useSpread ? favLine(g, mv.spread_open) + " → " + favLine(g, n.line) : "Total " + lineFmt(mv.total_open) + " → " + lineFmt(n.tline);
-      return "<li>" + jumpBtn(g, "pulse-item", sportTag(g.sport, g) + '<span class="pi-main"><b>' + matchupLinks(g) + "</b><small>" + esc(txt) + '</small></span><b class="pi-num">' + (d > 0 ? "▲" : "▼") + " " + lineFmt(Math.abs(d)) + "</b>") + "</li>";
+      return "<li>" + jumpBtn(g, "pulse-item", sportTag(g.sport, g) + '<span class="pi-main"><b>' + matchupLinks(g) + "</b><small>" + esc(txt) + '</small></span><b class="pi-num">' + (d > 0 ? "▲" : "▼") + " " + lineFmt(Math.abs(d)) + "</b>") + '<p class="li-pulse">' + esc(liShort(g, useSpread ? "spread" : "total")) + "</p></li>";
     }).join("") + "</ul>" : '<p class="muted small">No lines have moved since they opened.</p>') + "</div>";
     html += '<div class="pulse-card watch"><h3>Price Watch</h3><div class="pw-kpis"><div><b>' + openFlags.length + "</b><span>shown open flags</span></div><div><b>" + (num(rec.w) ? rec.w : 0) + "-" + (num(rec.l) ? rec.l : 0) + (rec.p ? "-" + rec.p : "") + "</b><span>graded record (all books)</span></div><div><b>" + (num(rec.roi) ? signedPct(rec.roi, 1) : "—") + "</b><span>return</span></div></div>" +
       (openFlags.length ? '<ul class="pulse-list">' + openFlags.slice(0, 3).map(function (b) {
@@ -4339,6 +4346,112 @@
     return kind === "spread" ? favLine(g, v) : lineFmt(v);
   }
 
+  // ---------- Line movement insights ----------
+  function liGame(g) {
+    var data = state.lineInsights, all = data && data.games;
+    return all && g ? all[gameKey(g)] || null : null;
+  }
+  function liExplanation(g, kind) {
+    var x = liGame(g);
+    return x && x.explanations ? x.explanations[kind] || null : null;
+  }
+  function liShort(g, kind) {
+    var e = liExplanation(g, kind);
+    if (!e) return "No clear reason was found in the available data.";
+    if (!e.moved) return "No clear reason was found in the available data.";
+    if (e.reasons && e.reasons.length) return "Possible reason: " + e.reasons[0].text;
+    return "No clear reason was found in the available data.";
+  }
+  function liMore(id, label, body) {
+    return '<details class="li-more"' + (state.open["m:" + id] ? " open" : "") + '><summary data-act="more" data-id="' + esc(id) + '">' + esc(label) + '</summary><div class="li-more-body">' + body + "</div></details>";
+  }
+  function liList(items) {
+    return items.length ? "<ul>" + items.map(function (x) { return "<li>" + esc(typeof x === "string" ? x : x.text) + "</li>"; }).join("") + "</ul>" : "";
+  }
+  function liWhy(g, kind, chartMoved) {
+    var e = liExplanation(g, kind), id = gameKey(g);
+    if (!e) {
+      if (!chartMoved) return "";
+      return '<div class="li-why"><h4>Why this line may have moved</h4><p>No clear reason was found in the available data.</p></div>';
+    }
+    var n = numbers(g), current = kind === "spread" ? n.line : kind === "total" ? n.tline : null;
+    var newer = !started(g) && num(current) && num(e.to) && Math.abs(current - e.to) > 0.001;
+    if (!e.moved && !chartMoved) return "";
+    var reasons = e.reasons || [], notes = (e.market_notes || []).concat(e.context || []);
+    var html = '<div class="li-why"><h4>Why this line may have moved</h4><p>' + esc(e.summary) + "</p>";
+    if (!reasons.length && e.summary.indexOf("No clear reason was found") < 0) html += "<p>No clear reason was found in the available data.</p>";
+    if (reasons.length) html += '<p class="li-label">Possible reasons, not proven causes:</p>' + liList(reasons);
+    if (notes.length) html += liMore("li-why:" + id + ":" + kind, "How the books moved and other context", liList(notes));
+    if (newer) html += '<p class="muted small">The line has changed since this explanation was published. The next update will recheck it.</p>';
+    return html + "</div>";
+  }
+  function liGameDetail(g) {
+    var x = liGame(g);
+    if (!x || !x.explanations) return "";
+    var moved = ["spread", "total", "moneyline"].filter(function (k) { return x.explanations[k] && x.explanations[k].moved; });
+    if (!moved.length) return "";
+    var body = moved.map(function (k) {
+      var e = x.explanations[k];
+      return '<div class="li-detail-item"><p><b>' + esc(e.summary) + "</b></p>" + liList(e.reasons || []) +
+        ((e.market_notes || []).length ? liList(e.market_notes) : "") + ((e.context || []).length ? liList(e.context) : "") + "</div>";
+    }).join("");
+    return '<div class="li-why li-detail"><h4>Why these lines may have moved</h4><p class="muted small">Possible reasons, not proven causes.</p>' +
+      moved.map(function (k) { return "<p>" + esc({ spread: "Spread", total: "Total", moneyline: "Win chance" }[k]) + ": " + esc(liShort(g, k)) + "</p>"; }).join("") +
+      liMore("li-detail:" + gameKey(g), "See all movement details", body) + "</div>";
+  }
+  function liRanked() {
+    var filter = state.liMarket || "all", out = [];
+    filteredGames().forEach(function (g) {
+      var t = Date.parse(g.start_utc), status = String(g.status || "").toUpperCase();
+      if (!isFinite(t) || t <= Date.now() || isFinal(g) || g.past || g.carried_snapshot || /CANCEL|POSTPON|FINAL|SUSPEND|IN_PROGRESS/.test(status)) return;
+      if (laterCard(g)) return;
+      var x = liGame(g), fs = x && x.forecasts;
+      if (!fs) return;
+      var best = null;
+      ["spread", "total", "moneyline"].forEach(function (k) {
+        var f = fs[k];
+        if (!f || !f.substantive || !num(f.score) || (filter !== "all" && filter !== k)) return;
+        if (!best || f.score > best.f.score) best = { g: g, f: f, k: k };
+      });
+      if (best) out.push(best);
+    });
+    return out.sort(function (a, b) { return b.f.score - a.f.score || Date.parse(a.g.start_utc) - Date.parse(b.g.start_utc); });
+  }
+  function liRankSection() {
+    var data = state.lineInsights, filter = state.liMarket || "all", list = liRanked();
+    var limit = state.liAll ? 20 : 5;
+    var html = '<section class="li-rank" id="lines-likely-to-move" aria-labelledby="li-rank-title"><div class="li-head"><div><p class="eyebrow">Before the start</p><h2 id="li-rank-title">Lines most likely to move</h2></div><span class="li-badge">Experimental</span></div>' +
+      '<p class="muted small">Upcoming games ranked by signs that a line could change before the start. This is not a proven edge or a betting recommendation.</p>';
+    if (!data) return html + '<p class="muted small li-empty">Line movement insights are not available for this update yet.</p></section>';
+    html += '<div class="li-filters" role="group" aria-label="Ranked line market">' + [["all", "All markets"], ["spread", "Spread"], ["total", "Total"], ["moneyline", "Win chance"]].map(function (x) {
+      return '<button type="button" data-act="li-market" data-k="' + x[0] + '" aria-pressed="' + (filter === x[0]) + '">' + x[1] + "</button>";
+    }).join("") + "</div>";
+    var updated = Date.parse(data.updated_at);
+    if (isFinite(updated) && Date.now() - updated > 2 * 3600000) html += '<p class="li-stale">These signals are from ' + esc(formatET(data.updated_at)) + " and may be out of date.</p>";
+    if (!list.length) html += '<p class="muted small li-empty">No upcoming lines in this selection have a clear signal right now.</p>';
+    else html += '<ol class="li-list">' + list.slice(0, limit).map(function (x, i) {
+      var g = x.g, f = x.f, k = x.k, sig = f.signals || [];
+      var label = { spread: "Spread", total: "Total", moneyline: "Win chance" }[k];
+      var name = isUfc(g.sport) ? (g.away.name || g.away.abbr) + " vs " + (g.home.name || g.home.abbr) : g.away.abbr + " @ " + g.home.abbr;
+      var item = function (s) { return "<li>" + esc(s.text) + ' <span class="li-points">+' + esc(s.points) + "</span></li>"; };
+      return '<li class="li-item"><div class="li-item-top"><button type="button" class="li-game" data-act="note" data-id="' + esc(gameKey(g)) + '"><span class="li-number">' + (i + 1) + "</span><span><b>" + esc(name) + "</b><small>" + esc(sportLabel(g.sport)) + " · " + esc(formatET(g.start_utc)) + "</small></span></button>" +
+        '<span class="li-score"><b>' + esc(f.score) + "</b><small>" + esc(f.level) + " signal score</small></span></div>" +
+        '<div class="li-line"><span>' + esc(label) + ": <b>" + esc(f.line_text) + "</b></span><span>Possible direction: <b>" + esc(f.direction ? f.direction_text : "Unclear") + "</b></span></div>" +
+        '<ul class="li-signals">' + sig.slice(0, 2).map(item).join("") + "</ul>" +
+        (sig.length > 2 ? liMore("li-rank:" + gameKey(g) + ":" + k, (sig.length - 2) + " more reason" + (sig.length === 3 ? "" : "s"), '<ul class="li-signals">' + sig.slice(2).map(item).join("") + "</ul>") : "") +
+        "</li>";
+    }).join("") + "</ol>";
+    if (list.length > 5) html += '<button type="button" class="btn li-expand" data-act="li-expand" aria-expanded="' + !!state.liAll + '">' + (state.liAll ? "Show fewer" : "Show more (" + Math.min(20, list.length) + ")") + "</button>";
+    var how = '<p>Each line gets points for unresolved injuries, unconfirmed starters, recent news, disagreement between books, a book lagging behind the others, recent line movement, prices leaning to one side, uncertain outdoor weather, and time before the start. The score is capped at 100. It is a ranking score, not a probability.</p>' +
+      '<p>With All markets selected, each game shows its highest-ranked line. A direction appears only when recent movement, prices, or news point one way. Russdex projections are not used to rank these lines.</p>' +
+      '<p>A check on a small amount of saved history did not show that higher scores reliably came before later moves. The first score for each line is saved so it can be compared with later pregame lines.</p>';
+    var ev = data.evaluation || {}, levels = ["Higher", "Moderate", "Lower"].filter(function (l) { return ev[l] && ev[l].n; });
+    if (levels.length) how += "<p>Saved scores so far: " + levels.map(function (l) { return esc(l) + " " + esc(ev[l].moved) + " of " + esc(ev[l].n) + " moved"; }).join(" · ") + ".</p>";
+    html += liMore("li-how", "How this ranking works", how);
+    if (isFinite(updated)) html += '<p class="muted small li-updated">Updated ' + esc(formatET(data.updated_at)) + ".</p>";
+    return html + "</section>";
+  }
+
   function intradayChart(g) {
     var kind = state.lineKind[gameKey(g)] === "total" ? "total" : "spread";
     var s = lineSeries(g, kind), pts = s.pts;
@@ -4346,7 +4459,7 @@
       return '<button type="button" data-act="line-kind" data-id="' + esc(gameKey(g)) + '" data-k="' + x[0] + '" aria-pressed="' + (kind === x[0]) + '">' + x[1] + "</button>";
     }).join("") + "</div>";
     var head = '<div class="analysis-heading"><h3>Line movement today</h3>' + toggle + "</div>";
-    if (!pts.length && s.open == null) return '<section class="analysis-card intraday">' + head + '<p class="muted small">No saved ' + kind + ' lines for this game yet.</p></section>';
+    if (!pts.length && s.open == null) return '<section class="analysis-card intraday">' + head + '<p class="muted small">No saved ' + kind + ' lines for this game yet.</p>' + liWhy(g, "moneyline", false) + "</section>";
     var first = s.open != null ? s.open : pts.length ? pts[0].v : null;
     var last = pts.length ? pts[pts.length - 1].v : s.open;
     var delta = num(first) && num(last) ? last - first : null;
@@ -4391,7 +4504,7 @@
     else if (s.open != null && pts.length) caption = "Only the opening line and the current line are available for this game" + (loaded ? "." : "; the saved intraday snapshots haven't loaded.");
     else caption = "Only one line is available for this game so far.";
     var ends = '<div class="movement-points"><div><span>' + (s.open != null ? "Open" : "First saved") + "</span><b>" + esc(lineText(g, kind, first)) + "</b></div><span aria-hidden=\"true\">→</span><div><span>Now</span><b>" + esc(lineText(g, kind, last)) + "</b>" + (pts.length ? "<small>" + esc(etClock(pts[pts.length - 1].t)) + " ET</small>" : "") + "</div></div>";
-    return '<section class="analysis-card intraday">' + head + '<div class="intraday-top">' + pill + "</div>" + ends + svg + '<p class="muted small">' + esc(caption) + "</p></section>";
+    return '<section class="analysis-card intraday">' + head + '<div class="intraday-top">' + pill + "</div>" + ends + svg + '<p class="muted small">' + esc(caption) + "</p>" + safely("Line movement explanation", function () { return liWhy(g, kind, pts.some(function (p) { return p.v !== first; })); }) + "</section>";
   }
 
   function recordWins(rec) {
