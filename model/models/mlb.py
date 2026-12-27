@@ -257,6 +257,7 @@ class MLBEngine(ProjectionEngine):
                     game.away.abbr: {"pitcher": a_pname, "fip": round(a_fip, 2)},
                 },
                 "park_weather": wp,
+                "shared_total": {"key": "weather", "delta": wp["delta_runs"]},      # final scores can't know today's weather, so the Elo half gets it too
                 "hfa": hfa,
             },
             notes=notes,

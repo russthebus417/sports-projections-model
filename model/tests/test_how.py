@@ -14,6 +14,15 @@ W = {k: {"weights": [.3, .7], "mode": "logit", "temperature": 1.0, "s_ref": .06}
 
 
 class HowTest(unittest.TestCase):
+    def test_baseball_weather_reaches_both_halves_of_the_total(self):
+        import inspect
+        from models.elo import EloRatingEngine
+        from models.mlb import MLBEngine
+        self.assertIn('"shared_total": {"key": "weather", "delta": wp["delta_runs"]}', inspect.getsource(MLBEngine.project_raw))
+        e = EloRatingEngine("mlb"); calm, hot = e.predict("NYY", "BOS"), e.predict("NYY", "BOS", player_total_delta=1.0)
+        self.assertAlmostEqual(hot["proj_total"] - calm["proj_total"], 1.0, delta=.1)
+        self.assertAlmostEqual(hot["proj_margin"], calm["proj_margin"], delta=.05)
+
     def test_blend_adds_up_in_every_sport(self):
         for sport, m, tot in (("nfl", 6.0, 44.0), ("nba", 6.0, 225.0), ("nhl", .4, 6.1)):
             for neutral in (False, True):
