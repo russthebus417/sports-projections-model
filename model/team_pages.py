@@ -9,6 +9,8 @@ from __future__ import annotations
 import argparse
 import io
 import json
+import re
+import unicodedata
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from zoneinfo import ZoneInfo
@@ -217,7 +219,7 @@ def player_rows(sport: str, season: int) -> pd.DataFrame:
     return t.assign(opp=opps, ha=has, pf=pfs, pa=pas, gid=gids, game_date_iso=gdates).rename(columns={"player_display_name": "name", "week": "when", "position": "pos"})
 
 
-def players(sport: str, t: pd.DataFrame, full_names: dict | None = None) -> dict[str, list]:
+def players(sport: str, t: pd.DataFrame, full_names: dict | None = None, include_all: bool = False) -> dict[str, list]:
     """Regulars on each player's current team who have played lately, most used first."""
     cols, out = STATS[sport], {}
     t = t.sort_values("when").copy(); t["team"] = t["team"].map(lambda x: norm(sport, str(x)))
@@ -227,16 +229,16 @@ def players(sport: str, t: pd.DataFrame, full_names: dict | None = None) -> dict
     recent = (lambda w: w >= t["when"].max() - 4) if sport == "nfl" else (lambda w: str(w)[:10] >= (datetime.fromisoformat(str(t["when"].max())[:10]) - timedelta(days=21)).date().isoformat())
     for _, g in t.groupby("player_id", sort=False):
         last = g.iloc[-1]
-        if len(g) < 3 or not recent(last["when"]): continue
+        if not include_all and (len(g) < 3 or not recent(last["when"])): continue
         tail = g.tail(KEEP)
         stats = {}
         for k, c in cols.items():
             v = g[c]; avg = float(v.mean())
-            if sport == "nfl" and avg < FLOOR[k]: continue
+            if sport == "nfl" and avg < FLOOR[k] and not (include_all and (v != 0).any()): continue
             stats[k] = [round(avg, 2), [round(float(x), 1) if k in ("min", "toi") else int(x) for x in tail[c]]]
         if not stats: continue
         use = stats.get("min") or stats.get("toi"); use = use[0] if use else sum(stats[k][0] for k in ("pass_yds", "rush_yds", "rec_yds") if k in stats)
-        if (sport == "nba" and use < 10) or (sport == "nhl" and use < 9): continue
+        if not include_all and ((sport == "nba" and use < 10) or (sport == "nhl" and use < 9)): continue
         name = (full_names or {}).get((last["team"], str(last["name"])), str(last["name"]))
         rec = {"name": name, "pos": "" if pd.isna(last["pos"]) else str(last["pos"]), "gp": len(g), "last": str(last["when"])[:10], "stats": stats}
         if has_meta:
@@ -251,8 +253,145 @@ def players(sport: str, t: pd.DataFrame, full_names: dict | None = None) -> dict
                 gid_s = str(getattr(r, "gid", "") or "")
                 g_list.append([d_str, opp_s, ha_v, tm_s, pf_v, pa_v, gid_s])
             rec["games"] = g_list
+        if include_all:
+            rec["player_id"] = str(last["player_id"])
+            rec["source_name"] = str(last["name"])
         out.setdefault(last["team"], []).append((use, rec))
+    if include_all:
+        return {k: [p for _, p in v] for k, v in out.items()}
     return {k: [p for _, p in sorted(v, key=lambda x: -x[0])[:16]] for k, v in out.items()}
+
+
+def player_key(name) -> str:
+    s = unicodedata.normalize("NFD", str(name or ""))
+    s = "".join(c for c in s if not unicodedata.combining(c)).lower()
+    s = re.sub(r"['’.]", "", s)
+    s = re.sub(r"[^a-z0-9]+", " ", s).strip()
+    return re.sub(r"\s+(jr|sr|ii|iii|iv)$", "", s)
+
+
+def player_names_match(sport: str, a: str, b: str) -> bool:
+    x, y = player_key(a), player_key(b)
+    if not x or not y: return False
+    if x == y: return True
+    if sport != "nhl": return False
+    for short, full, short_key, full_key in ((a, b, x, y), (b, a, y, x)):
+        if re.match(r"^\s*\w\.\s+", str(short)) and not re.match(r"^\s*\w\.\s+", str(full)):
+            xs, ys = short_key.split(" ", 1), full_key.split(" ", 1)
+            if len(xs) == len(ys) == 2 and xs[0] == ys[0][:1] and xs[1] == ys[1]:
+                return True
+    return False
+
+
+def extra_players(sport: str, t: pd.DataFrame, regular: dict, dash: dict, props: dict, names: dict, saved: dict | None = None) -> dict[str, list]:
+    """Dated logs for players mentioned on the site but left out of the regular team lists.
+    Reuses the logs already downloaded for the regular lists."""
+    refs: dict[str, set] = {}
+    texts: dict[str, list] = {}
+    def add(team, name):
+        if team and isinstance(name, str) and name.strip():
+            refs.setdefault(norm(sport, str(team)), set()).add(name.strip())
+    for key, rows in ((props or {}).get("games") or {}).items():
+        if key.startswith(sport + ":"):
+            for name, r in (rows or {}).items():
+                if isinstance(r, dict): add(r.get("team"), name)
+    for g in (dash.get("slate") or []) + (dash.get("recent") or []):
+        if g.get("sport") != sport: continue
+        sides = [norm(sport, str((g.get(side) or {}).get("abbr") or "")) for side in ("away", "home")]
+        for r in g.get("injury_report") or []:
+            if isinstance(r, dict): add(r.get("team"), r.get("player"))
+        for r in g.get("scenarios") or []:
+            if isinstance(r, dict): add(r.get("team"), r.get("player"))
+        adj = g.get("availability_adjustment") or {}
+        for r in adj.get("players") or []:
+            if isinstance(r, dict): add(r.get("team"), r.get("player"))
+        chunks = [d for d in g.get("drivers") or [] if isinstance(d, str)]
+        chunks += [str(c.get("text") or "") for c in g.get("context_chips") or [] if isinstance(c, dict)]
+        for note in ((g.get("how") or {}).get("notes") or {}).values():
+            if isinstance(note, dict):
+                if note.get("text"): chunks.append(str(note["text"]))
+                for side in ("home", "away"):
+                    if isinstance(note.get(side), list): chunks.extend(str(x) for x in note[side])
+        for team in sides:
+            if team: texts.setdefault(team, []).extend(chunks)
+
+    # Index each player's latest team and names without rebuilding every player's log.
+    base = t.sort_values("when")
+    if sport == "nba": base = base[pd.to_numeric(base["min"], errors="coerce").fillna(0) > 0]
+    latest = base.drop_duplicates("player_id", keep="last")
+    people = []
+    for r in latest[["player_id", "name", "team"]].itertuples(index=False):
+        team = norm(sport, str(r.team)); raw = str(r.name)
+        full = (names or {}).get((team, raw), raw)
+        people.append((r.player_id, team, raw, full))
+
+    exact: dict[str, list] = {}
+    abbreviated: dict[str, list] = {}
+    for person in people:
+        for n in {person[2], person[3]}:
+            exact.setdefault(player_key(n), []).append(person)
+        if sport == "nhl":
+            raw = person[2]
+            if re.match(r"^\w\.\s+", raw):
+                abbreviated.setdefault(player_key(raw), []).append(person)
+
+    wanted: dict[tuple, tuple] = {}
+    def request(team, person, display=None):
+        pid = person[0]
+        current = regular.get(team, [])
+        if any(player_names_match(sport, q["name"], person[3]) or player_names_match(sport, q["name"], person[2]) for q in current):
+            # Distinct NHL players can share an abbreviated name; only skip when this is the same published player.
+            if team == person[1]: return
+        wanted[(team, str(pid))] = (person, display)
+
+    for team, ns in refs.items():
+        for name in sorted(ns):
+            matches = list({str(x[0]): x for x in exact.get(player_key(name), [])}.values())
+            if not matches and sport == "nhl":
+                parts = player_key(name).split(" ", 1)
+                if len(parts) == 2:
+                    matches = list({str(x[0]): x for x in abbreviated.get(parts[0][:1] + " " + parts[1], [])}.values())
+            same = [x for x in matches if x[1] == team]
+            if same: matches = same
+            if len(matches) == 1:
+                request(team, matches[0], name)
+
+    # Names mentioned only in explanatory text, matched against that game's two teams.
+    normalized_texts = {team: " " + " | ".join(player_key(x) for x in chunks) + " " for team, chunks in texts.items()}
+    for person in people:
+        team = person[1]
+        text = normalized_texts.get(team)
+        if not text: continue
+        for n in {person[2], person[3]}:
+            k = player_key(n)
+            if " " in k and (" " + k + " ") in text:
+                request(team, person)
+                break
+
+    # Keep previously published extra logs while the player is still in this season's data.
+    by_id = {str(x[0]): x for x in people}
+    for team, old in ((saved or {}).get("teams") or {}).items():
+        for q in old.get("extra_players") or []:
+            person = by_id.get(str(q.get("player_id")))
+            if person:
+                request(norm(sport, team), person, q.get("name"))
+
+    if not wanted: return {}
+    ids = {str(person[0]) for person, _ in wanted.values()}
+    subset = t[t["player_id"].astype(str).isin(ids)]
+    built = players(sport, subset, names, include_all=True)
+    records = {q["player_id"]: q for rows in built.values() for q in rows}
+    out: dict[str, list] = {}
+    for (team, pid), (person, display) in wanted.items():
+        q = records.get(pid)
+        if not q: continue
+        q = dict(q)
+        q.pop("source_name", None)
+        # Prefer a full name when the source abbreviates it.
+        if display and sport == "nhl" and re.match(r"^\w\.\s+", q["name"]) and not re.match(r"^\w\.\s+", display) and player_names_match(sport, q["name"], display):
+            q["name"] = display
+        out.setdefault(team, []).append(q)
+    return {k: sorted(v, key=lambda q: q["name"]) for k, v in out.items()}
 
 
 def nhl_names(props: dict) -> dict:
@@ -266,13 +405,19 @@ def nhl_names(props: dict) -> dict:
     return {k: v for k, v in out.items() if v}
 
 
-def build(sport: str, espn: list[str], dash: dict, saved: dict, names: dict, now: datetime) -> dict:
+def build(sport: str, espn: list[str], dash: dict, saved: dict, names: dict, now: datetime, props: dict | None = None) -> dict:
     day = now.astimezone(ET).date(); season = season_of(sport, day); back = {norm(sport, a): a for a in espn}
     old = {norm(sport, k): {**v, "games": [[g[0], norm(sport, g[1]), *g[2:]] for g in v.get("games") or []]} for k, v in (saved.get("teams") or {}).items()} if saved.get("season") == season else {}
     g = games(sport, merge(board_results(sport, dash), results(sport, season)), old, day.isoformat())
-    p, through = {}, None
+    p, through, extras = {}, None, {}
     if sport in STATS:
         t = player_rows(sport, season); p = players(sport, t, names)
+        if props is not None:
+            try:
+                extras = extra_players(sport, t, p, dash, props, names, saved if saved.get("season") == season else {})
+            except Exception as e:   # extra logs must not prevent the regular team pages from publishing
+                print(f"WARNING: no extra {sport} player logs: {e!r}")
+                extras = {norm(sport, k): v.get("extra_players") or [] for k, v in ((saved.get("teams") or {}) if saved.get("season") == season else {}).items()}
         through = f"Week {int(t['when'].max())}" if sport == "nfl" else str(t["when"].max())[:10]
     def map_players(plist: list[dict]) -> list[dict]:
         mapped = []
@@ -281,19 +426,23 @@ def build(sport: str, espn: list[str], dash: dict, saved: dict, names: dict, now
                 pl = {**pl, "games": [[gm[0], back.get(gm[1], gm[1]), gm[2], back.get(gm[3], gm[3]), gm[4], gm[5], gm[6]] for gm in pl["games"]]}
             mapped.append(pl)
         return mapped
-    return {"season": season, "players_through": through,
-            "teams": {back[k]: {"games": [[x[0], back.get(x[1], x[1]), *x[2:]] for x in v], "players": map_players(p.get(k, []))} for k, v in sorted(g.items()) if k in back}}
+    teams = {back[k]: {"games": [[x[0], back.get(x[1], x[1]), *x[2:]] for x in v], "players": map_players(p.get(k, []))} for k, v in sorted(g.items()) if k in back}
+    for k in g:
+        if k in back and extras.get(k):
+            teams[back[k]]["extra_players"] = map_players(extras[k])
+    return {"season": season, "players_through": through, "teams": teams}
 
 
 def main(argv=None) -> None:
     ap = argparse.ArgumentParser()
     for a in ("--teams", "--dashboard", "--props", "--out"): ap.add_argument(a, type=Path, required=True)
     args = ap.parse_args(argv); load = lambda p: json.loads(p.read_text()) if p.exists() else {}
-    standings, dash, names, now = load(args.teams), load(args.dashboard), nhl_names(load(args.props)), datetime.now(timezone.utc)
+    props = load(args.props)
+    standings, dash, names, now = load(args.teams), load(args.dashboard), nhl_names(props), datetime.now(timezone.utc)
     for sport in ("nfl", "nba", "nhl", "mlb"):
         try:
             f = args.out / f"{sport}.json"; saved = load(f); espn = [t["abbr"] for t in standings["sports"][sport]["teams"]]
-            page = build(sport, espn, dash, saved, names, now)
+            page = build(sport, espn, dash, saved, names, now, props=props)
             if len(page["teams"]) < len(espn) * 0.8: raise RuntimeError(f"only {len(page['teams'])} teams")
             if {k: v for k, v in saved.items() if k != "generated_at"} != page:     # no commit when nothing changed
                 write(f, {"generated_at": now.isoformat(timespec="seconds"), **page}, indent=None)

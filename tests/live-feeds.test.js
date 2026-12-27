@@ -75,7 +75,7 @@ const row = (h, n) => h.match(new RegExp('<th scope="row">' + n + "</th>.*?</tr>
 
   // Props: fresh prices keep our projection and recent games. Players the books dropped disappear.
   a = await launch(dash([game("1", 3)]), {odds: odds(), props: live()}, props());
-  assert.match(a.html(), /<strong>Star One<\/strong><span class="slip-pick">Over 25\.5 points/); assert.match(a.html(), /<b>\+104<\/b><span>DraftKings/);
+  assert.match(a.html(), /<strong><span[^>]*data-act="player"[^>]*>Star One<\/span><\/strong><span class="slip-pick">Over 25\.5 points/); assert.match(a.html(), /<b>\+104<\/b><span>DraftKings/);
   a = await launch(dash([game("1", 3)]), {props: live()}, props(), "#props"); assert.match(a.html(), /<b class="us">28\.0/); assert.doesNotMatch(a.html(), /Gone Guy/);
   a = await launch(dash([game("1", 3)]), {props: live(27.5)}, props()); assert.match(a.html(), /No tested plays right now/); assert.doesNotMatch(a.html(), /class="slip"/);
   console.log("Live feed tests passed: odds, bad prices, scores, finals, late games, props, moved lines, repeat taps.");

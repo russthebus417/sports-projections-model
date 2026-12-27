@@ -201,7 +201,16 @@ jobs:
           (cd model && timeout 120 python college.py --teams --dashboard "$dest/dashboard.json" --data-dir "$dest") || echo "::warning::College team pages did not update"
           (cd model && timeout 120 python ufc.py --teams --dashboard "$dest/dashboard.json" --data-dir "$dest") || echo "::warning::UFC fighter pages did not update"
           (cd model && timeout 120 python soccer.py --teams --dashboard "$dest/dashboard.json" --data-dir "$dest") || echo "::warning::Soccer club pages did not update"
-          git -C "$dest" add -A -- dashboard.json $(cd "$dest" && ls -d college.json college_ahead.json ufc.json soccer.json soccer_xg.json line_insights.json line_insights_state.json college_availability_results.json forecast_tracker.json football_challenger.json nba_challenger.json ice_diamond_challenger.json weight_challenger.json price_watch.json prices props.json prop_results.json teams.json teams 2>/dev/null || true)
+          # Display-only archive of the last analysis published before each game started.
+          if [ ! -d "$dest/pregame_analysis" ]; then
+            if [ "$(git rev-parse --is-shallow-repository)" = "true" ]; then
+              timeout 30 git fetch --no-tags --deepen=600 origin refs/heads/model-data || echo "::warning::Older pregame analysis could not be recovered"
+            fi
+            timeout 45 python model/pregame_archive.py --dashboard "$dest/dashboard.json" --previous "$RUNNER_TEMP/previous-dashboard.json" --out-dir "$dest/pregame_analysis" --backfill "$(git -C "$dest" rev-parse HEAD)" || echo "::warning::Pregame analysis did not update"
+          else
+            timeout 15 python model/pregame_archive.py --dashboard "$dest/dashboard.json" --previous "$RUNNER_TEMP/previous-dashboard.json" --out-dir "$dest/pregame_analysis" || echo "::warning::Pregame analysis did not update"
+          fi
+          git -C "$dest" add -A -- dashboard.json $(cd "$dest" && ls -d college.json college_ahead.json ufc.json soccer.json soccer_xg.json line_insights.json line_insights_state.json college_availability_results.json forecast_tracker.json football_challenger.json nba_challenger.json ice_diamond_challenger.json weight_challenger.json price_watch.json prices props.json prop_results.json pregame_analysis teams.json teams 2>/dev/null || true)
           if ! git -C "$dest" diff --cached --quiet; then
             git -C "$dest" commit -m "Update automated projection snapshot"
             git -C "$dest" push origin HEAD:refs/heads/model-data

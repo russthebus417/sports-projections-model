@@ -887,7 +887,7 @@
     var logo = function (t) { return safely("Logo", function () { return matchLogo(g, t, "how-logo"); }); };
     var row = function (name, note, v) {
       var home = v >= 0, t = home ? g.home : g.away, who = total ? (home ? "Over" : "Under") : t.abbr, push = '<span class="how-push">' + (total ? '<span class="how-ou">' + who + "</span>" : logo(t)) + "<strong>" + (home ? "" : '<i aria-hidden="true">◀</i>') + (total ? "" : '<span class="sr">' + esc(who) + " </span>") + (total && !home ? "−" : "+") + fixed(Math.abs(v), d) + unit + (home ? '<i aria-hidden="true">▶</i>' : "") + "</strong></span>";
-      return '<li class="how-row ' + (home ? "to-home" : "to-away") + '"><span class="how-side">' + (home ? "" : push) + '</span><span class="how-what"><b>' + esc(name) + "</b>" + (note ? "<small>" + esc(note) + "</small>" : "") + '</span><span class="how-side">' + (home ? push : "") + '</span><i class="how-bar" aria-hidden="true"><em style="width:' + Math.max(3, Math.abs(v) / top * 49).toFixed(1) + '%"></em></i></li>';
+      return '<li class="how-row ' + (home ? "to-home" : "to-away") + '"><span class="how-side">' + (home ? "" : push) + '</span><span class="how-what"><b>' + esc(name) + "</b>" + (note ? "<small>" + linkedPlayerText(g, note) + "</small>" : "") + '</span><span class="how-side">' + (home ? push : "") + '</span><i class="how-bar" aria-hidden="true"><em style="width:' + Math.max(3, Math.abs(v) / top * 49).toFixed(1) + '%"></em></i></li>';
     };
     var end = function (t, home) { return '<span class="how-end ' + (home ? "to-home" : "to-away") + '">' + (total ? "" : logo(t)) + "<span>" + (home ? "" : '<i aria-hidden="true">◀</i> ') + (total ? home ? "Pushes it over" : "Pushes it under" : "Helps " + esc(t.abbr)) + (home ? ' <i aria-hidden="true">▶</i>' : "") + "</span></span>"; };
     var by = function (m, line) { var t = m > 0 ? g.home : g.away; return logo(t) + "<b>" + esc(t.abbr) + " by " + (line ? lineFmt(Math.round(Math.abs(m) * 2) / 2) : fixed(Math.abs(m), d)) + "</b>"; };
@@ -930,7 +930,7 @@
     return '<section class="analysis-card explanation"><div class="analysis-heading"><h3>'+(how?"How we got our number":rows.length?"Why our numbers differ":"What we have so far")+'</h3><span class="muted small">'+(how||!rows.length?"":"Russdex vs. market")+'</span></div>'+how+
 
       (how?"":rows.length?'<div class="explain-comparison"><div class="explain-cols"><span>Market</span><span>Russdex</span></div>'+rows.map(function(r){return '<div class="explain-row"><b>'+esc(r[0])+'</b><div class="explain-values"><span>'+esc(r[1])+'</span><strong>'+esc(r[2])+'</strong></div><small>'+esc(r[3])+'</small></div>';}).join("")+'</div>':'')+
-      (drivers.length?(how?'':'<div class="driver-preview"><b>Russdex notes</b><ul>'+drivers.slice(0,2).map(function(d){return '<li>'+esc(brandText(d))+'</li>';}).join('')+'</ul></div>')+'<details class="explain-drivers"' + (state.open["m:drivers:"+gameKey(g)]?" open":"") + '><summary data-act="more" data-id="drivers:'+esc(gameKey(g))+'">All inputs noted by Russdex ('+drivers.length+')</summary><ul>'+drivers.map(function(d){return '<li>'+esc(brandText(d))+'</li>';}).join("")+'</ul></details>':'<p class="muted small">This snapshot does not include individual factor contributions.</p>')+
+      (drivers.length?(how?'':'<div class="driver-preview"><b>Russdex notes</b><ul>'+drivers.slice(0,2).map(function(d){return '<li>'+linkedPlayerText(g,brandText(d))+'</li>';}).join('')+'</ul></div>')+'<details class="explain-drivers"' + (state.open["m:drivers:"+gameKey(g)]?" open":"") + '><summary data-act="more" data-id="drivers:'+esc(gameKey(g))+'">All inputs noted by Russdex ('+drivers.length+')</summary><ul>'+drivers.map(function(d){return '<li>'+linkedPlayerText(g,brandText(d))+'</li>';}).join("")+'</ul></details>':'<p class="muted small">This snapshot does not include individual factor contributions.</p>')+
       (q&&q!=="good"?'<p class="warn-text small">Incomplete inputs: '+esc(dqText(g)||"the forecast is less reliable.")+'</p>':'')+
       collegeAvailabilityBlock(g) + gameSetting(g) + (how?'':'<p class="muted small">Differences are forecast comparisons, not proven edges. The background facts below are separate from Russdex adjustments.</p>') + '</section>';
   }
@@ -1076,7 +1076,7 @@
   function when(g) {
     if (!isFinite(Date.parse(g.start_utc))) return "Time TBA";
     var t = clock(g.start_utc);
-    return etDay(g.start_utc) === etDay(Date.now()) ? t : dayName(g.start_utc).slice(0, 3) + " " + t;
+    return etDay(g.start_utc) === etDay(Date.now()) ? t : calendarDate(g.start_utc) + " · " + t;
   }
   function kindNote(k) {
     if (k === "early") {
@@ -1121,10 +1121,18 @@
     var them = (p.kind === "gap" || p.kind === "prop_gap") ? "Other books" : "We", profileRow = p.playerStat && (propsFor(p.g)||{})[p.title];
     var meter = p.us == null ? "" : '<span class="meter" role="img" aria-label="' + them + " say " + pct(p.us, 0) + ", the odds need " + pct(p.need, 0) + '"><i style="width:' + (100 * p.us).toFixed(1) + '%"></i><em style="left:' + (100 * p.need).toFixed(1) + '%"></em></span><span class="slip-why">' + them + " say " + pct(p.us, 0) + ", odds need " + pct(p.need, 0) + "</span>";
     var hasGamePick = !p.m && (p.market === "spread" || p.market === "total" || p.market === "moneyline");
-    return '<article class="slip' + (open ? " open" : "") + (hasGamePick ? " slip-has-pick" : "") + '"><button class="slip-main" type="button" data-act="open" data-id="' + esc(key) + '" aria-expanded="' + open + '"><span class="slip-game">' + (place === "game" ? (p.kind === "gap" || p.kind === "prop_gap" ? "Price Watch" : "Official play") : sportLabel(p.g.sport) + ", " + esc(when(p.g)) + ", " + esc(p.g.away.abbr + " at " + p.g.home.abbr)) + '</span><span class="slip-identity">' + (p.m ? playerPicture(p.g.sport,p.team,p.title) : p.team ? teamBadge(p.g.sport,p.team) : '<span class="pair">' + teamBadge(p.g.sport,p.g.away.abbr,true) + teamBadge(p.g.sport,p.g.home.abbr,true) + '</span>') + '<span class="slip-name"><strong>' + esc(p.title) + '</strong><span class="slip-pick">' + esc(p.pick).replace(/([a-z])\+/g, "$1+<wbr>") + "</span></span></span>" + meter + (p.why ? '<span class="slip-why">' + esc(p.why) + "</span>" : "") + (p.sit >= 0.25 ? '<span class="slip-why warn-text">He may sit out.</span>' : "") + '</button>' +
+    var isPlayer = !!(p.m || (p.track && p.track.market === "prop"));
+    var playPlayer = isPlayer ? knownPlayer(p.g.sport, p.team || (p.track && p.track.team) || "", (p.track && p.track.player) || p.title) : null;
+    var card = '<article class="slip' + (open ? " open" : "") + (hasGamePick ? " slip-has-pick" : "") + '"><button class="slip-main" type="button" data-act="open" data-id="' + esc(key) + '" aria-expanded="' + open + '"><span class="slip-game">' + (place === "game" ? (p.kind === "gap" || p.kind === "prop_gap" ? "Price Watch" : "Official play") : sportLabel(p.g.sport) + ", " + esc(when(p.g)) + ", " + esc(p.g.away.abbr + " at " + p.g.home.abbr)) + '</span><span class="slip-identity">' + (p.m ? playerPicture(p.g.sport,p.team,p.title) : p.team ? teamBadge(p.g.sport,p.team) : '<span class="pair">' + teamBadge(p.g.sport,p.g.away.abbr,true) + teamBadge(p.g.sport,p.g.home.abbr,true) + '</span>') + '<span class="slip-name"><strong>' + (playPlayer ? playerLink(p.g.sport, playPlayer.team, playPlayer.name, esc(p.title), "inline-player explanation-player", false) : esc(p.title)) + '</strong><span class="slip-pick">' + esc(p.pick).replace(/([a-z])\+/g, "$1+<wbr>") + "</span></span></span>" + meter + (p.why ? '<span class="slip-why">' + linkedPlayerText(p.g, p.why) + "</span>" : "") + (p.sit >= 0.25 ? '<span class="slip-why warn-text">He may sit out.</span>' : "") + '</button>' +
       '<div class="slip-stub s' + strength(p) + '"><em>' + STRENGTH[strength(p)] + "</em><b>" + american(p.price) + "</b><span>" + esc(p.book) + "</span><small>" + american(oddsAtLeast(p.floor)) + " or better</small></div>" +
       slipActionBar(p) +
-      (open ? '<div class="slip-more">' + (n ? "<p><b>" + titleCase(p.side) + " in " + hit + " of his last " + n + ".</b></p>" + (profileRow ? "" : lastTen(p.m)) : "") + (profileRow ? playerProfile(p.g,p.title,profileRow,p.playerStat) : "") + (p.m ? bookTable(p.m) : "") + "<p><b>" + STRENGTH[strength(p)] + ".</b> " + esc(strengthNote(p)) + "</p><p>" + esc(kindNote(p.kind)) + "</p></div>" : "") + "</article>";
+      (open ? '<div class="slip-more">' + (n ? "<p><b>" + titleCase(p.side) + " in " + hit + " of his last " + n + ".</b></p>" + (profileRow ? "" : lastTen(p.m)) : "") + (profileRow ? playerProfile(p.g,p.title,profileRow,p.playerStat) : "") + (p.m ? bookTable(p.m) : "") + "<p><b>" + STRENGTH[strength(p)] + ".</b> " + esc(strengthNote(p)) + "</p><p>" + esc(kindNote(p.kind)) + "</p></div>" : "") + "</article>"; 
+    if (playPlayer) {
+      card = card.replace('<button class="slip-main" type="button"', '<div class="slip-main slip-main-linked" role="button" tabindex="0"');
+      card = card.replace('</button><div class="slip-stub', '</div><div class="slip-stub');
+    }
+    return card;
+
   }
   // Strongest first, then the earliest start.
   function strongest(list) { return list.map(function (p, i) { return [p, i, strength(p)]; }).sort(function (a, b) { return b[2] - a[2] || a[1] - b[1]; }).map(function (x) { return x[0]; }); }
@@ -1645,6 +1653,258 @@
   }
 
   // Four tabs, and nothing shows up in two of them: the quick read, the matchup, player lines, and prices.
+  // ---------- Finished games: factual recap and the analysis saved before the start ----------
+  var extraFiles = Object.create(null), localPregame = null;
+  var PREGAME_KEY = "russdex-pregame-analysis";
+  function lazyFile(file, ok, set) {
+    if (!state.automationUrl) return;
+    var had = extraFiles[file], now = Date.now();
+    if (had && (had.busy || now - had.at < 15 * 60 * 1000)) return;
+    extraFiles[file] = { busy: true, at: now };
+    getJSON(state.automationUrl.replace("dashboard.json", file)).then(function (x) {
+      extraFiles[file] = { busy: false, at: Date.now() };
+      if (x && ok(x)) { set(x); scheduleRender(); }
+    }).catch(function () { extraFiles[file] = { busy: false, at: Date.now() }; });
+  }
+  function hasAnalysis(g) {
+    return !!(g && (g.how || (g.drivers || []).length || (g.injury_report || []).length || (g.context_chips || []).length || g.availability_adjustment));
+  }
+  function validPregame(g, original) {
+    if (!g) return false;
+    var start = Date.parse(original.start_utc), captured = Date.parse(g.snapshot_captured_at), p = g.proj || {};
+    return isFinite(start) && isFinite(captured) && captured < start &&
+      (num(p.margin_home) || num(p.total) || num(p.home_win_prob) || num(p.away_win_prob));
+  }
+  function localPregames() {
+    if (!localPregame) {
+      var x = readStore(PREGAME_KEY, {});
+      localPregame = x && typeof x === "object" && !Array.isArray(x) ? x : {};
+    }
+    return localPregame;
+  }
+  function rememberPregame(data) {
+    try {
+      var saved = localPregames(), now = Date.now(), changed = false;
+      ((data && data.slate) || []).forEach(function (g) {
+        if (!g || !g.away || !g.home || g.result || !validPregame(g, g) || Date.parse(g.start_utc) <= now || !hasAnalysis(g)) return;
+        var id = gameKey(g), old = saved[id];
+        if (old && Date.parse(old.snapshot_captured_at) > Date.parse(g.snapshot_captured_at)) return;
+        var entry = { sport: g.sport, event_id: g.event_id, start_utc: g.start_utc, snapshot_captured_at: g.snapshot_captured_at,
+          away: g.away.abbr, home: g.home.abbr };
+        ["proj", "how", "drivers", "context_chips", "injury_report", "availability_adjustment", "movement", "data_quality_badge", "data_quality_reasons"].forEach(function (k) {
+          if (g[k] != null) entry[k] = g[k];
+        });
+        entry.markets = (g.markets || []).map(function (m) {
+          var c = m.consensus || {};
+          return { market: m.market, side_labels: m.side_labels, model: m.model || null,
+            consensus: { line: c.line, fair_prob_a: c.fair_prob_a, fair_prob_b: c.fair_prob_b, fair_prob_draw: c.fair_prob_draw } };
+        });
+        if (old && JSON.stringify(old) === JSON.stringify(entry)) return;
+        saved[id] = entry; changed = true;
+      });
+      var keys = Object.keys(saved).sort(function (a, b) {
+        return Math.abs(Date.parse(saved[a].start_utc) - now) - Math.abs(Date.parse(saved[b].start_utc) - now);
+      });
+      var size = 0;
+      keys.forEach(function (k, i) {
+        var len = JSON.stringify(saved[k]).length;
+        size += len;
+        if (Date.parse(saved[k].start_utc) < now - 14 * 864e5 || size > 350000) { delete saved[k]; changed = true; }
+      });
+      if (changed) writeStore(PREGAME_KEY, saved);
+    } catch (e) {}
+  }
+  function savedPregame(g) {
+    var id = gameKey(g), file = state.pregameArchive && state.pregameArchive[g.sport];
+    var candidates = [];
+    if (hasAnalysis(g)) candidates.push(g);
+    [file && file.games && file.games[id], localPregames()[id]].forEach(function (x) {
+      if (!x) return;
+      if (x.away && canonTeam(g.sport, x.away) !== canonTeam(g.sport, g.away.abbr)) return;
+      if (x.home && canonTeam(g.sport, x.home) !== canonTeam(g.sport, g.home.abbr)) return;
+      candidates.push(x);
+    });
+    candidates = candidates.filter(function (x) { return validPregame(x, g); });
+    candidates.sort(function (a, b) { return Date.parse(b.snapshot_captured_at) - Date.parse(a.snapshot_captured_at); });
+    if (!candidates.length) return null;
+    var best = candidates[0];
+    return Object.assign({}, g, {
+      proj: best.proj || {}, markets: best.markets || [], how: best.how || null,
+      drivers: best.drivers || [], context_chips: best.context_chips || [],
+      injury_report: Array.isArray(best.injury_report) ? best.injury_report : undefined,
+      scenarios: best.scenarios || [], availability_adjustment: best.availability_adjustment || null,
+      movement: best.movement || null, data_quality_badge: best.data_quality_badge || "unknown",
+      data_quality_reasons: best.data_quality_reasons || [], snapshot_captured_at: best.snapshot_captured_at,
+      football_challenger: null
+    });
+  }
+  function recapPlayers(g) {
+    var sport = g.sport, day = etDay(g.start_utc), out = [], file = state.teamFiles[sport], teams = file && file.data && file.data.teams;
+    function same(a, b) { return canonTeam(sport, a) === canonTeam(sport, b); }
+    function add(team, name, stats, before) {
+      if (!team || !name || !stats || typeof stats !== "object") return;
+      var side = same(team, g.away.abbr) ? g.away.abbr : same(team, g.home.abbr) ? g.home.abbr : null;
+      if (!side) return;
+      var hit = out.filter(function (x) { return x.team === side && (x.name === name || (playerBase(x.name) === playerBase(name) && nameMatch(x.name, name))); })[0];
+      if (!hit) { hit = { team: side, name: name, stats: {}, before: {} }; out.push(hit); }
+      Object.keys(stats).forEach(function (k) { if (num(stats[k])) hit.stats[k] = stats[k]; });
+      if (before) Object.keys(before).forEach(function (k) { hit.before[k] = before[k]; });
+    }
+    var r = propDone(g);
+    if (r) Object.keys(r.final).forEach(function (name) {
+      var p = r.players[name];
+      if (p && r.final[name] && typeof r.final[name] === "object") add(p.team, name, r.final[name]);
+    });
+    if (teams) Object.keys(teams).forEach(function (t) {
+      (teams[t].players || []).concat(teams[t].extra_players || []).forEach(function (p) {
+        var gs = p.games || [], idx = [];
+        gs.forEach(function (x, i) {
+          if (!Array.isArray(x) || x[0] !== day) return;
+          var away = same(x[3], g.away.abbr) && same(x[1], g.home.abbr);
+          var home = same(x[3], g.home.abbr) && same(x[1], g.away.abbr);
+          if (away || home) idx.push(i);
+        });
+        if (idx.length !== 1) return;
+        var i = idx[0], stats = {}, before = {};
+        Object.keys(p.stats || {}).forEach(function (k) {
+          var vals = (p.stats[k] || [])[1];
+          if (!Array.isArray(vals) || vals.length !== gs.length || !num(vals[i])) return;
+          stats[k] = vals[i];
+          var prev = vals.slice(0, i).filter(num);
+          if (prev.length >= 3) before[k] = mean(prev);
+        });
+        add(gs[i][3], p.name, stats, before);
+      });
+    });
+    return out;
+  }
+  function recapPlayerLine(g, p) {
+    var s = p.stats, parts = [];
+    function add(k, label) {
+      if (num(s[k])) parts.push(lineFmt(s[k]) + " " + (s[k] === 1 ? (label === "catches" ? "catch" : label.replace(/s$/, "")) : label));
+    }
+    var main = "";
+    if (g.sport === "nba") { add("pts", "points"); add("reb", "rebounds"); add("ast", "assists"); main = "pts"; }
+    else if (g.sport === "nhl") { add("hg", "goals"); add("hast", "assists"); if (!num(s.hg) && !num(s.hast)) add("hpts", "points"); add("sog", "shots"); main = "hpts"; }
+    else if (g.sport === "nfl") {
+      if (num(s.pass_yds) && s.pass_yds > 0) { add("pass_yds", "passing yards"); if (s.pass_tds) add("pass_tds", "passing TDs"); main = "pass_yds"; }
+      if (num(s.rush_yds) && s.rush_yds > 0) { add("rush_yds", "rushing yards"); if (!main) main = "rush_yds"; }
+      if (num(s.rec_yds) && (s.rec_yds > 0 || s.rec > 0)) { add("rec", "catches"); add("rec_yds", "receiving yards"); if (!main) main = "rec_yds"; }
+    } else if (g.sport === "mlb") { add("h", "hits"); add("hr", "home runs"); add("rbi", "RBIs"); }
+    if (!parts.length) return "";
+    var known = knownPlayer(g.sport, p.team, p.name);
+    var name = known ? playerLink(g.sport, p.team, known.name, esc(p.name), "inline-player explanation-player", false) : "<b>" + esc(p.name) + "</b>";
+    var avg = main && num(p.before[main]) ? " <small>(averaged " + fixed(p.before[main], 1) + " " + esc(statName(main)) + " before this game)</small>" : "";
+    return "<li><span>" + name + " <small>" + esc(p.team) + "</small><span class=\"recap-stat\">" + esc(parts.join(", ")) + avg + "</span></span></li>";
+  }
+  function recapScore(sport, p) {
+    var s = p.stats, v = function (k) { return num(s[k]) ? s[k] : 0; };
+    if (sport === "nba") return v("pts") + v("reb") * .7 + v("ast");
+    if (sport === "nhl") return v("hg") * 3 + v("hast") * 2 + (num(s.hg) || num(s.hast) ? 0 : v("hpts") * 2) + v("sog") * .3;
+    if (sport === "nfl") return v("pass_yds") / 25 + v("pass_tds") * 4 + (v("rush_yds") + v("rec_yds")) / 10;
+    return 0;
+  }
+  function postgameBlock(g) {
+    if (!isFinal(g)) return "";
+    var sport = g.sport, r = g.result, h = r.home_score, a = r.away_score, n = numbers(g), lines = [];
+    var pre = savedPregame(g), unit = sport === "nhl" || sport === "soccer" ? "goals" : sport === "mlb" ? "runs" : "points";
+    var winner = h > a ? g.home : a > h ? g.away : null, loser = h > a ? g.away : g.home;
+    var name = function (t) { return matchName(g, t); };
+    if (isUfc(sport)) {
+      var fw = r.winner_side === "home" ? g.home : r.winner_side === "away" ? g.away : winner;
+      var fl = fw === g.home ? g.away : g.home;
+      var method = r.method && !/^final$/i.test(String(r.method)) ? " by " + r.method : "";
+      var round = num(r.round) ? " in round " + r.round + (r.clock ? " (" + r.clock + ")" : "") : "";
+      lines.push(fw ? name(fw) + " beat " + name(fl) + method + round + "." : r.winner_side === "draw" ? "The fight ended in a draw" + round + "." : "The fight ended without a recorded winner.");
+      winner = fw || null;
+    } else if (winner) {
+      var end = r.end_type === "OT" ? " in overtime" : r.end_type === "SO" ? " in a shootout" : "";
+      lines.push(name(winner) + " beat " + name(loser) + " " + Math.max(h, a) + "–" + Math.min(h, a) + end + ".");
+    } else lines.push(name(g.away) + " and " + name(g.home) + (isSoccer(sport) ? " drew " : " tied ") + a + "–" + h + ".");
+
+    var blank = (isSoccer(sport) || isUfc(sport)) && !pre && !validPregame(g, g);
+    if (!blank) {
+      if (!isUfc(sport) && num(n.margin) && num(n.total)) {
+        var pa = (n.total - n.margin) / 2, ph = (n.total + n.margin) / 2;
+        var diffs = [[g.away, a, pa], [g.home, h, ph]].sort(function (x, y) { return Math.abs(y[1] - y[2]) - Math.abs(x[1] - x[2]); });
+        var big = diffs[0], delta = big[1] - big[2];
+        if (Math.abs(delta) >= (points(sport) ? 1 : .2)) {
+          lines.push(big[0].abbr + " scored " + big[1] + " " + unit + ", compared with " + fixed(big[2], 1) + " projected by Russdex.");
+        } else lines.push("Both teams finished close to their Russdex projected scores.");
+      }
+      if (winner && num(n.win)) {
+        var chance = winner === g.home ? n.win : 1 - n.win;
+        if (isSoccer(sport)) {
+          var sp = g.proj || {};
+          var draw = num(sp.draw_prob) ? sp.draw_prob : (marketOf(g, "moneyline").model || {}).prob_draw;
+          if (winner === g.away) chance = num(sp.away_win_prob) ? sp.away_win_prob : num(draw) ? 1 - n.win - draw : null;
+        }
+        if (num(chance)) lines.push("Russdex gave " + name(winner) + " a " + pct(chance, 0) + " chance to win.");
+      } else if (!winner && isSoccer(sport)) {
+        var dp = num((g.proj || {}).draw_prob) ? g.proj.draw_prob : (marketOf(g, "moneyline").model || {}).prob_draw;
+        if (num(dp)) lines.push("Russdex gave a draw a " + pct(dp, 0) + " chance.");
+      }
+    }
+    if (!isUfc(sport) && num(n.tline)) {
+      var total = h + a;
+      lines.push("The teams combined for " + total + " " + unit + ", " + (total > n.tline ? "over" : total < n.tline ? "under" : "right on") + " the " + lineFmt(n.tline) + " line.");
+    }
+    var players = recapPlayers(g), top = [];
+    var order = winner ? [winner, winner === g.home ? g.away : g.home] : [g.away, g.home];
+    order.forEach(function (t, i) {
+      players.filter(function (p) { return p.team === t.abbr; }).sort(function (x, y) { return recapScore(sport, y) - recapScore(sport, x); })
+        .slice(0, i === 0 ? 2 : 1).forEach(function (p) { var line = recapPlayerLine(g, p); if (line) top.push(line); });
+    });
+    var html = '<section class="analysis-card postgame-recap"><div class="analysis-heading"><h3>Recap</h3></div><ul class="recap-lines">' +
+      lines.map(function (l) { return "<li>" + esc(l) + "</li>"; }).join("") + "</ul>" +
+      (top.length ? '<h4>Standout player stats</h4><ul class="lines recap-players">' + top.join("") + "</ul>" : "") + "</section>";
+
+    var body = "";
+    if (pre) {
+      body = '<p class="muted small">Saved ' + esc(formatET(pre.snapshot_captured_at)) + ", before the start.</p>" +
+        safely("Pregame analysis", function () { return projectionExplanation(pre); });
+      var injuries = availabilityReport(pre).filter(function (x) { return x.group !== "available"; });
+      if (injuries.length) body += '<section class="analysis-card"><h4>Injuries before the game</h4><ul class="recap-lines">' + injuries.map(function (x) {
+        var k = knownPlayer(sport, x.team, x.player);
+        return "<li>" + esc(x.team) + " " + (k ? playerLink(sport, x.team, k.name, esc(x.player), "inline-player explanation-player", false) : esc(x.player)) + " — " + esc(x.label) + (x.detail ? " (" + esc(x.detail) + ")" : "") + "</li>";
+      }).join("") + "</ul></section>";
+      var mv = pre.movement || {}, moves = [];
+      if (num(mv.spread_open) && num(mv.spread_now) && mv.spread_open !== mv.spread_now) moves.push("Spread: " + favLine(pre, mv.spread_open) + " to " + favLine(pre, mv.spread_now));
+      if (num(mv.total_open) && num(mv.total_now) && mv.total_open !== mv.total_now) moves.push("Total: " + lineFmt(mv.total_open) + " to " + lineFmt(mv.total_now));
+      if (moves.length) body += '<section class="analysis-card"><h4>Line movement before the game</h4><ul class="recap-lines">' + moves.map(function (m) { return "<li>" + esc(m) + "</li>"; }).join("") + "</ul></section>";
+      var chips = (pre.context_chips || []).filter(function (c) { return c && c.kind !== "injury" && c.kind !== "line_move" && c.text; });
+      if (chips.length) body += '<div class="chips">' + chips.map(function (c) { return '<span class="chip">' + linkedPlayerText(pre, c.text) + "</span>"; }).join("") + "</div>";
+    } else if (!blank && (num(n.margin) || num(n.total) || num(n.win))) {
+      body = '<p class="muted small">Only the forecast numbers were saved for this game.</p>' + safely("Pregame analysis", function () { return projectionExplanation(g); });
+    }
+    if (body) html += fold("pregame:" + gameKey(g), "Pregame analysis", pre ? "Saved before the start" : "Saved forecast", body);
+    else if (blank) html += '<p class="muted small">No pregame analysis was saved for this game.</p>';
+    return html;
+  }
+  function loadGameExtras() {
+    if (state.view === "slate") {
+      lazyFile("college_ahead.json", function (x) { return Array.isArray(x.games); }, function (x) { state.collegeAhead = x; });
+    }
+    if (state.view !== "game" || !state.game) return;
+    var sport = String(state.game).split(":")[0];
+    var g = gameFor(state.game) || (state.data.recent || []).filter(function (x) { return gameKey(x) === state.game; })[0];
+    if (!g) lazyFile("college_ahead.json", function (x) { return Array.isArray(x.games); }, function (x) { state.collegeAhead = x; });
+    if (!g || (!gameFor(state.game) && !(state.data.recent || []).some(function (x) { return gameKey(x) === state.game; }))) {
+      if (!state.teamFiles[sport]) loadTeamFile(sport, 18e5);
+    }
+    if (g && isFinal(g)) {
+      lazyFile("pregame_analysis/" + sport + ".json", function (x) { return x.games && typeof x.games === "object"; }, function (x) {
+        if (!state.pregameArchive) state.pregameArchive = {};
+        state.pregameArchive[sport] = x;
+      });
+      if (!state.teamFiles[sport]) loadTeamFile(sport, 18e5);
+      if (!state.propResults && !extraFiles["prop_results.json"]) {
+        extraFiles["prop_results.json"] = { busy: false, at: Date.now() };
+        loadPropResults(false);
+      }
+    }
+  }
+
   function gameDetail(g, ended, live) {
     var id = gameKey(g), done = ended && propDone(g), all = propsFor(g), past = !!g.past, before = !ended && !live, tabs = [["main", ended ? "Result" : live ? "Now" : "Overview"]];
     if (!past) tabs.push(["stats", "Matchup"]);
@@ -1660,7 +1920,7 @@
         (quality === "good" || bare ? "" : '<p class="card-verdict warn-text">Incomplete data: ' + esc(dqText(g) || "some inputs are missing") + ".</p>") +
         projectionExplanation(g) + (availabilityReport(g).length || (Array.isArray(g.injury_report) && !COLLEGE[g.sport]) ? injuryLine(g) : "") + safely("Worth knowing", function () { return notesBlock(g); });
     } else if (cur === "main") {
-      html = (live ? safely("Live tracker", function () { return liveTracker(g, false); }) : "") + (ended ? finalBlock(g) : g.now ? nowBlock(g) : oddsGrid(g)) + donePlays(g) + (ended ? "" : safely("Worth knowing", function () { return notesBlock(g); }));
+      html = (live ? safely("Live tracker", function () { return liveTracker(g, false); }) : "") + (ended ? finalBlock(g) + safely("Recap", function () { return postgameBlock(g); }) : g.now ? nowBlock(g) : oddsGrid(g)) + donePlays(g) + (ended ? "" : safely("Worth knowing", function () { return notesBlock(g); }));
     } else if (cur === "players") html = done ? propResultsBlock(g) : propsBlock(g) || keyBlock(g, all);
     else if (cur === "books") html = oddsTab(g, before);
     else html = safely("Strength against weakness", function () { return versusBlock(g); }) + (safely("Matchup breakdown", function () { return matchupBreakdown(g); }) || matchup(g)) + (before && (g.scenarios || []).length ? scenarioBlock(g) : "") + teamPageLinks(g) + detailBlock(g);
@@ -1763,7 +2023,7 @@
     return out.sort(function (x, y) { return y.w - x.w; });
   }
   function notesBlock(g) {
-    var list = gameNotes(g).slice(0, 8), item = function (x) { return "<li><span><b>" + esc(x.t) + "</b><small>" + esc(x.d) + "</small></span></li>"; };
+    var list = gameNotes(g).slice(0, 8), item = function (x) { return "<li><span><b>" + linkedPlayerText(g, x.t) + "</b><small>" + linkedPlayerText(g, x.d) + "</small></span></li>"; };
     if (list.length) return '<h3>Worth knowing</h3><ul class="lines notes">' + list.slice(0, 3).map(item).join("") + "</ul>" + (list.length > 3 ? foldIn("notes:" + gameKey(g), (list.length - 3) + " more", '<ul class="lines notes">' + list.slice(3).map(item).join("") + "</ul>") : "") + '<p class="muted small">Background, not picks. The line usually accounts for these already.</p>';
     return "";
   }
@@ -2310,12 +2570,24 @@
       setBooks(!k ? null : has.indexOf(k) === -1 ? has.concat(k) : has.filter(function (b) { return b !== k; }));
       writeStore(BOOKS_KEY, state.books); render(); return true;
     }
+    if (act === "slate-day") { state.slateDay = k === etDay(Date.now()) ? "" : k; render(); return true; }
+    if (act === "soccer-club-league") { state.soccerClubLeague = state.soccerClubLeague || {}; state.soccerClubLeague[id] = k; render(); return true; }
     if (act === "team") { goTeam(k, id); return true; }
     if (act === "player") { goPlayer(k, id, t.getAttribute("data-n")); return true; }
     if (act === "nav-back") { goBack(); return true; }
     if (act === "player-stat") { state.playerStat[id] = k; render(); return true; }
     if (act === "team-stat") state.teamStat[id] = k;
-    else if (act === "game-filter") { state.sport = t.getAttribute("data-sport"); state.scope = t.getAttribute("data-scope"); if (state.sport === "ncaab") { state.live.pulled = 0; setTimeout(function () { pullLive(true); }, 0); } }
+    else if (act === "game-filter") {
+      state.sport = t.getAttribute("data-sport"); state.scope = t.getAttribute("data-scope");
+      if (state.scope === "all") {
+        var futureDays = futureDayGames(), todayET = etDay(Date.now());
+        var hasToday = games().some(function (g) { return dayMatches(g) && etDay(g.start_utc) === todayET; });
+        if (state.slateDay && !futureDays.some(function (g) { return etDay(g.start_utc) === state.slateDay; })) {
+          state.slateDay = !hasToday && futureDays.length ? etDay(futureDays[0].start_utc) : "";
+        } else if (!state.slateDay && state.sport !== "all" && !hasToday && futureDays.length) {
+          state.slateDay = etDay(futureDays[0].start_utc);
+        }
+      } if (state.sport === "ncaab") { state.live.pulled = 0; setTimeout(function () { pullLive(true); }, 0); } }
     else if (act === "open") { state.open[id] = !state.open[id]; if (state.open[id] && !state.propResults && /^([sg]:)/.test(id)) loadPropResults(false); }
     else if (act === "props-all") state.open["pa:" + id] = !state.open["pa:" + id];
     else if (act === "prop-stat") state.propStat[id] = k;
@@ -2705,7 +2977,7 @@
     var W = (state.data || {}).price_watch || {}, now = Date.now(), k = playKinds()["early:ncaab"] || {}, need = (k.need || [100])[0];
     var list = (((W.aside || {}).latest) || []).filter(function (b) { return b.kind === "early" && b.sport === "ncaab" && b.status === "open" && Date.parse(b.start_utc) > now; }).sort(function (x, y) { return Date.parse(x.start_utc) - Date.parse(y.start_utc) || Math.abs(y.ours - y.open) - Math.abs(x.ours - x.open); });
     if (!list.length) return "";
-    var item = function (b) { return "<li><span><b>" + esc(String(b.matchup || "").replace(" @ ", " at ")) + ": " + esc(titleCase(b.side)) + " " + lineFmt(b.line) + "</b><small>" + esc(dayName(b.start_utc)) + " · we have " + fixed(b.ours, 1) + ", it opened at " + lineFmt(b.open) + '</small></span><span class="end"><b>' + american(b.price) + "</b><small>" + esc(b.book || "") + "</small></span></li>"; };
+    var item = function (b) { return "<li><span><b>" + esc(String(b.matchup || "").replace(" @ ", " at ")) + ": " + esc(titleCase(b.side)) + " " + lineFmt(b.line) + "</b><small>" + esc(calendarDate(b.start_utc)) + " · we have " + fixed(b.ours, 1) + ", it opened at " + lineFmt(b.open) + '</small></span><span class="end"><b>' + american(b.price) + "</b><small>" + esc(b.book || "") + "</small></span></li>"; };
     return '<section class="card early-college"><h2>Early totals we\'re testing</h2><p class="section-note">Our total is 5 or more points from where the line opened. That won 56% to 60% in each of the last three seasons, if you got the opening number. These become plays if they hold up at prices we can really get: ' + Math.min(k.n || 0, need) + " of " + need + ' checked so far.</p><ul class="lines">' + list.slice(0, 5).map(item).join("") + "</ul>" + (list.length > 5 ? foldIn("early-college", (list.length - 5) + " more", '<ul class="lines">' + list.slice(5).map(item).join("") + "</ul>") : "") + "</section>";
   }
   function noGames(sport) {
@@ -2714,15 +2986,238 @@
       sport === "mlb" && (month >= 10 || month <= 1) ? "MLB is in its offseason. Games return in the spring." : "No " + sportLabel(sport) + " games on the schedule right now.") +
       '<br><button class="details-link" type="button" data-act="view" data-v="stats">See ' + sportLabel(sport) + " team stats</button></div>";
   }
+  // ---------- Browse games by day (Eastern time) ----------
+  function calendarDate(t) {
+    try {
+      var d = new Date(t), opts = { timeZone: "America/New_York", weekday: "short", month: "short", day: "numeric" };
+      var year = function (x) { return new Intl.DateTimeFormat("en-US", { timeZone: "America/New_York", year: "numeric" }).format(x); };
+      if (year(d) !== year(new Date())) opts.year = "numeric";
+      return new Intl.DateTimeFormat("en-US", opts).format(d);
+    } catch (e) { return ""; }
+  }
+  function scheduledTime(u) {
+    if (u.start_utc && isFinite(Date.parse(u.start_utc))) return u.start_utc;
+    var m = /^(Mon|Tue|Wed|Thu|Fri|Sat|Sun)\s+([A-Z][a-z]{2})\s+(\d{1,2}),?\s+(?:(\d{4})\s+)?(\d{1,2}):(\d{2})\s*(AM|PM)/i.exec(String(u.start_time_et || ""));
+    if (!m) return "";
+    var month = ["jan","feb","mar","apr","may","jun","jul","aug","sep","oct","nov","dec"].indexOf(m[2].toLowerCase());
+    if (month < 0) return "";
+    var base = Date.parse((state.data && state.data.meta && state.data.meta.generated_at_et) || "");
+    if (!isFinite(base)) base = Date.now();
+    var year = Number(etDay(base).slice(0, 4)), day = Number(m[3]);
+    var candidates = (m[4] ? [Number(m[4])] : [year - 1, year, year + 1]).filter(function (y) {
+      var d = new Date(Date.UTC(y, month, day));
+      return d.getUTCMonth() === month && d.getUTCDate() === day && ["Sun","Mon","Tue","Wed","Thu","Fri","Sat"][d.getUTCDay()].toLowerCase() === m[1].toLowerCase();
+    }).sort(function (a, b) { return Math.abs(Date.UTC(a, month, day) - base) - Math.abs(Date.UTC(b, month, day) - base); });
+    if (!candidates.length) return "";
+    var hour = Number(m[5]) % 12 + (m[7].toUpperCase() === "PM" ? 12 : 0);
+    var wall = Date.UTC(candidates[0], month, day, hour, Number(m[6]));
+    function offset(ms) {
+      var parts = {};
+      new Intl.DateTimeFormat("en-US", { timeZone: "America/New_York", year: "numeric", month: "2-digit", day: "2-digit", hour: "2-digit", minute: "2-digit", second: "2-digit", hourCycle: "h23" })
+        .formatToParts(new Date(ms)).forEach(function (p) { parts[p.type] = Number(p.value); });
+      return Date.UTC(parts.year, parts.month - 1, parts.day, parts.hour, parts.minute, parts.second) - ms;
+    }
+    var t = wall - offset(wall);
+    t = wall - offset(t);
+    return new Date(t).toISOString();
+  }
+  function previewTeam(sport, value) {
+    var list = (state.teams && state.teams.sports && state.teams.sports[sport] && state.teams.sports[sport].teams) || [];
+    var v = String(value || "").trim();
+    var t = list.filter(function (x) { return x.abbr === v; })[0] ||
+      list.filter(function (x) { return x.name === v || x.short === v; })[0] ||
+      (!COLLEGE[sport] ? teamStats(sport, canonTeam(sport, v)) : null);
+    return t ? Object.assign({}, t, { abbr: t.abbr, name: t.name || t.short || v }) : { abbr: v, name: v };
+  }
+  function scheduledGames() {
+    var by = Object.create(null);
+    games().forEach(function (g) { if (g && g.away && g.home) by[gameKey(g)] = g; });
+    ((state.data && state.data.recent) || []).forEach(function (g) {
+      if (g && g.away && g.home && !by[gameKey(g)]) by[gameKey(g)] = g;
+    });
+    ((state.collegeAhead && state.collegeAhead.games) || []).forEach(function (c) {
+      if (!c || !c.away || !c.home) return;
+      var id = gameKey(c);
+      if (by[id]) return;
+      by[id] = Object.assign({}, c, { previewOnly: true,
+        away: Object.assign(previewTeam(c.sport, c.away.abbr), c.away),
+        home: Object.assign(previewTeam(c.sport, c.home.abbr), c.home) });
+    });
+    ((state.data && state.data.upcoming) || []).forEach(function (u) {
+      if (!u || !u.sport || u.event_id == null || by[gameKey(u)]) return;
+      var text = String(u.matchup || ""), event = "", parts;
+      if (isUfc(u.sport)) {
+        var m = /^(.*?)\s+vs\.?\s+(.*?)(?:\s+\((.*)\))?$/i.exec(text);
+        parts = m ? [m[1], m[2]] : [text, "TBD"];
+        event = m && m[3] || "";
+      } else parts = text.split(" @ ");
+      if (parts.length !== 2) return;
+      by[gameKey(u)] = { sport: u.sport, event_id: u.event_id, previewOnly: true,
+        away: previewTeam(u.sport, parts[0]), home: previewTeam(u.sport, parts[1]),
+        start_utc: scheduledTime(u), start_time_et: u.start_time_et || "",
+        proj: {}, markets: [], ufc: event ? { event_name: event } : undefined };
+    });
+    return Object.keys(by).map(function (k) { return by[k]; });
+  }
+  function scheduledPreview(id) {
+    return scheduledGames().filter(function (g) { return g.previewOnly && gameKey(g) === id; })[0] || null;
+  }
+  function dayMatches(g) {
+    if (state.sport !== "all" && g.sport !== state.sport) return false;
+    if (state.sport === "soccer" && state.soccerLeague !== "all" && ((g.soccer || {}).league_code || "") !== state.soccerLeague) return false;
+    return true;
+  }
+  function futureDayGames() {
+    var today = etDay(Date.now());
+    return scheduledGames().filter(function (g) {
+      return dayMatches(g) && isFinite(Date.parse(g.start_utc)) && etDay(g.start_utc) > today;
+    }).sort(function (a, b) { return Date.parse(a.start_utc) - Date.parse(b.start_utc); });
+  }
+  function selectedSlateDay() {
+    var d = state.slateDay;
+    if (!d || state.scope !== "all" || d <= etDay(Date.now())) return "";
+    return d;
+  }
+  function dayPicker() {
+    var today = etDay(Date.now()), counts = Object.create(null), future = futureDayGames();
+    future.forEach(function (g) { var d = etDay(g.start_utc); counts[d] = (counts[d] || 0) + 1; });
+    var selected = selectedSlateDay();
+    if (selected && !counts[selected]) counts[selected] = 0;
+    var days = Object.keys(counts).sort();
+    if (!days.length) return "";
+    var tomorrowDate = new Date(today + "T12:00:00Z");
+    tomorrowDate.setUTCDate(tomorrowDate.getUTCDate() + 1);
+    var tomorrow = tomorrowDate.toISOString().slice(0, 10);
+    function button(d) {
+      var active = (selected || today) === d;
+      var date = d + "T17:00:00Z";
+      var label = d === today ? "Today" : d === tomorrow ? "Tomorrow" : dayName(date).slice(0, 3);
+      var md = shortDay(d);
+      if (d.slice(0, 4) !== today.slice(0, 4)) md += ", " + d.slice(0, 4);
+      return '<button type="button" class="day-option' + (active ? " active" : "") + '" data-act="slate-day" data-k="' + esc(d) + '" aria-pressed="' + active + '" aria-label="' + esc(dayTitle(date)) + '"><b>' + esc(label) + "</b><small>" + esc(md) + "</small></button>";
+    }
+    return '<div class="day-picker" role="group" aria-label="Choose a day">' + [today].concat(days).map(button).join("") + "</div>";
+  }
+  function previewName(g, t) {
+    if (isUfc(g.sport)) return t.name || t.abbr || "TBD";
+    if (isSoccer(g.sport)) return matchName(g, t);
+    return t.name || t.short || t.abbr || "TBD";
+  }
+  function previewCard(g) {
+    var n = numbers(g), facts = [];
+    if (!isUfc(g.sport) && num(n.margin) && num(n.total)) {
+      facts.push(["Russdex score", fixed((n.total - n.margin) / 2, 1) + " – " + fixed((n.total + n.margin) / 2, 1)]);
+    } else if (num(n.total)) facts.push([isUfc(g.sport) ? "Russdex rounds" : "Russdex total", fixed(n.total, 1)]);
+    if (num(n.win)) {
+      var fav = n.win >= .5 ? g.home : g.away;
+      if (!isSoccer(g.sport)) facts.push(["Russdex win chance", fav.abbr + " " + pct(Math.max(n.win, 1 - n.win), 0)]);
+    }
+    if (num(n.line) && !isUfc(g.sport) && !isSoccer(g.sport)) facts.push(["Market spread", favLine(g, n.line)]);
+    if (num(n.tline)) facts.push(["Market total", lineFmt(n.tline)]);
+    function side(t) {
+      return '<span class="preview-team">' + matchLogo(g, t, "preview-logo") + "<b>" + esc(previewName(g, t)) + "</b>" + (t.record ? "<small>" + esc(t.record) + "</small>" : "") + "</span>";
+    }
+    return '<button type="button" class="preview-card" data-act="note" data-id="' + esc(gameKey(g)) + '" aria-label="' + esc("Preview " + previewName(g, g.away) + (isUfc(g.sport) ? " vs " : " at ") + previewName(g, g.home)) + '">' +
+      '<span class="preview-top">' + sportTag(g.sport, g) + "<span>" + esc(when(g)) + (isFinite(Date.parse(g.start_utc)) ? " ET" : "") + "</span></span>" +
+      '<span class="preview-teams">' + side(g.away) + '<span class="preview-at">' + (isUfc(g.sport) || g.neutral ? "vs" : "at") + "</span>" + side(g.home) + "</span>" +
+      (facts.length ? '<span class="preview-facts">' + facts.map(function (f) { return "<span><small>" + esc(f[0]) + "</small><b>" + esc(f[1]) + "</b></span>"; }).join("") + "</span>" : "") +
+      '<span class="preview-open">View preview ›</span></button>';
+  }
+  function renderFutureDay(html, day) {
+    var list = futureDayGames().filter(function (g) { return etDay(g.start_utc) === day; });
+    html += '<header class="lead day-heading"><h1>' + esc(dayTitle(day + "T17:00:00Z") + (day.slice(0, 4) !== etDay(Date.now()).slice(0, 4) ? ", " + day.slice(0, 4) : "")) + "</h1><p>" +
+      list.length + " " + (list.length === 1 ? "game" : "games") + ". Tap one for a preview.</p></header>";
+    if (!list.length) return html + '<div class="empty">No games published for this day and sport.</div>' + glossary() + HELPLINE;
+    var full = list.filter(function (g) { return !g.previewOnly; }), early = list.filter(function (g) { return g.previewOnly; });
+    if (full.length) {
+      var groups = [["Upcoming", full.filter(function (g) { return !isFinal(g); })], ["Live", []], ["Final", full.filter(isFinal)]];
+      var filtered = applySlateSortFilter(groups);
+      var count = filtered[0][1].length + filtered[2][1].length;
+      html += slateControlsBar(full.length, count);
+      if (filtered[0][1].length) html += longBoard("", filtered[0][1], "Upcoming");
+      if (filtered[2][1].length) html += longBoard("Final", filtered[2][1], "Final");
+      if (!count) html += '<div class="empty">No games match that filter. <button type="button" class="text-link" data-act="slate-filter" data-k="all">Show all ' + full.length + " games</button></div>";
+    }
+    var limit = state.open["day:" + day] ? early.length : 30;
+    if (early.length) html += (full.length ? "<h2>More games</h2>" : "") + '<div class="preview-list">' + early.slice(0, limit).map(previewCard).join("") + "</div>";
+    if (limit < early.length) html += '<p class="more-games"><button type="button" class="btn" data-act="open" data-id="day:' + esc(day) + '">Show all ' + early.length + " games</button></p>";
+    return html + glossary() + HELPLINE;
+  }
+  function renderScheduledPreview(g) {
+    var sport = g.sport, n = numbers(g), title = previewName(g, g.away) + (isUfc(sport) ? " vs " : " at ") + previewName(g, g.home);
+    function team(t) {
+      var known = teamKnown(sport, t.abbr);
+      var inner = matchLogo(g, t, "detail-logo") + "<b>" + esc(previewName(g, t)) + "</b>";
+      return "<span>" + (known ? teamLink(sport, t.abbr, inner, "inline-team") : inner) + "</span>";
+    }
+    var html = backBar() + '<h1 class="offscreen">' + esc(title) + '</h1><section class="game-page scheduled-preview" data-game="' + esc(gameKey(g)) + '"><p class="game-when">' + sportTag(sport, g) + "<b>" + esc(when(g)) + (isFinite(Date.parse(g.start_utc)) ? " ET" : "") + "</b></p>" +
+      '<div class="row-detail"><div class="detail-matchup">' + team(g.away) + "<small>" + (isUfc(sport) ? "VS" : "@") + "</small>" + team(g.home) + "</div>";
+    if (g.ufc && g.ufc.event_name) html += '<p class="section-note">' + esc(g.ufc.event_name) + "</p>";
+    var rows = [];
+    if (!isUfc(sport) && num(n.margin) && num(n.total)) {
+      rows.push(["Projected score", previewName(g, g.away) + " " + fixed((n.total - n.margin) / 2, 1) + " – " + fixed((n.total + n.margin) / 2, 1) + " " + previewName(g, g.home), "—"]);
+    } else if (num(n.margin)) rows.push(["Spread", favLine(g, -n.margin), num(n.line) ? favLine(g, n.line) : "—"]);
+    if (num(n.total)) rows.push(["Total", fixed(n.total, 1), num(n.tline) ? lineFmt(n.tline) : "—"]);
+    else if (num(n.tline)) rows.push(["Total", "—", lineFmt(n.tline)]);
+    if (num(n.line)) rows.push(["Spread", num(n.margin) ? favLine(g, -n.margin) : "—", favLine(g, n.line)]);
+    if (num(n.win) || num(n.mwin)) {
+      [g.away, g.home].forEach(function (t, i) {
+        var p = g.proj || {}, ml = marketOf(g, "moneyline"), c = ml.consensus || {};
+        var ours = i ? n.win : num(p.away_win_prob) ? p.away_win_prob : !isSoccer(sport) && num(n.win) ? 1 - n.win : null;
+        var market = i ? n.mwin : c.fair_prob_a;
+        rows.push([previewName(g, t) + " to win", num(ours) ? pct(ours, 0) : "—", num(market) ? pct(market, 0) : "—"]);
+      });
+    }
+    if (rows.length) html += '<section class="analysis-card"><h3>Early preview</h3><table class="odds"><thead><tr><th></th><th scope="col">Russdex</th><th scope="col">Market</th></tr></thead><tbody>' +
+      rows.map(function (r) { return '<tr><th scope="row">' + esc(r[0]) + "</th><td>" + esc(r[1]) + "</td><td>" + esc(r[2]) + "</td></tr>"; }).join("") + "</tbody></table></section>";
+    else html += '<section class="analysis-card"><h3>Early preview</h3><p>Russdex hasn\'t published a forecast for this game yet. Check back closer to the start.</p></section>';
+
+    var mv = g.movement || {}, moves = [];
+    if (num(mv.spread_open) && num(mv.spread_now)) moves.push("Spread opened at " + favLine(g, mv.spread_open) + (mv.spread_open === mv.spread_now ? " and hasn't changed." : " and is now " + favLine(g, mv.spread_now) + "."));
+    if (num(mv.total_open) && num(mv.total_now)) moves.push("Total opened at " + lineFmt(mv.total_open) + (mv.total_open === mv.total_now ? " and hasn't changed." : " and is now " + lineFmt(mv.total_now) + "."));
+    if (moves.length) html += '<section class="analysis-card"><h3>Line movement</h3><ul class="recap-lines">' + moves.map(function (m) { return "<li>" + esc(m) + "</li>"; }).join("") + "</ul></section>";
+
+    var stats = [g.away, g.home].map(function (t) { return teamStats(sport, t.abbr) || teamStats(sport, canonTeam(sport, t.abbr)); });
+    if (!isUfc(sport) && stats.some(Boolean)) {
+      var unit = sport === "nhl" || isSoccer(sport) ? "goals" : sport === "mlb" ? "runs" : "points";
+      html += '<section class="analysis-card"><h3>Season so far</h3><div class="preview-season">' + [g.away, g.home].map(function (t, i) {
+        var s = stats[i];
+        if (!s) return '<div><h4>' + esc(previewName(g, t)) + '</h4><p class="muted small">No team stats published.</p></div>';
+        var parts = [];
+        if (s.record) parts.push("Record: " + s.record);
+        if (num(s.scored)) parts.push("Scores " + fixed(s.scored, 1) + " " + unit + " a game");
+        if (num(s.allowed)) parts.push("Allows " + fixed(s.allowed, 1) + " " + unit + " a game");
+        var page = teamPageOf(sport, t.abbr), recent = ((page && page.games) || []).filter(function (x) { return Array.isArray(x) && x[0] < etDay(Date.now()) && num(x[3]) && num(x[4]); }).slice(-5);
+        return "<div><h4>" + esc(previewName(g, t)) + "</h4>" + parts.map(function (p) { return "<p>" + esc(p) + "</p>"; }).join("") +
+          (recent.length ? "<p>Last " + recent.length + ": " + esc(recent.map(function (x) { return x[3] > x[4] ? "W" : x[3] < x[4] ? "L" : "T"; }).join(" ")) + "</p>" : "") + "</div>";
+      }).join("") + "</div></section>";
+    }
+    var books = [];
+    (g.markets || []).forEach(function (m) {
+      (m.books || []).forEach(function (b) {
+        if (!b) return;
+        var vals = ["a", "b"].map(function (side) {
+          var q = b[side]; if (!q) return "";
+          var label = m.market === "total" ? (side === "a" ? "Over" : "Under") : side === "a" ? g.away.abbr : g.home.abbr;
+          return label + (num(q.line) ? " " + (m.market === "spread" ? spreadFmt(q.line) : lineFmt(q.line)) : "") + (num(q.price) ? " (" + american(q.price) + ")" : "");
+        }).filter(Boolean);
+        if (vals.length) books.push("<li><span><b>" + esc(b.book || "Book") + " · " + esc(m.market === "total" ? "Total" : m.market === "spread" ? "Spread" : "Winner") + "</b><small>" + esc(vals.join(" / ")) + "</small></span></li>");
+      });
+    });
+    if (books.length) html += fold("preview-books:" + gameKey(g), "Sportsbook prices", "", '<ul class="lines">' + books.join("") + "</ul>");
+    return html + "</div></section>";
+  }
+
   function renderSlate() {
     var shown = filteredGames(), groups = [["Upcoming", []], ["Live", []], ["Final", []]], all = games(), plain = state.scope === "all";
     if (plain) shown = shown.concat(lateGames().filter(function (g) { return state.sport === "all" || g.sport === state.sport; }));
     if (plain && state.sport === "all") shown = shown.filter(function (g) { return g.sport !== "ncaab"; });      // up to 150 a day: they get their own tab
+    if (plain) shown = shown.filter(function (g) { return !isFinite(Date.parse(g.start_utc)) || etDay(g.start_utc) <= etDay(Date.now()); });
     var ahead = {};
     shown = shown.filter(function (g) { if (!laterCard(g)) return true; ahead[g.sport] = (ahead[g.sport] || 0) + 1; return false; });
     shown.forEach(function (g) { groups[isFinal(g) ? 2 : started(g) ? 1 : 0][1].push(g); });
     groups.forEach(function (x, i) { x[1].sort(function (a, b) { return ((Date.parse(a.start_utc) || 9e15) - (Date.parse(b.start_utc) || 9e15)) * (i === 2 ? -1 : 1); }); });
-    var last = plain ? lastFinals(state.sport) : [], college = plain && state.sport === "all" ? all.filter(function (g) { return g.sport === "ncaab"; }).length : 0, ncaa = COLLEGE[state.sport];
+    var last = plain ? lastFinals(state.sport) : [], college = plain && state.sport === "all" ? all.filter(function (g) { return g.sport === "ncaab" && (!isFinite(Date.parse(g.start_utc)) || etDay(g.start_utc) <= etDay(Date.now())); }).length : 0, ncaa = COLLEGE[state.sport];
     if (state.sport === "soccer" && state.soccerLeague !== "all") last = last.filter(function (g) { return ((g.soccer || {}).league_code || "") === state.soccerLeague; });
     var tabs = ["all"].concat(sportList()).map(function (x) { return [x, "all", x === "all" ? "All" : sportLabel(x)]; });
     if (!plain || all.some(function (g) { return state.saved[gameKey(g)]; })) tabs.push(["all", "saved", "Saved"]);
@@ -2731,6 +3226,11 @@
     // Views of the day, one at a time: the games, biggest gaps, best prices, injuries, and storylines.
     var view = plain && /^(gaps|lines|injuries|story)$/.test(state.pulseView) ? state.pulseView : "games";
     if (plain) html += pulseToggle();
+    if (plain && view === "games") {
+      html += dayPicker();
+      var chosenDay = selectedSlateDay();
+      if (chosenDay) return renderFutureDay(html, chosenDay);
+    }
     if (view === "gaps") return html + safely("Biggest Russdex gaps", function () { return biggestGapsBlock(); }) + HELPLINE;
     if (view === "lines") return html + (safely("Best lines", function () { return bestLinesBlock(); }) || '<div class="empty">No lines to compare right now.</div>') + safely("Lines that could move", function () { return liTeaser(); }) + HELPLINE;
     if (view === "injuries") return html + safely("Injury board", function () { return injuryBoardBlock(); }) + HELPLINE;
@@ -2748,11 +3248,10 @@
     [1, 0, 2].forEach(function (i) { if (filteredGroups[i][1].length) html += longBoard(filteredGroups[i][0] === "Upcoming" ? "Games" : filteredGroups[i][0], filteredGroups[i][1], filteredGroups[i][0]); });
     if (college) html += '<p class="more-games"><button class="btn" type="button" data-act="game-filter" data-sport="ncaab" data-scope="all">' + college + " college basketball " + (college === 1 ? "game" : "games") + "</button></p>";
     Object.keys(ahead).forEach(function (s) { html += '<p class="more-games"><button class="btn" type="button" data-act="game-filter" data-sport="' + s + '" data-scope="all">' + ahead[s] + " upcoming " + (isUfc(s) ? "UFC " + (ahead[s] === 1 ? "fight" : "fights") : "soccer " + (ahead[s] === 1 ? "match" : "matches")) + "</button></p>"; });
-    if (last.length) html += foldIn("last", "Results from " + dayName(last[0].start_utc) + " (" + last.length + ")", longBoard("", last, "Final"));
-    var up = plain ? (state.data.upcoming || []).filter(function (u) { return state.sport === "all" || u.sport === state.sport; }) : [];
-    if (up.length) html += '<details class="more upcoming"' + (state.open["m:up"] ? " open" : "") + '><summary data-act="more" data-id="up">Coming up next (' + up.length + ")</summary><ul>" + up.map(function (u) {
-      return "<li>" + matchBadges(u) + "<span>" + esc(u.matchup) + "<small>" + sportLabel(u.sport) + ", " + esc(u.start_time_et || "") + "</small></span></li>";
-    }).join("") + "</ul></details>";
+    if (last.length) html += foldIn("last", "Results from " + calendarDate(last[0].start_utc) + " (" + last.length + ")", longBoard("", last, "Final"));
+    var up = plain ? futureDayGames() : [];
+    if (up.length) html += '<details class="more upcoming"' + (state.open["m:up"] ? " open" : "") + '><summary data-act="more" data-id="up">Coming up next (' + up.length + ')</summary><div class="preview-list">' + up.slice(0, state.open.upAll ? up.length : 6).map(previewCard).join("") + "</div>" +
+      (up.length > 6 ? '<button type="button" class="btn" data-act="open" data-id="upAll">' + (state.open.upAll ? "Show fewer" : "Show all " + up.length + " games") + "</button>" : "") + "</details>";
     return html + glossary() + HELPLINE;
   }
   function glossary() {
@@ -3642,7 +4141,7 @@
       if (x && x.teams) state.teamFiles[sport] = { at: now, data: x }; else if (!had) state.teamFiles[sport] = { at: now, data: null };
     } catch (e) { if (!had) state.teamFiles[sport] = { at: now, data: null }; }
     teamBusy[sport] = false;
-    if ((state.view === "team" && state.team && state.team.sport === sport) || (state.view === "player" && state.player && state.player.sport === sport) || state.view === "slate") { if (editingField()) state.pendingLiveRender = true; else render(); }
+    if ((state.view === "team" && state.team && state.team.sport === sport) || (state.view === "player" && state.player && state.player.sport === sport) || state.view === "slate" || state.view === "props" || state.view === "game") { if (editingField()) state.pendingLiveRender = true; else render(); }
   }
   function mean(v) { return v.length ? v.reduce(function (a, b) { return a + b; }, 0) / v.length : null; }
   function teamSplit(list) {
@@ -3907,7 +4406,7 @@
       ? fixed(p.away_score, isSoccer(g.sport) || g.sport === "nhl" ? 1 : 0) + " – " + fixed(p.home_score, isSoccer(g.sport) || g.sport === "nhl" ? 1 : 0)
       : "—";
     var reason = num(gap) ? "Biggest Russdex vs market gap" : "Next upcoming matchup";
-    var day = etDay(g.start_utc) === etDay(Date.now()) ? "Today" : dayName(g.start_utc);
+    var day = etDay(g.start_utc) === etDay(Date.now()) ? "Today" : calendarDate(g.start_utc);
     return '<section class="feature-card" aria-label="Featured matchup"><span class="feature-neon" aria-hidden="true"><span></span></span>' +
       '<div class="feature-top"><span class="feature-kicker">Featured matchup</span><span class="feature-time">' + sportTag(g.sport, g) + ' ' + esc(day + " · " + clock(g.start_utc) + " ET") + '</span></div>' +
       '<div class="feature-teams">' + competitor(g.away) + '<span class="feature-vs">' + (isUfc(g.sport) ? "VS" : "@") + '</span>' + competitor(g.home) + '</div>' +
@@ -4022,6 +4521,7 @@
   }
 
   function render() {
+    explanationPlayerCache = null;
     var app = $("#app");
     if (state.error && !state.data) {
       app.innerHTML = '<div class="err">' + esc(state.error) + '</div><p><button class="btn primary" type="button" data-act="refresh">Try again</button></p>';
@@ -4040,6 +4540,7 @@
         state.view === "calc" ? renderCalc() : state.view === "moves" ? renderMoves() : state.view === "audit" ? renderAudit() : renderResults();
     });
     app.innerHTML = '<div id="snapshotNotice">' + snapshotWarning() + "</div>" + html;
+    try { loadGameExtras(); } catch (e) {}
     renderTicker();
     hydrateMedia();
     animateView();
@@ -4146,6 +4647,7 @@
     if (newTime === oldTime && state.source === "live" && source !== "live") return false;
     if (newTime === oldTime && source === state.source && !state.refreshError) return false;
     state.data = next; learnColors();
+    rememberPregame(next);
     state.source = source;
     state.error = null;
     state.refreshError = null;
@@ -5498,7 +6000,7 @@
     var t = etClock(g.start_utc);
     var day = etDay(g.start_utc), today = etDay(Date.now());
     if (day && today && day !== today) {
-      try { return new Intl.DateTimeFormat("en-US", { timeZone: "America/New_York", weekday: "short" }).format(new Date(g.start_utc)) + " " + t; } catch (e) { return t; }
+      try { return calendarDate(g.start_utc) + " · " + t + " ET"; } catch (e) { return t; }
     }
     return t ? t + " ET" : (g.start_time_et || "");
   }
@@ -5601,7 +6103,7 @@
   function backLabel() {
     var prev = state.trail[state.trail.length - 1];
     if (!prev) return state.view === "player" ? "Team page" : state.view === "game" ? "Today" : "All teams";
-    if (prev.view === "game") { var pg = gameFor(prev.game); return "Back to " + (pg ? pg.away.abbr + " at " + pg.home.abbr : "the game"); }
+    if (prev.view === "game") { var pg = gameFor(prev.game) || scheduledPreview(prev.game); return "Back to " + (pg ? pg.away.abbr + " at " + pg.home.abbr : "the game"); }
     if (prev.view === "team") return "Back to " + ((teamStats(prev.team.sport, prev.team.abbr) || {}).short || prev.team.abbr);
     if (prev.view === "player") return "Back to " + prev.player.name;
     return "Back to " + ({ slate: "Today", moves: "line moves", props: "Props", results: "Results", stats: "Stats", calc: "the calculator", audit: "Results" }[prev.view] || "where you were");
@@ -5616,6 +6118,10 @@
   }
   function renderGame() {
     var g = gameFor(state.game) || lateGames().concat(state.data.recent || []).filter(function (x) { return gameKey(x) === state.game; })[0];
+    if (!g) {
+      var preview = scheduledPreview(state.game);
+      if (preview) return renderScheduledPreview(preview);
+    }
     if (!g) return backBar() + '<section class="card"><h1>Game not found</h1><p>This game is no longer on the board.</p><p><button type="button" class="btn primary" data-act="view" data-v="slate">See today\'s games</button></p></section>';
     var ended = isFinal(g), live = !ended && started(g), sc = g.soccer || {}, n = matchName(g, g.away) + (isUfc(g.sport) || g.neutral ? " vs " : " at ") + matchName(g, g.home);
     var time = ended ? "Final" : live ? (g.now && g.now.text ? "Live, " + g.now.text.replace(" - ", " ") : "Started") : when(g);
@@ -5678,10 +6184,89 @@
     var m = /^(\S+)\s+(.+?)\s+\(([^()]+)\)$/.exec(String(c.text || ""));
     return m ? { team: m[1], name: m[2], note: m[3] } : null;
   }
+  function teamPlayerLogs(sport, team) {
+    var page = teamPageOf(sport, team);
+    return page ? (page.players || []).concat(page.extra_players || []) : [];
+  }
+  function playerLogFor(sport, team, name) {
+    var page = teamPageOf(sport, team);
+    var hit = page ? findNamed(page.players || [], name, "name") || findNamed(page.extra_players || [], name, "name") : null;
+    if (hit) return hit;
+    // A player may have changed teams since his last published game.
+    if (!team || !name || String(name).trim().split(/\s+/).length < 2 || /^\p{L}\.\s/u.test(String(name))) return null;
+    var file = state.teamFiles[sport], teams = file && file.data && file.data.teams, found = [];
+    if (!teams) return null;
+    Object.keys(teams).forEach(function (t) {
+      if (t === canonTeam(sport, team)) return;
+      (teams[t].players || []).concat(teams[t].extra_players || []).forEach(function (q) {
+        if (playerBase(q.name) === playerBase(name) && nameMatch(q.name, name)) found.push(q);
+      });
+    });
+    if (found.length === 1) return found[0];
+    if (found.length > 1 && found[0].player_id && found.every(function (q) { return q.player_id === found[0].player_id; })) return found[0];
+    return null;
+  }
+
+  var explanationPlayerCache = null;
+  function explanationPlayers(g) {
+    if (!g || !g.away || !g.home || ["nba", "nfl", "nhl"].indexOf(g.sport) < 0) return [];
+    var key = gameKey(g);
+    if (explanationPlayerCache && explanationPlayerCache[key]) return explanationPlayerCache[key];
+    var out = [];
+    var sport = g.sport;
+    function add(team, name) {
+      if (!name || String(name).trim().split(/\s+/).length < 2) return;
+      var t = canonTeam(sport, team);
+      if (!teamOnGame(g, t)) return;
+      var existing = out.filter(function (x) { return x.team === t && nameMatch(x.name, name); })[0];
+      if (existing) {
+        if (existing.aliases.indexOf(name) < 0) existing.aliases.push(name);
+        if (playerSuffix(name) && !playerSuffix(existing.name)) existing.name = name;
+      } else out.push({ team: t, name: name, aliases: [name] });
+    }
+    [g.away.abbr, g.home.abbr].forEach(function (t) {
+      teamPlayerLogs(sport, t).forEach(function (q) { add(t, q.name); });
+    });
+    var props = state.props && state.props.games && state.props.games[key];
+    if (props) Object.keys(props).forEach(function (n) { add(props[n].team, n); });
+    if (!explanationPlayerCache) explanationPlayerCache = {};
+    explanationPlayerCache[key] = out;
+    return out;
+  }
+  function knownPlayer(sport, team, name) {
+    if (!sport || !name) return null;
+    var t = canonTeam(sport, team), log = playerLogFor(sport, t, name);
+    if (log) return { team: t, name: playerSuffix(log.name) || !playerSuffix(name) ? ( /^\p{L}\.\s/u.test(log.name) ? name : log.name) : name };
+    var props = propsEntries(sport, t, name);
+    if (props.length) return { team: t || canonTeam(sport, props[0].p.team), name: props[0].name };
+    return null;
+  }
+  function linkedPlayerText(g, text) {
+    text = String(text == null ? "" : text);
+    var candidates = explanationPlayers(g), aliases = Object.create(null);
+    candidates.forEach(function (c) {
+      c.aliases.forEach(function (a) {
+        if (!aliases[a]) aliases[a] = [];
+        if (aliases[a].indexOf(c) < 0) aliases[a].push(c);
+      });
+    });
+    var names = Object.keys(aliases).sort(function (a, b) { return b.length - a.length; });
+    if (!names.length || !text) return esc(text);
+    var pattern = new RegExp("(^|[^\\p{L}\\p{N}])(" + names.map(function (n) { return n.replace(/[.*+?^${}()|[\]\\]/g, "\\$&"); }).join("|") + ")(?=$|[^\\p{L}\\p{N}])", "gu");
+    var out = "", last = 0, m;
+    while ((m = pattern.exec(text))) {
+      var start = m.index + m[1].length, name = m[2], hits = aliases[name];
+      if (!hits || hits.length !== 1) continue;
+      out += esc(text.slice(last, start)) + playerLink(g.sport, hits[0].team, hits[0].name, esc(name), "inline-player explanation-player", false);
+      last = start + name.length;
+    }
+    return out + esc(text.slice(last));
+  }
+
   function contextPill(g, d) {
     var cls = /^OUT/.test(d) ? " out" : /^Q:/.test(d) ? " q" : /^G:/.test(d) ? " goalie" : "", p = driverPlayer(d);
-    var inner = esc(d);
-    if (p && (p.kind === "goalie" || teamOnGame(g, p.team))) inner = playerLink(g.sport, p.team, p.name, inner, "pill-link", true);
+    var inner = linkedPlayerText(g, d);
+    if (p && (p.kind === "goalie" || teamOnGame(g, p.team))) inner = playerLink(g.sport, p.team, p.name, esc(d), "pill-link", true);
     return '<span class="ctx-pill' + cls + '">' + inner + "</span>";
   }
   function teamOnGame(g, team) {
@@ -5690,8 +6275,19 @@
   }
 
   // ----- Collecting what is published about one player -----
+  function playerBase(n) {
+    var s = slug(n);
+    return s.split("-").length >= 3 ? s.replace(/-(jr|sr|ii|iii|iv)$/, "") : s;
+  }
+  function playerSuffix(n) {
+    var s = slug(n), m = s.split("-").length >= 3 ? /-(jr|sr|ii|iii|iv)$/.exec(s) : null;
+    return m ? m[1] : "";
+  }
   function nameMatch(a, b) {
     if (slug(a) === slug(b)) return 2;
+    var sa = playerSuffix(a), sb = playerSuffix(b);
+    if (sa && sb && sa !== sb) return 0;
+    if (playerBase(a) && playerBase(a) === playerBase(b)) return 1.5;
     function parts(n) {
       n = String(n || "").trim();
       var m = /^(\p{L})\.\s+(.+)$/u.exec(n);
@@ -5828,11 +6424,29 @@
   function teamRoster(sport, abbr) {
     var page = teamPageOf(sport, abbr), rows = [], seen = {};
     ((page && page.players) || []).forEach(function (p) {
+      // Only merge spelling variants; distinct players can share abbreviated NHL names.
+      var duplicate = rows.filter(function (r) {
+        return r.name !== p.name && playerBase(r.name) === playerBase(p.name) && nameMatch(r.name, p.name) &&
+          !(r.p.player_id && p.player_id && r.p.player_id !== p.player_id);
+      })[0];
+      if (duplicate) {
+        var preferred = playerSuffix(p.name) && !playerSuffix(duplicate.name) ? p.name : duplicate.name;
+        if ((p.gp || 0) > (duplicate.p.gp || 0)) duplicate.p = p;
+        duplicate.name = preferred;
+        return;
+      }
       seen[slug(p.name)] = rows.length;
       rows.push({ name: p.name, pos: p.pos || "", p: p, status: null });
     });
     function addStatus(name, label, group, detail) {
       var hit = findNamed(rows, name, "name");
+      if (!hit) {
+        var extra = findNamed((page && page.extra_players) || [], name, "name");
+        if (extra) {
+          hit = { name: extra.name, pos: extra.pos || "", p: extra, status: null, extra: true };
+          rows.push(hit);
+        }
+      }
       if (hit) { if (!hit.status) { hit.status = label; hit.group = group; hit.detail = detail; } return; }
       if (seen["x:" + slug(name)] != null) return;
       seen["x:" + slug(name)] = 1;
@@ -5845,7 +6459,17 @@
       if (all) Object.keys(all).forEach(function (n) {
         if (canonTeam(sport, all[n].team) !== canonTeam(sport, abbr)) return;
         var hit = findNamed(rows, n, "name");
-        if (hit) { hit.props = true; if (hit.p && hit.name !== n) hit.full = n; }
+        if (!hit) {
+          var extra = findNamed((page && page.extra_players) || [], n, "name");
+          if (extra) {
+            hit = { name: extra.name, pos: extra.pos || "", p: extra, status: null, extra: true };
+            rows.push(hit);
+          }
+        }
+        if (hit) {
+          hit.props = true;
+          if (hit.p && hit.name !== n) hit.full = playerSuffix(hit.name) && !playerSuffix(n) && playerBase(hit.name) === playerBase(n) ? hit.name : n;
+        }
         else if (seen["x:" + slug(n)] == null) { seen["x:" + slug(n)] = 1; rows.push({ name: n, pos: "", p: null, props: true, extra: true }); }
       });
     });
@@ -5922,6 +6546,46 @@
     }
     return html;
   }
+  var SOCCER_COMPETITIONS = { "EPL": "Premier League", "La Liga": "La Liga", "Serie A": "Serie A", "Bundesliga": "Bundesliga", "Ligue 1": "Ligue 1", "MLS": "MLS", "UCL": "Champions League" };
+  function soccerClubCompetitions(abbr, base, page) {
+    var comps = {}, fields = ["record", "rank", "gp", "wins", "draws", "losses", "gf", "ga", "gd", "points", "ppg"];
+    function copy(src, code, name) {
+      var out = { league_code: code, league_name: name || SOCCER_COMPETITIONS[code] || code };
+      fields.forEach(function (f) { if (src[f] !== undefined) out[f] = src[f]; });
+      if (!num(out.points) && num(src.pts)) out.points = src.pts;
+      return out;
+    }
+    var all = games().concat((state.data || {}).recent || []).filter(function (g) {
+      return isSoccer(g.sport) && g.away && g.home && (g.away.abbr === abbr || g.home.abbr === abbr);
+    });
+    // Older finished cards can carry older standings; prefer the entry with more matches played.
+    all.forEach(function (g) {
+      var sc = g.soccer || {}, code = sc.league_code, t = g.away.abbr === abbr ? g.away : g.home;
+      if (!code || !SOCCER_COMPETITIONS[code]) return;
+      if (!t.record && !(num(t.gp) && t.gp > 0) && !t.rank) return;
+      var old = comps[code];
+      if (!old || (t.gp || 0) > (old.gp || 0)) comps[code] = copy(t, code, sc.league_name);
+    });
+    var baseCode = base.league_code;
+    if (baseCode && (page || base.record || base.rank || base.gp)) comps[baseCode] = copy(base, baseCode, base.league_name);
+    var log = page && Array.isArray(page.games) ? page.games : [];
+    log.forEach(function (r) {
+      var code = r[5];
+      if (code && !comps[code]) comps[code] = { league_code: code, league_name: SOCCER_COMPETITIONS[code] || code };
+    });
+    if (page && page.competitions) Object.keys(page.competitions).forEach(function (code) {
+      var published = page.competitions[code];
+      if (published && (published.gp !== undefined || !comps[code])) comps[code] = Object.assign({}, published);
+      else if (published && published.games) comps[code] = Object.assign({}, comps[code], { games: published.games });
+    });
+    Object.keys(comps).forEach(function (code) {
+      if (!Array.isArray(comps[code].games)) comps[code].games = log.filter(function (r) { return (r[5] || baseCode) === code; });
+    });
+    var keys = Object.keys(comps).sort(function (a, b) { return (a === "UCL" ? 1 : 0) - (b === "UCL" ? 1 : 0); });
+    var domestic = keys.filter(function (k) { return k !== "UCL" && SOCCER_COMPETITIONS[k]; })[0];
+    return { comps: comps, keys: keys, initial: domestic || (comps[baseCode] ? baseCode : keys[0]) || baseCode || "Soccer" };
+  }
+
   function renderSoccerClub(abbr) {
     var file = state.teamFiles.soccer, page = file && file.data && file.data.teams && file.data.teams[abbr];
     var summary = (((state.teams || {}).sports || {}).soccer || { teams: [] }).teams.filter(function (x) { return x.abbr === abbr; })[0];
@@ -5929,8 +6593,15 @@
     var fromCard = matchGame ? (matchGame.away.abbr === abbr ? matchGame.away : matchGame.home) : null;
     var c = Object.assign({}, summary || {}, fromCard || {}, page || {});
     var name = c.name || abbr;
-    var lgCode = c.league_code || (matchGame && matchGame.soccer && matchGame.soccer.league_code) || "Soccer";
-    var lgName = c.league_name || (matchGame && matchGame.soccer && matchGame.soccer.league_name) || "";
+    var competitionData = soccerClubCompetitions(abbr, Object.assign({}, summary || {}, page || {}), page);
+    var chosen = (state.soccerClubLeague || {})[abbr];
+    var lgCode = competitionData.comps[chosen] ? chosen : competitionData.initial;
+    var selectedComp = competitionData.comps[lgCode];
+    if (selectedComp) {
+      ["record", "rank", "gp", "wins", "draws", "losses", "gf", "ga", "gd", "points", "pts", "ppg", "form"].forEach(function (f) { delete c[f]; });
+      Object.assign(c, selectedComp);
+    }
+    var lgName = selectedComp ? selectedComp.league_name : c.league_name || (matchGame && matchGame.soccer && matchGame.soccer.league_name) || "";
     var pts = num(c.points) ? c.points : num(c.pts) ? c.pts : null;
     var html = backBar(sportTag("soccer")) +
       '<section class="card hero-card"><div class="hero-head">' + clubCrest(c, true) + '<div><div class="hero-tags">' + sportTag("soccer") + '<span class="sc-lg-pill">' + soccerLeagueLogo(lgCode) + esc(lgCode) + "</span>" + (c.rank ? '<span class="gtag">#' + esc(c.rank) + " in table</span>" : "") + (c.record ? '<span class="gtag">' + esc(c.record) + "</span>" : "") + "</div><h1>" + esc(name) + "</h1>" +
@@ -5943,11 +6614,16 @@
       ["Goal diff", num(c.gd) ? (c.gd > 0 ? "+" : "") + c.gd : null],
       ["Matches played", num(c.gp) && c.gp > 0 ? String(c.gp) : null]
     ].filter(function (x) { return x[1] != null; });
+    if (competitionData.keys.length > 1) {
+      html += '<div class="club-competitions" role="group" aria-label="Competition">' + competitionData.keys.map(function (code) {
+        return '<button type="button" class="pill' + (code === lgCode ? " active" : "") + '" data-act="soccer-club-league" data-id="' + esc(abbr) + '" data-k="' + esc(code) + '" aria-pressed="' + (code === lgCode) + '">' + esc(competitionData.comps[code].league_name) + "</button>";
+      }).join("") + "</div>";
+    }
     if (stats.length) {
       html += '<div class="ufc-stat-grid">' + stats.map(function (x) { return '<div class="ufc-stat-box"><span>' + esc(x[0]) + "</span><b>" + esc(x[1]) + "</b></div>"; }).join("") + "</div>";
-    }
+    } else if (selectedComp) html += '<p class="muted small">Standings for this competition aren\'t published yet.</p>';
     html += "</section>";
-    var rawLog = (page && Array.isArray(page.games) ? page.games : []);
+    var rawLog = selectedComp ? selectedComp.games : (page && Array.isArray(page.games) ? page.games : []);
     var formChars = rawLog.length
       ? rawLog.slice(-5).map(function (r) { return r[3] > r[4] ? "W" : r[3] === r[4] ? "D" : "L"; })
       : String(c.form || "").replace(/[^WDL]/gi, "").toUpperCase().slice(-5).split("");
@@ -6078,10 +6754,11 @@
   }
   function renderPlayer() {
     var pl = state.player, sport = pl.sport, team = canonTeam(sport, pl.team), file = state.teamFiles[sport];
-    var page = teamPageOf(sport, team), tp = page ? findNamed(page.players || [], pl.name, "name") : null;
+    var tp = playerLogFor(sport, team, pl.name);
     var props = propsEntries(sport, team, pl.name), pe = props[0] || null, pp = pe && pe.p;
     if (!team && pp) team = canonTeam(sport, pp.team);
     var display = pe ? pe.name : tp ? tp.name : pl.name;
+    if (tp && pe && playerBase(tp.name) === playerBase(pe.name) && playerSuffix(tp.name) && !playerSuffix(pe.name)) display = tp.name;
     var reports = playerReports(sport, team, pl.name).concat(pe && pe.name !== pl.name ? playerReports(sport, team, pe.name).filter(function (x) { return !playerReports(sport, team, pl.name).some(function (y) { return y.g === x.g && (y.r === x.r || y.d === x.d); }); }) : []);
     var me = teamStats(sport, team);
     var status = null, statusGroup = "", impact = "", notes = [];
@@ -6197,6 +6874,14 @@
 
   function onKeyDown(ev) {
     if (!ev) return;
+    var target = ev.target;
+    if ((ev.key === "Enter" || ev.key === " ") && target && target.getAttribute &&
+        (target.getAttribute("role") === "link" || (target.classList && target.classList.contains("slip-main-linked"))) &&
+        target.hasAttribute && target.hasAttribute("data-act")) {
+      ev.preventDefault();
+      target.click();
+      return;
+    }
     if (ev.key === "Escape" && state.searchOpen) {
       closeGlobalSearch();
       return;
@@ -7063,7 +7748,7 @@
     var seenP = Object.create(null), playerHits = [];
     function addPlayer(sport, team, name, note) {
       if (!sport || !name) return;
-      var pk = sport + ":" + (team || "-") + ":" + slug(name);
+      var pk = sport + ":" + (team ? canonTeam(sport, team) : "-") + ":" + playerBase(name);
       if (seenP[pk]) return;
       var hay = [name, team, sport, sportLabel(sport), note || ""].join(" ");
       if (matches(hay)) {
@@ -7083,7 +7768,7 @@
       var tf = state.teamFiles[sp], teamsMap = tf && tf.data && tf.data.teams;
       if (!teamsMap) return;
       Object.keys(teamsMap).forEach(function (abbr) {
-        ((teamsMap[abbr] && teamsMap[abbr].players) || []).forEach(function (pl) {
+        ((teamsMap[abbr] && teamsMap[abbr].players) || []).concat((teamsMap[abbr] && teamsMap[abbr].extra_players) || []).forEach(function (pl) {
           if (pl && pl.name) addPlayer(sp, abbr, pl.name, pl.pos || "");
         });
       });

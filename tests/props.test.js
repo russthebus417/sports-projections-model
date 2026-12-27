@@ -54,7 +54,7 @@ async function launch(p, storage = {}, results = null, hash = "", teams = null) 
   const teams = {generated_at: "x", sports: {nba: {teams: [{abbr: "DEN", record: "20-10", win_pct: .667, home: "12-3", road: "8-7", last10: "7-3", streak: "W2", scored: 116.1, allowed: 114.9}, {abbr: "GS", record: "15-15", win_pct: .5, home: "9-6", road: "6-9", last10: "4-6", streak: "L2", scored: 118.2, allowed: 113.7}]}}};
   a = await launch(P, {}, null, "", teams);
   assert.match(a.html(), /<h1>Today's plays<\/h1>/); assert.match(a.html(), /<em>1 play<\/em>/);
-  assert.match(a.html(), /<strong>Star &lt;b&gt;One&lt;\/b&gt;<\/strong><span class="slip-pick">Over 27\.5 points<\/span>.*We project 31\.2 against a line of 27\.5\..*<b>\+102<\/b><span>FanDuel<\/span><small>\+102 or better</);
+  assert.match(a.html(), /<strong><span[^>]*data-act="player"[^>]*>Star &lt;b&gt;One&lt;\/b&gt;<\/span><\/strong><span class="slip-pick">Over 27\.5 points<\/span>.*We project 31\.2 against a line of 27\.5\..*<b>\+102<\/b><span>FanDuel<\/span><small>\+102 or better</);
   const slipId = {"data-act": "open", "data-id": "s:nba:1:" + star + ":pts"};
   a.click(slipId); assert.ok(a.html().includes("Over in 6 of his last 10.") && a.html().includes('class="l10"') && a.html().includes("isn&#39;t proven") && !a.html().includes("<b>One</b>"));
   // Strength colours: set by the tested groups, strongest play first, and always said in words too.
@@ -83,7 +83,7 @@ async function launch(p, storage = {}, results = null, hash = "", teams = null) 
   const slateWas = dash.slate; dash.slate = [Object.assign(game("7", 3), {sport: "nhl"}), Object.assign(game("8", 3), {sport: "nfl"})];
   const recs = {kinds: {"nba:pts": {status: "learning", n: 60, days: 3, avg: .01, need: [100, 7]}, "nhl:sog": {status: "paused", n: 40, days: 7, avg: -.005, need: [100, 7]}}, games: {}, posted_record: {nba: {w: 1, l: 1, p: 0, units: 0, beat: 1, closed: 2}, nhl: {w: 2, l: 0, p: 0, units: 1.9, beat: 2, closed: 2}}};
   a = await launch(N, {}, recs, "#props"); a.click({"data-act": "pv-sport", "data-k": "nhl"});
-  assert.match(a.html(), /<strong>Shooter<\/strong><span class="slip-pick">Under 2\.5 shots on goal<.*We say 51%, odds need 49%.*<small>\+100 or better/); assert.ok(a.html().includes("nearly always unders") && a.html().includes("Record so far: 2-0"));
+  assert.match(a.html(), /<strong><span[^>]*data-act="player"[^>]*>Shooter<\/span><\/strong><span class="slip-pick">Under 2\.5 shots on goal<.*We say 51%, odds need 49%.*<small>\+100 or better/); assert.ok(a.html().includes("nearly always unders") && a.html().includes("Record so far: 2-0"));
   a.click({"data-act": "pv-sport", "data-k": "nfl"}); assert.ok(a.html().includes("No top props for the NFL") && a.html().includes('<b class="us">251.4</b>') && a.html().includes("May sit out"));
   a = await launch(N, {}, recs, "#results"); assert.match(a.html(), /<b>\+0\.4%<\/b><span>average value at the closing price, across 100 tracked plays used to judge each kind/); assert.match(a.html(), /NBA points<\/td><td>60<\/td><td class="">\+1\.0%<\/td><td>Too early.*NHL shots on goal<\/td><td>40<\/td><td class="down">-0\.5%<\/td><td><b class="down">Paused/); assert.match(a.html(), /NBA props<\/td><td>1-1<.*<td>1 of 2<.*NHL props<\/td><td>2-0<.*All plays<\/td><td>3-1<\/td><td class="up">\+47\.5%<\/td><td>3 of 4</); dash.slate = slateWas;
   // With no tested pick, the card lists the best-known lines instead.

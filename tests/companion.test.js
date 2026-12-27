@@ -48,6 +48,8 @@ async function launch(data, storage = {}) {
 }
 (async () => {
   const a = await launch(base);
+  assert.match(a.app.innerHTML,/data-act="slate-day" data-k="2099-12-25"/);
+  a.action({"data-act":"slate-day","data-k":"2099-12-25"});
   assert.match(a.app.innerHTML,/>Games</);
   assert.match(a.app.innerHTML,/<b>CHI −5<\/b><b>49\.5<\/b><\/span><span class="cell us"><b>CHI −4<\/b><b>47\.75<\/b>/);
   assert.doesNotMatch(a.app.innerHTML,/Range of results/);
@@ -68,6 +70,7 @@ async function launch(data, storage = {}) {
   assert.match(a.app.innerHTML,/aria-label="Unsave GB at CHI"/);
   assert.equal(a.storage.spm_saved_games_v1,'["nfl:123"]');
   const b = await launch(base,a.storage);
+b.action({"data-act":"slate-day","data-k":"2099-12-25"});
   b.action({"data-act":"toggle","data-id":"nfl:123"});
   assert.match(b.app.innerHTML,/aria-label="Unsave GB at CHI"/);
   b.action({"data-act":"scope","data-scope":"saved"});
@@ -87,10 +90,12 @@ async function launch(data, storage = {}) {
   correct.slate[0].markets[2].model.prob_a=.5519;
   correct.slate[0].markets[2].model.prob_b=.4481;
   const c = await launch(correct);
+c.action({"data-act":"slate-day","data-k":"2099-12-25"});
   c.action({"data-act":"toggle","data-id":"nfl:123"});c.action({"data-act":"game-tab","data-id":"nfl:123","data-k":"books"});c.action({"data-act":"line-kind","data-id":"nfl:123","data-k":"total"});
   assert.match(c.app.innerHTML,/Over 47\.75<\/td><td>55%/);
   const unknown = clone(base);unknown.meta.dashboard_revision="future";
   const d = await launch(unknown);
+d.action({"data-act":"slate-day","data-k":"2099-12-25"});
   d.action({"data-act":"toggle","data-id":"nfl:123"});d.action({"data-act":"game-tab","data-id":"nfl:123","data-k":"books"});d.action({"data-act":"line-kind","data-id":"nfl:123","data-k":"total"});
   assert.match(d.app.innerHTML,/Side order unverified/);
   assert.doesNotMatch(d.app.innerHTML,/Over 47/);
