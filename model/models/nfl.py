@@ -335,8 +335,9 @@ class NFLEngine(ProjectionEngine):
             value[nf], who[side.abbr] = m["rating"].tonight(nf, miss, m["hurt"])
             name = m.get("posted", {}).get(nf); pid = m["names"].get((nf, _last(name))) if name else None
             if name and who[side.abbr] and pid != who[side.abbr]:      # the books know the starter before the injury report says so
+                change = m["rating"].value(pid) - value[nf]
                 value[nf], who[side.abbr] = m["rating"].value(pid), pid or name
-                if starters is not None: starters.append(f"{side.abbr} QB {name} expected to start, going by sportsbooks' player lines")
+                if starters is not None: starters.append(f"{side.abbr} QB {name} expected to start, going by sportsbooks' player lines ({change:+.1f} points)")
             elif research is not None and any(p > 0 for p in miss.values()) and who[side.abbr]:
                 try:
                     healthy, _ = m["rating"].tonight(nf, {}, m["hurt"])

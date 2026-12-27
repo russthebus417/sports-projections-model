@@ -60,7 +60,7 @@ class RatingTest(unittest.TestCase):
             return m._new_margin(game, O(injuries=inj), "AAA", "CCC", now, starters=notes)[0], notes
         base, _ = run(); out, _ = run(status="Out"); half, _ = run(status="Questionable")
         self.assertEqual(run({"AAA": "Al One"}), (base, []))                                    # same man: nothing changes
-        got, notes = run({"AAA": "Bo Two"}); self.assertAlmostEqual(got, out); self.assertIn("Bo Two", notes[0])
+        got, notes = run({"AAA": "Bo Two"}); self.assertAlmostEqual(got, out); self.assertIn("Bo Two", notes[0]); self.assertIn(f"({out - base:+.1f} points)", notes[0])
         self.assertAlmostEqual(run({"AAA": "Cy New"})[0], base - r.value("A1") + N.QB_NEW * N.QB_PLAYS)
         self.assertAlmostEqual(run(status="Questionable", full=["A1"])[0], base - .1 * (base - out)); self.assertAlmostEqual(half, (base + out) / 2)
 
