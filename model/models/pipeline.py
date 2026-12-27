@@ -136,6 +136,8 @@ def canonical_ensemble_blend(
         "elo_home": round(float(elo_pred.get("elo_home", 1500.0)), 1),
         "elo_away": round(float(elo_pred.get("elo_away", 1500.0)), 1),
     }
+    if sport == "mlb" and elo_pred.get("park_research"):
+        proj.adjustments["mlb_park_research"] = elo_pred["park_research"]
     proj.adjustments["ensemble"] = {
         "ml": {**ens_ml, "weights": list(w_ml["weights"])},
         "spread": {**ens_sp, "weights": list(w_sp["weights"])},

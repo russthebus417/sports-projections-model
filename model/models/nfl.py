@@ -286,11 +286,12 @@ class NFLEngine(ProjectionEngine):
                 print(f"NFL margin rating unavailable: {type(exc).__name__}: {exc}")
         return self._margin or None
 
-    def _new_margin(self, game: Game, ctx: GameContext, h_nf: str, a_nf: str, now_utc: datetime, details: dict[str, list[dict]] | None = None) -> tuple[float, dict[str, str]] | None:
+    def _new_margin(self, game: Game, ctx: GameContext, h_nf: str, a_nf: str, now_utc: datetime, details: dict[str, list[dict]] | None = None, research: dict | None = None) -> tuple[float, dict[str, str]] | None:
         m = self._margin_rating()
         if not m:
             return None
         value, other, who = {}, {}, {}
+        availability_deltas = {}
         for side, nf in ((game.home, h_nf), (game.away, a_nf)):
             inj = ctx.injuries.get(side.abbr, []); miss = {}; listed: dict[str, str] = {}
             for x in inj:
@@ -299,6 +300,12 @@ class NFLEngine(ProjectionEngine):
                     q = pid[5:] if pid.startswith("gsis:") else m["names"].get((nf, _last(x.get("player") or "")))
                     if q: miss[q] = max(miss.get(q, 0.0), injury_miss_prob(x.get("status"))); listed[q] = x.get("player") or "?"
             value[nf], who[side.abbr] = m["rating"].tonight(nf, miss, m["hurt"])
+            if research is not None and any(p > 0 for p in miss.values()) and who[side.abbr]:
+                try:
+                    healthy, _ = m["rating"].tonight(nf, {}, m["hurt"])
+                    availability_deltas[nf] = value[nf] - healthy
+                except Exception:
+                    pass
             q = who[side.abbr]
             for row in (details or {}).get(side.abbr, []):      # this rating's own price for the quarterback
                 if row["position"] == "QB":
@@ -313,6 +320,8 @@ class NFLEngine(ProjectionEngine):
             d = g[((g["home_team"] == nf) | (g["away_team"] == nf))]["gameday"]
             days[nf] = (pd.Timestamp(now_utc).tz_convert(config.LOCAL_TZ).tz_localize(None).normalize() - pd.Timestamp(d.max())).days if len(d) else 7
         out = m["rating"].margin(h_nf, a_nf, value[h_nf], value[a_nf], bool(game.neutral_site), days[h_nf] - days[a_nf])
+        if research is not None and out is not None and availability_deltas:
+            research["qb_margin_delta"] = round(availability_deltas.get(h_nf, 0.) - availability_deltas.get(a_nf, 0.), 4)
         return None if out is None else (out + other[a_nf] - other[h_nf], who)
 
     def _rest_delta(self, home_nf: str, away_nf: str, week: int | None) -> tuple[float, dict]:
@@ -529,7 +538,8 @@ class NFLEngine(ProjectionEngine):
         total_inj_delta = h_tot_pen + a_tot_pen
 
         proj_margin = (h_pts - a_pts) + margin_inj_delta
-        newer = self._new_margin(game, ctx, h_nf, a_nf, now_utc, {game.home.abbr: h_det, game.away.abbr: a_det})
+        weight_research = {}
+        newer = self._new_margin(game, ctx, h_nf, a_nf, now_utc, {game.home.abbr: h_det, game.away.abbr: a_det}, research=weight_research)
         if newer:
             proj_margin = newer[0]
         proj_total = (h_pts + a_pts) + total_inj_delta
@@ -572,6 +582,7 @@ class NFLEngine(ProjectionEngine):
                 },
                 "hfa": hfa,
                 "margin_source": "rating" if newer else "play_by_play",
+                "internal_weight_research": weight_research,
                 "home_injury_details": h_det, "away_injury_details": a_det,
                 "rest": rest_info,
                 "injuries": {

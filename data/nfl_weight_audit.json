@@ -1,0 +1,182 @@
+{
+  "version": "nfl_weight_sensitivity_v1",
+  "source": "nflverse/nfldata@cab69e6f05aa5219f7845471785e704442106032:data/games.csv",
+  "through": "2026-12-26",
+  "scope": "Score-history proxy; not full live EPA, injury, or weather model. Historical odds are archived lines, not verified execution prices. 2026 replay is retrospective, not prospective.",
+  "development": "2024",
+  "validation": "2025",
+  "historical_holdout": "2026",
+  "metrics": {
+    "margin": {
+      "selected_a_weight": 0.25,
+      "2024": {
+        "n": 253,
+        "incumbent_a_weight": 0.313141,
+        "metric": "mae",
+        "scores": {
+          "incumbent": 10.172987,
+          "a_0": 10.176891,
+          "a_25": 10.169712,
+          "a_50": 10.197959,
+          "a_65": 10.247656,
+          "a_80": 10.309482,
+          "a_100": 10.416413,
+          "selected_on_development": 10.169712,
+          "market": 9.660079
+        }
+      },
+      "2025": {
+        "n": 253,
+        "incumbent_a_weight": 0.313141,
+        "metric": "mae",
+        "scores": {
+          "incumbent": 10.38394,
+          "a_0": 10.454391,
+          "a_25": 10.392235,
+          "a_50": 10.369417,
+          "a_65": 10.363868,
+          "a_80": 10.362734,
+          "a_100": 10.376967,
+          "selected_on_development": 10.392235,
+          "market": 10.0
+        }
+      },
+      "2026": {
+        "n": 198,
+        "incumbent_a_weight": 0.313141,
+        "metric": "mae",
+        "scores": {
+          "incumbent": 9.029206,
+          "a_0": 9.037148,
+          "a_25": 9.025867,
+          "a_50": 9.047428,
+          "a_65": 9.078051,
+          "a_80": 9.115591,
+          "a_100": 9.176465,
+          "selected_on_development": 9.025867,
+          "market": 8.858586
+        }
+      }
+    },
+    "total": {
+      "selected_a_weight": 1.0,
+      "2024": {
+        "n": 253,
+        "incumbent_a_weight": 0.514191,
+        "metric": "mae",
+        "scores": {
+          "incumbent": 10.098124,
+          "a_0": 10.296698,
+          "a_25": 10.185321,
+          "a_50": 10.101472,
+          "a_65": 10.069941,
+          "a_80": 10.050194,
+          "a_100": 10.045143,
+          "selected_on_development": 10.045143,
+          "market": 9.832016
+        }
+      },
+      "2025": {
+        "n": 253,
+        "incumbent_a_weight": 0.514191,
+        "metric": "mae",
+        "scores": {
+          "incumbent": 10.489544,
+          "a_0": 10.470609,
+          "a_25": 10.455233,
+          "a_50": 10.486101,
+          "a_65": 10.525704,
+          "a_80": 10.572023,
+          "a_100": 10.6619,
+          "selected_on_development": 10.6619,
+          "market": 10.179842
+        }
+      },
+      "2026": {
+        "n": 198,
+        "incumbent_a_weight": 0.514191,
+        "metric": "mae",
+        "scores": {
+          "incumbent": 10.83112,
+          "a_0": 10.833351,
+          "a_25": 10.823867,
+          "a_50": 10.829252,
+          "a_65": 10.848999,
+          "a_80": 10.878687,
+          "a_100": 10.979461,
+          "selected_on_development": 10.979461,
+          "market": 10.212121
+        }
+      }
+    },
+    "win": {
+      "selected_a_weight": 0.0,
+      "2024": {
+        "n": 253,
+        "incumbent_a_weight": 0.313141,
+        "metric": "brier",
+        "scores": {
+          "incumbent": 0.211467,
+          "a_0": 0.210146,
+          "a_25": 0.211091,
+          "a_50": 0.212913,
+          "a_65": 0.214437,
+          "a_80": 0.216284,
+          "a_100": 0.219239,
+          "selected_on_development": 0.210146,
+          "market": 0.194535
+        }
+      },
+      "2025": {
+        "n": 252,
+        "incumbent_a_weight": 0.313141,
+        "metric": "brier",
+        "scores": {
+          "incumbent": 0.222215,
+          "a_0": 0.224664,
+          "a_25": 0.222624,
+          "a_50": 0.221281,
+          "a_65": 0.220844,
+          "a_80": 0.220702,
+          "a_100": 0.220988,
+          "selected_on_development": 0.224664,
+          "market": 0.214183
+        }
+      },
+      "2026": {
+        "n": 196,
+        "incumbent_a_weight": 0.313141,
+        "metric": "brier",
+        "scores": {
+          "incumbent": 0.209926,
+          "a_0": 0.209008,
+          "a_25": 0.20962,
+          "a_50": 0.211206,
+          "a_65": 0.212655,
+          "a_80": 0.214489,
+          "a_100": 0.217533,
+          "selected_on_development": 0.209008,
+          "market": 0.209901
+        }
+      }
+    }
+  },
+  "qb_margin_2026": {
+    "scope": "QB values frozen through 2025; prior-week starter inference; no live injury reports, current-season passing updates, or other injury adjustments. Fixed candidate comparisons only.",
+    "results": {
+      "n": 198,
+      "incumbent_a_weight": 0.313141,
+      "metric": "mae",
+      "scores": {
+        "incumbent": 8.96362,
+        "a_0": 9.037148,
+        "a_25": 8.974212,
+        "a_50": 8.952891,
+        "a_65": 8.948266,
+        "a_80": 8.961349,
+        "a_100": 9.007274,
+        "market": 8.858586
+      }
+    }
+  }
+}

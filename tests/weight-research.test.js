@@ -1,0 +1,14 @@
+"use strict";
+const assert=require("node:assert/strict"),vm=require("node:vm"),fs=require("node:fs"),path=require("node:path");
+let s=fs.readFileSync(path.join(__dirname,"../app.js"),"utf8");
+const entry='  if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", boot);';
+assert(s.includes(entry));s=s.replace(entry,'  globalThis.qc={weightResearchBlock,weightResearchResults,state};\n'+entry);
+const ctx={document:{readyState:"loading",addEventListener(){}},console,Date,Intl};vm.createContext(ctx);vm.runInContext(s,ctx);
+const {weightResearchBlock,weightResearchResults,state}=ctx.qc;
+const g={sport:"nfl",home:{abbr:"H"},away:{abbr:"A"},weight_challenger:{metrics:{total:{weight_a:.51,values:{incumbent:45,a_65:46}}}}};
+assert(weightResearchBlock(g).includes("51% detailed")&&weightResearchBlock(g).includes("46.00"));
+state.data={weight_challenger_results:{sports:{nfl:{total:{graded:3,pending:2,scores:{incumbent:8,a_65:7,market:6}}},mlb:{park_total:{graded:1,pending:0,scores:{incumbent:2,park_neutral_elo:1,market:1}}}}}};
+assert(weightResearchResults("nfl").includes("7.00")&&!weightResearchResults("nfl").includes("MLB park correction"));
+assert(weightResearchResults("mlb").includes("MLB park correction"));
+assert.equal(weightResearchResults("soccer"),"");
+console.log("Internal weighting UI tests passed.");

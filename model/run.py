@@ -128,6 +128,13 @@ def _get_live_elo(sport: str, as_of_day: date):
             df = df[df["game_date"] < iso].sort_values("game_date")
             for _, r in df.iterrows():
                 elo.update(str(r["home_abbr"]), str(r["away_abbr"]), float(r["home_score"]), float(r["away_score"]))
+            # Independent MLB research: remove historical home park exposure from
+            # the scoring EWMA before applying today's park factor once.
+            try:
+                from models.park_research import build_park_shadow
+                elo.park_shadow, elo.park_coverage = build_park_shadow(df)
+            except Exception:
+                pass
     except Exception:
         pass
     _LIVE_ELO_CACHE[key] = elo
@@ -141,7 +148,16 @@ def _live_elo_pred(sport: str, g: Game, as_of_day: date) -> tuple[dict | None, i
     gh = int(elo.games_played.get(h_ab, 0))
     ga = int(elo.games_played.get(a_ab, 0))
     pf = config.MLB_PARK_FACTORS.get(h_ab, (1.0, 0.0))[0] if sport == "mlb" else 1.0
-    return elo.predict(h_ab, a_ab, neutral=g.neutral_site, park_factor=pf), gh, ga
+    prediction = elo.predict(h_ab, a_ab, neutral=g.neutral_site, park_factor=pf)
+    if sport == "mlb" and not g.neutral_site:
+        try:
+            from models.park_research import park_forecast
+            alternative = park_forecast(elo.park_shadow, elo.park_coverage, h_ab, a_ab)
+            if alternative:
+                prediction["park_research"] = alternative
+        except Exception:
+            pass
+    return prediction, gh, ga
 
 
 def _persist_finalized_slate(con, game_results: list[GamePipelineResult], paper_positions: list) -> None:
