@@ -1,0 +1,329 @@
+{
+  "sport": "soccer",
+  "through": "2026-12-26",
+  "research_only": true,
+  "live_weight_changed": false,
+  "scope": "Five European domestic leagues; goals-based, not real xG; no cups, MLS or player injuries. Closing 1X2 benchmarks and early archived (not verified executable) odds blends where available.",
+  "sources": [
+    "https://www.football-data.co.uk/mmz4281/{season}/{league}.csv"
+  ],
+  "coverage_errors": [],
+  "by_league_paired_closing": {
+    "EPL": {
+      "n": 1139,
+      "baseline": {
+        "brier": 0.599846,
+        "log_loss": 1.002097,
+        "accuracy": 0.506585
+      },
+      "challenger": {
+        "brier": 0.597812,
+        "log_loss": 1.000032,
+        "accuracy": 0.506585
+      },
+      "closing": {
+        "brier": 0.579067,
+        "log_loss": 0.972728,
+        "accuracy": 0.537313
+      }
+    },
+    "La Liga": {
+      "n": 1148,
+      "baseline": {
+        "brier": 0.584062,
+        "log_loss": 0.982296,
+        "accuracy": 0.523519
+      },
+      "challenger": {
+        "brier": 0.583801,
+        "log_loss": 0.981506,
+        "accuracy": 0.529617
+      },
+      "closing": {
+        "brier": 0.558855,
+        "log_loss": 0.944741,
+        "accuracy": 0.553136
+      }
+    },
+    "Serie A": {
+      "n": 1140,
+      "baseline": {
+        "brier": 0.591241,
+        "log_loss": 0.990824,
+        "accuracy": 0.52193
+      },
+      "challenger": {
+        "brier": 0.589993,
+        "log_loss": 0.988629,
+        "accuracy": 0.534211
+      },
+      "closing": {
+        "brier": 0.570542,
+        "log_loss": 0.959685,
+        "accuracy": 0.552632
+      }
+    },
+    "Bundesliga": {
+      "n": 900,
+      "baseline": {
+        "brier": 0.597742,
+        "log_loss": 1.00103,
+        "accuracy": 0.524444
+      },
+      "challenger": {
+        "brier": 0.594919,
+        "log_loss": 0.997455,
+        "accuracy": 0.524444
+      },
+      "closing": {
+        "brier": 0.576264,
+        "log_loss": 0.970377,
+        "accuracy": 0.547778
+      }
+    },
+    "Ligue 1": {
+      "n": 900,
+      "baseline": {
+        "brier": 0.607609,
+        "log_loss": 1.014469,
+        "accuracy": 0.502222
+      },
+      "challenger": {
+        "brier": 0.604818,
+        "log_loss": 1.010359,
+        "accuracy": 0.505556
+      },
+      "closing": {
+        "brier": 0.586588,
+        "log_loss": 0.983209,
+        "accuracy": 0.531111
+      }
+    }
+  },
+  "by_season": {
+    "2023": {
+      "all": {
+        "n": 1558,
+        "baseline": {
+          "brier": 0.586243,
+          "log_loss": 0.983094,
+          "accuracy": 0.528241
+        },
+        "challenger": {
+          "brier": 0.587969,
+          "log_loss": 0.985676,
+          "accuracy": 0.530809
+        }
+      },
+      "paired_closing": {
+        "n": 1558,
+        "baseline": {
+          "brier": 0.586243,
+          "log_loss": 0.983094,
+          "accuracy": 0.528241
+        },
+        "challenger": {
+          "brier": 0.587969,
+          "log_loss": 0.985676,
+          "accuracy": 0.530809
+        },
+        "closing": {
+          "brier": 0.566484,
+          "log_loss": 0.953949,
+          "accuracy": 0.557766
+        }
+      },
+      "early_market_blends": {
+        "n": 1558,
+        "early": {
+          "brier": 0.568006,
+          "log_loss": 0.956516,
+          "accuracy": 0.550064
+        },
+        "early_plus_5pct": {
+          "brier": 0.568494,
+          "log_loss": 0.957292,
+          "accuracy": 0.550064
+        },
+        "early_plus_15pct": {
+          "brier": 0.56963,
+          "log_loss": 0.959064,
+          "accuracy": 0.550064
+        },
+        "closing": {
+          "brier": 0.566484,
+          "log_loss": 0.953949,
+          "accuracy": 0.557766
+        }
+      }
+    },
+    "2024": {
+      "all": {
+        "n": 1559,
+        "baseline": {
+          "brier": 0.594594,
+          "log_loss": 0.996332,
+          "accuracy": 0.516998
+        },
+        "challenger": {
+          "brier": 0.594,
+          "log_loss": 0.995136,
+          "accuracy": 0.51764
+        }
+      },
+      "paired_closing": {
+        "n": 1559,
+        "baseline": {
+          "brier": 0.594594,
+          "log_loss": 0.996332,
+          "accuracy": 0.516998
+        },
+        "challenger": {
+          "brier": 0.594,
+          "log_loss": 0.995136,
+          "accuracy": 0.51764
+        },
+        "closing": {
+          "brier": 0.571181,
+          "log_loss": 0.961997,
+          "accuracy": 0.545221
+        }
+      },
+      "early_market_blends": {
+        "n": 1559,
+        "early": {
+          "brier": 0.574097,
+          "log_loss": 0.965939,
+          "accuracy": 0.534317
+        },
+        "early_plus_5pct": {
+          "brier": 0.574611,
+          "log_loss": 0.966745,
+          "accuracy": 0.534317
+        },
+        "early_plus_15pct": {
+          "brier": 0.57579,
+          "log_loss": 0.968563,
+          "accuracy": 0.536241
+        },
+        "closing": {
+          "brier": 0.571181,
+          "log_loss": 0.961997,
+          "accuracy": 0.545221
+        }
+      }
+    },
+    "2025": {
+      "all": {
+        "n": 1559,
+        "baseline": {
+          "brier": 0.606311,
+          "log_loss": 1.01306,
+          "accuracy": 0.499679
+        },
+        "challenger": {
+          "brier": 0.602006,
+          "log_loss": 1.007248,
+          "accuracy": 0.503528
+        }
+      },
+      "paired_closing": {
+        "n": 1559,
+        "baseline": {
+          "brier": 0.606311,
+          "log_loss": 1.01306,
+          "accuracy": 0.499679
+        },
+        "challenger": {
+          "brier": 0.602006,
+          "log_loss": 1.007248,
+          "accuracy": 0.503528
+        },
+        "closing": {
+          "brier": 0.586366,
+          "log_loss": 0.983386,
+          "accuracy": 0.529827
+        }
+      },
+      "early_market_blends": {
+        "n": 1559,
+        "early": {
+          "brier": 0.586779,
+          "log_loss": 0.984143,
+          "accuracy": 0.527903
+        },
+        "early_plus_5pct": {
+          "brier": 0.587058,
+          "log_loss": 0.98462,
+          "accuracy": 0.525337
+        },
+        "early_plus_15pct": {
+          "brier": 0.587767,
+          "log_loss": 0.985791,
+          "accuracy": 0.521488
+        },
+        "closing": {
+          "brier": 0.586366,
+          "log_loss": 0.983386,
+          "accuracy": 0.529827
+        }
+      }
+    },
+    "2026": {
+      "all": {
+        "n": 551,
+        "baseline": {
+          "brier": 0.593429,
+          "log_loss": 0.995006,
+          "accuracy": 0.524501
+        },
+        "challenger": {
+          "brier": 0.585911,
+          "log_loss": 0.984527,
+          "accuracy": 0.548094
+        }
+      },
+      "paired_closing": {
+        "n": 551,
+        "baseline": {
+          "brier": 0.593429,
+          "log_loss": 0.995006,
+          "accuracy": 0.524501
+        },
+        "challenger": {
+          "brier": 0.585911,
+          "log_loss": 0.984527,
+          "accuracy": 0.548094
+        },
+        "closing": {
+          "brier": 0.564264,
+          "log_loss": 0.954017,
+          "accuracy": 0.549909
+        }
+      },
+      "early_market_blends": {
+        "n": 551,
+        "early": {
+          "brier": 0.567014,
+          "log_loss": 0.958163,
+          "accuracy": 0.549909
+        },
+        "early_plus_5pct": {
+          "brier": 0.567312,
+          "log_loss": 0.95863,
+          "accuracy": 0.549909
+        },
+        "early_plus_15pct": {
+          "brier": 0.568113,
+          "log_loss": 0.959847,
+          "accuracy": 0.549909
+        },
+        "closing": {
+          "brier": 0.564264,
+          "log_loss": 0.954017,
+          "accuracy": 0.549909
+        }
+      }
+    }
+  }
+}

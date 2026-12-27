@@ -1,0 +1,38 @@
+name: Extended sports historical audit (research only)
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - 'model/research/extended_sports_audit.py'
+      - 'model/tests/test_extended_sports_audit.py'
+      - '.github/workflows/extended-sports-audit.yml'
+permissions:
+  contents: read
+jobs:
+  audit:
+    runs-on: ubuntu-latest
+    timeout-minutes: 35
+    strategy:
+      fail-fast: false
+      matrix:
+        sport: [ncaaf, soccer, soccer_xg, ufc]
+    env:
+      OPENBLAS_NUM_THREADS: '1'
+      OMP_NUM_THREADS: '1'
+    defaults:
+      run:
+        working-directory: model
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: pip install -r requirements.txt pyarrow
+      - run: python -m unittest discover -s tests -p 'test_extended_sports_audit.py'
+      - name: Historical audit
+        run: python -m research.extended_sports_audit --sport ${{ matrix.sport }} --output research/output/${{ matrix.sport }}.json
+      - uses: actions/upload-artifact@v4
+        with:
+          name: extended-sports-${{ matrix.sport }}
+          path: model/research/output/${{ matrix.sport }}.json
+          if-no-files-found: error
