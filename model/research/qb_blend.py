@@ -49,3 +49,18 @@ for name, x in (("2021-24", fit), ("2025-26", new)):
         a, b = (y.y - pred(y, *base)).abs().values, (y.y - pred(y, *best)).abs().values; q = a - b
         bs = [q[rng.integers(0, len(q), len(q))].mean() for _ in range(4000)]
         print(f"PROP {name} {lab} n={len(y)} mae now {a.mean():.3f} new {b.mean():.3f} gain {q.mean():+.3f} (90% {np.quantile(bs, .05):+.3f} to {np.quantile(bs, .95):+.3f}) | distance from line now {mk(y, pred(y, *base)):.2f} new {mk(y, pred(y, *best)):.2f} | line mae {mae(y, y.m):.3f}")
+from models.ensemble import load_ensemble_weights
+W = load_ensemble_weights()["nfl"]["ml"]; T = W["temperature"]; phi = lambda z: .5 * (1 + math.erf(z / math.sqrt(2)))
+lg = lambda p: math.log(p / (1 - p)); EL = EloRatingEngine("nfl").cfg.elo_per_unit
+from models.distributions import game_pmfs
+def pelo(m): return 1 / (1 + 10 ** (-(m * EL) / 400))
+def brier(x, w, g, t):
+    out = []
+    for r in x.itertuples():
+        if r.y == 0: continue
+        e = r.e + g * r.d5; pa, pb = phi(r.a / 13.5), .5 * phi(e / 13.5) + .5 * pelo(e)
+        p = 1 / (1 + math.exp(-(w * lg(pa) + (1 - w) * lg(pb)) / t)); out.append((p - (r.y > 0)) ** 2)
+    return np.mean(out)
+print("PROP temp", T, W)
+for k in ((.313, 0), (.313, 1.25), (.5, 1.25)):
+    for t in (1.0, T): print("PROP brier", k, "T", round(t, 3), "fit", round(brier(fit, *k, t), 4), "new", round(brier(new, *k, t), 4), "new QB change", round(brier(new[new.d5.abs() >= 2], *k, t), 4))
