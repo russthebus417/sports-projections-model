@@ -9,6 +9,7 @@ import pandas as pd
 from research.next_stage import load_ufc, namekey, sigmoid, XG_URL, LEAGUES_XG, league_rows, lag_replay, league_forecast
 from research.extended_sports_audit import download, probability_metrics
 from forecast_tracker import iso, finite, probability, write
+from research import asa_mls
 
 VERSION=1
 
@@ -67,7 +68,7 @@ def card_probabilities(g):
     fresh=any(not b.get("stale",True) and finite(b.get("quote_age_min")) and 0<=b["quote_age_min"]<=90 for b in ml.get("books") or [])
     return base,market if fresh else None
 
-def update(dash,ledger,now,ufc,soccer,feed_status):
+def update(dash,ledger,now,ufc,soccer,feed_status,mls=None):
     if ledger.get("version",VERSION)!=VERSION:raise ValueError("unsupported shadow ledger")
     ledger["version"]=VERSION; records=ledger.setdefault("games",{}); skipped=defaultdict(int)
     for g in dash.get("slate") or []:
@@ -76,11 +77,12 @@ def update(dash,ledger,now,ufc,soccer,feed_status):
         start=iso(g.get("start_utc"));captured=iso(g.get("snapshot_captured_at"));k=matchup_key(g)
         if not k or not start or not captured or not captured<=now<start or now-captured>timedelta(hours=3) or g.get("result") or g.get("carried_snapshot"):continue
         if start-now>timedelta(days=7 if sport=="ufc" else 2):continue
-        prediction=ufc_prediction(g,ufc,start.date()) if sport=="ufc" else soccer_prediction(g,soccer,now)
+        is_mls=sport=="soccer" and (g.get("soccer") or {}).get("league_code")=="MLS"
+        prediction=ufc_prediction(g,ufc,start.date()) if sport=="ufc" else asa_mls.predict(g,mls,now) if is_mls else soccer_prediction(g,soccer,now)
         base,market=card_probabilities(g)
         if not prediction or not base:
             skipped[sport]+=1;continue
-        payload={**prediction,"live_baseline":base,"snapshot_at":g["snapshot_captured_at"],"recorded_at":now.isoformat(),"start_utc":g["start_utc"],"model_version":"extended_shadow_v1"}
+        payload={**prediction,"live_baseline":base,"snapshot_at":g["snapshot_captured_at"],"recorded_at":now.isoformat(),"start_utc":g["start_utc"],"model_version":"asa_mls_xg_v1" if is_mls else "extended_shadow_v1"}
         r=records.setdefault(k,{"sport":sport,"ids":identity(g),"teams":[(g.get(x) or {}).get("name") for x in ("home","away")],"start_utc":g["start_utc"]})
         if r["ids"]!=identity(g):continue
         # Independent and paired snapshots are separately frozen; never attach a later quote
@@ -128,8 +130,13 @@ def main():
             soccer[code]=(lg,d.day.max(),goals,xg,counts)
         status["soccer"]={"leagues":len(soccer),"latest":{c:str(v[1]) for c,v in soccer.items()}}
     except Exception as exc:status["soccer"]={"error":str(exc)}
+    mls=None
+    try:
+        mls=asa_mls.state(through)
+        status["mls_xg"]={"source":asa_mls.SOURCE,"latest_regular_season":str(mls["latest"]),"coverage":mls["coverage"]}
+    except Exception as exc:status["mls_xg"]={"error":str(exc)}
     a.ledger.parent.mkdir(parents=True,exist_ok=True)
-    write(a.ledger,update(dash,ledger,now,ufc,soccer,status))
+    write(a.ledger,update(dash,ledger,now,ufc,soccer,status,mls=mls))
     print(json.dumps(ledger["summary"],indent=2))
 
 if __name__=="__main__":main()
