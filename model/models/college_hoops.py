@@ -23,8 +23,8 @@ LUCK = {"3": (.30, 3, .34, 250.), "f": (.30, 1, .71, 120.)}      # share removed
 OD = dict(half=110., lam=6., carry=.92, home=3.4, clip=40., plam=4., pcarry=.6, mu_n=60., low=-8.)
 M_COLS = ("c1", "c2", "home", "early_home", "big", "tired", "out")
 T_COLS = ("t1", "t2", "early", "gap", "tired_n", "level", "one")
-MARGIN = (.3636, .6666, -.78, 1.64, .21, 2.71, .24)
-TOTAL = (.567, .409, -1.0, .154, -.856, .393, 3.45)
+MARGIN = (.7996, .2246, -.6638, 1.6215, .2061, 2.4119, .2439)
+TOTAL = (.3864, .5763, -1.0411, .1499, -.8636, .3797, 5.3137)
 
 
 def read_team_box(season: int, cache_seconds: int = 6 * 3600) -> pd.DataFrame:

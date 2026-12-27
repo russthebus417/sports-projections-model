@@ -25,10 +25,11 @@ MIN_MINUTES, SHRINK, FIRST = 100, 200, 3       # FIRST: the fit looks at each te
 COLS = ["game_id", "athlete_id", "team_id", "minutes", "points", "field_goals_made", "field_goals_attempted", "free_throws_made", "free_throws_attempted", "offensive_rebounds", "defensive_rebounds", "assists", "steals", "blocks", "turnovers", "fouls"]
 
 
-def read_box(season: int, source=None) -> pd.DataFrame:
-    d = pd.read_csv(source or io.BytesIO(http.get(BOX.format(season=season), as_json=False, timeout=90)), usecols=COLS, low_memory=False).apply(pd.to_numeric, errors="coerce")
+def read_box(season: int, source=None, cache_seconds: int = 0) -> pd.DataFrame:
+    d = pd.read_csv(source or io.BytesIO(http.get(BOX.format(season=season), as_json=False, timeout=90, **({"cache_seconds": cache_seconds} if cache_seconds else {}))), usecols=lambda c: c in COLS or c == "athlete_display_name", low_memory=False)
+    name = d["athlete_display_name"].astype(str) if "athlete_display_name" in d else pd.Series("", index=d.index); d = d[COLS].apply(pd.to_numeric, errors="coerce")
     d = d[(d["minutes"] > 0) & d["athlete_id"].notna() & d["team_id"].notna()].fillna(0)
-    return pd.DataFrame({"gid": d["game_id"].astype(int).astype(str), "p": d["athlete_id"].astype(int).astype(str), "t": d["team_id"].astype(int).astype(str), "min": d["minutes"],
+    return pd.DataFrame({"gid": d["game_id"].astype(int).astype(str), "p": d["athlete_id"].astype(int).astype(str), "t": d["team_id"].astype(int).astype(str), "min": d["minutes"], "name": name.reindex(d.index),
                          "v": d["points"] - .75 * (d["field_goals_attempted"] - d["field_goals_made"]) - .4 * (d["free_throws_attempted"] - d["free_throws_made"]) + .7 * d["offensive_rebounds"] + .3 * d["defensive_rebounds"]
                          + .7 * d["assists"] + 1.2 * d["steals"] + .8 * d["blocks"] - d["turnovers"] - .4 * d["fouls"]})
 
@@ -69,8 +70,17 @@ def current(season: int, before: set[str] | None = None) -> dict[str, float] | N
     f = config.CACHE_DIR / f"college_shares_{season}.csv"
     if f.exists() and time.time() - f.stat().st_mtime < 12 * 3600: q = pd.read_csv(f, dtype={"t": str}).set_index("t")
     else:
-        q = shares(read_box(season), s["players"]); f.parent.mkdir(parents=True, exist_ok=True); q.to_csv(f)
+        q = shares(read_box(season, cache_seconds=3600), s["players"]); f.parent.mkdir(parents=True, exist_ok=True); q.to_csv(f)
     return start(q, ratings.load_state()["ncaab"], s["coef"])
+
+
+def sat_out(season: int, games: pd.DataFrame, today: str) -> dict[str, list]:
+    """Rotation players who sat their team's last game (models/college_hoops.py). Read at most every 6 hours."""
+    from models import college_hoops
+    f = config.CACHE_DIR / f"college_sat_{season}_{today}.json"
+    if f.exists() and time.time() - f.stat().st_mtime < 6 * 3600: return json.loads(f.read_text())
+    b = read_box(season, cache_seconds=3600); b["day"] = b["gid"].map(dict(zip(games["gid"], games["day"]))); out = college_hoops.sat_out(b.dropna(subset=["day"]), today)
+    f.parent.mkdir(parents=True, exist_ok=True); f.write_text(json.dumps(out)); return out
 
 
 def fit(seasons: dict[int, dict]) -> list[float]:

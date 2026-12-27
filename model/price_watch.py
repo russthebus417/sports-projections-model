@@ -56,6 +56,7 @@ except Exception:  # pragma: no cover
 # Early NBA totals (research/early_lines.py): our total at least this far from the opening total, bet at the opening number.
 # The edge was gone by the close, so a book must still offer the opening number, or up to a point better, at -115 or better.
 EARLY_GAP, EARLY_BETTER, EARLY_PRICE = 3.65, 1.0, -115
+EARLY_GAPS = {"nba": EARLY_GAP, "ncaab": 5.0}      # college (research/cbb_live.py): recorded only, see NO_PLAYS
 RULE_VERSION = "pw_v2"
 LEGACY_RULE_VERSION = "pw_v1"
 MIN_EV, MAX_EV, MAX_DEC, MIN_OTHERS = 0.01, 0.05, 3.0, 2
@@ -313,9 +314,9 @@ def find(game):
 
 
 def find_early(game):
-    """At most one early total for an NBA game. Same rule as earlyTotal() in app.js."""
+    """At most one early total for a basketball game. Same rule as earlyTotal() in app.js, which only shows the NBA's."""
     opened, ours = (game.get("movement") or {}).get("total_open"), (game.get("proj") or {}).get("total")
-    if game["sport"] != "nba" or not finite(opened) or not finite(ours) or abs(ours - opened) < EARLY_GAP or game.get("data_quality_badge") != "good":
+    if game["sport"] not in EARLY_GAPS or not finite(opened) or not finite(ours) or abs(ours - opened) < EARLY_GAPS[game["sport"]] or game.get("data_quality_badge") != "good":
         return None
     k, sign = ("a", -1) if ours > opened else ("b", 1)
     m = next((x for x in game.get("markets") or [] if x["market"] == "total"), None)

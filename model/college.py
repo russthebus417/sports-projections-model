@@ -28,13 +28,14 @@ import how
 from data import espn, http, multibook_free
 from data.types import MarketLine
 from models import college_rating as ratings
+from models import college_hoops as hoops
 from models import college_availability as availability
 from price_watch import logit_mean, rows as two_sided, when, write
 
 ET = ZoneInfo(config.LOCAL_TZ)
 SPORTS = {"ncaaf": {"path": "football/college-football", "groups": 80, "sd": (16.0, 16.0), "days": 10},
           "ncaab": {"path": "basketball/mens-college-basketball", "groups": 50, "sd": (11.7, 17.0), "days": 5}}
-VERSION = "college_rating_v3"
+VERSIONS = {"ncaaf": "college_rating_v3", "ncaab": "college_hoops_v1"}      # model/models/college_hoops.py since Dec 27, 2026
 DEAD = ("CANCEL", "POSTPON", "SUSPEND", "FORFEIT")
 MAX_AGE = 30.0          # minutes before a quote counts as old
 MIN_GAMES = 4
@@ -217,13 +218,45 @@ def drivers(sport: str, g: dict, r: ratings.CollegeRating, missing: list[dict] |
         out.append("We couldn't check who is sitting out, so our number doesn't allow for anyone missing." if sport == "ncaaf" and g["note"] else "Injuries aren't in this number: we have no report for this game.")
     else:
         out.append("The players listed out don't change our number." if missing else "Nobody is listed out by two sources.")
+    for s in ("away", "home"):
+        names = sat(r, g[s], known_out(sport, g, r, missing))
+        if names: out.append(f"{' and '.join(names[:2])} sat out {g[s]['short']}'s last game, so we take a little off for {g[s]['short']}.")
+        if g[s]["id"] in getattr(r, "tired", ()): out.append(f"{g[s]['short']} played yesterday.")
     sites = sorted({n for x in missing or [] for n in str(x.get("source") or "").split(", ") if n in absences.SITES})
     if sites: out.append(f"Player news: {', '.join(sites)}. At least two of them named each player.")
     return out
 
 
+def known_out(sport: str, g: dict, r, missing: list[dict] | None) -> set[str]:
+    """Players who sat the last game but are on today's injury report: the report's own adjustment covers them, so they aren't counted twice."""
+    listed = {(x.get("team"), availability.key(x.get("player"))) for x in missing or []}
+    return {p for s in ("home", "away") for p, n, _ in getattr(r, "out", {}).get(g[s]["id"], []) if (g[s]["abbr"], availability.key(n)) in listed}
+
+
+def sat(r, side: dict, skip: set[str] = frozenset()) -> list[str]:
+    return [n for p, n, v in getattr(r, "out", {}).get(side["id"], []) if n and p not in skip and v >= 1]
+
+
+def hoops_rating(season: int, g: pd.DataFrame, today: str, begin: dict | None):
+    """The fuller basketball rating. Raises if last season's ratings or this season's box scores can't be used."""
+    prior = hoops.load_state()
+    if prior["season"] != season - 1: raise RuntimeError("last season's basketball ratings aren't stored")
+    full = hoops.enrich(g, hoops.read_team_box(season)); share = full.loc[full["day"] < today, "pos"].notna().mean()
+    if share < .8: raise RuntimeError(f"box scores for only {share:.0%} of games")
+    out = {}
+    try: out = rosters.sat_out(season, g, today)
+    except Exception as e: print(f"WARNING: basketball lineups not read: {e!r}")
+    r = hoops.HoopsRating(full, today, prior, begin, out); f = config.CACHE_DIR / f"hoops_level_{today}.json"
+    try: r.level = json.loads(f.read_text())["level"]
+    except (OSError, ValueError, KeyError):
+        r.level = hoops.scoring_level(full, today, lambda day: hoops.HoopsRating(full, day, prior, begin)); f.parent.mkdir(parents=True, exist_ok=True); f.write_text(json.dumps({"level": r.level}))
+    print(f"Basketball rating: box scores for {share:.0%} of games, {sum(map(len, out.values()))} rotation players sat their last game, totals running {r.level:+.1f}")
+    return r
+
+
 def build(sport: str, g: dict, lines: list[MarketLine], odds_id, r: ratings.CollegeRating, old: dict | None, now: datetime, missing: list[dict] | None = None, histories: dict | None = None, use: dict | None = None) -> dict:
-    pm, pt = r.predict(g["home"]["id"], g["away"]["id"], g["neutral"]); sd = SPORTS[sport]["sd"]; stamp = now.isoformat(timespec="seconds")
+    skip = known_out(sport, g, r, missing)
+    pm, pt = r.predict(g["home"]["id"], g["away"]["id"], g["neutral"], **({"skip": skip} if skip else {})); sd = SPORTS[sport]["sd"]; stamp = now.isoformat(timespec="seconds")
     if sport == "ncaaf":
         missing = None if missing is None else [dict(x) for x in missing]; pm, pt, audit = absences.apply(g, pm, pt, missing, use or {})
     else: pm,pt,audit=availability.apply(sport,g,pm,pt,missing,histories or {},now)
@@ -236,10 +269,12 @@ def build(sport: str, g: dict, lines: list[MarketLine], odds_id, r: ratings.Coll
     if by["spread"]["line"] is not None and by["total"]["line"] is not None and (not history or (history[-1]["spread"], history[-1]["total"]) != (by["spread"]["line"], by["total"]["line"])):
         history = (history + [{"t": stamp[:16], "spread": by["spread"]["line"], "total": by["total"]["line"]}])[-12:]
     side = lambda x: {k: x[k] for k in ("abbr", "name", "short", "record", "rank", "colors")}
-    home = 0.0 if g["neutral"] else r.set["home"]; delta = audit["margin_delta"]
-    why = how.finish([("team", pm - home - delta), ("home", home), ("missing", delta)], round(pm, 2), {"missing": {s: [x["player"] for x in audit["players"] if x["status"] == "estimated" and x.get("team") == g[s]["abbr"]][:3] for s in ("home", "away")}})
+    delta = audit["margin_delta"]
+    extra = r.pieces(g["home"]["id"], g["away"]["id"], g["neutral"], skip) if hasattr(r, "pieces") else {"home": 0.0 if g["neutral"] else r.set["home"], "rest": 0.0, "missing": 0.0}
+    why = how.finish([("team", pm - delta - sum(extra.values())), ("home", extra["home"]), ("rest", extra["rest"]), ("missing", delta + extra["missing"])], round(pm, 2),
+                     {"missing": {s: ([x["player"] for x in audit["players"] if x["status"] == "estimated" and x.get("team") == g[s]["abbr"]] + [n + " (sat last game)" for n in sat(r, g[s], skip)])[:3] for s in ("home", "away")}, "rest": {s: ["played yesterday"] if g[s]["id"] in getattr(r, "tired", ()) else [] for s in ("home", "away")}})
     limits = [x for x in audit["limitations"] if sport == "ncaaf" and g["note"] or x != "no verified player availability report"]      # normal for college, and said in the notes
-    return {"sport": sport, "event_id": g["id"], "odds_id": odds_id, "model_version": VERSION, "total_probability_order": "over_under", "football_venue": g.get("football_venue") if sport == "ncaaf" else None, "away": side(g["away"]), "home": side(g["home"]), "neutral": g["neutral"], "note": g["note"],
+    return {"sport": sport, "event_id": g["id"], "odds_id": odds_id, "model_version": getattr(r, "version", VERSIONS[sport]), "total_probability_order": "over_under", "football_venue": g.get("football_venue") if sport == "ncaaf" else None, "away": side(g["away"]), "home": side(g["home"]), "neutral": g["neutral"], "note": g["note"],
             "start_time_et": dashboard._fmt_start(g["start"].isoformat()), "start_utc": g["start"].isoformat(), "status": g["status"], "result": None,
             "data_quality_badge": "missing_odds" if not lines else "degraded" if few or limits else "good", "data_quality_reasons": ([f"only a few games to judge {' and '.join(few)} by"] if few else []) + limits,
             "top_tier": "none", "markets": ms, "alerts": [], "suspects": [], "scenarios": [], "context_chips": [], "drivers": drivers(sport, g, r, missing, audit), "how": why, "injury_report": missing, "availability_adjustment": audit,
@@ -295,7 +330,7 @@ def update(sport: str, saved: dict, games: list[dict], events: list[dict], r: ra
             lines, oid = match(g, events)
             if lines or sport == "ncaaf" or c:
                 report=(missing or {}).get(g["id"])
-                if not lines and c and same_people(c.get("injury_report"),report) and c.get("model_version")==VERSION:
+                if not lines and c and same_people(c.get("injury_report"),report) and c.get("model_version")==getattr(r,"version",VERSIONS[sport]):
                     c = {**c, "start_utc": g["start"].isoformat(), "status": g["status"]}
                 else:
                     # New availability information must not be held back by a quote outage.
@@ -398,6 +433,10 @@ def main(argv=None) -> None:
                 except Exception as e: print(f"WARNING: basketball rosters not read, using last season's ratings: {e!r}")
             r = ratings.CollegeRating(sport, g, today.isoformat(), prior[sport] if prior[sport]["season"] == season - 1 else None, begin)
             if begin: print(f"Basketball rosters: {len(begin)} teams")
+            r.version = "college_rating_v3"
+            if sport == "ncaab" and not a.teams:
+                try: r = hoops_rating(season, g, today.isoformat(), begin); r.version = VERSIONS[sport]
+                except Exception as e: print(f"WARNING: basketball is using scores only: {e!r}")
         except Exception as e:
             print(f"WARNING: no {sport} ratings: {e!r}"); errors += 1
         if a.teams:
