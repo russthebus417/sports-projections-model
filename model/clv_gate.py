@@ -17,7 +17,7 @@ from zoneinfo import ZoneInfo
 
 MIN_PLAYS, MIN_DAYS, Z = 100, 7, 2.0
 ET = ZoneInfo("America/New_York")
-POINTS_SD = {"nfl": (13.5, 13.5), "nba": (14.5, 19.5), "nhl": (2.4, 2.1), "mlb": (3.1, 3.2)}      # spread, total
+POINTS_SD = {"nfl": (13.5, 13.5), "nba": (14.5, 19.5), "nhl": (2.4, 2.1), "mlb": (3.1, 3.2), "ncaaf": (16.0, 16.0), "ncaab": (11.5, 17.0), "soccer": (1.75, 1.65)}      # spread, total
 
 
 def when(ts):

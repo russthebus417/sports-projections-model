@@ -12,7 +12,7 @@ import numpy as np
 import pandas as pd
 
 HALF, OFFSEASON, RIDGE, CLIP = 12.0, 0.6, 7.0, 24.0
-QB_HALF, QB_K, QB_NEW, QB_PLAYS = 34.0, 250.0, -0.18, 34 * 0.8     # QB_NEW: points per dropback for an unknown passer
+QB_HALF, QB_K, QB_NEW, QB_PLAYS = 34.0, 250.0, -0.18, 38 * 0.8     # QB_NEW: points per play for an unknown passer. 38 = dropbacks and designed runs
 REST = 0.12
 # The published margin is half this rating and half a scores-only Elo, which can't see who plays quarterback. So Elo gets the difference
 # between tonight's quarterbacks and the ones in the games it learned from. Picked on 2021-24 (research/qb_blend.py); on 2025-26 the
@@ -23,9 +23,15 @@ clock = lambda season, week: (season - 2020) * 22 + week
 
 
 def dropbacks(pbp: pd.DataFrame) -> pd.DataFrame:
-    """Expected points added and dropbacks per passer per game. Blowout plays count less, as in the fit."""
+    """Expected points added and plays per quarterback per game: dropbacks, scrambles and designed runs, but not kneel-downs.
+
+    Designed runs were added after research/qb_runs.py: a little better on 2021-24, about even on 2025-26."""
     p = pbp[pbp["epa"].notna() & pbp["posteam"].notna() & ((pbp["pass"] == 1) | (pbp["rush"] == 1))]
-    qb = np.where(p["passer_player_id"].notna(), p["passer_player_id"], np.where(p["qb_scramble"] == 1, p["rusher_player_id"], None))
+    n = pbp[pbp["passer_player_id"].notna()].groupby(["season", "passer_player_id"]).size()
+    throws = n[n >= 10].groupby(level=1).size().index                  # so a receiver's trick pass doesn't make him a quarterback
+    kneel = p["qb_kneel"].fillna(0) == 1 if "qb_kneel" in p else pd.Series(False, index=p.index)
+    run = p["rusher_player_id"].isin(throws) & (p["rush"] == 1) & ~kneel & (p["play_type"].eq("run") if "play_type" in p else True)
+    qb = np.where(p["passer_player_id"].notna(), p["passer_player_id"], np.where((p["qb_scramble"] == 1) | run, p["rusher_player_id"], None))
     d = pd.DataFrame({"season": p["season"], "week": p["week"], "team": p["posteam"], "qb": qb, "e": p["epa"].clip(-4, 4), "n": 1.0})
     return d[d["qb"].notna()].groupby(["season", "week", "team", "qb"], as_index=False).sum()
 

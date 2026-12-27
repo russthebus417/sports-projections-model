@@ -48,13 +48,22 @@ class PregameTest(unittest.TestCase):
         r = price_watch.game_metrics([g(2, 0), g(1, 1), g(0, 1)], "last")["winner"]     # we pick home each time, though it is under 50%
         self.assertEqual((r["n"], r["w"], r["l"]), (3, 1, 2))
 
-    def test_no_untested_price_plays(self):
+    def test_untested_sports_are_recorded_but_are_not_plays(self):
         q = lambda b, over, under: {"book": b, "a": {"line": 2.5, "price": over}, "b": {"line": 2.5, "price": under}}
         m = {"market": "total", "side_labels": {"a": "over", "b": "under"}, "books": [q("A", -110, -110), q("B", -110, -110), q("C", 108, -128)]}
-        self.assertEqual(len(price_watch.find({"sport": "nba", "markets": [m]})), 1)
-        for s in ("soccer", "ufc", "ncaab"): self.assertEqual(price_watch.find({"sport": s, "markets": [m]}), [])
-        ledger = {"bets": [{"game": "soccer:1", "sport": "soccer", "status": "open", "market": "total"}]}
-        self.assertEqual(price_watch.update(ledger, {"slate": []}, AT(12))["bets"], [])
+        game = lambda s: {"sport": s, "event_id": "1", "start_utc": AT(15).isoformat(), "away": {"abbr": "A"}, "home": {"abbr": "B"}, "markets": [m]}
+        ledger = price_watch.update({"bets": []}, {"slate": [game("nba"), game("soccer")]}, AT(12)); s = price_watch.summary(ledger)
+        self.assertEqual([(b["sport"], b.get("why")) for b in ledger["bets"]], [("nba", None), ("soccer", "untested")])
+        self.assertEqual((s["open"], [b["sport"] for b in s["latest"]], s["aside"]["by_kind"]["price:soccer"]["open"], len(s["aside"]["latest"])), (1, ["nba"], 1, 1))
+        done = {**game("soccer"), "result": {"home_score": 0, "away_score": 1}}
+        s = price_watch.summary(price_watch.update(ledger, {"slate": [], "recent": [done]}, AT(18)))
+        self.assertEqual((s["aside"]["by_kind"]["price:soccer"]["l"], s["all"]["graded"]), (1, 0))          # a loss is kept, in its own row
+
+    def test_dropped_soccer_flags_come_back_once(self):
+        ledger = {"bets": []}
+        for _ in range(2):
+            price_watch.restore(ledger); price_watch.update(ledger, {"slate": []}, AT(12))
+        self.assertEqual((len(ledger["bets"]), {b["why"] for b in ledger["bets"]}), (6, {"untested"}))
 
     def test_never_both_sides_of_one_prop(self):
         t = lambda side, line, stat="pts": {"player": "P", "stat": stat, "side": side, "line": line}

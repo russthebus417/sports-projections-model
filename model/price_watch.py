@@ -82,7 +82,9 @@ SPORT_SD: dict[str, tuple[float, float]] = {
     "mlb": (3.1, 3.2),
 }
 
-NO_PLAYS = ("ncaaf", "ncaab", "soccer", "ufc")   # no price plays here: college was too rare and unproven (research/college_prices.py), and soccer and UFC were never tested
+# Recorded and graded in the open, but not shown as plays: college was too rare and unproven (research/college_prices.py), and soccer and UFC were never tested.
+NO_PLAYS = ("ncaaf", "ncaab", "soccer", "ufc")
+RESTORED = Path(__file__).with_name("restored_flags.json")      # soccer flags dropped by mistake on Dec 27, 2026, put back as first recorded
 VOID_AFTER_DAYS = 9          # results are published for 10 days
 ET = ZoneInfo("America/New_York")
 
@@ -279,9 +281,9 @@ def _peer_fair(sport: str, market_name: str, target_line, target_row, all_rows):
 def find(game):
     out = []
     sport = game.get("sport")
-    if sport in NO_PLAYS:
-        return out
     for m in game.get("markets") or []:
+        if sport == "ufc" and m["market"] != "moneyline":      # rounds can't be graded from the result we store
+            continue
         rs, best = rows(m), None
         for r in rs:
             pf = _peer_fair(sport, m["market"], r[1], r, rs)
@@ -354,7 +356,7 @@ def find_props(props_board, dash, now):
     out = []
     for game_key, players in (props_board.get("games") or {}).items():
         g = slate.get(game_key)
-        if not g or g.get("sport") in NO_PLAYS or not isinstance(players, dict):
+        if not g or not isinstance(players, dict):
             continue
         matchup = f"{g['away']['abbr']} @ {g['home']['abbr']}"
         for player_name, pdata in players.items():
@@ -441,7 +443,7 @@ def update_props(ledger, props_board, prop_results, dash, now):
             "flagged_at": now.isoformat(timespec="seconds"),
             "ev": round(f["ev"], 4), "p": round(f["p"], 4),
             "status": "open", "close": None, "result": None,
-            **({"held": True} if f"prop_price:{f['sport']}" in clv_gate.paused(ledger.get("kinds")) else {}),
+            **({"held": True, "why": "paused"} if f"prop_price:{f['sport']}" in clv_gate.paused(ledger.get("kinds")) else {}),
         })
     slate_starts = {f"{g['sport']}:{g['event_id']}": g.get("start_utc") for g in [*(dash.get("recent") or []), *(dash.get("slate") or [])]}
     board_at = when((props_board or {}).get("generated_at")) or now
@@ -506,13 +508,24 @@ def beat_close(bet):
     return c["p"] * dec(bet["price"]) > 1
 
 
+def restore(ledger):
+    """Put back, once, the soccer flags that were dropped by mistake."""
+    if not ledger.get("restored") and RESTORED.exists():
+        have = {(b["game"], b["market"]) for b in ledger["bets"]}
+        ledger["bets"] += [b for b in json.loads(RESTORED.read_text()) if (b["game"], b["market"]) not in have]
+        ledger["restored"] = True
+
+
 def update(ledger, dash, now, props_board=None, prop_results=None):
-    bets = ledger["bets"] = [b for b in ledger.get("bets") or [] if b["sport"] not in NO_PLAYS or b["status"] != "open"]
+    bets = ledger.setdefault("bets", [])
+    for b in bets:
+        if b["sport"] in NO_PLAYS:
+            b.update(held=True, why="untested")
     slate = dash.get("slate") or []
     key = lambda g: f"{g['sport']}:{g['event_id']}"
     games = {key(g): g for g in [*(dash.get("recent") or []), *slate]}
     logged = {(b["game"], b["market"]) for b in bets}
-    off = clv_gate.paused(ledger.get("kinds")); held = lambda k: {"held": True} if k in off else {}      # recorded, but not shown or alerted
+    off = clv_gate.paused(ledger.get("kinds")); held = lambda k: {"held": True, "why": "untested"} if k.split(":")[1] in NO_PLAYS else {"held": True, "why": "paused"} if k in off else {}      # recorded, but never a play or an alert
     for g in slate:
         if not pregame(g, now):
             continue
@@ -669,6 +682,7 @@ def performance(ledger):
 
 
 def summary(ledger):
+    aside = [(name, b) for k, name in (("bets", "price"), ("early", "early"), ("prop_bets", "prop_price")) for b in ledger.get(k) or [] if b.get("held")]
     bets, early, prop_bets = ([b for b in ledger.get(k) or [] if not b.get("held")] for k in ("bets", "early", "prop_bets"))
     public = ("sport", "matchup", "start_utc", "market", "side", "line", "price", "book", "ev", "status", "score", "flagged_at", "close", "rule_version", "exact_others", "interp_others")
     prop_public = ("sport", "matchup", "start_utc", "player", "team", "stat", "side", "line", "price", "book", "ev", "status", "result", "flagged_at", "close", "rule_version", "others")
@@ -676,22 +690,25 @@ def summary(ledger):
     return {
         "rule_version": RULE_VERSION,
         "kinds": ledger.get("kinds") or {},
+        "aside": {"by_kind": {k: {**stats(x), "open": sum(b["status"] == "open" for b in x), "why": x[-1].get("why") or "paused"}
+                              for k in sorted({f"{n}:{b['sport']}" for n, b in aside}) for x in [[b for n, b in aside if f"{n}:{b['sport']}" == k]]},
+                  "latest": [{**{f: b.get(f) for f in dict.fromkeys(public + prop_public + ("why",))}, "kind": n, "beat_close": beat_close(b) if b["status"] != "open" else None} for n, b in reversed(aside[-500:])]},
         "started_at": ledger.setdefault("started_at", ledger["updated_at"]),
         "open": sum(b["status"] == "open" for b in bets),
         "all": stats(bets),
         "by_sport": {s: stats([b for b in bets if b["sport"] == s]) for s in sorted({b["sport"] for b in bets})},
         "by_version": {v: stats([b for b in bets if (b.get("rule_version") or LEGACY_RULE_VERSION) == v]) for v in versions},
         "latest": [{**{k: b.get(k) for k in public}, "rule_version": b.get("rule_version") or LEGACY_RULE_VERSION,
-                    "beat_close": beat_close(b) if b["status"] != "open" else None} for b in reversed(bets[-150:])],
+                    "beat_close": beat_close(b) if b["status"] != "open" else None} for b in reversed(bets[-500:])],
         "early": {**stats(early), "open": sum(b["status"] == "open" for b in early),
                   "latest": [{**{k: b.get(k) for k in public if k not in ("ev", "exact_others", "interp_others")},
                               "open": b["open"], "ours": b["ours"],
-                              "beat_close": beat_close(b) if b["status"] != "open" else None} for b in reversed(early[-150:])]},
+                              "beat_close": beat_close(b) if b["status"] != "open" else None} for b in reversed(early[-500:])]},
         "props": {
             "open": sum(b["status"] == "open" for b in prop_bets),
             "all": stats(prop_bets),
             "by_sport": {s: stats([b for b in prop_bets if b["sport"] == s]) for s in sorted({b["sport"] for b in prop_bets})},
-            "latest": [{**{k: b.get(k) for k in prop_public}, "beat_close": beat_prop_close(b) if b["status"] != "open" else None} for b in reversed(prop_bets[-150:])],
+            "latest": [{**{k: b.get(k) for k in prop_public}, "beat_close": beat_prop_close(b) if b["status"] != "open" else None} for b in reversed(prop_bets[-500:])],
         },
     }
 
@@ -765,6 +782,7 @@ def main(argv=None):
     dash = json.loads(args.dashboard.read_text())
     path = args.data_dir / "price_watch.json"
     ledger = json.loads(path.read_text()) if path.exists() else {"bets": []}   # a damaged ledger stops here, never overwritten
+    restore(ledger)
     props_board = _load_optional_json(args.props or (args.data_dir / "props.json"))
     prop_results = _load_optional_json(args.prop_results or (args.data_dir / "prop_results.json"))
     before, early_before = len(ledger["bets"]), len(ledger.get("early") or [])
