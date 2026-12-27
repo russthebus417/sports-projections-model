@@ -11,3 +11,6 @@ from data import http
 for grp in (50, 100, None):
     j = http.get(f"{E.SITE}/{C.SPORTS['ncaab']['path']}/scoreboard", params={"dates": "20261227", "limit": 500, **({"groups": grp} if grp else {})})
     print("PROP groups", grp, len(j.get("events") or []))
+ev = C.odds("ncaab", day)
+print("PROP odds events", [(e["away_team"], e["home_team"], str(e["commence_time"]), len(e["lines"])) for e in ev])
+for g in C.scoreboard("ncaab", day): print("PROP match", g["away"]["name"], g["home"]["name"], len(C.match(g, ev)[0]))

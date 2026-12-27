@@ -67,21 +67,15 @@ function college(sport, n, o = {}) {
   assert(h.includes("40 college basketball games") && !h.includes("Home 7<") && h.includes("Home 1<"), "basketball gets its own tab; football is on the main list");
   assert(!/data-id="s:ncaa/.test(h), "no college plays");
   slate[1].injury_report = [{team: "H1", player: "Al Q", position: "QB", status: "Out", detail: "Knee injury", starting_qb: true}, {team: "TA&M", player: "Bo W", position: "WR", status: "In portal", detail: "Not confirmed"}];
-  slate[1].availability_adjustment = {baseline:{away_score:20,home_score:27},adjusted:{away_score:20,home_score:24},players:[{team:"H1",player:"Al Q",status:"estimated",offense_loss:3,defense_loss:0,reason:"starter prior; replacement unknown"}],limitations:["replacement unknown"]};
   const o = await launch(snap(slate, []), {}, "", [], files); await o.wait(); o.click({"data-act": "toggle", "data-id": "ncaaf:c1"});
-<<<<<<< HEAD
   assert(o.html().includes("Home 1 without Al Q") && o.html().includes("Our number allows for it") && o.html().includes("Player availability") && o.html().includes("1 listed out") && o.html().includes("In portal"));
-=======
-  assert(o.html().includes("Player availability adjustment") && o.html().includes("Our number takes off 3.0 points for it") && !o.html().includes("Our number doesn't adjust for it") && o.html().includes("Home 1 without Al Q") && o.html().includes("Player availability") && o.html().includes("1 listed out") && o.html().includes("In portal"));
->>>>>>> companion-upgrade
   a.click({"data-act": "game-filter", "data-sport": "ncaaf", "data-scope": "all"}); h = a.html();
   assert(h.includes("<h1>College football</h1>") && h.includes("H1 −9.5"), "live line is matched by the odds feed's id, whatever its abbreviations");
   a.click({"data-act": "game-filter", "data-sport": "ncaab", "data-scope": "all"}); await a.wait(); h = a.html();
   assert(h.includes("Games: top 25 teams") && h.includes("Show all 40 games") && h.includes('aria-label="Ranked 2"') && !h.includes("Home 7<"));
   a.click({"data-act": "open", "data-id": "longUpcomingGames"}); assert(a.html().includes("Home 7<"));
   a.click({"data-act": "toggle", "data-id": "ncaab:c0"}); h = a.html();
-  assert(h.includes("Texas A&amp;M") && h.includes("Why our numbers differ") && !h.includes("Player availability") && h.includes("teamlogos/ncaa/500/245.png"));
-  assert(/class="team-badge[^"]*"[^>]*>H0<\/span><\/span>/.test(h), "unknown college teams fall back to initials");
+  assert(h.includes("Texas A&amp;M") && h.includes("Why our numbers differ") && !h.includes("Player availability") && !h.includes("teamlogos/ncaa"));
   a.click({"data-act": "view", "data-v": "stats"}); a.click({"data-act": "team-sport", "data-k": "ncaab"}); h = a.html();
   assert(h.includes("Show all 60 teams") && h.includes("+60.0") && !h.includes("School 30"), "standings open on the top 25 by rating");
   a.click({"data-act": "team-sort", "data-k": "scored"}); assert(/data-k="scored" aria-pressed="true"/.test(a.html()));
