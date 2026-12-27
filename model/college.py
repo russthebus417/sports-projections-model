@@ -57,6 +57,9 @@ def parse_scoreboard(j: dict) -> list[dict]:
             g = {"id": str(e["id"]), "start": datetime.fromisoformat(e["date"].replace("Z", "+00:00")).astimezone(timezone.utc), "status": st.get("name", ""),
                  "neutral": bool(c.get("neutralSite")), "note": next((n.get("headline") for n in c.get("notes") or [] if n.get("headline")), None),
                  "final": bool(st.get("completed")) and "FINAL" in str(st.get("name")), "detail": st.get("shortDetail") or ""}
+            venue = c.get("venue") or {}
+            g["football_venue"] = {"name": venue.get("fullName"), "indoor": venue.get("indoor"), "address": venue.get("address") or {},
+                                   "latitude": venue.get("latitude"), "longitude": venue.get("longitude"), "neutral": g["neutral"]}
             for side in ("away", "home"):
                 t, x = sides[side]["team"], sides[side]; r = (x.get("curatedRank") or {}).get("current")
                 g[side] = {"id": str(t["id"]), "abbr": t.get("abbreviation") or "?", "name": t.get("displayName") or "?", "short": t.get("shortDisplayName") or t.get("location"),
@@ -233,7 +236,7 @@ def build(sport: str, g: dict, lines: list[MarketLine], odds_id, r: ratings.Coll
         history = (history + [{"t": stamp[:16], "spread": by["spread"]["line"], "total": by["total"]["line"]}])[-12:]
     side = lambda x: {k: x[k] for k in ("abbr", "name", "short", "record", "rank", "colors")}
     limits = [x for x in audit["limitations"] if sport == "ncaaf" and g["note"] or x != "no verified player availability report"]      # normal for college, and said in the notes
-    return {"sport": sport, "event_id": g["id"], "odds_id": odds_id, "model_version": VERSION, "total_probability_order": "over_under", "away": side(g["away"]), "home": side(g["home"]), "neutral": g["neutral"], "note": g["note"],
+    return {"sport": sport, "event_id": g["id"], "odds_id": odds_id, "model_version": VERSION, "total_probability_order": "over_under", "football_venue": g.get("football_venue") if sport == "ncaaf" else None, "away": side(g["away"]), "home": side(g["home"]), "neutral": g["neutral"], "note": g["note"],
             "start_time_et": dashboard._fmt_start(g["start"].isoformat()), "start_utc": g["start"].isoformat(), "status": g["status"], "result": None,
             "data_quality_badge": "missing_odds" if not lines else "degraded" if few or limits else "good", "data_quality_reasons": ([f"only a few games to judge {' and '.join(few)} by"] if few else []) + limits,
             "top_tier": "none", "markets": ms, "alerts": [], "suspects": [], "scenarios": [], "context_chips": [], "drivers": drivers(sport, g, r, missing, audit), "injury_report": missing, "availability_adjustment": audit,
