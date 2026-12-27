@@ -128,11 +128,11 @@ function sampleData() {
   };
 }
 
-test("Cache key is bumped to site-ux-2 in index.html and manifest.json", () => {
-  assert.match(indexHtml, /styles\.css\?v=site-ux-2/);
-  assert.match(indexHtml, /app\.js\?v=site-ux-2/);
+test("Cache key is bumped to site-ux-3 in index.html and manifest.json", () => {
+  assert.match(indexHtml, /styles\.css\?v=site-ux-3/);
+  assert.match(indexHtml, /app\.js\?v=site-ux-3/);
   assert.doesNotMatch(indexHtml, /site-ux-1/);
-  assert.match(manifestJson, /site-ux-2/);
+  assert.match(manifestJson, /site-ux-3/);
   assert.doesNotMatch(manifestJson, /site-ux-1/);
 });
 

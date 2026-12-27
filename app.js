@@ -931,7 +931,27 @@
       (open ? '<div class="seg" role="group" aria-label="Your sportsbooks">' + BOOKS.map(function (b) { var on = !!chosen && chosen.indexOf(b) !== -1; return '<button type="button" data-act="book" data-k="' + b + '" class="' + (on ? "active" : "") + '" aria-pressed="' + on + '">' + b + "</button>"; }).join("") + (chosen ? '<button type="button" data-act="book" data-k="">Use all</button>' : "") + '</div><p class="muted small">Tap the ones you use. Plays then show only if one of them has a good enough price.</p>' : "") +
       (away > 0 ? '<p class="muted small">' + away + (away === 1 ? " more play is" : " more plays are") + " only at books you didn't pick.</p>" : "") + "</div>";
   }
+  var _playsCacheKey = "", _playsCache = Object.create(null), _playCountMap = null;
+  function playsCacheKey() {
+    var d = state.data && state.data.meta ? state.data.meta.generated_at_et : "";
+    var p = state.props ? state.props.generated_at : "";
+    var b = Array.isArray(state.books) ? state.books.join(",") : "";
+    var lv = state.live && state.live.at ? state.live.at.odds : 0;
+    var sl = state.data && state.data.slate ? state.data.slate.length : 0;
+    var lp = state.live ? state.live.pulled : 0;
+    return d + "|" + p + "|" + b + "|" + lv + "|" + lp + "|" + state.source + "|" + sl + "|" + Math.floor(Date.now() / 60000);
+  }
+  function playCountFor(g) {
+    var k = playsCacheKey();
+    if (_playsCacheKey !== k || !_playCountMap) {
+      plays("all");
+    }
+    return (_playCountMap && _playCountMap[gameKey(g)]) || 0;
+  }
   function plays(sport) {
+    var ck = playsCacheKey();
+    if (_playsCacheKey !== ck) { _playsCacheKey = ck; _playsCache = Object.create(null); _playCountMap = null; }
+    if (_playsCache[sport]) return _playsCache[sport];
     var out = [], P = state.props, fresh = propsMinutes() <= MAX_PRICE_AGE;   // never show a play on old prices
     games().forEach(function (g) {
       if (started(g) || isFinal(g) || (sport !== "all" && g.sport !== sport)) return;
@@ -970,7 +990,14 @@
         pick: titleCase(x.side) + " " + lineFmt(x.line) + " " + statName(x.stat) + " · Prop price", price: x.price, book: x.book,
         floor: 1.02 / x.p, us: x.p, need: 1 / x.d, why: "Player prop price beats " + x.n + " other books at " + lineFmt(x.line) + ".", n: x.n });
     });
-    return out.sort(function (a, b) { return Date.parse(a.g.start_utc) - Date.parse(b.g.start_utc) || (b.us || 0) * americanToDecimal(b.price) - (a.us || 0) * americanToDecimal(a.price); });
+    out.sort(function (a, b) { return Date.parse(a.g.start_utc) - Date.parse(b.g.start_utc) || (b.us || 0) * americanToDecimal(b.price) - (a.us || 0) * americanToDecimal(a.price); });
+    _playsCache[sport] = out;
+    if (sport === "all") {
+      var cmap = Object.create(null);
+      out.forEach(function (p) { var gk = gameKey(p.g); cmap[gk] = (cmap[gk] || 0) + 1; });
+      _playCountMap = cmap;
+    }
+    return out;
   }
   // Early NBA totals. Must match find_early() in model/price_watch.py: a big gap to the opening total, and a book still offering it.
   var EARLY = { gap: 3.65, better: 1, price: -115 };
@@ -1066,7 +1093,7 @@
   function boardRow(g) {
     if (isUfc(g.sport)) return ufcBoardRow(g);
     if (isSoccer(g.sport)) return soccerBoardRow(g);
-    var id = gameKey(g), open = !!state.open[id], ended = isFinal(g), live = !ended && started(g), n = numbers(g), cells, count = ended || live || COLLEGE[g.sport] ? 0 : plays("all").filter(function (p) { return p.g === g; }).length;
+    var id = gameKey(g), open = !!state.open[id], ended = isFinal(g), live = !ended && started(g), n = numbers(g), cells, count = ended || live || COLLEGE[g.sport] ? 0 : playCountFor(g);
     var time = ended ? "Final" + (/OT|SO/i.test(g.result.end_type || "") ? " " + g.result.end_type : "") : live ? (g.now && g.now.text ? g.now.text.replace(" - ", " ") : "Started") : when(g);
     function pair(a, b, cls) { return '<span class="cell ' + (cls || "") + '"><b>' + a + "</b><b>" + b + "</b></span>"; }
     if (ended) {
@@ -2035,31 +2062,44 @@
       return '<tr><th scope="row"><span class="player-line">' + playerLink(g.sport,r.players[n].team,n, playerPicture(g.sport,r.players[n].team,n) + '<span>' + esc(n) + "</span>", "player-row-link", true) + "</span></th>" + (ours ? "<td>" + (num(p) ? fixed(p, 1) : "—") + "</td>" : "") + "<td>" + lineFmt(line) + "</td><td>" + (num(v) ? v + " " + (v > line ? "Over" : v < line ? "Under" : "Push") : "Didn't play") + "</td></tr>";
     }).join("") + "</tbody></table></section>";
   }
-  async function loadExtra(file, ok) {
+  async function loadExtra(file, ok, bust) {
+    if (!state.automationUrl) return;
     try {
-      var x = await getJSON(state.automationUrl.replace("dashboard.json", file));
+      var x = await getJSON(state.automationUrl.replace("dashboard.json", file), !!bust);
       if (!x || !ok(x)) return;
-      if (state.data) { if (editingField()) state.pendingLiveRender = true; else render(); }
+      scheduleRender();
     } catch (e) {}
   }
-  async function loadProps() {
+  function loadPropResults(bust) {
+    return loadExtra("prop_results.json", function (x) { if (!x.games || typeof x.games !== "object" || (state.propResults && state.propResults.updated_at === x.updated_at)) return false; state.propResults = x; return true; }, bust);
+  }
+  async function loadProps(bust) {
     if (!state.automationUrl) return;
-    loadExtra("prop_results.json", function (x) { if (!x.games || typeof x.games !== "object" || (state.propResults && state.propResults.updated_at === x.updated_at)) return false; state.propResults = x; return true; });
+    var pPropRes = loadPropResults(bust);
     if (state.team) loadTeam(true);
     SPORTS.forEach(function (x) { if (games().some(function (g) { return g.sport === x && !isFinal(g); })) loadTeamFile(x, 18e5); });
-    loadPrices();
-    loadExtra("line_insights.json", function (x) {
+    if (state.view === "game" && state.game) {
+      loadPrices();
+      var gsp = String(state.game).split(":")[0];
+      if (gsp) loadTeamFile(gsp, 18e5);
+    }
+    if (state.view === "player" && state.player && state.player.sport) loadTeamFile(state.player.sport, 18e5);
+    if (state.pulseView === "lines") loadPrices();
+    var pLine = loadExtra("line_insights.json", function (x) {
       if (!x.games || typeof x.games !== "object" || (state.lineInsights && state.lineInsights.updated_at === x.updated_at)) return false;
       state.lineInsights = x; return true;
-    });
-    loadExtra("teams.json", function (x) { if (!x.sports || (state.teams && state.teams.generated_at === x.generated_at)) return false; state.teams = x; learnColors(); return true; });
-    try {
-      var p = await getJSON(state.automationUrl.replace("dashboard.json", "props.json"));
-      if (!p || typeof p.games !== "object" || !p.games || !isFinite(Date.parse(p.generated_at)) || (state.props && p.generated_at === state.props.generated_at)) return;
-      state.props = p;
-      applyLive();
-      if (state.data && (state.view === "slate" || state.view === "props")) { if (editingField()) state.pendingLiveRender = true; else render(); }
-    } catch (e) {}
+    }, bust);
+    var pTeams = loadExtra("teams.json", function (x) { if (!x.sports || (state.teams && state.teams.generated_at === x.generated_at)) return false; state.teams = x; learnColors(); return true; }, bust);
+    var pProps = (async function () {
+      try {
+        var p = await getJSON(state.automationUrl.replace("dashboard.json", "props.json"), !!bust);
+        if (!p || typeof p.games !== "object" || !p.games || !isFinite(Date.parse(p.generated_at)) || (state.props && p.generated_at === state.props.generated_at)) return;
+        state.props = p;
+        applyLive();
+        if (state.data && (state.view === "slate" || state.view === "props" || state.view === "game" || state.view === "player")) scheduleRender();
+      } catch (e) {}
+    })();
+    await Promise.all([pProps, pLine, pTeams, pPropRes]);
   }
 
 
@@ -2090,7 +2130,7 @@
     if (act === "player-stat") { state.playerStat[id] = k; render(); return true; }
     if (act === "team-stat") state.teamStat[id] = k;
     else if (act === "game-filter") { state.sport = t.getAttribute("data-sport"); state.scope = t.getAttribute("data-scope"); if (state.sport === "ncaab") { state.live.pulled = 0; setTimeout(function () { pullLive(true); }, 0); } }
-    else if (act === "open") state.open[id] = !state.open[id];
+    else if (act === "open") { state.open[id] = !state.open[id]; if (state.open[id] && !state.propResults && /^([sg]:)/.test(id)) loadPropResults(false); }
     else if (act === "props-all") state.open["pa:" + id] = !state.open["pa:" + id];
     else if (act === "prop-stat") state.propStat[id] = k;
     else if (act === "game-tab") { state.gameTab[id] = k; if ((state.view === "game" && state.game === id) || state.open[id]) { try { history.replaceState(history.state, "", gameUrlFor(id)); } catch (e) {} } }
@@ -3910,12 +3950,21 @@
     }
   }
 
-  async function getJSON(path) {
+  var DEFAULT_AUTOMATION_URL = "https://raw.githubusercontent.com/russthebus417/sports-projections-model/model-data/dashboard.json";
+  var _renderQueued = false;
+  function scheduleRender() {
+    if (!state.data) return;
+    if (editingField()) { state.pendingLiveRender = true; return; }
+    if (_renderQueued) return;
+    _renderQueued = true;
+    Promise.resolve().then(function () { _renderQueued = false; if (state.data && !editingField()) render(); });
+  }
+  async function getJSON(path, bust) {
     var controller = typeof AbortController !== "undefined" ? new AbortController() : null;
     var timer = controller ? setTimeout(function () { controller.abort(); }, 15000) : null;
     try {
-      var res = await fetch(path + (path.indexOf("?") === -1 ? "?" : "&") + "v=" + Date.now(),
-        { cache: "no-store", signal: controller ? controller.signal : undefined });
+      var url = bust ? path + (path.indexOf("?") === -1 ? "?" : "&") + "v=" + Date.now() : path;
+      var res = await fetch(url, { cache: bust ? "no-store" : "no-cache", signal: controller ? controller.signal : undefined });
       if (!res.ok) throw new Error("HTTP " + res.status);
       return await res.json();
     } finally { if (timer !== null) clearTimeout(timer); }
@@ -3990,14 +4039,16 @@
         if (cfg && typeof cfg.automation_snapshot_url === "string" &&
             /^https:\/\/raw\.githubusercontent\.com\/russthebus417\/sports-projections-model\/model-data\/dashboard\.json$/.test(cfg.automation_snapshot_url)) {
           state.automationUrl = cfg.automation_snapshot_url;
+          // Start props/line_insights/teams in parallel with dashboard.json instead of waiting sequentially
+          if (!manual && !state.props) { loadProps(false); }
           try {
-            changed = acceptSnapshot(await getJSON(state.automationUrl), "automation");
+            changed = acceptSnapshot(await getJSON(state.automationUrl, !!manual), "automation");
             return;
           } catch (e) {
             if (state.source === "automation") state.refreshError = "Automated data unavailable; using last available snapshot";
           }
         }
-        changed = acceptSnapshot(await getJSON("./data/dashboard.json"), "published");
+        changed = acceptSnapshot(await getJSON("./data/dashboard.json", !!manual), "published");
       } catch (e) {
         state.refreshError = String(e && e.message ? e.message : e);
         if (!state.data) state.error = "Could not load projections: " + state.refreshError;
@@ -4012,7 +4063,7 @@
         oldError !== state.refreshError) {
       if (!manual && editingField() && state.data) liveRender(); else render();
     } else renderStatus();
-    if (!manual) { await loadProps(); if (full) await pullLive(true); else if (gamesOn()) await pullLive(false); }
+    if (!manual) { SPORTS.forEach(function (x) { if (games().some(function (g) { return g.sport === x && !isFinal(g); })) loadTeamFile(x, 18e5); }); if (!state.props) await loadProps(false); if (full) await pullLive(true); else if (gamesOn()) await pullLive(false); }
   }
 
   function onClick(ev) {
@@ -4035,7 +4086,7 @@
     else if (act === "soccer-league") { state.soccerLeague = t.getAttribute("data-league") || "all"; render(); }
     else if (act === "soccer-stats-league") { state.soccerStatsLeague = t.getAttribute("data-league") || "all"; render(); }
     else if (act === "scope") { state.scope = t.getAttribute("data-scope"); render(); }
-    else if (act === "pulse-view") { var pv = t.getAttribute("data-k"); state.pulseView = /^(gaps|lines|injuries|story)$/.test(pv || "") ? pv : "games"; render(); }
+    else if (act === "pulse-view") { var pv = t.getAttribute("data-k"); state.pulseView = /^(gaps|lines|injuries|story)$/.test(pv || "") ? pv : "games"; if (state.pulseView === "lines") loadPrices(); render(); }
     else if (act === "slate-filter") { var sf = t.getAttribute("data-k"); state.slateFilter = sf === "plays" || sf === "gaps" ? sf : "all"; render(); }
     else if (act === "slate-sort") { var ss = t.getAttribute("data-k"); state.slateSort = ss === "plays" || ss === "gap" ? ss : "time"; render(); }
     else if (act === "gap-market") { var gm = t.getAttribute("data-k"); state.gapMarket = ["spread", "total", "moneyline"].indexOf(gm) >= 0 ? gm : "all"; render(); }
@@ -5673,15 +5724,37 @@
       html += '<div class="ufc-stat-grid">' + stats.map(function (x) { return '<div class="ufc-stat-box"><span>' + esc(x[0]) + "</span><b>" + esc(x[1]) + "</b></div>"; }).join("") + "</div>";
     }
     html += "</section>";
+    var rawLog = (page && Array.isArray(page.games) ? page.games : []);
+    var formChars = rawLog.length
+      ? rawLog.slice(-5).map(function (r) { return r[3] > r[4] ? "W" : r[3] === r[4] ? "D" : "L"; })
+      : String(c.form || "").replace(/[^WDL]/gi, "").toUpperCase().slice(-5).split("");
+    if (formChars.length) {
+      var l5 = rawLog.slice(-5);
+      var fW = formChars.filter(function (ch) { return ch === "W"; }).length;
+      var fD = formChars.filter(function (ch) { return ch === "D"; }).length;
+      var fL = formChars.filter(function (ch) { return ch === "L"; }).length;
+      var fGf = l5.reduce(function (a, r) { return a + (Number(r[3]) || 0); }, 0);
+      var fGa = l5.reduce(function (a, r) { return a + (Number(r[4]) || 0); }, 0);
+      html += '<section class="card form-card" aria-label="Recent form"><div class="form-line"><span>Recent form</span><span class="form-pills">' +
+        formChars.map(function (ch) { return '<i class="fp ' + (ch === "W" ? "w" : ch === "D" ? "t" : "l") + '">' + ch + "</i>"; }).join("") +
+        '</span></div><p class="muted small">Last ' + formChars.length + ": " + fW + "W–" + fD + "D–" + fL + "L" + (l5.length ? " · " + fGf + " scored · " + fGa + " allowed" : "") + "</p></section>";
+    }
     var nextMatch = games().filter(function (g) { return isSoccer(g.sport) && !isFinal(g) && (g.away.abbr === abbr || g.home.abbr === abbr); })[0];
+    var pubNext = page && page.next && page.next.opp_abbr ? page.next : null;
     if (nextMatch) {
-      var isHome = nextMatch.home.abbr === abbr, opp = isHome ? nextMatch.away : nextMatch.home, p = nextMatch.proj || {};
+      var isHome = nextMatch.home.abbr === abbr, p = nextMatch.proj || {};
       var myWin = isHome ? p.home_win_prob : p.away_win_prob;
       html += '<h2>Next fixture</h2><section class="card"><p><b>' + esc(nextMatch.away.short_name || nextMatch.away.name) + " @ " + esc(nextMatch.home.short_name || nextMatch.home.name) + "</b> · " + sportLogo("soccer", nextMatch) + esc((nextMatch.soccer || {}).league_code || "Soccer") + "</p>" +
         '<p class="muted small">' + esc(when0(nextMatch)) + (num(myWin) ? " · Russdex win chance: " + pct(myWin, 0) + (num(p.draw_prob) ? " (Draw " + pct(p.draw_prob, 0) + ")" : "") : "") + "</p>" +
         '<p><button type="button" class="btn" data-act="note" data-id="' + esc(gameKey(nextMatch)) + '">Open match page</button></p></section>';
+    } else if (pubNext) {
+      var nxWhen = pubNext.time_valid === false ? shortDay(pubNext.date) + " · Time TBD" : formatET(pubNext.date);
+      html += '<h2>Next fixture</h2><section class="card next-fixture-card"><p><b>' + (pubNext.home ? "vs " : "@ ") + esc(pubNext.opp_name || pubNext.opp_abbr) + "</b> · " + soccerLeagueLogo(pubNext.league_code || lgCode) + esc(pubNext.league_code || lgCode) + "</p>" +
+        '<p class="muted small">' + esc(nxWhen) + (pubNext.venue ? " · " + esc(pubNext.venue) : "") + "</p></section>";
+    } else {
+      html += '<h2>Next fixture</h2><section class="card"><p class="muted small">No fixture scheduled.</p></section>';
     }
-    var log = (page && Array.isArray(page.games) ? page.games : []).slice().reverse();
+    var log = rawLog.slice().reverse();
     if (log.length) {
       html += '<h2>Recent matches</h2><section class="card"><div class="table-scroll"><table class="data log"><thead><tr><th>Date</th><th>Opponent</th><th>Score</th><th>Result</th><th>League</th></tr></thead><tbody>' +
         log.map(function (r) {
@@ -5831,12 +5904,37 @@
         html += '<section class="card"><h3>Game by game</h3>' + playerBars(series.slice(-10), season != null ? season : l10, line) +
           '<p class="chart-key">' + (num(season) || !num(line) ? '<span><i class="k-avg"></i>' + (num(season) ? "Season average " + fixed(season, 1) : "Average " + fixed(l10, 1)) + "</span>" : '<span><i class="k-avg"></i>Average ' + fixed(l10, 1) + "</span>") + (line != null ? '<span><i class="k-line"></i>Today\'s line ' + lineFmt(line) + "</span>" : "") + '<span><i class="k-over"></i>Above ' + (line != null ? "the line" : "average") + '</span><span><i class="k-under"></i>Below</span></p>' +
           '<p class="muted small">' + over + " above, " + under + " below " + (line != null ? "today's line of " + lineFmt(line) : "the average") + " in these " + shownSeries.length + " logged games." + (s && tp && s[1].length < tp.gp ? " The log keeps his last " + s[1].length + " games of " + tp.gp + " played." : "") + "</p></section>";
-        var rev = series.slice().reverse();
-        html += '<h2>Game log</h2><section class="card"><div class="table-scroll"><table class="data log"><thead><tr><th>Game</th><th>' + esc(titleCase(word)) + "</th><th>vs average</th>" + (line != null ? "<th>vs line</th>" : "") + "</tr></thead><tbody>" + rev.map(function (x, i) {
-          var base = season != null ? season : l10, dv = num(base) ? Math.round((x - base) * 10) / 10 : null;
-          return "<tr><td>" + (i === 0 ? "Latest" : i + (i === 1 ? " game before" : " games before")) + "</td><td><b>" + x + '</b></td><td class="' + (dv > 0 ? "up" : dv < 0 ? "down" : "") + '">' + (dv == null ? "–" : (dv > 0 ? "+" : dv < 0 ? "−" : "") + fixed(Math.abs(dv), 1)) + "</td>" +
-            (line != null ? '<td class="' + (x > line ? "up" : x < line ? "down" : "") + '">' + (x > line ? "Over" : x < line ? "Under" : "Push") + "</td>" : "") + "</tr>";
-        }).join("") + '</tbody></table></div><p class="muted small">Newest first. The published player log lists game values only, without dates or opponents.</p></section>';
+        var rawVals = s && Array.isArray(s[1]) ? s[1] : null;
+        var rawGames = tp && Array.isArray(tp.games) ? tp.games : null;
+        var hasLogMeta = !!(rawVals && rawGames && rawGames.length === rawVals.length && rawGames.some(function (gm) { return gm && (gm[0] || gm[1]); }));
+        if (hasLogMeta) {
+          var pairs = [];
+          for (var pi = 0; pi < rawVals.length; pi++) {
+            if (num(rawVals[pi])) pairs.push([rawVals[pi], rawGames[pi]]);
+          }
+          pairs.reverse();
+          html += '<h2>Game log</h2><section class="card"><div class="table-scroll"><table class="data log"><thead><tr><th>Date</th><th>Opponent</th><th>Result</th><th>' + esc(titleCase(word)) + "</th><th>vs avg</th>" + (line != null ? "<th>vs line</th>" : "") + "</tr></thead><tbody>" + pairs.map(function (pr) {
+            var x = pr[0], gm = pr[1] || [];
+            var base = season != null ? season : l10, dv = num(base) ? Math.round((x - base) * 10) / 10 : null;
+            var dText = gm[0] ? (/^\d{4}-\d{2}-\d{2}/.test(String(gm[0])) ? shortDay(gm[0]) : String(gm[0])) : "–";
+            var opp = gm[1] ? String(gm[1]) : "";
+            var haPrefix = gm[2] === 1 || gm[2] === 2 ? "vs " : "@ ";
+            var oppCell = opp ? '<td class="opp-cell" data-act="team" data-k="' + esc(sport) + '" data-id="' + esc(opp) + '" role="link" tabindex="0">' + haPrefix + esc(opp) + "</td>" : "<td>–</td>";
+            var pf = gm[4], pa = gm[5];
+            var resCell = num(pf) && num(pa)
+              ? '<td><b class="' + (pf > pa ? "up" : pf < pa ? "down" : "") + '">' + (pf > pa ? "W" : pf < pa ? "L" : "T") + "</b> " + pf + "–" + pa + "</td>"
+              : "<td>–</td>";
+            return "<tr><td>" + esc(dText) + "</td>" + oppCell + resCell + "<td><b>" + x + '</b></td><td class="' + (dv > 0 ? "up" : dv < 0 ? "down" : "") + '">' + (dv == null ? "–" : (dv > 0 ? "+" : dv < 0 ? "−" : "") + fixed(Math.abs(dv), 1)) + "</td>" +
+              (line != null ? '<td class="' + (x > line ? "up" : x < line ? "down" : "") + '">' + (x > line ? "Over" : x < line ? "Under" : "Push") + "</td>" : "") + "</tr>";
+          }).join("") + '</tbody></table></div><p class="muted small">Newest first.</p></section>';
+        } else {
+          var rev = series.slice().reverse();
+          html += '<h2>Game log</h2><section class="card"><div class="table-scroll"><table class="data log"><thead><tr><th>Game</th><th>' + esc(titleCase(word)) + "</th><th>vs average</th>" + (line != null ? "<th>vs line</th>" : "") + "</tr></thead><tbody>" + rev.map(function (x, i) {
+            var base = season != null ? season : l10, dv = num(base) ? Math.round((x - base) * 10) / 10 : null;
+            return "<tr><td>" + (i === 0 ? "Latest" : i + (i === 1 ? " game before" : " games before")) + "</td><td><b>" + x + '</b></td><td class="' + (dv > 0 ? "up" : dv < 0 ? "down" : "") + '">' + (dv == null ? "–" : (dv > 0 ? "+" : dv < 0 ? "−" : "") + fixed(Math.abs(dv), 1)) + "</td>" +
+              (line != null ? '<td class="' + (x > line ? "up" : x < line ? "down" : "") + '">' + (x > line ? "Over" : x < line ? "Under" : "Push") + "</td>" : "") + "</tr>";
+          }).join("") + '</tbody></table></div><p class="muted small">Newest first. The published player log lists game values only, without dates or opponents.</p></section>';
+        }
       } else html += '<section class="card"><p class="muted small">No game-by-game log is published for this stat.</p></section>';
     } else if (!file) {
       html += '<div class="empty">Loading player stats…</div>';
@@ -6315,7 +6413,7 @@
   function gamePlaysCount(g) {
     if (!g || isFinal(g) || started(g) || COLLEGE[g.sport]) return 0;
     var id = gameKey(g);
-    var pCount = plays("all").filter(function (p) { return p.g === g; }).length;
+    var pCount = playCountFor(g);
     var sigCount = allSignals().filter(function (s) { return gameKey(s) === id && verdict(s).level === "pick"; }).length;
     return pCount + sigCount;
   }

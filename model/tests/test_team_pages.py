@@ -67,3 +67,16 @@ class TeamPagesTest(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+    def test_player_games_include_dates_opponents_and_scores(self):
+        t = pd.DataFrame([
+            {"player_id": 1, "name": "Jalen Johnson", "team": "ATL", "when": "2026-12-08", "game_date_iso": "2026-12-08", "pos": "F", "min": 34, "pts": 18, "reb": 9, "ast": 6, "fg3m": 2, "opp": "BOS", "ha": 1, "pf": 112, "pa": 108, "gid": "g1"},
+            {"player_id": 1, "name": "Jalen Johnson", "team": "ATL", "when": "2026-12-10", "game_date_iso": "2026-12-10", "pos": "F", "min": 36, "pts": 24, "reb": 10, "ast": 7, "fg3m": 3, "opp": "MIA", "ha": 0, "pf": 99, "pa": 105, "gid": "g2"},
+            {"player_id": 1, "name": "Jalen Johnson", "team": "ATL", "when": "2026-12-12", "game_date_iso": "2026-12-12", "pos": "F", "min": 35, "pts": 22, "reb": 8, "ast": 5, "fg3m": 1, "opp": "POR", "ha": 0, "pf": 121, "pa": 114, "gid": "g3"},
+        ])
+        out = T.players("nba", t)
+        pl = out["ATL"][0]
+        self.assertEqual(len(pl["games"]), 3)
+        self.assertEqual(pl["games"][0], ["2026-12-08", "BOS", 1, "ATL", 112, 108, "g1"])
+        self.assertEqual(pl["games"][2], ["2026-12-12", "POR", 0, "ATL", 121, 114, "g3"])
