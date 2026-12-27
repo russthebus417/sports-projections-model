@@ -20,7 +20,7 @@ from data.types import Game
 from models.adjustments import mlb_weather_and_park_delta
 from models.mlb_context import research_inputs
 from models.base import GameContext, Projection, ProjectionEngine
-from models.distributions import load_quant_defaults, mlb_game_distribution, shrinkage, total_shift
+from models.distributions import load_quant_defaults, mlb_game_distribution, shrinkage, total_shift, total_slope
 
 LG_RUNS_TEAM = 4.45
 LG_FIP = 4.10
@@ -148,7 +148,7 @@ class MLBEngine(ProjectionEngine):
             notes.update({f"attack_{s}": how.said(f"about {t['rs_g']:.1f} runs a game", how.place(c("rs_g"), me)), f"bullpen_{s}": how.said(f"team allows about {t['ra_g']:.1f} runs a game", how.place(c("ra_g"), me, False)),
                           f"starter_{s}": how.said("starter not named yet, so an average one" if name[i] == "TBD" else f"{name[i]}, {fip[i]:.2f} FIP against an average of {LG_FIP:.2f}"), f"platoon_{s}": how.said("how these hitters do against tonight's throwing hand"), f"tiredpen_{s}": how.said("heavy relief work over the last three days")})
         return {"pieces": margin + [("home", hfa)], "notes": {**notes, "park": how.said(f"this park raises or lowers scoring to {park:.0%} of normal"), "weather": how.said(str(wp.get("note") or "").rstrip("."))},
-                "total": {"start": mlb_game_distribution(L + shift, L + shift)["mean_total"], "pieces": total + [("weather", wp["delta_runs"])]}}
+                "total": {"start": mlb_game_distribution(L + shift, L + shift)["mean_total"], "pieces": [(k, v * total_slope("mlb")) for k, v in total] + [("weather", wp["delta_runs"])]}}
 
     def project_raw(self, game: Game, ctx: GameContext) -> Projection:
         ts = self._load_team_stats()

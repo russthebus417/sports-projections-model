@@ -6,6 +6,7 @@ import how
 from models import nba_lineup as L
 from models.base import Projection
 from models.elo import EloRatingEngine
+from models.distributions import total_slope
 from models.pipeline import canonical_ensemble_blend
 
 W = {k: {"weights": [.3, .7], "mode": "logit", "temperature": 1.0, "s_ref": .06} for k in ("ml", "spread", "total")}
@@ -40,13 +41,13 @@ class HowTest(unittest.TestCase):
         import ufc
         a = {"name": "Al Jab", "record": "12-3-0", "age": 38, "reach_in": 72, "stats": {"strikeLPM": 5.1, "strikeAccuracy": 50, "takedownAvg": 1, "takedownAccuracy": 40, "submissionAvg": .2}}; h = {"name": "Bo Kick", "record": "9-1-0", "age": 27, "reach_in": 75, "stats": {"strikeLPM": 3.2, "strikeAccuracy": 44, "takedownAvg": 3, "takedownAccuracy": 45, "submissionAvg": 1}}
         p = ufc.project_bout(a, h, "lightweight", 3); x = p["how"]; k = dict(x["pieces"]); self.assertEqual(x["kind"], "win"); self.assertAlmostEqual(50 + sum(k.values()), 100 * p["home_win_prob"], 2)
-        self.assertGreater(k["age"], 0); self.assertLess(k["striking"], 0); self.assertGreater(k["takedowns"], 0); self.assertEqual(x["notes"]["reach"]["text"], "Al Jab 72-inch reach, Bo Kick 75-inch reach.")
+        t = x["total"]; self.assertAlmostEqual(t["start"] + sum(v for _, v in t["pieces"]), p["proj_rounds"], 2); self.assertGreater(k["age"], 0); self.assertLess(k["striking"], 0); self.assertGreater(k["takedowns"], 0); self.assertEqual(x["notes"]["reach"]["text"], "Al Jab 72-inch reach, Bo Kick 75-inch reach.")
 
     def test_baseball_breakdown_matches_the_runs(self):
         from models.mlb import MLBEngine, LG_FIP, LG_RUNS_TEAM as R
         h, a = {"rs_g": 5.1, "ra_g": 4.0, "team_id": 1}, {"rs_g": 4.2, "ra_g": 4.9, "team_id": 2}; ts = {"A": h, "B": a}
         x = MLBEngine._how(ts, (h, a), (3.4, 4.8), ("Ace", "TBD"), (1.03, 1.), (0., .2), 1.05, .12, {"note": "wind out 9 mph", "delta_runs": .3}); allow = lambda t, f: .6 * f / LG_FIP * R + .4 * t["ra_g"]
-        mh = (5.1 * 1.03 * allow(a, 4.8) / R + .2) * 1.05; ma = 4.2 * allow(h, 3.4) / R * 1.05; self.assertAlmostEqual(sum(v for _, v in x["pieces"]), mh - ma + .12, 6); self.assertAlmostEqual(sum(v for _, v in x["total"]["pieces"]), mh + ma - 2 * R + .3, 6)
+        mh = (5.1 * 1.03 * allow(a, 4.8) / R + .2) * 1.05; ma = 4.2 * allow(h, 3.4) / R * 1.05; self.assertAlmostEqual(sum(v for _, v in x["pieces"]), mh - ma + .12, 6); self.assertAlmostEqual((sum(v for _, v in x["total"]["pieces"]) - .3) / total_slope("mlb"), mh + ma - 2 * R, 6)
         self.assertGreater(dict(x["pieces"])["starter_home"], 0); self.assertIn("not named yet", x["notes"]["starter_away"]["text"])
 
     def test_hockey_breakdown_matches_the_goals(self):
@@ -54,7 +55,7 @@ class HowTest(unittest.TestCase):
         T = {f"T{i}": {"xgf60": 2.4 + i / 20, "xga60": 2.9 - i / 25, "pp_xgf60": 7 + i / 9, "pk_xga60": 7.5 - i / 9, "finishing": (i - 5) / 50, "real_pp": True, "real_pk": True} for i in range(10)}; tr = {"teams": T, "lg_xgf60": 2.6, "lg_pp": 7.4, "lg_pk": 7.4}
         x = NHLEngine._how(tr, "T8", "T1", {"name": "Gus Pads", "gsax60": .3, "status": "confirmed"}, {"name": "league_avg", "gsax60": 0., "status": "unconfirmed"}, True, False, .12); h, a = T["T8"], T["T1"]
         mu = lambda o, d: (2.6 + o["xgf60"] - 2.6 + d["xga60"] - 2.6) * .86 + (7.4 + o["pp_xgf60"] - 7.4 + d["pk_xga60"] - 7.4) * .11 + o["finishing"]
-        self.assertAlmostEqual(sum(v for _, v in x["pieces"]), mu(h, a) - mu(a, h) + .85 * .3 + .12 - .12, 6); self.assertAlmostEqual(sum(v for _, v in x["total"]["pieces"]), mu(h, a) + mu(a, h) - .255 - 2 * (2.6 * .86 + 7.4 * .11), 6)
+        self.assertAlmostEqual(sum(v for _, v in x["pieces"]), mu(h, a) - mu(a, h) + .85 * .3 + .12 - .12, 6); self.assertAlmostEqual(sum(v for _, v in x["total"]["pieces"]), mu(h, a) + mu(a, h) - .255 - 2 * (2.6 * .86 + 7.4 * .11), 6) if total_slope("nhl") == 1 else self.assertAlmostEqual(sum(v for _, v in x["total"]["pieces"]) / total_slope("nhl"), mu(h, a) + mu(a, h) - .255 - 2 * (2.6 * .86 + 7.4 * .11), 6)
         self.assertEqual(x["notes"]["goalie_home"]["text"], "Gus Pads, 0.30 goals a game better than average."); self.assertRegex(x["notes"]["attack_home"]["text"], r"#2 of 10\.$")
 
     def test_the_simulation_can_shift_the_margin(self):

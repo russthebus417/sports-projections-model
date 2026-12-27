@@ -24,7 +24,7 @@ from models.ice_diamond_context import confirmed_goalie, special_teams
 from models.player_factor_context import hockey_skater_rows, hockey_skater_losses, cap
 from models.nhl_form import recent_form, recent_score_deltas
 from models.base import GameContext, Projection, ProjectionEngine
-from models.distributions import load_quant_defaults, nhl_game_distribution, shrinkage, total_shift
+from models.distributions import load_quant_defaults, nhl_game_distribution, shrinkage, total_shift, total_slope
 
 
 class NHLEngine(ProjectionEngine):
@@ -192,7 +192,7 @@ class NHLEngine(ProjectionEngine):
                           f"powerplay_{s}": how.said("power play chances", how.place(c("pp_xgf60", "real_pp"), t)), f"penaltykill_{s}": how.said("chances allowed short-handed", how.place(c("pk_xga60", "real_pk"), t, False)),
                           f"finishing_{s}": how.said("goals scored against what their chances were worth", how.place(c("finishing"), t)), f"goalie_{s}": how.said(goalie), f"tired_{s}": how.said("played last night")})
         level = 0.5 * (2 * lg * .86 + 2 * pp * .11); shift = total_shift("nhl", nhl_game_distribution(level, level)["mean_total"])
-        return {"pieces": margin, "notes": notes, "total": {"start": nhl_game_distribution(level + shift, level + shift)["mean_total"], "pieces": total}}
+        return {"pieces": margin, "notes": notes, "total": {"start": nhl_game_distribution(level + shift, level + shift)["mean_total"], "pieces": [(k, v * total_slope("nhl")) for k, v in total]}}
 
     def _select_goalie(self, team_mp: str, inj_list: list[dict], is_b2b: bool,
                        df_info: dict | None = None) -> dict:
