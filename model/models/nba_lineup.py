@@ -116,7 +116,12 @@ def team_view(h: TeamHistory, rating: dict[int, float], miss: dict[int, float]) 
     return {"season": net.mean() * n / (n + 12.5), "recent": (net * w).sum() / w.sum(), "usual": usual, "lineup": lineup, "minutes": mins, "effect": effect}
 
 
-def margin(home: dict, away: dict, home_rest: dict, away_rest: dict, neutral: bool = False) -> float:
+def altitude_bonus(home_abbr: str, neutral: bool = False) -> float:
+    """The established venue adjustment, once only; never for neutral games."""
+    return 0.0 if neutral else {"DEN": 0.8, "UTA": 0.5}.get(home_abbr, 0.0)
+
+
+def margin(home: dict, away: dict, home_rest: dict, away_rest: dict, neutral: bool = False, home_abbr: str = "") -> float:
     flag = lambda r: (float(r["b2b"]), float(r["three_in_4"] and not r["b2b"]), float(min(r["rest_days"], 3)))
     x = [a - b for a, b in zip(flag(home_rest), flag(away_rest))] + [home[k] - away[k] for k in ("season", "recent", "usual", "lineup")]
-    return float((0.0 if neutral else COEF[0]) + sum(c * v for c, v in zip(COEF[1:], x)))
+    return float((0.0 if neutral else COEF[0]) + altitude_bonus(home_abbr, neutral) + sum(c * v for c, v in zip(COEF[1:], x)))

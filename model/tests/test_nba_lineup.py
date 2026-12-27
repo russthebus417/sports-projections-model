@@ -1,5 +1,6 @@
 """Offline tests for the NBA lineup model."""
 import unittest
+import sqlite3
 from datetime import datetime, timedelta, timezone
 from unittest import mock
 
@@ -62,6 +63,26 @@ class LineupTests(unittest.TestCase):
         v, rest, tired = self.view(), dict(b2b=False, three_in_4=False, rest_days=2), dict(b2b=True, three_in_4=False, rest_days=0)
         self.assertAlmostEqual(L.margin(v, v, rest, rest), 2.08, places=2); self.assertEqual(L.margin(v, v, rest, rest, True), 0)
         self.assertLess(L.margin(v, v, tired, rest), L.margin(v, v, rest, rest))
+
+    def test_altitude_version_preserves_old_registry(self):
+        from storage import db
+        con=sqlite3.connect(":memory:")
+        con.execute("CREATE TABLE schema_migrations (version INTEGER PRIMARY KEY, applied_at TEXT, description TEXT)")
+        db.migrate_schema_v3(con)
+        con.execute("INSERT INTO model_registry (sport,model_version,role,registered_at) VALUES ('nba','nba_netrtg_v2+elo_v22','champion','2026-12-01')")
+        db.migrate_schema_v3(con)
+        roles=dict(con.execute("SELECT model_version,role FROM model_registry WHERE sport='nba'").fetchall())
+        self.assertEqual(roles["nba_netrtg_v2+elo_v22"],"retired")
+        self.assertEqual(roles["nba_netrtg_v2_altitude+elo_v22"],"champion")
+
+    def test_altitude_applied_once(self):
+        v = self.view()
+        rest = dict(b2b=False, three_in_4=False, rest_days=2)
+        b = L.margin(v, v, rest, rest)
+        self.assertAlmostEqual(L.margin(v, v, rest, rest, home_abbr="DEN") - b, .8)
+        self.assertAlmostEqual(L.margin(v, v, rest, rest, home_abbr="UTA") - b, .5)
+        self.assertEqual(L.margin(v, v, rest, rest, True, home_abbr="DEN"), 0)
+        self.assertEqual(L.margin(v, v, rest, rest, home_abbr="LAL"), b)
 
     def project(self, inj, data=None):
         e = nba.NBAEngine(season="2026-27"); e._recent_games = {}
