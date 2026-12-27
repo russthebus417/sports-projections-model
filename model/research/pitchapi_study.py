@@ -8,6 +8,7 @@ from pathlib import Path
 import numpy as np, pandas as pd, requests
 from research.asa_mls import replay
 from research.extended_sports_audit import probability_metrics
+from soccer_xg import plain, same_club, team_xg
 from research.pitchapi_probe import BASE, TARGETS, array, k as name, pick_league
 
 KEYS = ["baseline", "goals", "xg", "tandem"]
@@ -39,22 +40,6 @@ def seasons(league, today):
     return found[-2:] or [f"{y - 1}/{y}", f"{y}/{y + 1}"]
 
 
-def team_xg(match, payload):
-    """[home xG, away xG, extra time?] or None if any shot is missing its value. Own goals aren't chances."""
-    ids = [(match.get(s) or {}).get("id") for s in ("home_team", "away_team")]; total = dict.fromkeys(ids, 0.); seen, late, shots, blank = set(), False, 0, 0
-    if None in ids or ids[0] == ids[1]: return None
-    for i, p in enumerate(payload.get("periods") or []):
-        for s in p.get("shots") or []:
-            if s.get("id") in seen: continue
-            seen.add(s.get("id")); late |= i >= 2 or (s.get("minute") or 0) > 90 and not s.get("minute_added")
-            if s.get("is_own_goal"): continue
-            v = s.get("expected_goals"); shots += 1
-            if s.get("team_id") not in total: return None
-            if isinstance(v, bool) or not isinstance(v, (int, float)) or not math.isfinite(v) or not 0 <= v <= 1: blank += 1; continue
-            total[s["team_id"]] += v
-    return [round(total[ids[0]], 3), round(total[ids[1]], 3), late] if shots >= 5 and blank / shots <= .1 else None
-
-
 def frame(matches, xg, through):
     rows = []
     for m in matches:
@@ -73,13 +58,13 @@ def compare(rows, base, other, n=2000):
 
 
 def study(client, through, store):
-    out, every, frames = {}, [], {}
+    out, every, frames, ids = {}, [], {}, {}
     cats = array(client.get("/leagues"), "leagues"); print("Leagues:", [(c.get("name"), c.get("country_code")) for c in cats])
     for code in TARGETS:
         try:
             lg = pick_league(cats, code)
             if lg is None: out[code] = {"status": "league not found", "similar": [(c.get("name"), c.get("country_code")) for c in cats if name(c.get("name")) in TARGETS[code][0]]}; print(code, out[code]); continue
-            ms = []
+            ids[code] = lg["id"]; ms = []
             for s in seasons(lg, through):
                 try: ms += [{**m, "_season": s} for m in array(client.get(f"/leagues/{lg['id']}/matches", {"season": s, "status": "played"}), "matches")]
                 except RuntimeError as e: print(code, s, str(e))
@@ -102,7 +87,25 @@ def study(client, through, store):
         except Exception as e: out[code] = {"status": "error", "kind": type(e).__name__}      # one league must not stop the others
         print(code, json.dumps(out[code]), flush=True)
     return {"source": "PitchAPI (https://pitchapi.dev)", "scope": "Each match forecast from earlier days only. Squared error, lower is better. No sportsbook comparison yet.", "through": str(through), "calls": client.calls, "leagues": out,
-            "all": probability_metrics(every, KEYS), "xg_vs_live": compare(every, "baseline", "xg"), "mix_vs_live": compare(every, "baseline", "tandem"), "xg_vs_goals": compare(every, "goals", "xg"), "_frames": frames}
+            "all": probability_metrics(every, KEYS), "xg_vs_live": compare(every, "baseline", "xg"), "mix_vs_live": compare(every, "baseline", "tandem"), "xg_vs_goals": compare(every, "goals", "xg"), "_frames": frames, "_ids": ids}
+
+
+def seed(frames, ids):
+    """Prints models/soccer_xg_seed.json (compressed) and which ESPN club each name was matched to, for checking by eye."""
+    import base64, gzip, soccer
+    lg, clubs, table = {}, {}, soccer.fetch_all_standings(); slug = {x["code"]: x["slug"] for x in soccer.LEAGUES}
+    for code, d in frames.items():
+        if code == "UCL": continue
+        names = {}; num = lambda v: None if pd.isna(v) else round(float(v), 2)
+        for r in d.itertuples(): names[r.home_team_id], names[r.away_team_id] = r.home_name, r.away_name
+        lg[code] = {"id": ids[code], "names": names, "matches": {r.game_id: [str(r.day), r.home_team_id, r.away_team_id, r.home_score, r.away_score, num(r.home_team_xgoals), num(r.away_team_xgoals)] for r in d.itertuples()}}
+        now = d[d.season_name == d.season_name.max()]; playing = set(now.home_team_id) | set(now.away_team_id); pairs = []
+        for i, c in (table.get(slug[code]) or {}).items():
+            m = same_club([c.get("name"), c.get("short_name")], {k: v for k, v in names.items() if k in playing}); pairs.append((c.get("name"), names.get(m)))
+            if m: clubs[str(c.get("team_id") or i)] = m
+        print("CLUBS", code, "unmatched", [x for x, y in pairs if not y], "left over", [names[k] for k in playing if k not in clubs.values()], "| differing names", [p for p in pairs if p[1] and plain(p[0]) != plain(p[1])])
+    s = base64.b64encode(gzip.compress(json.dumps({"source": "PitchAPI (https://pitchapi.dev)", "leagues": lg, "clubs": clubs}, separators=(",", ":")).encode(), 9)).decode()
+    for i in range(0, len(s), 4000): print("SEED", f"{i // 4000:04d}", s[i:i + 4000])
 
 
 def main():
@@ -111,7 +114,7 @@ def main():
     else:
         store = json.loads(STORE.read_text()) if STORE.exists() else {}
         try:
-            r = study(Client(key), date.today(), store); frames = r.pop("_frames")
+            r = study(Client(key), date.today(), store); frames = r.pop("_frames"); seed(frames, r.pop("_ids"))
             from research import soccer_ratings
             r["ratings"] = soccer_ratings.run(frames)
         finally: STORE.parent.mkdir(parents=True, exist_ok=True); STORE.write_text(json.dumps(store))

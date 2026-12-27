@@ -5,20 +5,12 @@ import difflib, io, itertools, json
 import numpy as np, pandas as pd, requests
 from research.extended_sports_audit import probability_metrics
 from research.asa_mls import replay
-from soccer import LEAGUES, score_matrix
+from soccer import score_matrix
+from soccer_xg import fit
 
 GRID = [dict(half=h, mix=m, ridge=r) for h, m, r in itertools.product((90, 180, 365), (0., .5, .7, .85, 1.), (4., 8., 16.))]
 CSV = {"EPL": "E0", "La Liga": "SP1", "Serie A": "I1", "Bundesliga": "D1", "Ligue 1": "F1"}
 MIN_GAMES = 5
-
-
-def fit(h, a, yh, ya, w, n, ridge, prior_home=.2):
-    """Poisson fit of log goals = level + home edge + attack - defence. Returns a function giving expected goals."""
-    x = np.zeros(2 * n + 2); x[-2] = np.log(max(.5, np.average((yh + ya) / 2, weights=w))) - prior_home / 2; x[-1] = prior_home; x0 = x.copy(); m = len(h); i = np.arange(m)
-    X = np.zeros((2 * m, 2 * n + 2)); X[i, h] = 1; X[i, n + a] = -1; X[i, -1] = 1; X[m + i, a] = 1; X[m + i, n + h] = -1; X[:, -2] = 1; y, W = np.r_[yh, ya], np.r_[w, w]; pen = np.full(2 * n + 2, ridge); pen[-2] = .01; pen[-1] = 10.
-    for _ in range(6):
-        mu = np.exp(np.clip(X @ x, -3, 2)); x = x + np.linalg.solve((X * (W * mu)[:, None]).T @ X + np.diag(pen), X.T @ (W * (y - mu)) - pen * (x - x0))
-    return lambda p, q: (np.exp(x[-2] + x[-1] + x[p] - x[n + q]), np.exp(x[-2] + x[q] - x[n + p]))
 
 
 def walk(d, half, mix, ridge):
