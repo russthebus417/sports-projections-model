@@ -285,6 +285,9 @@ class NHLEngine(ProjectionEngine):
                     research["recent_form"]={"home":hf,"away":af,**distribution_effect(*changes)}
             except Exception:
                 pass
+        tired = (-.12 if h_b2b else 0) + (.25 if a_b2b else 0)
+        how_goals = {"pieces": [("shots", h_5v5 - a_5v5), ("special", h_st - a_st), ("finishing", hr["finishing"] - ar["finishing"]), ("goalie", .85 * (hg["gsax60"] - ag["gsax60"])), ("home", hfa), ("rest", tired)],
+                     "notes": {"goalie": {"home": [hg["name"]], "away": [ag["name"]]}, "rest": {"home": ["back-to-back"] if h_b2b else [], "away": ["back-to-back"] if a_b2b else []}}}
         notes = [
             f"G: {game.home.abbr} {hg['name']} ({hg['status']}, GSAx60={hg['gsax60']:+.2f})",
             f"G: {game.away.abbr} {ag['name']} ({ag['status']}, GSAx60={ag['gsax60']:+.2f})",
@@ -310,6 +313,7 @@ class NHLEngine(ProjectionEngine):
                     game.away.abbr: {"xgf60": round(ar["xgf60"], 2), "xga60": round(ar["xga60"], 2)},
                 },
                 "nhl_research": research,
+                "how": how_goals,
                 "goalies": {game.home.abbr: hg, game.away.abbr: ag},
                 "b2b": {game.home.abbr: h_b2b, game.away.abbr: a_b2b},
                 "hfa": hfa,

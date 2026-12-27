@@ -113,6 +113,7 @@ jobs:
           python -m tests.test_soccer
           python -m tests.test_pregame
           python -m tests.test_clv_gate
+          python -m tests.test_how
           python -m tests.test_line_insights
       - name: Test mixed-sport UI probability and filter regressions
         run: |

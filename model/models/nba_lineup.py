@@ -121,6 +121,15 @@ def altitude_bonus(home_abbr: str, neutral: bool = False) -> float:
     return 0.0 if neutral else {"DEN": 0.8, "UTA": 0.5}.get(home_abbr, 0.0)
 
 
+def pieces(home: dict, away: dict, home_rest: dict, away_rest: dict, neutral: bool, home_abbr: str, healthy: tuple[float, float]) -> list[tuple[str, float]]:
+    """margin(), split up. healthy: both lineups' strength if nobody on the injury report sat."""
+    d = lambda k: home[k] - away[k]
+    flag = lambda r: (float(r["b2b"]), float(r["three_in_4"] and not r["b2b"]), float(min(r["rest_days"], 3)))
+    well = healthy[0] - healthy[1]
+    return [("home", (0.0 if neutral else COEF[0]) + altitude_bonus(home_abbr, neutral)), ("rest", sum(c * (a - b) for c, a, b in zip(COEF[1:4], flag(home_rest), flag(away_rest)))),
+            ("team", COEF[4] * d("season") + COEF[5] * d("recent")), ("talent", COEF[6] * d("usual") + COEF[7] * well), ("missing", COEF[7] * (d("lineup") - well))]
+
+
 def margin(home: dict, away: dict, home_rest: dict, away_rest: dict, neutral: bool = False, home_abbr: str = "") -> float:
     flag = lambda r: (float(r["b2b"]), float(r["three_in_4"] and not r["b2b"]), float(min(r["rest_days"], 3)))
     x = [a - b for a, b in zip(flag(home_rest), flag(away_rest))] + [home[k] - away[k] for k in ("season", "recent", "usual", "lineup")]

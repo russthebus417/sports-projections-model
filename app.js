@@ -803,6 +803,40 @@
       (rows.length?'<details><summary>Player impacts</summary><ul>'+rows.map(function(x){return '<li><b>'+playerLink(g.sport,x.team,x.player,esc(x.player),"inline-player")+'</b> · '+esc(x.team)+(x.status==="estimated"?' — team scoring −'+fixed(x.offense_loss,1)+', opponent scoring +'+fixed(x.defense_loss,1):' — no extra adjustment')+'<p class="muted small">'+esc(x.reason)+'</p></li>';}).join("")+'</ul></details>':'')+
       '<p class="muted small">'+(r.tested?"How much each kind of player matters comes from 2019-24 games, and it held up in 2025 and 2026. Those tests knew exactly who played, so expect less from news reports.":"These sizes are cautious guesses we haven't tested yet.")+(r.limitations&&r.limitations.length?" Missing: "+esc(r.limitations.join("; "))+".":"")+'</p></section>';
   }
+  // The pieces of our line (model/how.py), in points for the home team. They add up to it exactly.
+  var HOW = {
+    team: ["Results this season", "Who they beat, who they lost to and by how much. Recent games count more."], talent: ["Players", "How good each regular rotation is, beyond what the results show."],
+    missing: ["Injuries", "Players listed out or questionable."], qb: ["Quarterbacks", "How each has played, runs included. New starters count for more."], shots: ["Shot quality", "Scoring chances made and allowed at even strength."],
+    special: ["Special teams", "Power play and penalty kill."], finishing: ["Finishing", "Scoring more or less than their chances say they should."], goalie: ["Goalies", "Goals saved above expected."],
+    home: ["Home field", "Playing at home."], rest: ["Rest", "Days off and back-to-backs."], other: ["Everything else", "Rounding, and the chance of overtime or a clipped score."]
+  };
+  function howName(g, k) { return k !== "home" ? HOW[k][0] : /^(nba|ncaab)$/.test(g.sport) ? "Home court" : g.sport === "nhl" ? "Home ice" : HOW[k][0]; }
+  function howParts(g) {
+    var x = g.how, n = numbers(g); if (!x || !Array.isArray(x.pieces) || !num(n.margin) || Math.abs(x.margin_home - n.margin) > 0.011) return [];     // never explain a number we aren't showing
+    var small = g.sport === "nhl" ? 0.03 : 0.1;
+    return x.pieces.filter(function (p) { return Array.isArray(p) && HOW[p[0]] && num(p[1]); }).map(function (p) { return { k: p[0], v: p[1], team: p[1] >= 0 ? g.home : g.away, small: Math.abs(p[1]) < small }; });
+  }
+  function howNote(g, k) {
+    var x = ((g.how || {}).notes || {})[k] || {}, h = (x.home || []).join(", "), a = (x.away || []).join(", ");
+    if (k === "qb" || k === "goalie") return h && a ? a + " against " + h + "." : "";
+    if (k === "missing" || k === "rest") return [[g.away, a], [g.home, h]].filter(function (y) { return y[1]; }).map(function (y) { return y[0].abbr + ": " + y[1] + "."; }).join(" ");
+    if (k === "team" && g.away.record && g.home.record) return g.away.abbr + " are " + g.away.record + ", " + g.home.abbr + " are " + g.home.record + ".";
+    return "";
+  }
+  function howBlock(g) {
+    var parts = howParts(g), n = numbers(g), d = g.sport === "nhl" ? 2 : 1, unit = g.sport === "nhl" ? "goals" : "points"; if (!parts.length) return "";
+    var shown = parts.filter(function (p) { return !p.small; }), top = Math.max.apply(null, shown.map(function (p) { return Math.abs(p.v); }).concat(0.01));
+    var rest = parts.filter(function (p) { return p.small; }).reduce(function (s, p) { return s + p.v; }, 0), sign = function (v) { return (v >= 0 ? g.home : g.away).abbr + " +" + fixed(Math.abs(v), d); };
+    var row = function (name, note, v, cls) { return '<li class="how-row ' + (cls || "") + '"><span><b>' + esc(name) + "</b>" + (note ? "<small>" + esc(note) + "</small>" : "") + "</span><strong>" + esc(sign(v)) + '</strong><i class="how-bar ' + (v >= 0 ? "to-home" : "to-away") + '" aria-hidden="true"><em style="width:' + (Math.abs(v) / top * 50).toFixed(1) + '%"></em></i></li>'; };
+    return '<div class="how"><p class="how-intro">Each piece pushes our line toward one team. Together they make our number.</p><div class="how-ends" aria-hidden="true"><span>' + esc(g.away.abbr) + "</span><span>" + esc(g.home.abbr) + "</span></div><ul>" +
+      shown.map(function (p) { return row(howName(g, p.k), howNote(g, p.k) || HOW[p.k][1], p.v); }).join("") + (Math.abs(rest) >= (d === 2 ? 0.005 : 0.05) ? row("Small pieces", "Everything too small to list.", rest) : "") +
+      '</ul><p class="how-total"><span>Our number</span><b>' + (Math.abs(n.margin) < (d === 2 ? 0.005 : 0.05) ? "Even" : esc((n.margin > 0 ? g.home : g.away).abbr) + " by " + fixed(Math.abs(n.margin), d) + (d === 2 ? " " + unit : "")) + "</b></p>" + (num(n.line) && g.sport !== "nhl" ? '<p class="how-books muted"><span>Sportsbooks</span><span>' + esc(favLine(g, n.line)) + "</span></p>" : "") + "</div>";
+  }
+  // The two biggest pieces, for the closed card.
+  function howShort(g) {
+    var p = howParts(g).filter(function (x) { return !x.small && x.k !== "other"; }).slice(0, 2), d = g.sport === "nhl" ? 2 : 1; if (!p.length) return "";
+    return "Biggest " + (p.length > 1 ? "reasons" : "reason") + " for our number: " + p.map(function (x) { return howName(g, x.k).toLowerCase() + " (" + x.team.abbr + " +" + fixed(Math.abs(x.v), d) + ")"; }).join(" and ") + ".";
+  }
   function projectionExplanation(g) {
     var n=numbers(g), p=g.proj||{}, unit=g.sport==="nhl"?"goals":g.sport==="mlb"?"runs":"points";
     if(!num(n.margin)&&!num(n.total)&&!num(n.win)) return "";
@@ -821,10 +855,11 @@
     }
     var drivers=(g.drivers||[]).filter(function(d){return typeof d==="string"&&d.trim();}).slice(0,8);
     var q=g.data_quality_badge;
-    return '<section class="analysis-card explanation"><div class="analysis-heading"><h3>Why our numbers differ</h3><span class="muted small">Russdex vs. market</span></div>'+
+    var how = safely("Breakdown", function () { return howBlock(g); });
+    return '<section class="analysis-card explanation"><div class="analysis-heading"><h3>'+(how?"How we got our number":"Why our numbers differ")+'</h3><span class="muted small">'+(how?"":"Russdex vs. market")+'</span></div>'+how+
 
-      (rows.length?'<div class="explain-comparison"><div class="explain-cols"><span>Market</span><span>Russdex</span></div>'+rows.map(function(r){return '<div class="explain-row"><b>'+esc(r[0])+'</b><div class="explain-values"><span>'+esc(r[1])+'</span><strong>'+esc(r[2])+'</strong></div><small>'+esc(r[3])+'</small></div>';}).join("")+'</div>':'<p class="muted small">Market comparison unavailable.</p>')+
-      (drivers.length?'<div class="driver-preview"><b>Russdex notes</b><ul>'+drivers.slice(0,2).map(function(d){return '<li>'+esc(brandText(d))+'</li>';}).join('')+'</ul></div><details class="explain-drivers"' + (state.open["m:drivers:"+gameKey(g)]?" open":"") + '><summary data-act="more" data-id="drivers:'+esc(gameKey(g))+'">All inputs noted by Russdex ('+drivers.length+')</summary><ul>'+drivers.map(function(d){return '<li>'+esc(brandText(d))+'</li>';}).join("")+'</ul></details>':'<p class="muted small">This snapshot does not include individual factor contributions.</p>')+
+      (how?"":rows.length?'<div class="explain-comparison"><div class="explain-cols"><span>Market</span><span>Russdex</span></div>'+rows.map(function(r){return '<div class="explain-row"><b>'+esc(r[0])+'</b><div class="explain-values"><span>'+esc(r[1])+'</span><strong>'+esc(r[2])+'</strong></div><small>'+esc(r[3])+'</small></div>';}).join("")+'</div>':'<p class="muted small">Market comparison unavailable.</p>')+
+      (drivers.length?(how?'':'<div class="driver-preview"><b>Russdex notes</b><ul>'+drivers.slice(0,2).map(function(d){return '<li>'+esc(brandText(d))+'</li>';}).join('')+'</ul></div>')+'<details class="explain-drivers"' + (state.open["m:drivers:"+gameKey(g)]?" open":"") + '><summary data-act="more" data-id="drivers:'+esc(gameKey(g))+'">All inputs noted by Russdex ('+drivers.length+')</summary><ul>'+drivers.map(function(d){return '<li>'+esc(brandText(d))+'</li>';}).join("")+'</ul></details>':'<p class="muted small">This snapshot does not include individual factor contributions.</p>')+
       (q&&q!=="good"?'<p class="warn-text small">Incomplete inputs: '+esc(dqText(g)||"the forecast is less reliable.")+'</p>':'')+
       collegeAvailabilityBlock(g) + calibratedForecastBlock(g) + '<p class="muted small">Differences are forecast comparisons, not proven edges. The background facts below are separate from Russdex adjustments.</p></section>';
   }
@@ -4018,7 +4053,9 @@
       if (gs.length) bits.push("Goalies: " + gs.join("; ") + ".");
       else if (drivers.length && /^(OUT|Q|[A-Z]{2,4} )/.test(drivers[0])) bits.push("Injury notes: " + drivers.slice(0, 2).join("; ") + ".");
     }
-    return newStarters(g).map(function (x) { return x.text; }).concat(bits).slice(0, 3).join(" ");
+    var lead = newStarters(g).map(function (x) { return x.text; }), short = howShort(g);
+    if (short) bits.splice(behindNews(g) ? 2 : 1, 0, short);
+    return lead.concat(bits).slice(0, 3).join(" ");
   }
 
   function tugBar(g, compact) {

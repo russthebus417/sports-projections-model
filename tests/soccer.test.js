@@ -15,7 +15,7 @@ function loadApp() {
   vm.runInNewContext(
     src.replace(
       /\}\)\(\)\;\s*$/,
-      "globalThis.test={state,SPORTS,sportStyle,unitOf,matchupName,renderSlate,board,analyzer,renderStats,renderSoccerClub,rcData,gradeGame,behindNews,asideRecord,ledger,playLog,strengthRecord,newStarters,narrative,laterCard,slateUpcoming,soccerLeagueStrip};})();"
+      "globalThis.test={state,SPORTS,sportStyle,unitOf,matchupName,renderSlate,board,analyzer,renderStats,renderSoccerClub,rcData,gradeGame,behindNews,howBlock,howShort,asideRecord,ledger,playLog,strengthRecord,newStarters,narrative,laterCard,slateUpcoming,soccerLeagueStrip};})();"
     ),
     sandbox
   );
@@ -255,4 +255,13 @@ test("records that aren't plays are shown with the reason, and count in the full
   assert.match(flat, /top picks at game time\|.*?\|15-15\|\+1\.2%/); assert.match(flat, /NBA points\|Paused for losing to the closing price\|2-8\|-60\.0%/);
   assert.match(flat, /Soccer better prices\|Never tested, so not shown as plays, 2 waiting\|1-3\|-40\.0%/); assert.match(flat, /Plays plus everything tracked\|13-16\|/);
   const log = t.ledger("all"); assert.equal(log.length, 1); assert.match(t.playLog(log), /Not a play, untested/); assert.doesNotMatch(t.strengthRecord("all", log), /0-1/);
+});
+
+test("the breakdown adds up to our line, and never explains a different one", () => {
+  const { t } = loadApp(), g = { sport: "nfl", home: { abbr: "ATL", record: "5-9" }, away: { abbr: "TB", record: "7-7" }, proj: { margin_home: -2.91 }, markets: [{ market: "spread", consensus: { line: 3.5 } }],
+    how: { margin_home: -2.91, pieces: [["qb", -3.5], ["home", 1.9], ["team", -1.27], ["missing", 0.04], ["other", -0.08]], notes: { qb: { home: ["Daniel Jones"], away: ["Baker <b>Mayfield"] } } } };
+  const flat = t.howBlock(g).replace(/<[^>]+>/g, "|").replace(/\|+/g, "|");
+  assert.match(flat, /Quarterbacks\|Baker &lt;b&gt;Mayfield against Daniel Jones\.\|TB \+3\.5\|Home field\|Playing at home\.\|ATL \+1\.9\|Results this season\|TB are 7-7, ATL are 5-9\.\|TB \+1\.3\|/);
+  assert.match(flat, /Our number\|TB by 2\.9\|Sportsbooks\|TB −3\.5/); assert.equal(t.howShort(g), "Biggest reasons for our number: quarterbacks (TB +3.5) and home field (ATL +1.9).");
+  g.proj.margin_home = -1; assert.equal(t.howBlock(g), "");
 });

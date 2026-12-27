@@ -1307,3 +1307,8 @@ p > .league-logo, p > .league-soccer { margin-right: 5px; }
 .aside td:first-child { white-space: normal; } .aside td small { display: block; font-weight: 450; color: var(--muted); }
 .aside-tag { display: inline-block; margin: 2px 0; padding: 1px 8px; border: 1px solid var(--line2); border-radius: 99px; font-size: .74rem; font-style: normal; color: var(--muted); }
 .record td:first-child { white-space: normal; }
+.how-intro { margin: 4px 0 10px; color: var(--muted); font-size: .92rem; } .how ul { list-style: none; margin: 0; padding: 0; } .how-ends { display: flex; justify-content: space-between; font-size: .8rem; font-weight: 650; color: var(--muted); }
+.how-row { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 2px 12px; padding: 11px 0; border-top: 1px solid var(--line); } .how-row small { display: block; margin-top: 1px; color: var(--muted); line-height: 1.35; } .how-row strong { font-variant-numeric: tabular-nums; white-space: nowrap; }
+.how-bar { grid-column: 1 / -1; position: relative; height: 5px; margin-top: 6px; border-radius: 9px; background: var(--line); } .how-bar::after { content: ""; position: absolute; left: 50%; top: -3px; width: 1px; height: 11px; background: var(--muted); }
+.how-bar em { position: absolute; top: 0; bottom: 0; border-radius: 9px; background: #4da3ff; } .how-bar.to-home em { left: 50%; } .how-bar.to-away em { right: 50%; background: #a78bfa; }
+.how-total, .how-books { display: flex; justify-content: space-between; margin: 0; padding: 10px 0 0; } .how-total { margin-top: 4px; border-top: 1px solid var(--line2); font-size: 1.05rem; font-weight: 650; } .how-books { padding-top: 4px; }

@@ -14,6 +14,7 @@ from pathlib import Path
 from zoneinfo import ZoneInfo
 
 import config
+import how
 from models.distributions import load_quant_defaults
 from data.books import canonical_book, display_book
 from data.quality import parse_iso_utc, quote_age_minutes
@@ -497,6 +498,8 @@ def build_card(con, g: dict, snap: dict | None, downgrade: bool, results: dict) 
             **{k: {p: (ensemble.get(k) or {}).get(p) for p in ("weights", "temperature", "mode")} for k in ("ml", "total")},
             "fallback_weights_used": ensemble.get("fallback_weights_used", False),
         }
+    if adj.get("how_final") and isinstance(proj.get("proj_margin_home"), (int, float)):
+        card["how"] = how.settle(adj["how_final"], proj["proj_margin_home"])
     if sport == "nfl":
         card["football_inputs"] = (proj.get("adjustments") or {}).get("football_research")
         card["football_venue"] = {"name": gj.get("venue_name"), "indoor": gj.get("venue_indoor"), "neutral": gj.get("neutral_site")}
