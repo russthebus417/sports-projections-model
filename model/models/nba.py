@@ -499,12 +499,20 @@ class NBAEngine(ProjectionEngine):
 
         # Who is playing tonight, against who usually plays. Replaces the fixed injury subtraction in the margin.
         method = "team rating and injury subtraction"
+        how_lineup = None
         try:
             hv, h_det, h_notes = self._lineup_view(game.home.abbr, ctx.injuries.get(game.home.abbr, []), gdate.isoformat())
             av, a_det, a_notes = self._lineup_view(game.away.abbr, ctx.injuries.get(game.away.abbr, []), gdate.isoformat())
             proj_margin = nba_lineup.margin(hv, av, h_rest, a_rest, game.neutral_site, home_abbr=h_ab)
             h_pts, a_pts = (proj_total + proj_margin) / 2.0, (proj_total - proj_margin) / 2.0
             method = "lineup"
+            try:
+                import how
+                ld = self._lineup_data; well = tuple(nba_lineup.team_view(ld["hist"][t], ld["rating"], {})["lineup"] for t in (h_ab, a_ab))
+                how_lineup = {"pieces": nba_lineup.pieces(hv, av, h_rest, a_rest, game.neutral_site, h_ab, well), "notes": {"missing": {"home": how.names(h_det), "away": how.names(a_det)},
+                              "rest": {s: ["back-to-back" if r["b2b"] else "third game in four nights"] if r["b2b"] or r["three_in_4"] else [] for s, r in (("home", h_rest), ("away", a_rest))}}}
+            except Exception as e:
+                print(f"NBA breakdown skipped: {type(e).__name__}")
         except Exception as e:  # the older method still gives a usable number, but say so
             print(f"WARNING: lineup model unavailable for {game.label}: {e!r}")
             ctx.data_quality.mark_fallback("nba_lineup_unavailable", 0.90)
@@ -560,6 +568,7 @@ class NBAEngine(ProjectionEngine):
             confidence=conf,
             adjustments={
                 "method": method,
+                "how": how_lineup,
                 "nba_research": {"rotation": rotation_research, "travel": travel_research, "baseline_pace": game_pace,
                                  "player_split": player_split_research, "injury_split": injury_split_research,
                                  "baseline_injury_total": research_old_injury_total, "points_per_possession": (h_ortg_exp + a_ortg_exp)/100},

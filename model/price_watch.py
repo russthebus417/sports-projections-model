@@ -508,12 +508,16 @@ def beat_close(bet):
     return c["p"] * dec(bet["price"]) > 1
 
 
+def restore(ledger):
+    """Put back, once, the soccer flags that were dropped by mistake."""
+    if not ledger.get("restored") and RESTORED.exists():
+        have = {(b["game"], b["market"]) for b in ledger["bets"]}
+        ledger["bets"] += [b for b in json.loads(RESTORED.read_text()) if (b["game"], b["market"]) not in have]
+        ledger["restored"] = True
+
+
 def update(ledger, dash, now, props_board=None, prop_results=None):
     bets = ledger.setdefault("bets", [])
-    if not ledger.get("restored") and RESTORED.exists():
-        have = {(b["game"], b["market"]) for b in bets}
-        bets += [b for b in json.loads(RESTORED.read_text()) if (b["game"], b["market"]) not in have]
-        ledger["restored"] = True
     for b in bets:
         if b["sport"] in NO_PLAYS:
             b.update(held=True, why="untested")
@@ -778,6 +782,7 @@ def main(argv=None):
     dash = json.loads(args.dashboard.read_text())
     path = args.data_dir / "price_watch.json"
     ledger = json.loads(path.read_text()) if path.exists() else {"bets": []}   # a damaged ledger stops here, never overwritten
+    restore(ledger)
     props_board = _load_optional_json(args.props or (args.data_dir / "props.json"))
     prop_results = _load_optional_json(args.prop_results or (args.data_dir / "prop_results.json"))
     before, early_before = len(ledger["bets"]), len(ledger.get("early") or [])

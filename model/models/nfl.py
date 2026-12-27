@@ -52,6 +52,11 @@ DEF_POS = {"DE", "EDGE", "OLB", "CB", "DT", "NT", "LB", "ILB", "MLB", "S", "FS",
 QB_FULL_PRACTICE = 0.10
 
 
+def how_names(name) -> list[str]:
+    """A name to show, or nothing: never a player ID."""
+    return [name] if isinstance(name, str) and name.strip() else []
+
+
 def posted_starters(path: str | None = None, now: datetime | None = None) -> dict[str, str]:
     """{team: quarterback} where three or more sportsbooks have passing lines on exactly one of a team's players."""
     path = path or os.environ.get("POSTED_PROPS")
@@ -317,7 +322,7 @@ class NFLEngine(ProjectionEngine):
                 print(f"NFL margin rating unavailable: {type(exc).__name__}: {exc}")
         return self._margin or None
 
-    def _new_margin(self, game: Game, ctx: GameContext, h_nf: str, a_nf: str, now_utc: datetime, details: dict[str, list[dict]] | None = None, research: dict | None = None, starters: list[str] | None = None) -> tuple[float, dict[str, str]] | None:
+    def _new_margin(self, game: Game, ctx: GameContext, h_nf: str, a_nf: str, now_utc: datetime, details: dict[str, list[dict]] | None = None, research: dict | None = None, starters: list[str] | None = None, parts: dict | None = None) -> tuple[float, dict[str, str]] | None:
         m = self._margin_rating()
         if not m:
             return None
@@ -365,6 +370,16 @@ class NFLEngine(ProjectionEngine):
             if None not in past.values():      # for the scores-only half of the published number, added in run.py
                 research["qb_elo_margin"] = round(nfl_rating.ELO_QB * ((value[h_nf] - past[h_nf]) - (value[a_nf] - past[a_nf])), 3)
                 research.pop("qb_margin_delta", None)      # that experiment would now count the same quarterback twice
+        if out is not None and parts is not None:
+            rt, rest = m["rating"], nfl_rating.REST * max(-4, min(4, days[h_nf] - days[a_nf]))
+            full = {q: n for a, b in (("home_qb_id", "home_qb_name"), ("away_qb_id", "away_qb_name")) if b in g for q, n in zip(g[a], g[b])}
+            for nf, name in (m.get("posted") or {}).items():      # someone who hasn't started a game yet
+                full.setdefault(m["names"].get((nf, _last(name))) or name, name)
+            for (_, short), q in m["names"].items():
+                full.setdefault(q, short.title())
+            label = lambda abbr: how_names(full.get(who[abbr]))
+            parts.update(pieces=[("team", rt.team[h_nf] - rt.team[a_nf]), ("home", 0.0 if game.neutral_site else rt.home), ("qb", value[h_nf] - value[a_nf]), ("rest", rest), ("missing", other[a_nf] - other[h_nf])],
+                         notes={"qb": {"home": label(game.home.abbr), "away": label(game.away.abbr)}})
         return None if out is None else (out + other[a_nf] - other[h_nf], who)
 
     def _rest_delta(self, home_nf: str, away_nf: str, week: int | None) -> tuple[float, dict]:
@@ -583,10 +598,14 @@ class NFLEngine(ProjectionEngine):
         proj_margin = (h_pts - a_pts) + margin_inj_delta
         weight_research = {}
         starters: list[str] = []
-        newer = self._new_margin(game, ctx, h_nf, a_nf, now_utc, {game.home.abbr: h_det, game.away.abbr: a_det}, research=weight_research, starters=starters)
+        how_parts: dict = {}
+        newer = self._new_margin(game, ctx, h_nf, a_nf, now_utc, {game.home.abbr: h_det, game.away.abbr: a_det}, research=weight_research, starters=starters, parts=how_parts)
         if newer:
             proj_margin = newer[0]
         proj_total = (h_pts + a_pts) + total_inj_delta
+        if how_parts:
+            import how
+            how_parts["notes"]["missing"] = {"home": how.names(h_det), "away": how.names(a_det)}
 
         # Outdoor weather (pre-distribution)
         pre_weather_total = proj_total
@@ -626,6 +645,7 @@ class NFLEngine(ProjectionEngine):
                 },
                 "hfa": hfa,
                 "margin_source": "rating" if newer else "play_by_play",
+                "how": how_parts or None,
                 "internal_weight_research": weight_research,
                 "home_injury_details": h_det, "away_injury_details": a_det,
                 "rest": rest_info,
