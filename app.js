@@ -6,6 +6,8 @@
     data: null,
     view: "slate",
     sport: "all",
+    soccerLeague: "all",
+    soccerStatsLeague: "all",
     scope: "all",
     saved: Object.create(null),
     refreshing: false,
@@ -38,13 +40,31 @@
     team: null,
     teamFiles: {},
     teamSorted: {},
-    teamStat: {}
+    teamStat: {},
+    whatif: {},
+    priceDays: {},
+    sessionLines: {},
+    lineKind: {},
+    pulseView: "story"
   };
 
 
   function $(sel, root) { return (root || document).querySelector(sel); }
+  // Rewrite known explanatory text from already-published data only when displaying it.
+  function brandText(s) {
+    if (typeof s !== "string" || !/model/i.test(s)) return s;
+    return s
+      .replace(/Dixon-Coles xG model projects /g, "Russdex (Dixon-Coles xG) projects ")
+      .replace(/(^|>)model (spread|total|ML) /g, "$1Russdex $2 ")
+      .replace(/\bmodel disagreement\b/g, "Russdex disagreement")
+      .replace(/\blow model agreement\b/g, "low Russdex agreement")
+      .replace(/\bModel and market disagree by /g, "Russdex and market disagree by ")
+      .replace(/\bfirst pregame model and market forecasts\b/g, "first pregame Russdex and market forecasts")
+      .replace(/\blineup model unavailable\b/g, "Russdex lineup data unavailable")
+      .replace(/\bAwaiting model snapshot\b/g, "Waiting for Russdex");
+  }
   function esc(s) {
-    return String(s == null ? "" : s)
+    return brandText(String(s == null ? "" : s))
       .replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;")
       .replace(/"/g, "&quot;").replace(/'/g, "&#39;");
   }
@@ -91,7 +111,9 @@
     if (m === "total") return "Total";
     return titleCase(m);
   }
-  function sportLabel(s) { return String(s || "").toUpperCase(); }
+  function sportLabel(s) { s = String(s || "").toLowerCase(); return ({ ncaaf: "NCAAF", ncaab: "NCAAB", cfb: "CFB", cbb: "CBB", ufc: "UFC", soccer: "Soccer" })[s] || s.toUpperCase(); }
+  function isUfc(s) { return String(s || "").toLowerCase() === "ufc"; }
+  function isSoccer(s) { return String(s || "").toLowerCase() === "soccer"; }
 
 
   function formatET(iso) {
@@ -134,26 +156,31 @@
     var order = meta.total_probability_order ||
       (meta.schema_version === "v2.4" && (!meta.dashboard_revision || meta.dashboard_revision === "v2.5-wave2") ? "under_over" : "unknown");
     meta.client_total_order = order === "under_over" ? "corrected" : order === "over_under" ? "verified" : "unknown";
-    if (order === "under_over") {
-      function swap(obj, a, b) {
-        if (!obj) return;
-        var x = obj[a]; obj[a] = obj[b]; obj[b] = x;
-      }
-      data.slate.concat(data.recent || []).forEach(function (g) {
-        (g.markets || []).forEach(function (m) {
-          if (m.market !== "total") return;
+    function swap(obj, a, b) {
+      if (!obj) return;
+      var x = obj[a]; obj[a] = obj[b]; obj[b] = x;
+    }
+    data.slate.concat(data.recent || []).forEach(function (g) {
+      // College has always exported over/under. Older pro snapshots used under/over.
+      // Explicit game metadata wins, including on carried and historical cards.
+      var gameOrder = g.total_probability_order || (/^(ncaaf|ncaab|ufc|soccer)$/.test(g.sport) ? "over_under" : order);
+      (g.markets || []).forEach(function (m) {
+        if (m.market !== "total") return;
+        var sourceOrder = m.total_probability_order || gameOrder;
+        if (sourceOrder === "under_over") {
           swap(m.model, "prob_a", "prob_b");
           swap(m.consensus, "fair_prob_a", "fair_prob_b");
           swap(m.market_informed, "prob_a", "prob_b");
-        });
+        }
+        m.total_probability_order = sourceOrder === "under_over" || sourceOrder === "over_under" ? "over_under" : "unknown";
       });
-      meta.total_probability_order = "over_under";
-    }
+      g.total_probability_order = gameOrder === "under_over" || gameOrder === "over_under" ? "over_under" : "unknown";
+    });
     return data;
   }
 
   function totalOrderKnown(m) {
-    return m.market !== "total" || state.data.meta.client_total_order !== "unknown";
+    return m.market !== "total" || (m.total_probability_order ? m.total_probability_order === "over_under" : state.data.meta.client_total_order !== "unknown");
   }
   // ---------- Straight from the public feeds ----------
   // Refresh asks ESPN for scores and Action Network for odds and props, from this device. The published file still
@@ -327,6 +354,12 @@
         });
       });
       g.pricedAt = o.at;
+      var snap = { t: new Date(o.at).toISOString() }, sp = marketOf(g, "spread"), tt = marketOf(g, "total");
+      if (num((sp.consensus || {}).line)) snap.spread = sp.consensus.line;
+      if (num((tt.consensus || {}).line)) snap.total = tt.consensus.line;
+      var hist = state.sessionLines[gameKey(g)] || (state.sessionLines[gameKey(g)] = []);
+      if (!hist.length || hist[hist.length - 1].spread !== snap.spread || hist[hist.length - 1].total !== snap.total) hist.push(snap);
+      if (hist.length > 40) hist.shift();
     });
     if (state.props) Object.keys(state.live.props).forEach(function (gk) {
       var g = gameFor(gk), pulled = state.live.props[gk];
@@ -377,7 +410,7 @@
     var age = snapshotAge();
     var connectionNote = state.liveBase && (state.liveStatus !== "connected" || state.source !== "live")
       ? '<div class="snapshot-warning" role="status"><b>' +
-        (state.liveStatus === "connected" ? "Waiting for the model." : "Live feed reconnecting.") +
+        (state.liveStatus === "connected" ? "Waiting for Russdex." : "Live feed reconnecting.") +
         '</b> Showing the last available snapshot until newer projections arrive.</div>' : "";
     if (state.refreshError) return connectionNote + '<div class="snapshot-warning" role="status"><b>Refresh failed.</b> Showing the last loaded snapshot. ' + esc(state.refreshError) + '</div>';
     if (state.live.failed) connectionNote += '<div class="snapshot-warning" role="status">Couldn\'t get the latest ' + esc(state.live.failed) + ". Showing the last ones we have.</div>";
@@ -392,6 +425,7 @@
   function filteredGames() {
     var list = games().filter(function (g) {
       if (state.sport !== "all" && g.sport !== state.sport) return false;
+      if (state.sport === "soccer" && state.soccerLeague !== "all" && ((g.soccer || {}).league_code || "") !== state.soccerLeague) return false;
       if (state.scope === "saved" && !state.saved[gameKey(g)]) return false;
       return true;
     });
@@ -427,7 +461,7 @@
           esc(lineForSide(m.market, b.line, b.side, g)) + ' (' + american(b.price) + ')' + (b.stale ? ' <span class="warn-text">old</span>' : "") + '</span>';
       }).join("");
       return '<section class="market-card"><h4>' + label + '</h4>' +
-        (ok ? '<table class="data chance"><thead><tr><th>Chance of</th><th>Model</th><th>Market</th></tr></thead><tbody>' + row("a", model.prob_a, cons.fair_prob_a) + row("b", model.prob_b, cons.fair_prob_b) + "</tbody></table>"
+        (ok ? '<table class="data chance"><thead><tr><th>Chance of</th><th>Russdex</th><th>Market</th></tr></thead><tbody>' + row("a", model.prob_a, cons.fair_prob_a) + row("b", model.prob_b, cons.fair_prob_b) + "</tbody></table>"
           : '<p class="muted small">' + (totalOrderKnown(m) ? "No market line yet." : "Side order unverified, so chances are hidden.") + "</p>") +
         (shopTable(m) || (quotes ? '<div class="bookpills">' + quotes + '</div>' : "")) + '</section>';
     }).join("");
@@ -480,12 +514,12 @@
     if (!num(awayWin) && num(homeWin) && g.sport !== "nfl") awayWin = 1-homeWin;
     var digits = g.sport === "nhl" || g.sport === "mlb" ? 1 : 0;
     function team(t, pts, win) {
-      return '<div class="scenario-team">' + teamBadge(g.sport,t.abbr) + '<span>' + esc(t.abbr) + '</span><b>' + fixed(pts,digits) + '</b>' + (num(win) ? '<small>' + pct(win,0) + ' win chance</small>' : '') + '</div>';
+      return '<div class="scenario-team">' + teamLink(g.sport,t.abbr, teamBadge(g.sport,t.abbr) + '<span>' + esc(t.abbr) + '</span>', "inline-team") + '<b>' + fixed(pts,digits) + '</b>' + (num(win) ? '<small>' + pct(win,0) + ' win chance</small>' : '') + '</div>';
     }
     var status = String(cur.status || "Questionable").replace(/Day-To-Day/i,"Day-to-day");
     return '<h3>How injuries affect the game</h3><div class="analysis-card injury-scenario">' + playerBtns +
-      '<div class="injury-title"><span class="player-line">' + playerPicture(g.sport,cur.team,cur.player) + '<b>' + esc(cur.player) + ' <span class="muted">' + esc(cur.team) + '</span></b></span><span class="injury-status">' + esc(status) + '</span></div>' +
-      (num(cur.p_out) ? '<p class="muted small">Model estimates a ' + pct(cur.p_out,0) + ' chance he misses the game.</p>' : '') +
+      '<div class="injury-title"><span class="player-line">' + playerLink(g.sport,cur.team,cur.player, playerPicture(g.sport,cur.team,cur.player) + '<b>' + esc(cur.player) + '</b>', "player-row-link", true) + ' ' + teamLink(g.sport, cur.team, '<span class="muted">' + esc(cur.team) + '</span>', "inline-team") + '</span><span class="injury-status">' + esc(status) + '</span></div>' +
+      (num(cur.p_out) ? '<p class="muted small">Russdex estimates a ' + pct(cur.p_out,0) + ' chance he misses the game.</p>' : '') +
       (scenarioImpact(g,cur) ? '<p class="scenario-impact">' + esc(scenarioImpact(g,cur)) + '</p>' : '') + modeBtns +
       '<div class="scenario-label">' + (st.mode === "mix" ? "Current projected score" : st.mode === "plays" ? "Projected score if he plays" : "Projected score if he sits") + '</div>' +
       '<div class="scenario-score">' + team(g.away,score && score.away,awayWin) + '<span class="scenario-vs">–</span>' + team(g.home,score && score.home,homeWin) + '</div>' +
@@ -550,14 +584,14 @@
     var chips = (g.context_chips || []).filter(function (c) { return c.kind !== "line_move" && c.kind !== "injury"; }).map(function (c) {
       return '<span class="chip ' + esc(c.tone || "") + '">' + esc(c.text) + "</span>";
     }).join("");
-    var drivers = (g.drivers || []).map(function (d) { return "<li>" + esc(d) + "</li>"; }).join("");
+    var drivers = (g.drivers || []).map(function (d) { return "<li>" + esc(brandText(d)) + "</li>"; }).join("");
     return '<div class="detail">' + keyPlayers(g) + (chips ? '<div class="chips">' + chips + "</div>" : "") +
       '<details class="more"' + (state.open["m:" + gameKey(g)] ? " open" : "") + '><summary data-act="more" data-id="' + esc(gameKey(g)) + '">Deeper numbers</summary>' +
       ((g.scenarios || []).length ? scenarioBlock(g) : "") +
       '<h3>Range of results</h3>' + (ranges ? '<p class="muted small analysis-intro">These are simulated outcomes for the current forecast, not guaranteed results.</p>' + ranges : '<p class="muted small">No simulation range available for this game.</p>') +
       (movement ? '<h3>Line movement</h3><p class="muted small analysis-intro">How sportsbook lines changed in the saved snapshots.</p>' + movement : "") +
       (drivers ? "<h3>What moved the projection</h3>" + '<ul class="drivers">' + drivers + "</ul>" : "") +
-      '<p class="muted small">Prices are from the last update, not live. Model ' + esc(g.model_version || "") + ".</p></details></div>";
+      '<p class="muted small">Prices are from the last update, not live. Russdex ' + esc(g.model_version || "") + ".</p></details></div>";
   }
 
   function possessive(x) { return x + (/s$/.test(x) ? "'" : "'s"); }
@@ -583,6 +617,37 @@
     return { margin: num(p.margin_home) ? p.margin_home : null, total: num(p.total) ? p.total : null, win: num(mod) ? mod : num(p.home_win_prob) ? p.home_win_prob : null,
       line: num((sp.consensus || {}).line) ? sp.consensus.line : null, tline: num((tot.consensus || {}).line) ? tot.consensus.line : null, mwin: num((ml.consensus || {}).fair_prob_b) ? ml.consensus.fair_prob_b : null };
   }
+  var DISPLAY_BLEND_WEIGHT=0.15, TRIAL_WEIGHTS=[0,5,10,15,25,50,100];
+  function forecastBlend(raw,market,weight,prob) {
+    if(!num(raw)||!num(market)||!num(weight)||weight<0||weight>1) return null;
+    if(prob&&(raw<0||raw>1||market<0||market>1)) return null;
+    if(weight===0) return market; if(weight===1) return raw;
+    if(!prob) return weight*raw+(1-weight)*market;
+    function logit(v){v=Math.max(.000001,Math.min(.999999,v));return Math.log(v/(1-v));}
+    return 1/(1+Math.exp(-(weight*logit(raw)+(1-weight)*logit(market))));
+  }
+  function forecastValues(g) {
+    var n=numbers(g), w=g.model_weight||{}, specs={margin:[n.margin,num(n.line)?-n.line:null,w.spread],total:[n.total,n.tline,w.total],win:[n.win,n.mwin,w.moneyline]}, out={};
+    Object.keys(specs).forEach(function(k){
+      var a=specs[k], published=!g.pricedAt&&g.forecast_comparison&&g.forecast_comparison[k], weight=num(a[2])&&a[2]>=0&&a[2]<=1?a[2]:null;
+      var raw=published?published.model:a[0], market=published?published.market:a[1];
+      out[k]={model:raw,market:market,calibrated:published?published.calibrated:forecastBlend(raw,market,weight,k==="win"),model_weight:published?published.model_weight:weight,
+        experimental:forecastBlend(raw,market,DISPLAY_BLEND_WEIGHT,k==="win"),experimental_weight:DISPLAY_BLEND_WEIGHT};
+    }); return out;
+  }
+  function forecastComparison(g,compact) {
+    var f=forecastValues(g), keys=["model","experimental","market","calibrated"], names=["Russdex","15% blend","Market","Calibrated"], any=keys.some(function(k){return ["margin","total","win"].some(function(m){return f[m]&&num(f[m][k]);});});
+    if(!any) return "";
+    function val(m,k) {return f[m]&&f[m][k];}
+    function win(k){var p=val("win",k);return num(p)?(p>=.5?g.home:g.away).abbr+" "+pct(Math.max(p,1-p),k==="experimental"?1:0):"—";}
+    if(compact) return '<div class="forecast-mini" aria-label="Win chance comparison">'+keys.slice(0,3).map(function(k,i){return '<div class="'+(i===0?'model-emphasis':i===1?'experimental-emphasis':'')+'"><small>'+names[i]+'</small><b>'+esc(win(k))+'</b></div>';}).join("")+'</div>';
+    var weights=["win","margin","total"].map(function(m){return f[m]&&f[m].model_weight;}), same=weights.every(function(v){return num(v)&&v===weights[0];});
+    var wt=same ? pct(weights[0],0)+" Russdex / "+pct(1-weights[0],0)+" market" : ["Winner","Spread","Total"].map(function(label,i){return label+" "+(num(weights[i])?pct(weights[i],0):"—");}).join(" · ")+" Russdex weight";
+    return '<section class="forecast-overview" aria-label="Forecast comparison"><h3>Russdex projection</h3>'+scoreHero(g,true)+
+      '<table class="forecast-table"><thead><tr><th scope="col">Forecast</th><th scope="col">Winner</th><th scope="col">Margin</th><th scope="col">Total</th></tr></thead><tbody>'+keys.map(function(k,i){
+        return '<tr class="'+(i===0?'model-emphasis':i===1?'experimental-emphasis':'')+'"><th scope="row">'+names[i]+'</th><td>'+esc(win(k))+'</td><td>'+esc(num(val("margin",k))?marginLabel(g,val("margin",k),1):"—")+'</td><td>'+fixed(val("total",k),1)+'</td></tr>';
+      }).join("")+'</tbody></table><p class="forecast-weight"><b>15% blend:</b> experimental forecast, 15% Russdex and 85% market. Does not affect plays.</p><p class="forecast-weight"><b>Calibrated:</b> '+esc(wt)+(same&&weights[0]===0?". Matches the market for now.":". Uses published base weights.")+'</p><p class="muted small">A difference is not a proven edge.</p></section>';
+  }
   function isFinal(g) { return !!g.result && num(g.result.away_score) && num(g.result.home_score); }
 
   function teamStats(sport, abbr) { var t = state.teams && state.teams.sports[sport]; return t ? t.teams.filter(function (x) { return x.abbr === abbr; })[0] || null : null; }
@@ -592,7 +657,7 @@
     if (!a || !h) return "";
     var low = g.sport === "nhl" || g.sport === "mlb" ? 2 : 1;
     function row(n, x, y) { return x == null && y == null ? "" : "<tr><th scope=\"row\">" + n + "</th><td>" + esc(x == null ? "—" : x) + "</td><td>" + esc(y == null ? "—" : y) + "</td></tr>"; }
-    return '<h3>Team stats</h3><table class="odds matchup"><thead><tr><th></th><th scope="col">' + esc(g.away.abbr) + '</th><th scope="col">' + esc(g.home.abbr) + "</th></tr></thead><tbody>" + row("Record", a.record, h.record) + row(g.away.abbr + " road, " + g.home.abbr + " home", a.road, h.home) +
+    return '<h3>Team stats</h3><table class="odds matchup"><thead><tr><th></th><th scope="col">' + teamLink(g.sport, g.away.abbr, esc(g.away.abbr), "inline-team") + '</th><th scope="col">' + teamLink(g.sport, g.home.abbr, esc(g.home.abbr), "inline-team") + "</th></tr></thead><tbody>" + row("Record", a.record, h.record) + row(g.away.abbr + " road, " + g.home.abbr + " home", a.road, h.home) +
       row("Last 10", a.last10, h.last10) + row("Streak", a.streak, h.streak) + row("Scored per game", fixed(a.scored, low), fixed(h.scored, low)) + row("Allowed per game", fixed(a.allowed, low), fixed(h.allowed, low)) + "</tbody></table>" +
       '<p class="team-links">' + [g.away, g.home].map(function (t) { return '<button type="button" class="text-link" data-act="team" data-k="' + g.sport + '" data-id="' + esc(t.abbr) + '">' + esc(nick(g.sport, t)) + " trends</button>"; }).join("") + "</p>";
   }
@@ -613,26 +678,26 @@
       var label = k === "moneyline" ? "" : k === "total" ? (side === "over" ? "O " : "U ") + lineFmt(q.line) : spreadFmt(q.line);
       return "<td>" + (label ? "<b>" + label + "</b><small>" + american(q.price) + "</small>" : "<b>" + american(q.price) + "</b>") + "</td>";
     }
-    function team(t, ou) { return '<tr class="team"><th scope="row"><span class="teamname">' + teamBadge(g.sport, t.abbr) + "<b>" + esc(nick(g.sport, t)) + teamRecord(g.sport, t.abbr) + "</b></span></th>" + cell("spread", t.abbr) + cell("total", ou) + cell("moneyline", t.abbr) + "</tr>"; }
+    function team(t, ou) { return '<tr class="team"><th scope="row"><span class="teamname">' + teamLink(g.sport, t.abbr, teamBadge(g.sport, t.abbr) + "<b>" + esc(nick(g.sport, t)) + teamRecord(g.sport, t.abbr) + "</b>", "inline-team") + "</span></th>" + cell("spread", t.abbr) + cell("total", ou) + cell("moneyline", t.abbr) + "</tr>"; }
     function row(name, cls, a, b, c) { return '<tr class="' + cls + '"><th scope="row">' + name + "</th><td>" + a + "</td><td>" + b + "</td><td>" + c + "</td></tr>"; }
     var moved = (num(mv.spread_open) && num(n.line) && mv.spread_open !== n.line) || (num(mv.total_open) && num(n.tline) && mv.total_open !== n.tline);
     return '<table class="odds"><thead><tr><th></th><th scope="col">Spread</th><th scope="col">Total</th><th scope="col">To win</th></tr></thead><tbody>' + team(g.away, "over") + team(g.home, "under") +
-      row("Our number", "ours", esc(favLine(g, num(n.margin) ? -n.margin : null)), halfPoint(n.total), esc(favChance(g, n.win))) +
+      row("Russdex", "ours", esc(favLine(g, num(n.margin) ? -n.margin : null)), halfPoint(n.total), esc(favChance(g, n.win))) +
       row(started(g) ? "Last line" : "Line now", "", esc(favLine(g, n.line)), lineFmt(n.tline), esc(favChance(g, n.mwin))) +
       (moved ? row("Opened", "", esc(favLine(g, mv.spread_open)), lineFmt(mv.total_open), "") : "") + "</tbody></table>";
   }
 
   // What happened against the line, and whether the side our number pointed to would have won.
   function gradeGame(g) {
-    var n = numbers(g), h = g.result.home_score, a = g.result.away_score, margin = h - a, total = h + a, out = { margin: margin, total: total, n: n, rows: [] };
+    var n = numbers(g), h = g.result.home_score, a = g.result.away_score, margin = h - a, total = isUfc(g.sport) ? (num(g.result.total_rounds) ? g.result.total_rounds : null) : h + a, out = { margin: margin, total: total, n: n, rows: [] };
     function row(k, name, said, line, result, ours, actual) { out.rows.push({ k: k, name: name, said: said, line: line, result: result, hit: !ours || !actual ? null : ours === actual }); }
     if (num(n.line)) {
       var d = margin + n.line, side = d > 0 ? "h" : d < 0 ? "a" : null, gap = num(n.margin) ? n.margin + n.line : 0;
       row("spread", "Spread", favLine(g, num(n.margin) ? -n.margin : null), favLine(g, n.line), side ? (side === "h" ? g.home.abbr + " " + spreadFmt(n.line) : g.away.abbr + " " + spreadFmt(-n.line)) : "Push", Math.abs(gap) < 0.25 ? null : gap > 0 ? "h" : "a", side);
     }
-    if (num(n.tline)) {
+    if (num(n.tline) && num(total)) {
       var t = total - n.tline, ou = t > 0 ? "Over" : t < 0 ? "Under" : null, tg = num(n.total) ? n.total - n.tline : 0;
-      row("total", "Total", halfPoint(n.total), lineFmt(n.tline), total + " " + (ou || "Push"), Math.abs(tg) < 0.25 ? null : tg > 0 ? "Over" : "Under", ou);
+      row("total", isUfc(g.sport) ? "Rounds" : "Total", isUfc(g.sport) ? fixed(n.total, 2) + " rds" : halfPoint(n.total), lineFmt(n.tline), (isUfc(g.sport) ? fixed(total, 2) + " rds " : total + " ") + (ou || "Push"), Math.abs(tg) < 0.15 ? null : tg > 0 ? "Over" : "Under", ou);
     }
     row("win", "Winner", favChance(g, n.win), favChance(g, n.mwin), margin ? (margin > 0 ? g.home : g.away).abbr : "Tie", !num(n.win) || n.win === 0.5 ? null : n.win > 0.5 ? "h" : "a", margin > 0 ? "h" : margin < 0 ? "a" : null);
     return out;
@@ -640,7 +705,7 @@
   function finalBlock(g) {
     var x = gradeGame(g), n = x.n, digits = points(g.sport) ? 0 : 1, known = num(n.margin) && num(n.total);
     function team(t, score, other, proj) {
-      return '<tr class="team' + (score > other ? " won" : "") + '"><th scope="row"><span class="teamname">' + teamBadge(g.sport, t.abbr) + "<b>" + esc(nick(g.sport, t)) + "</b></span></th><td>" + score + "</td><td>" + (known ? fixed(proj, digits) : "—") + "</td></tr>";
+      return '<tr class="team' + (score > other ? " won" : "") + '"><th scope="row"><span class="teamname">' + teamLink(g.sport, t.abbr, teamBadge(g.sport, t.abbr) + "<b>" + esc(nick(g.sport, t)) + "</b>", "inline-team") + "</span></th><td>" + score + "</td><td>" + (known ? fixed(proj, digits) : "—") + "</td></tr>";
     }
     var html = '<table class="odds scores"><thead><tr><th></th><th scope="col">Final</th><th scope="col">We said</th></tr></thead><tbody>' + team(g.away, g.result.away_score, g.result.home_score, (n.total - n.margin) / 2) + team(g.home, g.result.home_score, g.result.away_score, (n.total + n.margin) / 2) + "</tbody></table>" +
       '<table class="odds graded"><thead><tr><th></th><th scope="col">We said</th><th scope="col">Line</th><th scope="col">Result</th><th scope="col">Us</th></tr></thead><tbody>' + x.rows.map(function (r) {
@@ -704,22 +769,34 @@
     var counts = [out?out+" listed out":"",uncertain?uncertain+" uncertain":"",active.length-out-uncertain?(active.length-out-uncertain)+" other status":""].filter(Boolean).join(" · ");
     var oldCount = !report && (g.context_chips||[]).find(function(c){return c.kind==="injury" && /listed Out\/IR/.test(c.text||"");});
     var noData = !active.length ? (report?"No unresolved entries in this saved report. This does not confirm starting lineups.": "No detailed injury report saved for this game.") : "";
-    return '<section class="analysis-card availability-card"><div class="analysis-heading"><h3>Player availability</h3><span class="muted small">' + esc(report?"Saved report":"Available model notes") + '</span></div>' +
+    return '<section class="analysis-card availability-card"><div class="analysis-heading"><h3>Player availability</h3><span class="muted small">' + esc(report?"Saved report":"Available Russdex notes") + '</span></div>' +
       (counts?'<p class="availability-counts">'+esc(counts)+'</p>':'') +
       (oldCount?'<p class="muted small">'+esc(oldCount.text)+' in the report; older snapshots may omit names.</p>':'') +
       (active.length?'<details class="availability-list"' + (state.open["m:availability:"+gameKey(g)]?" open":"") + '><summary data-act="more" data-id="availability:'+esc(gameKey(g))+'">View '+active.length+' player '+(active.length===1?"status":"statuses")+'</summary><ul>'+active.map(function(r){
         var sc=r.scenario, desc=[r.position,r.detail].filter(Boolean).join(" · ");
-        return '<li><div class="player-line">'+playerPicture(g.sport,r.team,r.player)+'<span><b>'+esc(r.player)+'</b><small>'+esc(r.team+(desc?" · "+desc:""))+'</small></span></div><span class="availability-tag '+(r.group==="out"?"out":r.group==="uncertain"?"uncertain":"")+'">'+esc(r.label)+'</span>'+
-          (sc&&num(sc.p_out)?'<small class="availability-impact">Model estimates '+pct(sc.p_out,0)+' chance of missing the game. '+esc(scenarioImpact(g,sc))+'</small>':'')+
+        return '<li><div class="player-line">'+playerLink(g.sport,r.team,r.player,playerPicture(g.sport,r.team,r.player)+'<span><b>'+esc(r.player)+'</b><small>'+esc(r.team+(desc?" · "+desc:""))+'</small></span>', "player-row-link", true)+'</div><span class="availability-tag '+(r.group==="out"?"out":r.group==="uncertain"?"uncertain":"")+'">'+esc(r.label)+'</span>'+
+          (sc&&num(sc.p_out)?'<small class="availability-impact">Russdex estimates '+pct(sc.p_out,0)+' chance of missing the game. '+esc(scenarioImpact(g,sc))+'</small>':'')+
           (r.date&&isFinite(Date.parse(r.date))?'<small class="availability-impact muted">Report updated '+esc(formatET(r.date))+'</small>':'')+'</li>';
       }).join("")+'</ul></details>':'<p class="muted small">'+esc(noData)+'</p>')+
-      '<p class="muted small">'+(g.snapshot_captured_at&&isFinite(Date.parse(g.snapshot_captured_at))?'Model snapshot: '+esc(formatET(g.snapshot_captured_at))+'. ':'')+'Status is not a confirmed starting lineup. Check for changes before tipoff or kickoff.</p></section>';
+      '<p class="muted small">'+(g.snapshot_captured_at&&isFinite(Date.parse(g.snapshot_captured_at))?'Russdex snapshot: '+esc(formatET(g.snapshot_captured_at))+'. ':'')+'Status is not a confirmed starting lineup. Check for changes before tipoff or kickoff.</p></section>';
   }
   function calibratedForecastBlock(g) {
     var rows = !g.carried_snapshot && Array.isArray(g.calibrated_forecasts) ? g.calibrated_forecasts.filter(function(r){return r && r.status==="validated_research" && num(r.raw_probability) && num(r.adjusted_probability);}) : [];
     if (!rows.length) return "";
     function market(r) { return r.market==="moneyline" ? r.side+" to win" : r.market==="spread" ? r.side+" "+spreadFmt(r.line) : r.market==="total" ? "Over "+lineFmt(r.line) : ""; }
     return '<section class="calibrated-card"><h4>Calibrated research forecast</h4><div class="table-scroll"><table class="data"><thead><tr><th>Outcome</th><th>Original</th><th>Adjusted</th></tr></thead><tbody>'+rows.map(function(r){return '<tr><th scope="row">'+esc(market(r))+'</th><td>'+pct(r.raw_probability,1)+'</td><td><b>'+pct(r.adjusted_probability,1)+'</b></td></tr>';}).join("")+'</tbody></table></div><p class="muted small">A correction passed a later-game holdout. Probabilities exclude ties or pushes; this experimental forecast does not change posted plays.</p></section>';
+  }
+  function collegeAvailabilityBlock(g) {
+    var r=g.availability_adjustment;
+    if (!COLLEGE[g.sport] || !r || !r.baseline || !r.adjusted) return "";
+    var b=r.baseline, q=r.adjusted, rows=(r.players||[]), applied=rows.filter(function(x){return x.status==="estimated";});
+    return '<section class="calibrated-card"><h4>Player availability adjustment</h4>'+
+      '<div class="table-scroll"><table class="data"><thead><tr><th>Projected score</th><th>Before</th><th>Adjusted</th></tr></thead><tbody>'+
+      '<tr><th>'+teamLink(g.sport,g.away.abbr,esc(g.away.abbr),"inline-team")+'</th><td>'+fixed(b.away_score,1)+'</td><td><b>'+fixed(q.away_score,1)+'</b></td></tr>'+
+      '<tr><th>'+teamLink(g.sport,g.home.abbr,esc(g.home.abbr),"inline-team")+'</th><td>'+fixed(b.home_score,1)+'</td><td><b>'+fixed(q.home_score,1)+'</b></td></tr></tbody></table></div>'+
+      (applied.length?'<p class="small">'+applied.length+' availability estimates included in our score, spread, total and win chance.</p>':'<p class="muted small">No additional scoring adjustment supported by current data.</p>')+
+      (rows.length?'<details><summary>Player impacts</summary><ul>'+rows.map(function(x){return '<li><b>'+playerLink(g.sport,x.team,x.player,esc(x.player),"inline-player")+'</b> · '+esc(x.team)+(x.status==="estimated"?' — team scoring −'+fixed(x.offense_loss,1)+', opponent scoring +'+fixed(x.defense_loss,1):' — no extra adjustment')+'<p class="muted small">'+esc(x.reason)+'</p></li>';}).join("")+'</ul></details>':'')+
+      '<p class="muted small">'+(r.tested?"How much each kind of player matters comes from 2019-24 games, and it held up in 2025 and 2026. Those tests knew exactly who played, so expect less from news reports.":"These sizes are cautious guesses we haven't tested yet.")+(r.limitations&&r.limitations.length?" Missing: "+esc(r.limitations.join("; "))+".":"")+'</p></section>';
   }
   function projectionExplanation(g) {
     var n=numbers(g), p=g.proj||{}, unit=g.sport==="nhl"?"goals":g.sport==="mlb"?"runs":"points";
@@ -739,12 +816,12 @@
     }
     var drivers=(g.drivers||[]).filter(function(d){return typeof d==="string"&&d.trim();}).slice(0,8);
     var q=g.data_quality_badge;
-    return '<section class="analysis-card explanation"><div class="analysis-heading"><h3>Why our numbers differ</h3><span class="muted small">Model vs. market</span></div>'+
-      (num(p.away_score)&&num(p.home_score)?'<div class="explain-score">'+teamBadge(g.sport,g.away.abbr)+'<b>'+esc(g.away.abbr)+' '+fixed(p.away_score,1)+'</b><span>–</span><b>'+esc(g.home.abbr)+' '+fixed(p.home_score,1)+'</b>'+teamBadge(g.sport,g.home.abbr)+'</div><p class="muted small explain-score-note">Projected score</p>':'')+
-      (rows.length?'<div class="explain-comparison"><div class="explain-cols"><span>Market</span><span>Our model</span></div>'+rows.map(function(r){return '<div class="explain-row"><b>'+esc(r[0])+'</b><div class="explain-values"><span>'+esc(r[1])+'</span><strong>'+esc(r[2])+'</strong></div><small>'+esc(r[3])+'</small></div>';}).join("")+'</div>':'<p class="muted small">Market comparison unavailable.</p>')+
-      (drivers.length?'<div class="driver-preview"><b>Model notes</b><ul>'+drivers.slice(0,2).map(function(d){return '<li>'+esc(d)+'</li>';}).join('')+'</ul></div><details class="explain-drivers"' + (state.open["m:drivers:"+gameKey(g)]?" open":"") + '><summary data-act="more" data-id="drivers:'+esc(gameKey(g))+'">All inputs noted by the model ('+drivers.length+')</summary><ul>'+drivers.map(function(d){return '<li>'+esc(d)+'</li>';}).join("")+'</ul></details>':'<p class="muted small">This snapshot does not include individual factor contributions.</p>')+
+    return '<section class="analysis-card explanation"><div class="analysis-heading"><h3>Why our numbers differ</h3><span class="muted small">Russdex vs. market</span></div>'+
+
+      (rows.length?'<div class="explain-comparison"><div class="explain-cols"><span>Market</span><span>Russdex</span></div>'+rows.map(function(r){return '<div class="explain-row"><b>'+esc(r[0])+'</b><div class="explain-values"><span>'+esc(r[1])+'</span><strong>'+esc(r[2])+'</strong></div><small>'+esc(r[3])+'</small></div>';}).join("")+'</div>':'<p class="muted small">Market comparison unavailable.</p>')+
+      (drivers.length?'<div class="driver-preview"><b>Russdex notes</b><ul>'+drivers.slice(0,2).map(function(d){return '<li>'+esc(brandText(d))+'</li>';}).join('')+'</ul></div><details class="explain-drivers"' + (state.open["m:drivers:"+gameKey(g)]?" open":"") + '><summary data-act="more" data-id="drivers:'+esc(gameKey(g))+'">All inputs noted by Russdex ('+drivers.length+')</summary><ul>'+drivers.map(function(d){return '<li>'+esc(brandText(d))+'</li>';}).join("")+'</ul></details>':'<p class="muted small">This snapshot does not include individual factor contributions.</p>')+
       (q&&q!=="good"?'<p class="warn-text small">Incomplete inputs: '+esc(dqText(g)||"the forecast is less reliable.")+'</p>':'')+
-      calibratedForecastBlock(g) + '<p class="muted small">Differences are forecast comparisons, not proven edges. The background facts below are separate from model adjustments.</p></section>';
+      collegeAvailabilityBlock(g) + calibratedForecastBlock(g) + '<p class="muted small">Differences are forecast comparisons, not proven edges. The background facts below are separate from Russdex adjustments.</p></section>';
   }
 
   // ---------- Plays: the only things in the app that ask for a decision ----------
@@ -785,7 +862,7 @@
         if (!d || d < floor - 1e-9) return;                               // the price has gone
         var high = t.side === "under" ? t.proj > t.line : t.proj < t.line;
         out.push({ id: gameKey(g) + ":" + t.player + ":" + t.stat, g: g, kind: g.sport, title: t.player, pick: titleCase(t.side) + " " + lineFmt(t.line) + " " + statName(t.stat), price: price, book: book, floor: floor, m: m, side: t.side, sit: row.sit, team: row.team,
-          playerStat: t.stat, us: num(t.chance) ? t.chance : null, need: 1 / d, why: num(t.chance) ? "" : high ? "We project " + fixed(t.proj, 1) + ", but the odds pay enough for the " + t.side + "." : "We project " + fixed(t.proj, 1) + " against a line of " + lineFmt(t.line) + "." });
+          gap: num(t.ours) && num(t.market) ? t.ours - t.market : t.gap, playerStat: t.stat, us: num(t.chance) ? t.chance : null, need: 1 / d, why: num(t.chance) ? "" : high ? "We project " + fixed(t.proj, 1) + ", but the odds pay enough for the " + t.side + "." : "We project " + fixed(t.proj, 1) + " against a line of " + lineFmt(t.line) + "." });
       });
     });
     games().forEach(function (g) {
@@ -824,7 +901,7 @@
   function kindNote(k) {
     if (k === "early") {
       var e = (state.data.price_watch || {}).early;
-      return "New and unproven. Our total is far from the opening total, and this book still has the opening number. Once the line moves our way, the play is gone. In testing, a simpler version of our model returned +4% on the newest 270 bets like this, with a likely range from −5% to +14%, and broke even on 700 older ones." + (e && e.graded ? " Since we started grading: " + recordText(e) + "." : "");
+      return "New and unproven. Our total is far from the opening total, and this book still has the opening number. Once the line moves our way, the play is gone. In testing, a simpler version of Russdex returned +4% on the newest 270 bets like this, with a likely range from −5% to +14%, and broke even on 700 older ones." + (e && e.graded ? " Since we started grading: " + recordText(e) + "." : "");
     }
     if (k === "gap") {
       var a = (state.data.price_watch || {}).all;
@@ -833,23 +910,44 @@
     var rec = (state.propResults && state.propResults.posted_record || {})[k];
     return TOP_NOTE[k] + (rec && rec.w + rec.l + rec.p ? " Record so far: " + recordText(rec) + "." : "");
   }
+  // How strong a play is, 1 (weakest) to 5 (strongest). Cut-offs follow what paid in testing (model/research/play_strength.py):
+  // NHL shots paid more as the edge grew. NBA props only stood out at the biggest gaps. For the other two, size told us nothing, so they stay in the middle.
+  var STRENGTH = ["", "Weakest", "Weak", "Medium", "Strong", "Strongest"];
+  function strength(p) {
+    if (p.kind === "nhl" && num(p.us)) { var ev = p.us * americanToDecimal(p.price) - 1; return ev >= 0.06 ? 5 : ev >= 0.04 ? 4 : ev >= 0.03 ? 3 : ev >= 0.025 ? 2 : 1; }
+    if (p.kind === "nba" && num(p.gap)) return p.gap >= 0.16 ? 5 : p.gap >= 0.06 ? 3 : 2;
+    return 3;
+  }
+  function strengthNote(p) {
+    var n = strength(p);
+    if (p.kind === "nhl") return n >= 4 ? "Our edge here is big. Bigger edges on NHL shots paid more in testing." : n === 3 ? "Our edge here is average for an NHL play." : "Our edge here is small. NHL plays this thin lost a little in testing.";
+    if (p.kind === "nba") return n === 5 ? "Our gap to the line is among the biggest. Gaps this size returned about 9% to 10% in testing, the best of any NBA group." : n === 3 ? "A normal-sized gap to the line. In testing, plays in this range all did about the same." : "A small gap to the line, close to the least we accept.";
+    return p.kind === "early" ? "Every early total gets Medium, because a bigger gap didn't reliably pay more in testing." : "Every better-price play gets Medium, because a bigger discount didn't pay more in testing.";
+  }
+  function strengthKey() {
+    return '<div class="strength-key" role="img" aria-label="Play strength, from dark red for the weakest to dark green for the strongest"><span>Weakest</span>' + [1, 2, 3, 4, 5].map(function (n) { return '<i class="s' + n + '"></i>'; }).join("") + "<span>Strongest</span></div>";
+  }
   function slip(p, place) {
     var key = (place === "game" ? "g:" : "s:") + p.id, open = !!state.open[key], ten = p.m && (p.m.l10 || []), n = ten ? ten.length : 0, hit = n ? ten.filter(function (v) { return p.side === "under" ? v < p.m.line : v > p.m.line; }).length : 0;
     var them = p.kind === "gap" ? "Other books" : "We", profileRow = p.playerStat && (propsFor(p.g)||{})[p.title];
     var meter = p.us == null ? "" : '<span class="meter" role="img" aria-label="' + them + " say " + pct(p.us, 0) + ", the odds need " + pct(p.need, 0) + '"><i style="width:' + (100 * p.us).toFixed(1) + '%"></i><em style="left:' + (100 * p.need).toFixed(1) + '%"></em></span><span class="slip-why">' + them + " say " + pct(p.us, 0) + ", odds need " + pct(p.need, 0) + "</span>";
-    return '<article class="slip' + (open ? " open" : "") + '"><button class="slip-main" type="button" data-act="open" data-id="' + esc(key) + '" aria-expanded="' + open + '"><span class="slip-game">' + sportLabel(p.g.sport) + ", " + esc(when(p.g)) + ", " + esc(p.g.away.abbr + " at " + p.g.home.abbr) + '</span><span class="slip-identity">' + (p.m ? playerPicture(p.g.sport,p.team,p.title) : p.team ? teamBadge(p.g.sport,p.team) : '<span class="pair">' + teamBadge(p.g.sport,p.g.away.abbr,true) + teamBadge(p.g.sport,p.g.home.abbr,true) + '</span>') + '<span class="slip-name"><strong>' + esc(p.title) + '</strong><span class="slip-pick">' + esc(p.pick) + "</span></span></span>" + meter + (p.why ? '<span class="slip-why">' + esc(p.why) + "</span>" : "") + (p.sit >= 0.25 ? '<span class="slip-why warn-text">He may sit out.</span>' : "") + '</button>' +
-      '<div class="slip-stub"><b>' + american(p.price) + "</b><span>" + esc(p.book) + "</span><small>" + american(oddsAtLeast(p.floor)) + " or better</small></div>" +
-      (open ? '<div class="slip-more">' + (n ? "<p><b>" + titleCase(p.side) + " in " + hit + " of his last " + n + ".</b></p>" + (profileRow ? "" : lastTen(p.m)) : "") + (profileRow ? playerProfile(p.g,p.title,profileRow,p.playerStat) : "") + (p.m ? bookTable(p.m) : "") + "<p>" + esc(kindNote(p.kind)) + "</p></div>" : "") + "</article>";
+    return '<article class="slip' + (open ? " open" : "") + '"><button class="slip-main" type="button" data-act="open" data-id="' + esc(key) + '" aria-expanded="' + open + '"><span class="slip-game">' + sportLabel(p.g.sport) + ", " + esc(when(p.g)) + ", " + esc(p.g.away.abbr + " at " + p.g.home.abbr) + '</span><span class="slip-identity">' + (p.m ? playerPicture(p.g.sport,p.team,p.title) : p.team ? teamBadge(p.g.sport,p.team) : '<span class="pair">' + teamBadge(p.g.sport,p.g.away.abbr,true) + teamBadge(p.g.sport,p.g.home.abbr,true) + '</span>') + '<span class="slip-name"><strong>' + esc(p.title) + '</strong><span class="slip-pick">' + esc(p.pick).replace(/([a-z])\+/g, "$1+<wbr>") + "</span></span></span>" + meter + (p.why ? '<span class="slip-why">' + esc(p.why) + "</span>" : "") + (p.sit >= 0.25 ? '<span class="slip-why warn-text">He may sit out.</span>' : "") + '</button>' +
+      '<div class="slip-stub s' + strength(p) + '"><em>' + STRENGTH[strength(p)] + "</em><b>" + american(p.price) + "</b><span>" + esc(p.book) + "</span><small>" + american(oddsAtLeast(p.floor)) + " or better</small></div>" +
+      (open ? '<div class="slip-more">' + (n ? "<p><b>" + titleCase(p.side) + " in " + hit + " of his last " + n + ".</b></p>" + (profileRow ? "" : lastTen(p.m)) : "") + (profileRow ? playerProfile(p.g,p.title,profileRow,p.playerStat) : "") + (p.m ? bookTable(p.m) : "") + "<p><b>" + STRENGTH[strength(p)] + ".</b> " + esc(strengthNote(p)) + "</p><p>" + esc(kindNote(p.kind)) + "</p></div>" : "") + "</article>";
   }
+  // Strongest first, then the earliest start.
+  function strongest(list) { return list.map(function (p, i) { return [p, i, strength(p)]; }).sort(function (a, b) { return b[2] - a[2] || a[1] - b[1]; }).map(function (x) { return x[0]; }); }
   function playsBlock(sport, limit) {
-    var list = plays(sport), all = !!state.open.plays;
+    var list = strongest(plays(sport)), all = !!state.open.plays;
     if (!list.length) return "";
-    return '<div class="slips">' + list.slice(0, all ? 99 : limit).map(function (p) { return slip(p); }).join("") + "</div>" + (list.length > limit ? '<button class="btn" type="button" data-act="open" data-id="plays">' + (all ? "Show fewer" : "Show all " + list.length + " plays") + "</button>" : "");
+    return strengthKey() + '<div class="slips">' + list.slice(0, all ? 99 : limit).map(function (p) { return slip(p); }).join("") + "</div>" + (list.length > limit ? '<button class="btn" type="button" data-act="open" data-id="plays">' + (all ? "Show fewer" : "Show all " + list.length + " plays") + "</button>" : "");
   }
 
   // ---------- The board: one line per game, detail on tap ----------
   function mark(r) { return !r || r.hit == null ? '<i class="mark none">–</i>' : '<i class="mark ' + (r.hit ? "hit" : "miss") + '" role="img" aria-label="' + (r.hit ? "Our side won" : "Our side lost") + '">' + (r.hit ? "✓" : "✗") + "</i>"; }
   function boardRow(g) {
+    if (isUfc(g.sport)) return ufcBoardRow(g);
+    if (isSoccer(g.sport)) return soccerBoardRow(g);
     var id = gameKey(g), open = !!state.open[id], ended = isFinal(g), live = !ended && started(g), n = numbers(g), cells, count = ended || live || COLLEGE[g.sport] ? 0 : plays("all").filter(function (p) { return p.g === g; }).length;
     var time = ended ? "Final" + (/OT|SO/i.test(g.result.end_type || "") ? " " + g.result.end_type : "") : live ? (g.now && g.now.text ? g.now.text.replace(" - ", " ") : "Started") : when(g);
     function pair(a, b, cls) { return '<span class="cell ' + (cls || "") + '"><b>' + a + "</b><b>" + b + "</b></span>"; }
@@ -858,12 +956,132 @@
       x.rows.forEach(function (r) { by[r.k] = r; });
       cells = pair(g.result.away_score, g.result.home_score, "score" + (g.result.home_score > g.result.away_score ? " second" : g.result.home_score < g.result.away_score ? " first" : "")) + '<span class="cell marks">' + mark(by.spread) + mark(by.total) + mark(by.win) + "</span>";
     } else {
-      cells = (live ? g.now ? pair(g.now.a, g.now.h, "score" + (g.now.h > g.now.a ? " second" : g.now.h < g.now.a ? " first" : "")) : pair("–", "–", "score") : "") + pair(esc(favLine(g, n.line)), lineFmt(n.tline)) + (live ? "" : pair(esc(favLine(g, num(n.margin) ? -n.margin : null)), halfPoint(n.total), "us"));
+      cells = live ? (g.now ? pair(g.now.a, g.now.h, "score" + (g.now.h > g.now.a ? " second" : g.now.h < g.now.a ? " first" : "")) : pair("–", "–", "score")) + pair(esc(favLine(g, n.line)), lineFmt(n.tline)) : pair(esc(favLine(g, num(n.margin) ? -n.margin : null)), halfPoint(n.total), "model-main") + pair(esc(favLine(g, n.line)), lineFmt(n.tline), "us");
     }
-    return '<article class="row' + (open ? " open" : "") + (live ? " live" : "") + '" data-game="' + esc(id) + '"><button class="row-main" type="button" data-act="toggle" data-id="' + esc(id) + '" aria-expanded="' + open + '"><span class="row-time"><b>' + esc(time) + "</b>" + sportLabel(g.sport) + (count ? '<em>' + count + (count === 1 ? " play" : " plays") + "</em>" : "") + '</span><span class="row-teams">' + [g.away, g.home].map(function (t) { return "<span>" + teamBadge(g.sport, t.abbr, true) + (t.rank ? '<i class="rank" aria-label="Ranked ' + esc(t.rank) + '">' + esc(t.rank) + "</i>" : "") + "<b>" + esc(nick(g.sport, t)) + "</b></span>"; }).join("") + "</span>" + cells + "</button>" + (open ? gameDetail(g, ended, live) : "") + "</article>";
+    return '<article class="row' + (open ? " open" : "") + (live ? " live" : "") + '" data-game="' + esc(id) + '"><button class="row-main" type="button" data-act="toggle" data-id="' + esc(id) + '" aria-expanded="' + open + '"><span class="row-time"><b>' + esc(time) + "</b>" + rowLeague(g) + (count ? '<em>' + count + (count === 1 ? " play" : " plays") + "</em>" : "") + '</span><span class="row-teams">' + [g.away, g.home].map(function (t) { return "<span>" + teamLink(g.sport, t.abbr, matchLogo(g, t, "row-logo") + (t.rank ? '<i class="rank" aria-label="Ranked ' + esc(t.rank) + '">' + esc(t.rank) + "</i>" : "") + "<b>" + esc(nick(g.sport, t)) + "</b>", "row-team") + "</span>"; }).join("") + "</span>" + cells + "</button>" + (open ? gameDetail(g, ended, live) + safely("Deep dive", function () { return analyzer(g); }) : "") + (open ? "" : safely("Preview", function () { return previewStrip(g); })) + (open || !(live || ended) ? "" : safely("Live tracker", function () { return liveTracker(g, true); })) + "</article>";
+  }
+  function clubCrest(t, large) {
+    var name = (t && (t.name || t.abbr)) || "?";
+    var abbr = (t && t.abbr) || name.slice(0, 3).toUpperCase();
+    var cls = "club-crest" + (large ? " lg" : "");
+    var url = t && t.logo && /^https:\/\/a\.espncdn\.com\//i.test(t.logo) ? t.logo : "";
+    if (!url && t && t.team_id && /^\d+$/.test(String(t.team_id))) url = "https://a.espncdn.com/i/teamlogos/soccer/500/" + t.team_id + ".png";
+    var fallback = '<span class="' + cls + ' club-fallback" aria-hidden="true">' + esc(abbr.slice(0, 3)) + "</span>";
+    if (!url) return fallback;
+    return '<span class="media-icon ' + cls + '" aria-hidden="true">' + fallback + '<img class="own-img" src="' + esc(url) + '" alt="" loading="lazy" decoding="async" referrerpolicy="no-referrer" onload="this.classList.add(\'ok\')" onerror="this.remove()"></span>';
+  }
+  function soccerBoardRow(g) {
+    var id = gameKey(g), open = !!state.open[id], ended = isFinal(g), live = !ended && started(g), n = numbers(g), sc = g.soccer || {}, p = g.proj || {};
+    var time = ended ? "Final" : live ? "Live" : when(g);
+    var ml = (g.markets || []).filter(function (m) { return m.market === "moneyline"; })[0];
+    var bestMap = {};
+    ((ml && ml.best) || []).forEach(function (b) { bestMap[b.side] = b; });
+    var col1, col2;
+    if (ended) {
+      var x = gradeGame(g), by = {};
+      x.rows.forEach(function (r) { by[r.k] = r; });
+      col1 = '<span class="cell score' + (g.result.home_score > g.result.away_score ? " second" : g.result.home_score < g.result.away_score ? " first" : "") + '"><b>' + g.result.away_score + "</b><b>" + g.result.home_score + "</b></span>";
+      col2 = '<span class="cell marks">' + mark(by.spread) + mark(by.total) + mark(by.win) + "</span>";
+    } else {
+      var xgTxt = num(p.away_score) && num(p.home_score) ? fixed(p.away_score, 1) + "–" + fixed(p.home_score, 1) : "—";
+      col1 = '<span class="cell model-main sc-cell"><b>' + esc(xgTxt) + "</b><small>" + (num(n.total) ? fixed(n.total, 2) + " xG" : "—") + "</small></span>";
+      var favBest = [bestMap[g.home.abbr], bestMap[g.away.abbr]].filter(Boolean).sort(function (a, b) { return a.price - b.price; })[0];
+      col2 = '<span class="cell us sc-cell"><b>' + (num(n.tline) ? "O/U " + lineFmt(n.tline) : "TBD") + "</b><small>" + (favBest ? esc(favBest.side) + " " + american(favBest.price) : "3-way") + "</small></span>";
+    }
+    var metaBar = '<div class="sc-meta-line">' + (sc.league_code ? '<span class="sc-lg-pill">' + (gameSoccerLogo(g) || soccerBall()) + esc(sc.league_code) + "</span>" : "") + (sc.venue ? "<span>" + esc(sc.venue) + "</span>" : "") + (sc.broadcast ? "<span>· " + esc(sc.broadcast) + "</span>" : "") + "</div>";
+    return '<article class="row sc-row' + (open ? " open" : "") + (live ? " live" : "") + '" data-game="' + esc(id) + '">' + metaBar + '<button class="row-main" type="button" data-act="toggle" data-id="' + esc(id) + '" aria-expanded="' + open + '"><span class="row-time"><b>' + esc(time) + "</b>" + (sc.league_code ? esc(sc.league_code) : rowLeague(g)) + '</span><span class="row-teams">' +
+      [g.away, g.home].map(function (t) {
+        return "<span>" + teamLink(g.sport, t.abbr, clubCrest(t, false) + '<span class="sc-tname"><b>' + esc(t.short_name || t.name || t.abbr) + "</b>" + (t.record ? '<span class="sc-rec">' + (t.rank ? "#" + t.rank + " · " : "") + esc(t.record) + "</span>" : "") + "</span>", "row-team") + "</span>";
+      }).join("") + "</span>" + col1 + col2 + "</button>" +
+      (open ? gameDetail(g, ended, live) + safely("Deep dive", function () { return analyzer(g); }) : "") +
+      (open ? "" : safely("Preview", function () { return soccerPreviewStrip(g); })) + "</article>";
+  }
+  function soccerPreviewStrip(g) {
+    var p = g.proj || {}, ml = (g.markets || []).filter(function (m) { return m.market === "moneyline"; })[0];
+    var pa = num(p.away_win_prob) ? p.away_win_prob : (num(p.home_win_prob) && num(p.draw_prob) ? Math.max(0, 1 - p.home_win_prob - p.draw_prob) : null);
+    var pd = num(p.draw_prob) ? p.draw_prob : null;
+    var pb = num(p.home_win_prob) ? p.home_win_prob : null;
+    var bar = "";
+    if (pa != null && pd != null && pb != null) {
+      var cons = (ml && ml.consensus) || {};
+      var bestMap = {};
+      ((ml && ml.best) || []).forEach(function (b) { bestMap[b.side] = b; });
+      var oddsLine = [
+        bestMap[g.away.abbr] ? esc(g.away.abbr) + " " + american(bestMap[g.away.abbr].price) : "",
+        bestMap.DRAW ? "Draw " + american(bestMap.DRAW.price) : "",
+        bestMap[g.home.abbr] ? esc(g.home.abbr) + " " + american(bestMap[g.home.abbr].price) : ""
+      ].filter(Boolean).join(" · ");
+      bar = '<div class="sc-prob-bar">' +
+        '<div class="sc-prob-labels">' +
+          '<span><b>' + esc(g.away.abbr) + "</b> " + pct(pa, 0) + "</span>" +
+          '<span class="muted">Draw ' + pct(pd, 0) + (num(cons.fair_prob_draw) ? " (Books " + pct(cons.fair_prob_draw, 0) + ")" : "") + "</span>" +
+          "<span>" + pct(pb, 0) + " <b>" + esc(g.home.abbr) + "</b></span>" +
+        "</div>" +
+        '<div class="sc-prob-track">' +
+          '<span class="sc-prob-away" style="width:' + (pa * 100).toFixed(1) + '%"></span>' +
+          '<span class="sc-prob-draw" style="width:' + (pd * 100).toFixed(1) + '%"></span>' +
+          '<span class="sc-prob-home" style="width:' + (pb * 100).toFixed(1) + '%"></span>' +
+        "</div>" +
+        (oddsLine ? '<div class="sc-odds-line muted">' + oddsLine + "</div>" : "") +
+      "</div>";
+    }
+    return '<div class="preview" style="--sport:' + sportStyle("soccer")[1] + '"><div class="preview-top">' + bar +
+      '<button type="button" class="pin" data-act="save" data-id="' + esc(gameKey(g)) + '" aria-pressed="' + (!!state.saved[gameKey(g)]) + '" aria-label="Save fixture">' + (state.saved[gameKey(g)] ? "★" : "☆") + "</button></div></div>";
+  }
+  function soccerLeagueStrip(list, active, actName) {
+    var counts = {};
+    list.forEach(function (g) {
+      var lc = (g.soccer && g.soccer.league_code) || g.league_code || "";
+      if (lc) counts[lc] = (counts[lc] || 0) + 1;
+    });
+    var order = ["EPL", "La Liga", "Serie A", "Bundesliga", "Ligue 1", "UCL", "MLS"];
+    var present = order.filter(function (k) { return counts[k]; });
+    Object.keys(counts).forEach(function (k) { if (present.indexOf(k) === -1) present.push(k); });
+    if (!present.length) return "";
+    var items = [["All Leagues (" + list.length + ")", 'data-act="' + actName + '" data-league="all"', active === "all"]].concat(
+      present.map(function (lc) { return [soccerLeagueLogo(lc) + esc(lc) + " (" + counts[lc] + ")", 'data-act="' + actName + '" data-league="' + esc(lc) + '"', active === lc]; })
+    );
+    return '<div class="sc-league-strip">' + pills(items) + "</div>";
+  }
+  function ufcBoardRow(g) {
+    var id = gameKey(g), open = !!state.open[id], ended = isFinal(g), live = !ended && started(g), n = numbers(g), u = g.ufc || {};
+    var time = ended ? (g.result && g.result.round ? "R" + g.result.round + (g.result.clock ? " " + g.result.clock : "") : "Final") : live ? "Live" : when(g);
+    var ml = (g.markets || []).filter(function (m) { return m.market === "moneyline"; })[0];
+    var bestA = ml && ml.best && ml.best[0], bestB = ml && ml.best && ml.best[1];
+    var favSide = num(n.win) ? (n.win >= 0.5 ? g.home : g.away) : null, favP = num(n.win) ? Math.max(n.win, 1 - n.win) : null;
+    var col1, col2;
+    if (ended) {
+      var winner = g.result.home_score > g.result.away_score ? g.home : g.result.away_score > g.result.home_score ? g.away : null;
+      col1 = '<span class="cell"><b>' + esc(winner ? winner.abbr : "Draw") + "</b><b>" + esc(winner ? "Won" : "NC") + "</b></span>";
+      var x = gradeGame(g), by = {}; x.rows.forEach(function (r) { by[r.k] = r; });
+      col2 = '<span class="cell marks">' + mark(by.total) + mark(by.win) + "</span>";
+    } else {
+      col1 = '<span class="cell model-main ufc-cell"><b>' + (favSide ? pct(favP, 0) : "—") + "</b><small>" + (favSide ? esc(favSide.abbr) : "") + (num(n.total) ? " · " + fixed(n.total, 1) + "r" : "") + "</small></span>";
+      var favMl = bestA && bestB && num(bestA.price) && num(bestB.price) ? (bestB.price < bestA.price ? [g.home.abbr, american(bestB.price)] : [g.away.abbr, american(bestA.price)]) : null;
+      col2 = '<span class="cell us ufc-cell"><b>' + (favMl ? esc(favMl[1]) : "TBD") + "</b><small>" + (favMl ? esc(favMl[0]) : u.scheduled_rounds ? u.scheduled_rounds + " Rnd" : "—") + "</small></span>";
+    }
+    var metaBar = '<div class="ufc-meta-line">' + (u.card_segment ? '<span class="ufc-seg">' + esc(u.card_segment) + "</span>" : "") + (u.weight_class ? "<span>" + esc(u.weight_class) + "</span>" : "") + (u.event_name ? "<span>· " + esc(u.event_name) + "</span>" : "") + "</div>";
+    return '<article class="row ufc-row' + (open ? " open" : "") + (live ? " live" : "") + '" data-game="' + esc(id) + '">' + metaBar + '<button class="row-main" type="button" data-act="toggle" data-id="' + esc(id) + '" aria-expanded="' + open + '"><span class="row-time"><b>' + esc(time) + "</b>" + rowLeague(g) + "</span>" +
+      '<span class="row-teams">' + [g.away, g.home].map(function (t) {
+        return "<span>" + teamLink(g.sport, t.abbr, fighterAvatar(t, false) + '<span class="ufc-fname"><b>' + esc(t.name || t.abbr) + "</b>" + (t.record ? '<span class="ufc-rec">' + esc(t.record) + "</span>" : "") + "</span>", "row-team") + "</span>";
+      }).join("") + "</span>" + col1 + col2 + "</button>" +
+      (open ? gameDetail(g, ended, live) + safely("Deep dive", function () { return analyzer(g); }) : "") +
+      (open ? "" : safely("Preview", function () { return ufcPreviewStrip(g); })) + "</article>";
+  }
+  function ufcPreviewStrip(g) {
+    if (!upcomingOnly(g)) return "";
+    var n = numbers(g), saved = !!state.saved[gameKey(g)], pa = num(n.win) ? (1 - n.win) * 100 : 50, pb = num(n.win) ? n.win * 100 : 50;
+    var mktPos = num(n.mwin) ? (1 - n.mwin) * 100 : null;
+    var bar = num(n.win) ? '<div class="ufc-prob-bar"><div class="ufc-prob-labels"><span><b>' + esc(g.away.abbr) + "</b> " + pct(1 - n.win, 0) + "</span><span class=\"muted\">Russdex win prob" + (num(n.mwin) ? " · Books " + esc(g.home.abbr) + " " + pct(n.mwin, 0) : "") + "</span><span>" + pct(n.win, 0) + " <b>" + esc(g.home.abbr) + '</b></span></div><div class="ufc-prob-track"><span class="ufc-prob-away" style="width:' + pa.toFixed(1) + '%"></span><span class="ufc-prob-home" style="width:' + pb.toFixed(1) + '%"></span>' + (mktPos != null ? '<span class="ufc-prob-mkt" style="left:' + mktPos.toFixed(1) + '%" title="Sportsbook fair prob"></span>' : "") + "</div></div>" : "";
+    var note = (g.drivers || [])[0] || "";
+    return '<div class="preview" style="--sport:' + sportStyle("ufc")[1] + '"><div class="preview-top">' + bar +
+      '<button type="button" class="pin" data-act="save" data-id="' + esc(gameKey(g)) + '" aria-pressed="' + saved + '" aria-label="' + (saved ? "Remove from watchlist: " : "Add to watchlist: ") + esc(matchupName(g)) + '">' + (saved ? "★" : "☆") + "</button></div>" +
+      (note ? '<p class="story">' + esc(brandText(note)) + "</p>" : "") + "</div>";
   }
   function board(title, list, kind) {
-    var heads = { Upcoming: ["Line", "Us"], Live: ["Score", "Line"], Final: ["Score", '<span class="three"><i>Spr</i><i>Tot</i><i>Win</i></span>'] }[kind];
+    if (list.length && list.every(function (g) { return isUfc(g.sport); })) list = list.slice().sort(function (a, b) { return ((a.ufc || {}).card_order ?? 99) - ((b.ufc || {}).card_order ?? 99); });
+    var allUfc = list.length && list.every(function (g) { return isUfc(g.sport); });
+    var heads = allUfc ? ({ Upcoming: ["Russdex", "Odds"], Live: ["Bout", "Odds"], Final: ["Winner", '<span class="three"><i>Rnd</i><i>Win</i></span>'] }[kind]) : ({ Upcoming: ["Russdex", "Market"], Live: ["Score", "Line"], Final: ["Score", '<span class="three"><i>Spr</i><i>Tot</i><i>Win</i></span>'] }[kind]);
     return '<section class="board">' + (title ? "<h2>" + title + "</h2>" : "") + (kind === "Final" ? finalsSummary(list) : "") + '<div class="sheet"><div class="row-head" aria-hidden="true"><span></span><span></span><span>' + heads[0] + "</span><span>" + heads[1] + "</span></div>" + list.map(boardRow).join("") + "</div></section>";
   }
   // A long college list opens on the ranked teams, with the rest one tap away.
@@ -872,20 +1090,55 @@
     var ranked = list.filter(function (g) { return g.away.rank || g.home.rank; }), id = "long" + kind + title, all = !!state.open[id], some = ranked.length >= 3 ? ranked : list.slice(0, 20);
     return board(title + (all || some !== ranked ? "" : ": top 25 teams"), all ? list : some, kind) + '<p class="more-games"><button class="btn" type="button" data-act="open" data-id="' + esc(id) + '">' + (all ? "Show fewer" : "Show all " + list.length + " games") + "</button></p>";
   }
+  function footballResearchName(k) { return {weather:"Weather",matchup:"Passing / rushing matchup",combined:"Combined"}[k] || k; }
+  function footballChallengerBlock(g) {
+    var f=g.football_challenger;if(!f)return "";
+    var w=f.weather||{}, status={indoor:"Indoor / roof confirmed closed",roof_unknown:"Roof status unknown — no weather adjustment",venue_unavailable:"Venue not available",location_unavailable:"Venue location not verified",forecast_unavailable:"Forecast not available"}[w.status]||"";
+    if(w.status==="outdoor")status=(num(w.temperature_2m)?fixed(w.temperature_2m,0)+"°F · ":"")+(num(w.wind_speed_10m)?fixed(w.wind_speed_10m,0)+" mph wind":"")+(num(w.wind_gusts_10m)?" · gusts "+fixed(w.wind_gusts_10m,0)+" mph":"")+(w.precision==="city"?" · nearby city forecast":" · stadium forecast");
+    var rows=[];Object.keys(f.variants||{}).forEach(function(k){Object.keys(f.variants[k]||{}).forEach(function(m){var r=f.variants[k][m];if(num(r.challenger)&&num(r.baseline))rows.push([k,m,r]);});});
+    function value(m,v){return m==="margin"?favLine(g,-v):fixed(v,1);}
+    return '<section class="card"><h3>Football research</h3><p class="muted small">'+esc([w.venue,status].filter(Boolean).join(" · "))+'</p>'+(rows.length?'<div class="table-scroll"><table class="data"><thead><tr><th>Test</th><th>Russdex</th><th>Challenger</th></tr></thead><tbody>'+rows.map(function(x){return '<tr><th scope="row">'+esc(footballResearchName(x[0]))+'<small>'+ (x[1]==="margin"?"Spread":"Total")+'</small></th><td>'+esc(value(x[1],x[2].baseline))+'</td><td>'+esc(value(x[1],x[2].challenger))+'</td></tr>';}).join("")+'</tbody></table></div>':'<p class="muted small">No verified inputs for an additional forecast yet.</p>')+'<p class="muted small">Experimental only. Does not change posted projections or plays.</p></section>';
+  }
+  function footballChallengerResults(sport) {
+    var f=state.data.football_challenger_results;if(!f||["all","nfl","ncaaf"].indexOf(sport)<0)return "";
+    var rows=[];Object.keys(f.sports||{}).filter(function(s){return sport==="all"||sport===s;}).forEach(function(s){
+      Object.keys(f.sports[s]).forEach(function(k){Object.keys(f.sports[s][k]).forEach(function(m){rows.push([s,k,m,f.sports[s][k][m]]);});});
+    });
+    return '<section class="card"><h2>Football challenger results</h2><p class="section-note">Same first saved pregame forecast and same games for each comparison. Lower average miss is better.</p>'+(rows.length?'<div class="table-scroll"><table class="data"><thead><tr><th>Test</th><th>Graded / pending</th><th>Russdex</th><th>Test</th><th>Books</th></tr></thead><tbody>'+rows.map(function(x){var r=x[3];return '<tr><th scope="row">'+esc(sportLabel(x[0])+" · "+footballResearchName(x[1]))+'<small>'+ (x[2]==="margin"?"Spread":"Total")+' · '+r.active+' changed</small></th><td>'+r.graded+' / '+r.pending+'</td><td>'+fixed(r.baseline,2)+'</td><td>'+fixed(r.challenger,2)+'</td><td>'+fixed(r.market,2)+'</td></tr>';}).join("")+'</tbody></table></div>':'<p class="muted small">Waiting for eligible pregame forecasts.</p>')+'<p class="muted small">Research only. No automatic promotion; a small sample is not proof.</p></section>';
+  }
+  function nbaResearchName(k) { return {pace:"Lineup pace",scoring:"Lineup scoring",travel:"Travel fatigue",combined:"Combined"}[k] || k; }
+  function nbaChallengerBlock(g) {
+    var f=g.nba_challenger;if(!f)return "";
+    var rows=[],r=f.rotation||{},tr=f.travel||{};
+    Object.keys(f.variants||{}).forEach(function(k){Object.keys(f.variants[k]||{}).forEach(function(m){var x=f.variants[k][m];if(num(x.baseline)&&num(x.challenger))rows.push([k,m,x]);});});
+    function value(m,v){return m==="margin"?favLine(g,-v):fixed(v,1);}
+    function distance(side,x){return x&&num(x.miles)?esc(side.abbr)+" "+fixed(x.miles,0)+" mi · "+fixed(x.hours_between_starts,0)+"h between games":esc(side.abbr)+" unavailable";}
+    var schedule=tr.away&&tr.home?'<p class="muted small">'+distance(g.away,tr.away)+' / '+distance(g.home,tr.home)+'. Approximate distance between home markets, not an actual itinerary.</p>':'<p class="muted small">Travel sequence not verified.</p>';
+    var rotation=r.away&&r.home?'<p class="muted small">Rotation comparison: '+esc(g.away.abbr)+" "+fixed(r.away.effective_games,1)+" · "+esc(g.home.abbr)+" "+fixed(r.home.effective_games,1)+" effective historical games.</p>":'<p class="muted small">Comparable lineup history unavailable.</p>';
+    return '<section class="card"><h3>NBA research</h3>'+rotation+schedule+(rows.length?'<div class="table-scroll"><table class="data"><thead><tr><th>Test</th><th>Our model</th><th>Challenger</th></tr></thead><tbody>'+rows.map(function(x){return '<tr><th scope="row">'+esc(nbaResearchName(x[0]))+'<small>'+(x[1]==="margin"?"Spread":"Total")+'</small></th><td>'+esc(value(x[1],x[2].baseline))+'</td><td>'+esc(value(x[1],x[2].challenger))+'</td></tr>';}).join("")+'</tbody></table></div>':'<p class="muted small">No eligible challenger forecast yet.</p>')+'<p class="muted small">Research only. Does not change posted projections or plays.</p></section>';
+  }
+  function nbaChallengerResults(sport) {
+    var f=state.data.nba_challenger_results;if(!f||["all","nba"].indexOf(sport)<0)return "";
+    var rows=[];Object.keys(f.variants||{}).forEach(function(k){Object.keys(f.variants[k]).forEach(function(m){rows.push([k,m,f.variants[k][m]]);});});
+    return '<section class="card"><h2>NBA challenger results</h2><p class="section-note">Each challenger is compared with our first saved pregame forecast and the market on the same games. Lower error is better.</p>'+(rows.length?'<div class="table-scroll"><table class="data"><thead><tr><th>Test</th><th>Graded / pending</th><th>Model</th><th>Test</th><th>Books</th></tr></thead><tbody>'+rows.map(function(x){var r=x[2];return '<tr><th scope="row">'+esc(nbaResearchName(x[0]))+'<small>'+(x[1]==="margin"?"Spread":"Total")+' · '+r.active+' changed</small></th><td>'+r.graded+' / '+r.pending+'</td><td>'+fixed(r.baseline,2)+'</td><td>'+fixed(r.challenger,2)+'</td><td>'+fixed(r.market,2)+'</td></tr>';}).join("")+'</tbody></table></div>':'<p class="muted small">Waiting for first eligible games.</p>')+'<p class="muted small">No automatic promotion. Small samples can mislead.</p></section>';
+  }
   function gameDetail(g, ended, live) {
-    var id = gameKey(g), done = ended && propDone(g), all = propsFor(g), past = !!g.past, tabs = [["main", ended ? "Result" : live ? "Now" : "Odds"]];
+    var id = gameKey(g), done = ended && propDone(g), all = propsFor(g), past = !!g.past, tabs = [["main", ended ? "Result" : live ? "Now" : "Forecast"]];
     if (all || done) tabs.push(["players", "Players"]);
     if (!past) tabs.push(["books", ended || live ? "Last prices" : "Books"], ["stats", "Stats"]);
     var cur = (tabs.filter(function (t) { return t[0] === state.gameTab[id]; })[0] || tabs[0])[0], html = "", quality = g.data_quality_badge || "unknown", saved = !!state.saved[id];
     if (cur === "main") {
       var picks = ended || live ? [] : allSignals().filter(function (s) { return gameKey(s) === id && verdict(s).level === "pick"; });
       var mine = ended || live ? [] : plays("all").filter(function (p) { return p.g === g; });
-      html = (mine.length ? "<h3>" + (mine.length === 1 ? "Play" : mine.length + " plays") + '</h3><div class="slips">' + mine.map(function (p) { return slip(p, "game"); }).join("") + "</div><h3>Odds</h3>" : "") + (ended ? finalBlock(g) : live && g.now ? nowBlock(g) : oddsGrid(g)) + (picks.length ? '<p class="card-verdict yes">Edge: ' + picks.map(function (s) { return esc(pickName(s)) + " " + american(s.price); }).join(", ") + "</p>" : "") +
+      html = (ended || live ? "" : forecastComparison(g,false) + footballChallengerBlock(g) + nbaChallengerBlock(g)) + (mine.length ? "<h3>" + (mine.length === 1 ? "Play" : mine.length + " plays") + '</h3><div class="slips">' + strongest(mine).map(function (p) { return slip(p, "game"); }).join("") + "</div><h3>Odds</h3>" : "") + (ended ? finalBlock(g) : live && g.now ? nowBlock(g) : oddsGrid(g)) + (picks.length ? '<p class="card-verdict yes">Edge: ' + picks.map(function (s) { return esc(pickName(s)) + " " + american(s.price); }).join(", ") + "</p>" : "") +
         (ended || live || quality === "good" ? "" : '<p class="card-verdict warn-text">Incomplete data: ' + esc(dqText(g) || "some inputs are missing") + ".</p>") + (ended || live ? "" : projectionExplanation(g) + (COLLEGE[g.sport] && !Array.isArray(g.injury_report) ? "" : injuryLine(g))) + (ended || live ? donePlays(g) : "") + (ended ? "" : safely("Worth knowing", function () { return notesBlock(g); })) + (ended || live ? "" : keyBlock(g, all));
     } else if (cur === "players") html = done ? propResultsBlock(g) : propsBlock(g);
     else if (cur === "books") html = '<div class="market-cards">' + marketCards(g) + "</div>";
     else html = matchup(g) + detailBlock(g);
-    return '<div class="row-detail">' + (tabs.length > 1 ? '<div class="subtabs" role="group" aria-label="Game detail">' + tabs.map(function (t) { return '<button type="button" data-act="game-tab" data-id="' + esc(id) + '" data-k="' + t[0] + '" aria-pressed="' + (t[0] === cur) + '">' + t[1] + "</button>"; }).join("") +
+    return '<div class="row-detail"><div class="detail-matchup">' +
+      '<span>' + matchLogo(g, g.away, "detail-logo") + '<b>' + esc(matchName(g, g.away)) + '</b></span>' +
+      '<small>' + (isUfc(g.sport) ? "VS" : "@") + '</small>' +
+      '<span>' + matchLogo(g, g.home, "detail-logo") + '<b>' + esc(matchName(g, g.home)) + '</b></span></div>' + (tabs.length > 1 ? '<div class="subtabs" role="group" aria-label="Game detail">' + tabs.map(function (t) { return '<button type="button" data-act="game-tab" data-id="' + esc(id) + '" data-k="' + t[0] + '" aria-pressed="' + (t[0] === cur) + '">' + t[1] + "</button>"; }).join("") +
       (past ? "" : '<button class="save-game" data-act="save" data-id="' + esc(id) + '" aria-pressed="' + saved + '" aria-label="' + (saved ? "Unsave " : "Save ") + esc(g.away.abbr + " at " + g.home.abbr) + '" type="button">' + (saved ? "★" : "☆") + "</button>") + "</div>" : "") + html + "</div>";
   }
   // Plays we made on this game once it has started: props and better prices, with results when they're in.
@@ -917,7 +1170,13 @@
     // College: a missing starting quarterback, from the checked list
     if (one) (g.injury_report || []).filter(function (x) { return x.starting_qb && x.status !== "Questionable"; }).forEach(function (x) {
       var t = x.team === g.home.abbr ? g.home : g.away;
+<<<<<<< HEAD
       add("qb", 9, x.status === "Out" ? nick(sport, t) + " without " + x.player : x.player + " may not play", "He's " + possessive(nick(sport, t)) + " regular quarterback. " + x.detail + ". Our number allows for it.");
+=======
+      var adj = g.availability_adjustment, impact = adj && (adj.players || []).find(function(p){return p.team===x.team && p.player===x.player;});
+      var points = impact ? (impact.offense_loss || 0) + (impact.defense_loss || 0) : 0;
+      add("qb", 9, x.status === "Out" ? nick(sport, t) + " without " + x.player : x.player + " may not play", "He's " + possessive(nick(sport, t)) + " regular quarterback. " + x.detail + "." + (points >= 0.05 ? " Our number takes off " + fixed(points, 1) + " points for it." : " Our number doesn't change for it."));
+>>>>>>> companion-upgrade
     });
     // Line moves. NHL opening numbers in this feed aren't reliable.
     var mv = g.movement || {}, a = mv.spread_open, b = num(n.line) ? n.line : mv.spread_now, c = mv.total_open, e = num(n.tline) ? n.tline : mv.total_now;
@@ -997,7 +1256,7 @@
     var lines = all ? keyLines(g, all) : [];
     return lines.length ? '<h3>Key player lines</h3><ul class="lines">' + lines.map(function (x) {
       var m = x[2], n = (m.l10 || []).length;
-      return '<li><span class="player-line">' + playerPicture(g.sport,x[3],x[0]) + '<span><b>' + esc(x[0]) + "</b><small>" + esc(x[3] || "") + (n ? ", over in " + hits(m) + " of last " + n : "") + '</small></span></span><span class="end"><b>' + lineFmt(m.line) + "</b><small>" + statName(x[1]) + "</small></span></li>";
+      return '<li><span class="player-line">' + playerLink(g.sport,x[3],x[0], playerPicture(g.sport,x[3],x[0]) + '<span><b>' + esc(x[0]) + "</b><small>" + esc(x[3] || "") + (n ? ", over in " + hits(m) + " of last " + n : "") + '</small></span>', "player-row-link", true) + '</span><span class="end"><b>' + lineFmt(m.line) + "</b><small>" + statName(x[1]) + "</small></span></li>";
     }).join("") + "</ul>" : "";
   }
 
@@ -1055,10 +1314,10 @@
     stadium_weather: "stadium weather is missing",
     mlb_schedule_match_missing: "the pitching matchup couldn't be confirmed",
     elo_insufficient_history_fallback: "not enough team rating history yet",
-    equal_ensemble_weights_fallback: "using default model weights"
+    equal_ensemble_weights_fallback: "using default Russdex weights"
   };
   function dqText(g) {
-    var r = (g && g.data_quality_reasons || []).map(function (x) { return DQ_TEXT[x] || String(x).replace(/_/g, " "); });
+    var r = (g && g.data_quality_reasons || []).map(function (x) { return DQ_TEXT[x] || brandText(String(x).replace(/_/g, " ")); });
     return r.length ? r.join("; ") : "";
   }
 
@@ -1069,11 +1328,11 @@
     var gap = num(s.p_indep) && num(s.p_market) ? Math.abs(s.p_indep - s.p_market) : null;
     var age = snapshotAge();
     if (started(g)) held.push("The game has started.");
-    if (gap != null && gap > MAX_GAP) held.push("The model and the market are " + Math.round(gap * 100) + " points apart. That usually means the model is missing something.");
-    else if (s.tier === "suspect") held.push(s.quarantine_reason || "The edge looks too big to be real.");
-    if (dq !== "good") held.push("The model has incomplete data for this game" + (dqText(g) ? " (" + dqText(g) + ")" : "") + ".");
+    if (gap != null && gap > MAX_GAP) held.push("Russdex and the market are " + Math.round(gap * 100) + " points apart. That usually means Russdex is missing something.");
+    else if (s.tier === "suspect") held.push(brandText(s.quarantine_reason) || "The edge looks too big to be real.");
+    if (dq !== "good") held.push("Russdex has incomplete data for this game" + (dqText(g) ? " (" + dqText(g) + ")" : "") + ".");
     if (age == null || age > MAX_PRICE_AGE) held.push("These prices are too old to trust.");
-    if (!num(s.ev_cons) || s.ev_cons <= 0) lean.push("The edge disappears once the model's own uncertainty is counted.");
+    if (!num(s.ev_cons) || s.ev_cons <= 0) lean.push("The edge disappears once Russdex's own uncertainty is counted.");
     else if (!(s.stake_fraction > 0)) lean.push("The edge is too small to stake.");
     var level = held.length ? "held" : lean.length ? "lean" : "pick";
     return { level: level, reasons: held.length ? held : lean, stake: level === "pick" ? s.stake_fraction : 0 };
@@ -1255,22 +1514,22 @@
     function metric(label,value){return '<div><span>'+esc(label)+'</span><b>'+esc(value)+'</b></div>';}
     var stats=PROP_STATS.filter(function(x){return x[0]!==k && p.stats[x[0]];});
     var units=g.sport==="nhl"?"goals":g.sport==="mlb"?"runs":"points";
-    return '<section class="player-profile"><div class="profile-heading">'+playerPicture(g.sport,p.team,name)+'<div><h4>'+esc(name)+'</h4><small>'+esc((p.team||"")+(opp?" vs "+opp.abbr:"")+' · '+statName(k))+'</small></div></div>'+
-      '<div class="profile-metrics">'+metric("Market line",lineFmt(m.line))+metric("Model projection",num(m.proj)?fixed(m.proj,1):"Unavailable")+metric("Last "+(n||10)+" average",num(avg)?fixed(avg,1):"—")+metric("Last "+(Math.min(n,5)||5)+" average",num(five)?fixed(five,1):"—")+'</div>'+
+    return '<section class="player-profile"><div class="profile-heading">'+playerLink(g.sport,p.team,name,playerPicture(g.sport,p.team,name)+'<div><h4>'+esc(name)+'</h4></div>', "player-row-link", true)+'<div><small>'+esc((p.team||"")+(opp?" vs "+opp.abbr:"")+' · '+statName(k))+'</small></div></div>'+
+      '<div class="profile-metrics">'+metric("Market line",lineFmt(m.line))+metric("Russdex projection",num(m.proj)?fixed(m.proj,1):"Unavailable")+metric("Last "+(n||10)+" average",num(avg)?fixed(avg,1):"—")+metric("Last "+(Math.min(n,5)||5)+" average",num(five)?fixed(five,1):"—")+'</div>'+
       (n&&knownLine?'<p class="profile-record"><b>'+over+' over</b><b>'+under+' under</b><span>'+ (n-over-under)+' exactly on line</span></p>':'')+
       (n>=2?lastTen(m):'')+
-      '<div class="profile-context">'+(num(p.minutes)?'<p><b>Projected minutes:</b> '+fixed(p.minutes,1)+' (model estimate)</p>':'')+
+      '<div class="profile-context">'+(num(p.minutes)?'<p><b>Projected minutes:</b> '+fixed(p.minutes,1)+' (Russdex estimate)</p>':'')+
       (inj?'<p><b>Reported status:</b> '+esc(inj.label)+(inj.detail?' · '+esc(inj.detail):'')+'</p>':'')+
-      (num(p.sit)?'<p><b>Estimated chance of missing game:</b> '+pct(p.sit,0)+' (model estimate)</p>':!inj?'<p class="muted small">No availability estimate saved; lineup not confirmed.</p>':'')+
+      (num(p.sit)?'<p><b>Estimated chance of missing game:</b> '+pct(p.sit,0)+' (Russdex estimate)</p>':!inj?'<p class="muted small">No availability estimate saved; lineup not confirmed.</p>':'')+
       (opp&&num(allow)?'<p><b>Opponent defense:</b> '+esc(opp.abbr)+' allows '+fixed(allow,g.sport==="nhl"?2:1)+' '+units+' per game'+(rank?' (rank '+rank+' of '+ranked.length+', fewest allowed first)':'')+'. Team-wide, not position-specific.</p>':'')+'</div>'+
-      (stats.length?'<details class="profile-other"'+(state.open["m:profile-other:"+gameKey(g)+":"+k+":"+name]?" open":"")+'><summary data-act="more" data-id="profile-other:'+esc(gameKey(g)+":"+k+":"+name)+'">Other player projections</summary><table class="data"><thead><tr><th>Stat</th><th>Line</th><th>Model</th><th>Recent avg.</th></tr></thead><tbody>'+stats.map(function(x){var z=p.stats[x[0]], vv=(z.l10||[]).filter(num);return '<tr><th scope="row">'+esc(x[1])+'</th><td>'+lineFmt(z.line)+'</td><td>'+fixed(z.proj,1)+'</td><td>'+fixed(mean(vv),1)+'</td></tr>';}).join("")+'</tbody></table></details>':'')+
+      (stats.length?'<details class="profile-other"'+(state.open["m:profile-other:"+gameKey(g)+":"+k+":"+name]?" open":"")+'><summary data-act="more" data-id="profile-other:'+esc(gameKey(g)+":"+k+":"+name)+'">Other player projections</summary><table class="data"><thead><tr><th>Stat</th><th>Line</th><th>Russdex</th><th>Recent avg.</th></tr></thead><tbody>'+stats.map(function(x){var z=p.stats[x[0]], vv=(z.l10||[]).filter(num);return '<tr><th scope="row">'+esc(x[1])+'</th><td>'+lineFmt(z.line)+'</td><td>'+fixed(z.proj,1)+'</td><td>'+fixed(mean(vv),1)+'</td></tr>';}).join("")+'</tbody></table></details>':'')+
       '<p class="muted small">Recent results are historical, not a prediction of the next game.</p></section>';
   }
   function propRow(g, name, p, k) {
     var m = p.stats[k], key = "prop:" + gameKey(g) + ":" + k + ":" + name, n = (m.l10 || []).length, avg = n ? m.l10.reduce(function (a, b) { return a + b; }, 0) / n : null;
     var reported = availabilityFor(g,p.team,name);
-    var out = reported && reported.group === "out" ? reported.label : reported && reported.group === "uncertain" ? reported.label + " · May sit out" : p.sit >= 0.25 ? (p.sit < 0.95 ? "May sit out" : "Model expects player to miss game") : "";
-    return '<details class="prop"' + (state.open["m:" + key] ? " open" : "") + '><summary data-act="more" data-id="' + esc(key) + '"><span class="prop-who">' + playerPicture(g.sport,p.team,name) + '<span class="player-text"><b>' + esc(name) + "</b><small>" + esc(p.team || "") + (out ? ' <i class="warn-text">' + out + "</i>" : "") + '</small></span></span><b>' + lineFmt(m.line) + '</b><b class="us">' + (num(m.proj) ? fixed(m.proj, 1) : "–") + "</b><span>" + (n ? hits(m) + " of " + n : "–") + '</span></summary><div class="prop-more">' + playerProfile(g,name,p,k) + bookTable(m) +
+    var out = reported && reported.group === "out" ? reported.label : reported && reported.group === "uncertain" ? reported.label + " · May sit out" : p.sit >= 0.25 ? (p.sit < 0.95 ? "May sit out" : "Russdex expects player to miss game") : "";
+    return '<details class="prop"' + (state.open["m:" + key] ? " open" : "") + '><summary data-act="more" data-id="' + esc(key) + '"><span class="prop-who">' + playerLink(g.sport,p.team,name, playerPicture(g.sport,p.team,name) + '<span class="player-text"><b>' + esc(name) + "</b><small>" + esc(p.team || "") + (out ? ' <i class="warn-text">' + out + "</i>" : "") + '</small></span>', "player-row-link", true) + '</span><b>' + lineFmt(m.line) + '</b><b class="us">' + (num(m.proj) ? fixed(m.proj, 1) : "–") + "</b><span>" + (n ? hits(m) + " of " + n : "–") + '</span></summary><div class="prop-more">' + playerProfile(g,name,p,k) + bookTable(m) +
       "<p>" + (m.n > 1 ? m.n + " books at " + lineFmt(m.line) + " put the chance of going over at " : "With the book's fee removed, the chance of going over is ") + pct(m.p_over, 0) + "." + "</p></div></details>";
   }
   function topLine(x) { return x.player + " " + x.side + " " + lineFmt(x.line) + " " + statName(x.stat); }
@@ -1304,7 +1563,7 @@
     if (!rows.length) return html + '<div class="empty">' + (!P ? "Player lines are loading, or haven't been posted yet." : "No " + sportLabel(sport) + " player lines right now. Books usually post them the day of the game.") + "</div>";
     var top = plays(sport).filter(function (p) { return p.m; });
     if (sport !== "nfl") html += booksLine(sport);
-    if (top.length) html += "<h2>" + top.length + (top.length === 1 ? " play" : " plays") + '</h2><p class="section-note">' + kindNote(sport) + '</p><div class="slips">' + top.map(function (p) { return slip(p); }).join("") + "</div>";
+    if (top.length) html += "<h2>" + top.length + (top.length === 1 ? " play" : " plays") + '</h2><p class="section-note">' + kindNote(sport) + '</p>' + strengthKey() + '<div class="slips">' + strongest(top).map(function (p) { return slip(p); }).join("") + "</div>";
     if (sport === "nfl") html += '<p class="section-note">' + NFL_NOTE + "</p>";
     var list = PROP_STATS.filter(function (s) { return stats[s[0]]; }), k = stats[v.stat] ? v.stat : list[0][0], q = v.query.trim().toLowerCase();
     var ten = function (x) { var m = x[2].stats[k], n = (m.l10 || []).length; return n >= 5 ? Math.abs(hits(m) / n - 0.5) : -1; };
@@ -1330,7 +1589,7 @@
       return '<button type="button" data-act="prop-stat" data-id="' + esc(id) + '" data-k="' + s[0] + '" class="' + (s[0] === k ? "active" : "") + '" aria-pressed="' + (s[0] === k) + '">' + s[1] + "</button>";
     }).join("") + '</div><table class="odds graded"><thead><tr><th scope="col">Player</th>' + (ours ? '<th scope="col">We said</th>' : "") + '<th scope="col">Line</th><th scope="col">Result</th></tr></thead><tbody>' + rowsFor(k).sort(function (a, b) { return r.players[b].close[k][0] - r.players[a].close[k][0]; }).map(function (n) {
       var line = r.players[n].close[k][0], f = r.final[n], v = f === "dnp" ? null : f[k], p = (r.players[n].proj || {})[k];
-      return '<tr><th scope="row"><span class="player-line">' + playerPicture(g.sport,r.players[n].team,n) + '<span>' + esc(n) + "</span></span></th>" + (ours ? "<td>" + (num(p) ? fixed(p, 1) : "—") + "</td>" : "") + "<td>" + lineFmt(line) + "</td><td>" + (num(v) ? v + " " + (v > line ? "Over" : v < line ? "Under" : "Push") : "Didn't play") + "</td></tr>";
+      return '<tr><th scope="row"><span class="player-line">' + playerLink(g.sport,r.players[n].team,n, playerPicture(g.sport,r.players[n].team,n) + '<span>' + esc(n) + "</span>", "player-row-link", true) + "</span></th>" + (ours ? "<td>" + (num(p) ? fixed(p, 1) : "—") + "</td>" : "") + "<td>" + lineFmt(line) + "</td><td>" + (num(v) ? v + " " + (v > line ? "Over" : v < line ? "Under" : "Push") : "Didn't play") + "</td></tr>";
     }).join("") + "</tbody></table></section>";
   }
   async function loadExtra(file, ok) {
@@ -1345,6 +1604,7 @@
     loadExtra("prop_results.json", function (x) { if (!x.games || typeof x.games !== "object" || (state.propResults && state.propResults.updated_at === x.updated_at)) return false; state.propResults = x; return true; });
     if (state.team) loadTeam(true);
     SPORTS.forEach(function (x) { if (games().some(function (g) { return g.sport === x && !isFinal(g); })) loadTeamFile(x, 18e5); });
+    loadPrices();
     loadExtra("teams.json", function (x) { if (!x.sports || (state.teams && state.teams.generated_at === x.generated_at)) return false; state.teams = x; learnColors(); return true; });
     try {
       var p = await getJSON(state.automationUrl.replace("dashboard.json", "props.json"));
@@ -1359,6 +1619,44 @@
   // Returns true when it handled the action.
   function companionClick(act, t) {
     var k = t.getAttribute("data-k"), id = t.getAttribute("data-id");
+    if (act === "ticker-toggle") {
+      tickerPaused = !tickerPaused;
+      var ticker = $("#linesTicker");
+      if (ticker) ticker.classList.toggle("paused", tickerPaused);
+      t.setAttribute("aria-pressed", String(tickerPaused));
+      t.setAttribute("aria-label", (tickerPaused ? "Resume" : "Pause") + " scrolling lines");
+      t.textContent = tickerPaused ? "▶" : "Ⅱ";
+      return true;
+    }
+    if (act === "russdex-open") {
+      var target = gameFor(id);
+      if (!target) return true;
+      function findRow() {
+        return Array.prototype.slice.call(document.querySelectorAll("#app [data-game]")).filter(function (el) { return el.getAttribute("data-game") === id; })[0];
+      }
+      state.open[id] = true;
+      state.gameTab[id] = "main";
+      if (state.view !== "slate") {
+        state.sport = target.sport;
+        state.scope = "all";
+        state.soccerLeague = "all";
+        setView("slate");
+      } else render();
+      var targetRow = findRow();
+      if (!targetRow) {
+        state.sport = target.sport;
+        state.scope = "all";
+        state.soccerLeague = "all";
+        render();
+        targetRow = findRow();
+      }
+      if (!targetRow && COLLEGE[target.sport]) {
+        var more = document.querySelector('#app .more-games [data-act="open"]');
+        if (more) { state.open[more.getAttribute("data-id")] = true; render(); targetRow = findRow(); }
+      }
+      if (targetRow && targetRow.scrollIntoView) targetRow.scrollIntoView({ block: "start", behavior: reducedMotion() ? "auto" : "smooth" });
+      return true;
+    }
     if (act === "view") { setView(t.getAttribute("data-v")); return true; }
     if (act === "more") { state.open["m:" + id] = !state.open["m:" + id]; return true; }
     if (act === "log-tab") { state.logTab = k; state.open.donelist = false; render(); return true; }
@@ -1372,7 +1670,10 @@
       var row = document.querySelector('[data-game="' + id + '"]'); if (row && row.scrollIntoView) row.scrollIntoView({ block: "start" });
       return true;
     }
-    if (act === "team") { state.team = { sport: k, abbr: id }; loadTeam(); setView("team"); return true; }
+    if (act === "team") { goTeam(k, id); return true; }
+    if (act === "player") { goPlayer(k, id, t.getAttribute("data-n")); return true; }
+    if (act === "nav-back") { goBack(); return true; }
+    if (act === "player-stat") { state.playerStat[id] = k; render(); return true; }
     if (act === "team-stat") state.teamStat[id] = k;
     else if (act === "game-filter") { state.sport = t.getAttribute("data-sport"); state.scope = t.getAttribute("data-scope"); if (state.sport === "ncaab") { state.live.pulled = 0; setTimeout(function () { pullLive(true); }, 0); } }
     else if (act === "open") state.open[id] = !state.open[id];
@@ -1382,7 +1683,24 @@
     else if (act === "pv-stat") state.propView.stat = k;
     else if (act === "team-sport") { state.teamSport = k; if (COLLEGE[k]) loadTeamFile(k, 18e5); }
     else if (act === "pv-sport") { state.propView.sport = k; state.open.pvall = false; }
-    else if (act === "result-sport") state.resultSport = k;
+    else if (act === "result-sport" || act === "result-market" || act === "result-weight-market" || act === "result-trend-market" || act === "result-weight-source" || act === "result-more" || act === "result-less") {
+      if (act === "result-sport") { state.resultSport = k; state.resultGameLimit = 6; }
+      else if (act === "result-market") { if (k === "all" || RC_MARKETS[k]) state.resultMarket = k; state.resultGameLimit = 6; }
+      else if (act === "result-trend-market") { if (RC_MARKETS[k]) state.resultTrendMarket = k; }
+      else if (act === "result-weight-market") { if (RC_MARKETS[k]) state.resultWeightMarket = k; }
+      else if (act === "result-weight-source") state.resultWeightSource = k === "tracker" ? "tracker" : "recent";
+      else if (act === "result-more") state.resultGameLimit = (state.resultGameLimit || 6) + 12;
+      else if (act === "result-less") state.resultGameLimit = 6;
+      render();
+      if (document.activeElement && document.querySelectorAll) {
+        var controls = document.querySelectorAll("[data-act]");
+        for (var ci = 0; ci < controls.length; ci++) {
+          var control = controls[ci];
+          if (control.getAttribute("data-act") === act && control.getAttribute("data-k") === k && control.focus) { control.focus({ preventScroll: true }); break; }
+        }
+      }
+      return true;
+    }
     else if (act === "day") { state.open["m:" + id] = !!k; }
     else if (act === "team-sort") { state.teamSort = k; state.teamSorted[state.teamShown] = true; }
     else if (act === "changes-clear") state.changes = [];
@@ -1413,8 +1731,14 @@
     return 0.2126 * c[0] + 0.7152 * c[1] + 0.0722 * c[2];
   }
   function badgeStyle(sport, abbr) {
-    var c = (TEAM_COLORS[sport] || {})[abbr] || ["334766", "8FA6C6"], l = luminance(c[0]);
+    var c = isUfc(sport) ? ["43506C", "8FA6C6"] : isSoccer(sport) ? ["335C81", "8FA6C6"] : (TEAM_COLORS[sport] || {})[abbr] || ["334766", "8FA6C6"], l = luminance(c[0]);
     return "background:#" + c[0] + ";border-color:#" + c[1] + ";color:" + (1.05 / (l + 0.05) >= (l + 0.05) / 0.05 ? "#fff" : "#000");
+  }
+  function fighterAvatar(f, large) {
+    var name = (f && (f.name || f.abbr)) || "TBD", parts = String(name).trim().split(/\s+/);
+    var ini = ((parts[0] || "")[0] || "") + ((parts[parts.length - 1] || "")[0] || "");
+    var url = f && f.headshot && /^https:\/\//.test(String(f.headshot)) ? f.headshot : "";
+    return '<span class="fighter-ava' + (large ? " lg" : "") + '" aria-hidden="true">' + esc(ini.toUpperCase()) + (url ? '<img src="' + esc(url) + '" alt="" loading="lazy" decoding="async" onload="this.parentElement.classList.add(\'fighter-ready\')" onerror="this.parentElement.classList.remove(\'fighter-ready\');this.remove()">' : "") + "</span>";
   }
   // Images the site owner uploads to /images replace the badges. One request lists the folder.
   var IMAGE_LIST = "https://api.github.com/repos/russthebus417/sports-projections-model/git/trees/main?recursive=1";
@@ -1457,8 +1781,45 @@
   function remoteImage(url,cls) {
     return url && !mediaFailed[url] ? '<img class="' + cls + '" src="' + esc(url) + '" alt="" loading="lazy" decoding="async" referrerpolicy="no-referrer">' : "";
   }
+  // ESPN college team IDs, matched to published college teams by name or unique abbreviation.
+  var COLLEGE_LOGO_IDS = (function () {
+    var packed = {
+    ncaaf: "AFA:2005 AKR:2006 ALA:333 APP:2026 ARIZ:12 ARK:8 ARMY:349 ARST:2032 ASU:9 AUB:2 BALL:2050 BAY:239 BC:103 BGSU:189 BOIS:68 BUFF:2084 BYU:252 CAL:25 CCU:324 CIN:2132 CLEM:228 CLT:2429 CMU:2117 COLO:38 CONN:41 CSU:36 DEL:48 DUKE:150 ECU:151 EMU:2199 FAU:2226 FIU:2229 FLA:57 FRES:278 FSU:52 GASO:290 GAST:2247 GT:59 HAW:62 HOU:248 ILL:356 IOWA:2294 ISU:66 IU:84 JMU:256 JXST:55 KENN:338 KENT:2309 KSU:2306 KU:2305 LIB:2335 LOU:97 LSU:99 LT:2348 M-OH:193 MASS:113 MD:120 MEM:235 MIA:2390 MICH:130 MINN:135 MISS:145 MIZ:142 MOST:2623 MRSH:276 MSST:344 MSU:127 MTSU:2393 NAVY:2426 NCSU:152 ND:87 NDSU:2449 NEB:158 NEV:2440 NIU:2459 NMSU:166 NU:77 ODU:295 OHIO:195 OKST:197 ORE:2483 ORST:204 OSU:194 OU:201 PITT:221 PSU:213 PUR:2509 RICE:242 RUTG:164 SAC:16 SC:2579 SDSU:21 SHSU:2534 SJSU:23 SMU:2567 STAN:24 SYR:183 TA&M:245 TCU:2628 TEM:218 TENN:2633 TEX:251 TLSA:202 TOL:2649 TROY:2653 TTU:2641 TULN:2655 TXST:326 UAB:5 UCF:2116 UCLA:26 UGA:61 UK:96 UL:309 ULM:2433 UNC:153 UNLV:2439 UNM:167 UNT:249 USA:6 USC:30 USF:58 USM:2572 USU:328 UTAH:254 UTEP:2638 UTSA:2636 UVA:258 VAN:238 VT:259 WAKE:154 WASH:264 WIS:275 WKU:98 WMU:2711 WSU:265 WVU:277 WYO:2751",
+    ncaab: "AAMU:2010 ACU:2000 AF:2005 AKR:2006 ALA:333 ALCN:2016 ALST:2011 AMCC:357 AMER:44 APP:2026 APSU:2046 ARIZ:12 ARK:8 ARMY:349 ARST:2032 ASU:9 AUB:2 BALL:2050 BAY:239 BC:103 BCU:2065 BEL:2057 BELL:91 BGSU:189 BING:2066 BOIS:68 BRAD:71 BRWN:225 BRY:2803 BTLR:2086 BU:104 BUCK:2083 BUF:2084 BYU:252 CAL:25 CAM:2097 CAN:2099 CARK:2110 CBU:2856 CCSU:2115 CCU:324 CHSO:2127 CHST:2130 CIN:2132 CIT:2643 CLE:325 CLEM:228 CLT:2429 CMU:2117 COFC:232 COLG:2142 COLO:38 COLU:171 CONN:41 COPP:2154 COR:172 CP:13 CREI:156 CSU:36 CSUB:2934 CSUF:2239 CSUN:2463 DART:159 DAV:2166 DAY:2168 DEL:48 DEN:2172 DEP:305 DETM:2174 DREX:2182 DRKE:2181 DSU:2169 DUKE:150 DUQ:2184 ECU:151 EIU:2197 EKU:2198 ELON:2210 EMU:2199 ETAM:2837 ETSU:2193 EVAN:339 EWU:331 FAIR:2217 FAMU:50 FAU:2226 FDU:161 FGCU:526 FIU:2229 FLA:57 FOR:2230 FRES:278 FSU:52 FUR:231 GASO:290 GAST:2247 GB:2739 GCU:2253 GMU:2244 GONZ:2250 GRAM:2755 GT:59 GTWN:46 GW:45 GWEB:2241 HALL:2550 HAMP:2261 HARV:108 HAW:62 HC:107 HCU:2277 HOF:2275 HOU:248 HOW:47 HPU:2272 IDHO:70 IDST:304 ILL:356 ILST:2287 INST:282 IONA:314 IOWA:2294 ISU:66 IU:84 IUIN:85 JAX:294 JKST:2296 JMU:256 JOES:2603 JXST:55 KC:140 KENN:338 KENT:2309 KSU:2306 KU:2305 L-MD:2352 LAF:322 LAM:2320 LAS:2325 LBSU:299 LEH:2329 LEM:2330 LIB:2335 LIN:2815 LIP:288 LIU:112358 LMU:2351 LONG:2344 LOU:97 LR:2031 LSU:99 LT:2348 LUC:2350 M-OH:193 MAN:2363 MARQ:269 MASS:113 MCN:2377 MD:120 ME:311 MEM:235 MER:2382 MERC:2385 MIA:2390 MICH:130 MILW:270 MINN:135 MISS:145 MIZ:142 MONM:2405 MONT:149 MORE:2413 MORG:2415 MOST:2623 MRMK:2771 MRSH:276 MRST:2368 MSM:116 MSST:344 MSU:127 MTST:147 MTSU:2393 MUR:93 MVSU:2400 NAU:2464 NAVY:2426 NCAT:2448 NCCU:2428 NCSU:152 ND:87 NDSU:2449 NE:111 NEB:158 NEV:2440 NHVN:2441 NIA:315 NICH:2447 NIU:2459 NJIT:2885 NKU:94 NMSU:166 NOLA:2443 NORF:2450 NU:77 NWST:2466 OAK:2473 ODU:295 OHIO:195 OKST:197 OMA:2437 ORE:2483 ORST:204 ORU:198 OSU:194 OU:201 PAC:279 PENN:219 PEPP:2492 PFW:2870 PITT:221 PORT:2501 PRES:2506 PRIN:163 PROV:2507 PRST:2502 PSU:213 PUR:2509 PV:2504 QUC:2511 QUIN:2514 RAD:2515 RGV:292 RICE:242 RICH:257 RID:2520 RMU:2523 RUTG:164 SAC:16 SAM:2535 SBU:179 SC:2579 SCST:2569 SCU:2541 SDAK:233 SDST:2571 SDSU:21 SEA:2547 SELA:2545 SEMO:2546 SF:2539 SFA:2617 SHSU:2534 SHU:2529 SIE:2561 SIU:79 SIUE:2565 SJSU:23 SJU:2599 SLU:139 SMC:2608 SMU:2567 SOU:2582 SPU:2612 STAN:24 STBK:2619 STET:56 STMN:2900 STO:284 SUU:253 SYR:183 TA&M:245 TAR:2627 TCU:2628 TEM:218 TENN:2633 TEX:251 TLSA:202 TNST:2634 TNTC:2635 TOL:2649 TOW:119 TROY:2653 TTU:2641 TULN:2655 TXSO:2640 TXST:326 UAB:5 UALB:399 UAPB:2029 UCD:302 UCF:2116 UCI:300 UCLA:26 UCR:27 UCSB:2540 UCSD:28 UGA:61 UIC:82 UIW:2916 UK:96 UL:309 ULM:2433 UMBC:2378 UMES:2379 UML:2349 UNA:2453 UNC:153 UNCA:2427 UNCG:2430 UNCO:2458 UNCW:350 UND:155 UNF:2454 UNH:160 UNI:2460 UNLV:2439 UNM:167 UNT:249 UPST:2908 URI:227 USA:6 USC:30 USD:301 USF:58 USI:88 USM:2572 USU:328 UTA:250 UTAH:254 UTC:236 UTEP:2638 UTM:2630 UTSA:2636 UTU:3101 UVA:258 UVM:261 UVU:3084 UWF:2697 VAL:2674 VAN:238 VCU:2670 VILL:222 VMI:2678 VT:259 W&M:2729 WAG:2681 WAKE:154 WASH:264 WCU:2717 WEB:2692 WGA:2698 WICH:2724 WIN:2737 WIS:275 WIU:2710 WKU:98 WMU:2711 WOF:2747 WRST:2750 WSU:265 WVU:277 WYO:2751 XAV:2752 YALE:43 YSU:2754"
+  }, out = {};
+    Object.keys(packed).forEach(function (sp) {
+      out[sp] = Object.create(null);
+      packed[sp].split(" ").forEach(function (pair) { var p = pair.split(":"); out[sp][p[0]] = p[1]; });
+    });
+    return out;
+  })();
+  function publishedTeamMedia(sport, abbr) {
+    var t = teamStats(sport, abbr);
+    if (t && (t.logo || t.headshot || t.team_id)) return t;
+    var all = games().concat((state.data || {}).recent || []);
+    for (var i = 0; i < all.length; i++) {
+      var g = all[i];
+      if (g.sport !== sport) continue;
+      if (g.away && g.away.abbr === abbr) return g.away;
+      if (g.home && g.home.abbr === abbr) return g.home;
+    }
+    return t || {};
+  }
+  function safeLogo(url) { return typeof url === "string" && /^https:\/\/a\.espncdn\.com\//i.test(url) ? url : ""; }
   function logoURL(sport, abbr) {
-    if (COLLEGE[sport] || !knownTeam(sport,abbr)) return "";
+    var a = String(abbr || "").toUpperCase();
+    if (isUfc(sport)) {
+      var f = publishedTeamMedia(sport, abbr);
+      return safeLogo(f.headshot);
+    }
+    if (isSoccer(sport) || COLLEGE[sport]) {
+      var t = publishedTeamMedia(sport, abbr), direct = safeLogo(t.logo);
+      if (direct) return direct;
+      var id = t.team_id || (COLLEGE[sport] && COLLEGE_LOGO_IDS[sport] && COLLEGE_LOGO_IDS[sport][a]);
+      if (id && /^\d+$/.test(String(id))) return "https://a.espncdn.com/i/teamlogos/" + (isSoccer(sport) ? "soccer" : "ncaa") + "/500/" + id + ".png";
+      return "";
+    }
+    if (!knownTeam(sport,abbr)) return "";
     return "https://a.espncdn.com/i/teamlogos/" + sport + "/500/" + mediaTeam(sport,abbr).toLowerCase() + ".png";
   }
   function teamBadge(sport, abbr, small) {
@@ -1493,6 +1854,13 @@
   }
   function mediaEvent(ev) {
     var img = ev.target, outer = img && img.parentElement;
+    if (img && img.tagName === "IMG" && img.hasAttribute && img.hasAttribute("data-league-logo")) {
+      if (ev.type === "error") {
+        mediaFailed[img.getAttribute("src")] = true;
+        if (outer) outer.remove();
+      }
+      return;
+    }
     if (!outer || !outer.classList.contains("media-icon") || img.tagName !== "IMG") return;
     if (ev.type === "load" && img.naturalWidth > 0) outer.classList.add("media-ready");
     else if (ev.type === "error") { mediaFailed[img.getAttribute("src")] = true; outer.classList.remove("media-ready"); img.remove(); }
@@ -1522,6 +1890,7 @@
     }
   }
   function hydrateMedia() {
+    document.querySelectorAll(".fighter-ava img").forEach(function(img){if(img.complete && img.naturalWidth>0) img.parentElement.classList.add("fighter-ready");});
     document.querySelectorAll(".media-icon img").forEach(function(img){if(img.complete && img.naturalWidth>0) img.parentElement.classList.add("media-ready");});
     var seen = Object.create(null);
     document.querySelectorAll(".player-media[data-roster]").forEach(function(el){
@@ -1555,7 +1924,7 @@
     var list = injuries(g);
     if (!list.length) return "";
     return '<ul class="players" aria-label="Key injuries">' + list.map(function (p) {
-      return "<li>" + playerPicture(g.sport,p[0],p[1]) + "<span><b>" + esc(p[1]) + "</b><small>" + esc(p[0]) + " · " + esc(p[2]) + "</small></span></li>";
+      return "<li>" + playerLink(g.sport, p[0], p[1], playerPicture(g.sport,p[0],p[1]) + "<span><b>" + esc(p[1]) + "</b><small>" + esc(p[0]) + " · " + esc(p[2]) + "</small></span>", "player-row-link", true) + "</li>";
     }).join("") + "</ul>";
   }
 
@@ -1587,15 +1956,74 @@
     return d ? 1 / d : null;
   }
 
-  var SPORTS = ["nfl", "ncaaf", "nba", "ncaab", "nhl", "mlb"];
+  var SPORTS = ["nfl", "ncaaf", "nba", "ncaab", "nhl", "mlb", "ufc", "soccer"];
   // Each page keeps its own sport, so a choice on one never hides games on another.
+  // Official league artwork published by ESPN. Text labels always remain visible.
+  var LEAGUE_LOGOS = {
+    nfl: "https://a.espncdn.com/i/teamlogos/leagues/500/nfl.png",
+    nba: "https://a.espncdn.com/i/teamlogos/leagues/500/nba.png",
+    nhl: "https://a.espncdn.com/i/teamlogos/leagues/500/nhl.png",
+    mlb: "https://a.espncdn.com/i/teamlogos/leagues/500/mlb.png",
+    ufc: "https://a.espncdn.com/i/teamlogos/leagues/500/ufc.png",
+    ncaaf: "https://a.espncdn.com/redesign/assets/img/icons/NCAASports_Football.png",
+    ncaab: "https://a.espncdn.com/redesign/assets/img/icons/NCAASports_MensBasketball.png"
+  };
+  LEAGUE_LOGOS.cfb = LEAGUE_LOGOS.ncaaf;
+  LEAGUE_LOGOS.cbb = LEAGUE_LOGOS.ncaab;
+  var SOCCER_LEAGUE_IDS = {
+    "epl": 23, "eng.1": 23, "premier league": 23,
+    "la liga": 15, "laliga": 15, "esp.1": 15,
+    "serie a": 12, "ita.1": 12,
+    "bundesliga": 10, "ger.1": 10,
+    "ligue 1": 9, "fra.1": 9,
+    "ucl": 2, "uefa.champions": 2, "champions league": 2, "uefa champions league": 2,
+    "mls": 19, "usa.1": 19
+  };
+  function leagueImage(url) {
+    if (!url || mediaFailed[url]) return "";
+    return '<span class="league-logo" aria-hidden="true"><img data-league-logo src="' + esc(url) + '" alt="" loading="lazy" decoding="async" referrerpolicy="no-referrer"></span>';
+  }
+  function soccerBall() {
+    return '<svg class="league-soccer" viewBox="0 0 24 24" aria-hidden="true" focusable="false" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"><circle cx="12" cy="12" r="9.5"/><path d="m12 7.2 4.2 3-1.6 4.9H9.4l-1.6-4.9L12 7.2Z" fill="currentColor"/><path d="M12 7.2V2.6m4.2 7.6 4.9-1.6m-6.5 6.5 3.1 4.2m-8.4-4.2-3.1 4.2m1.5-9.1-4.9-1.6"/></svg>';
+  }
+  function soccerLeagueLogo(league) {
+    var key = String(league || "").toLowerCase();
+    var id = Object.prototype.hasOwnProperty.call(SOCCER_LEAGUE_IDS, key) ? SOCCER_LEAGUE_IDS[key] : null;
+    return id ? leagueImage("https://a.espncdn.com/i/leaguelogos/soccer/500/" + id + ".png") : "";
+  }
+  function gameSoccerLogo(g) {
+    var sc = (g && g.soccer) || {};
+    return soccerLeagueLogo(sc.league_code || (g && g.league_code)) || soccerLeagueLogo(sc.league) || soccerLeagueLogo(sc.league_name);
+  }
+  function sportLogo(s, g) {
+    s = String(s || "").toLowerCase();
+    if (s === "soccer") return (g && gameSoccerLogo(g)) || soccerBall();
+    return Object.prototype.hasOwnProperty.call(LEAGUE_LOGOS, s) ? leagueImage(LEAGUE_LOGOS[s]) : "";
+  }
+  function rowLeague(g) {
+    return '<span class="row-league">' + sportLogo(g.sport, g) + '<span>' + esc(isSoccer(g.sport) ? ((g.soccer || {}).league_code || "Soccer") : sportLabel(g.sport)) + '</span></span>';
+  }
+
   function pills(tabs) {
+    function pillLogo(attrs) {
+      var act = /data-act="([^"]+)"/.exec(attrs), m;
+      if (!act) return "";
+      if (act[1] === "game-filter") {
+        m = /data-sport="([^"]+)"/.exec(attrs);
+        return m && !/data-scope="saved"/.test(attrs) ? sportLogo(m[1]) : "";
+      }
+      if (["result-sport", "team-sport", "pv-sport"].indexOf(act[1]) !== -1) {
+        m = /data-k="([^"]+)"/.exec(attrs);
+        return m ? sportLogo(m[1]) : "";
+      }
+      return "";
+    }
     return '<div class="toolbar"><div class="pills" role="group" aria-label="Sport">' + tabs.map(function (t) {
-      return '<button type="button" class="pill' + (t[2] ? " active" : "") + '" ' + t[1] + ' aria-pressed="' + !!t[2] + '">' + t[0] + "</button>";
+      return '<button type="button" class="pill' + (t[2] ? " active" : "") + '" ' + t[1] + ' aria-pressed="' + !!t[2] + '">' + pillLogo(t[1]) + t[0] + "</button>";
     }).join("") + "</div></div>";
   }
   function pagePills(act, cur, all) {
-    return pills((all ? ["all"] : []).concat(SPORTS).map(function (x) { return [x === "all" ? "All" : sportLabel(x), 'data-act="' + act + '" data-k="' + x + '"', x === cur]; }));
+    return pills((all ? ["all"] : []).concat(sportList()).map(function (x) { return [x === "all" ? "All" : sportLabel(x), 'data-act="' + act + '" data-k="' + x + '"', x === cur]; }));
   }
   function noGames(sport) {
     var next = (state.data.upcoming || []).filter(function (u) { return u.sport === sport; })[0], month = new Date().getMonth();
@@ -1610,11 +2038,18 @@
     shown.forEach(function (g) { groups[isFinal(g) ? 2 : started(g) ? 1 : 0][1].push(g); });
     groups.forEach(function (x, i) { x[1].sort(function (a, b) { return ((Date.parse(a.start_utc) || 9e15) - (Date.parse(b.start_utc) || 9e15)) * (i === 2 ? -1 : 1); }); });
     var last = plain ? lastFinals(state.sport) : [], college = plain && state.sport === "all" ? all.filter(function (g) { return g.sport === "ncaab"; }).length : 0, ncaa = COLLEGE[state.sport];
-    var tabs = ["all"].concat(SPORTS).map(function (x) { return [x, "all", x === "all" ? "All" : sportLabel(x)]; });
+    if (state.sport === "soccer" && state.soccerLeague !== "all") last = last.filter(function (g) { return ((g.soccer || {}).league_code || "") === state.soccerLeague; });
+    var tabs = ["all"].concat(sportList()).map(function (x) { return [x, "all", x === "all" ? "All" : sportLabel(x)]; });
     if (!plain || all.some(function (g) { return state.saved[gameKey(g)]; })) tabs.push(["all", "saved", "Saved"]);
     var n = plays(state.sport).length, html = pills(tabs.map(function (t) { return [t[2], 'data-act="game-filter" data-sport="' + t[0] + '" data-scope="' + t[1] + '"', state.sport === t[0] && state.scope === t[1]]; }));
-    if (plain && ncaa && shown.length) html += '<header class="lead"><h1>' + titleCase(ncaa) + "</h1><p>Compare our number with the line and find the best price. We don't make college plays: in testing, the final line was more accurate than we were.</p></header>" + booksLine(state.sport);
-    else if (plain && groups[0][1].length) html += '<header class="lead"><h1>' + (n ? n + (n === 1 ? " play" : " plays") + " worth a look" : "No plays right now") + "</h1><p>" + (n ? 'These fit rules that made money on our newest test games, but none is proven yet. <button type="button" class="text-link" data-act="view" data-v="results">See the record</button>' : (propsMinutes() > MAX_PRICE_AGE ? "The prices we have are too old to trust. Tap Refresh to try again." : "Nothing is priced well enough. Odds are checked again every few minutes.")) + "</p></header>" + booksLine(state.sport) + playsBlock(state.sport, 6);
+    if (state.sport === "soccer") html += soccerLeagueStrip(all.filter(function (g) { return isSoccer(g.sport); }), state.soccerLeague, "soccer-league");
+    html += safely("Featured matchup", function () { return featuredMatchup(groups[0][1]); });
+    html += safely("Watchlist", function () { return watchlistStrip(); });
+    if (plain) html += safely("Slate view toggle", function () { return pulseToggle(); });
+    if (plain && state.pulseView === "lines") html += safely("Best lines", function () { return bestLinesBlock(); });
+    else if (plain) html += safely("Slate pulse", function () { return pulseBlock(); });
+    if (plain && ncaa && shown.length) html += '<header class="lead"><h1>' + titleCase(ncaa) + "</h1><p>Our independent projections come first. Compare them with market lines and calibrated forecasts. College predictions are still being validated.</p></header>" + booksLine(state.sport);
+    else if (plain && groups[0][1].length) html += '<header class="lead"><h1>' + "Game projections" + "</h1><p>" + (n ? 'Our independent forecasts are shown first. These plays fit tested rules, but none is proven yet. <button type="button" class="text-link" data-act="view" data-v="results">See the record</button>' : (propsMinutes() > MAX_PRICE_AGE ? "The prices we have are too old to trust. Tap Refresh to try again." : "Our independent forecasts are shown first. No tested plays right now.")) + "</p></header>" + booksLine(state.sport) + playsBlock(state.sport, 6);
     if (!shown.length) html += plain && state.sport !== "all" ? noGames(state.sport) : '<div class="empty">' + (plain ? "No games today." : "No saved games today.") + "</div>";
     [1, 0, 2].forEach(function (i) { if (i === 0 && plain) html += safely("Around the games", function () { return aroundBlock(groups[0][1]); }); if (groups[i][1].length) html += longBoard(groups[i][0] === "Upcoming" ? "Games" : groups[i][0], groups[i][1], groups[i][0]); });
     if (college) html += '<p class="more-games"><button class="btn" type="button" data-act="game-filter" data-sport="ncaab" data-scope="all">' + college + " college basketball " + (college === 1 ? "game" : "games") + "</button></p>";
@@ -1628,8 +2063,9 @@
   function glossary() {
     return '<details class="more"' + (state.open["m:help"] ? " open" : "") + '><summary data-act="more" data-id="help">How to read this</summary><dl>' +
       [["Plays", "Bets that fit a rule we tested on past games: NBA and NHL props, early NBA totals, and prices that beat the other sportsbooks. A play disappears if its line moves or the price drops too far."],
+        ["Strength", "The color on each play runs from dark red (weakest) to dark green (strongest). It compares plays with each other. Even dark green isn't a sure thing."],
         ["−130 or better", "The worst odds still worth taking. −125 or +100 would be better than −130, and −140 would be worse. If your sportsbook pays less, pass."],
-        ["Us", "Our own projection. It has been less accurate than the final line, so a gap isn't a reason to bet by itself."],
+        ["Russdex", "Our independent projection. The market is shown separately; calibrated estimates use the published Russdex and market weights. A gap is not a proven edge."],
         ["✓ and ✗", "On finished games, whether our side won the spread, the total and the game. If we said Bears by 6 and the line was Bears by 3.5, our side was the Bears −3.5."],
         ["College", "College football and basketball show our number, the line and every price, but no plays. Ratings come from scores and schedules, and basketball also counts transfers. For bowl games, the site reads three opt-out trackers through the day. If two agree a player is missing, he's listed, and a quarterback, runner or receiver also moves our number. Other injuries aren't in it."],
         ["Market", "The average chance across sportsbooks with their fee removed. It's hard to beat."]].map(function (x) { return "<dt>" + x[0] + "</dt><dd>" + x[1] + "</dd>"; }).join("") + "</dl></details>";
@@ -1647,7 +2083,7 @@
   // While a game is on: the score beside our projection, and which side of the line it is on right now.
   function nowBlock(g) {
     var x = gradeGame({ sport: g.sport, away: g.away, home: g.home, proj: g.proj, markets: g.markets, result: { home_score: g.now.h, away_score: g.now.a } }), n = x.n, known = num(n.margin) && num(n.total), digits = points(g.sport) ? 0 : 1;
-    function team(t, score, other, proj) { return '<tr class="team' + (score > other ? " won" : "") + '"><th scope="row"><span class="teamname">' + teamBadge(g.sport, t.abbr) + "<b>" + esc(nick(g.sport, t)) + "</b></span></th><td>" + score + "</td><td>" + (known ? fixed(proj, digits) : "—") + "</td></tr>"; }
+    function team(t, score, other, proj) { return '<tr class="team' + (score > other ? " won" : "") + '"><th scope="row"><span class="teamname">' + teamLink(g.sport, t.abbr, teamBadge(g.sport, t.abbr) + "<b>" + esc(nick(g.sport, t)) + "</b>", "inline-team") + "</span></th><td>" + score + "</td><td>" + (known ? fixed(proj, digits) : "—") + "</td></tr>"; }
     var now = { spread: x.margin ? (x.margin > 0 ? g.home : g.away).abbr + " by " + Math.abs(x.margin) : "Tied", total: String(x.total), win: x.margin ? (x.margin > 0 ? g.home : g.away).abbr : "Tied" };
     return '<table class="odds scores"><thead><tr><th></th><th scope="col">Now</th><th scope="col">We said</th></tr></thead><tbody>' + team(g.away, g.now.a, g.now.h, (n.total - n.margin) / 2) + team(g.home, g.now.h, g.now.a, (n.total + n.margin) / 2) + '</tbody></table><table class="odds graded"><thead><tr><th></th><th scope="col">We said</th><th scope="col">Line</th><th scope="col">Now</th></tr></thead><tbody>' +
       x.rows.map(function (r) { return '<tr><th scope="row">' + r.name + "</th><td>" + esc(r.said) + "</td><td>" + esc(r.line) + "</td><td>" + esc(now[r.k]) + "</td></tr>"; }).join("") + "</tbody></table>";
@@ -1691,29 +2127,674 @@
 
   function calibrationProgress(sport) {
     var c=state.data.model_calibration, names={moneyline:"Winner",spread:"Spread",total:"Total"};
-    if (!c || c.status==="unavailable") return '<h2>Model calibration</h2><section class="card calibration-report"><p class="muted small">'+(c?"The latest calibration check did not finish.":"Waiting for the first automatic calibration check.")+' Original forecasts remain unchanged.</p></section>';
+    if (!c || c.status==="unavailable") return '<h2>Russdex calibration</h2><section class="card calibration-report"><p class="muted small">'+(c?"The latest calibration check did not finish.":"Waiting for the first automatic calibration check.")+' Original forecasts remain unchanged.</p></section>';
     var groups=(Array.isArray(c.groups)?c.groups:[]).filter(function(r){return r && (sport==="all" || r.sport===sport);});
     var results=(Array.isArray(c.forward_results)?c.forward_results:[]).filter(function(r){return r && (sport==="all" || r.sport===sport);});
     var min=(c.min_train||100)+(c.min_holdout||60);
     function err(v){return num(v)?fixed(v*100,2):"—";}
-    return '<h2>Model calibration</h2><section class="card calibration-report"><p class="section-note">Each week we test whether adjusting our probabilities makes forecasts more accurate on games excluded from fitting. No change unless it improves both accuracy measures.</p>'+
+    return '<h2>Russdex calibration</h2><section class="card calibration-report"><p class="section-note">Each week we test whether adjusting our probabilities makes forecasts more accurate on games excluded from fitting. No change unless it improves both accuracy measures.</p>'+
       (groups.length?'<div class="table-scroll"><table class="data calibration-table"><thead><tr><th>Sport / market</th><th>Graded</th><th>Test games</th><th>Decision</th></tr></thead><tbody>'+groups.map(function(r){
         return '<tr><th scope="row">'+esc(sportLabel(r.sport)+" · "+(names[r.market]||r.market))+'<small>'+esc(r.model_version||"")+' · '+esc(r.parameter_revision||"")+'</small></th><td>'+fixed(r.available_now,0)+'</td><td>'+fixed(r.test_n,0)+'</td><td>'+esc(r.status==="validated"?"Validated":r.status==="unchanged"?"Keep original":r.status==="paused"?"Paused":"Collecting")+'</td></tr>';
       }).join("")+'</tbody></table></div>':'<p class="muted">Still collecting verified pregame predictions. No correction has been approved.</p>')+
-      '<p class="muted small">At least '+min+' clean graded forecasts per model version and market are required, plus games on separate dates. Tests are refreshed weekly; a validated research forecast is shown separately from the original.</p>'+
+      '<p class="muted small">At least '+min+' clean graded forecasts per Russdex version and market are required, plus games on separate dates. Tests are refreshed weekly; a validated research forecast is shown separately from the original.</p>'+
       (groups.some(function(r){return r.holdout_raw && r.holdout_candidate;})?'<h3>Later-game test</h3><div class="table-scroll"><table class="data"><thead><tr><th>Sport / market</th><th>Original error</th><th>Candidate error</th></tr></thead><tbody>'+groups.filter(function(r){return r.holdout_raw && r.holdout_candidate;}).map(function(r){return '<tr><th scope="row">'+esc(sportLabel(r.sport)+" · "+(names[r.market]||r.market))+'</th><td>'+err(r.holdout_raw.brier)+'</td><td>'+err(r.holdout_candidate.brier)+'</td></tr>';}).join("")+'</tbody></table></div><p class="muted small">Squared probability error × 100; lower is better. This is a historical test, not live results.</p>':'')+
       (results.length?'<h3>After publication</h3><div class="table-scroll"><table class="data"><thead><tr><th>Sport / market</th><th>Games</th><th>Original error</th><th>Adjusted error</th></tr></thead><tbody>'+results.map(function(r){return '<tr><th scope="row">'+esc(sportLabel(r.sport)+" · "+(names[r.market]||r.market))+'</th><td>'+fixed(r.n,0)+'</td><td>'+err(r.raw_brier)+'</td><td>'+err(r.adjusted_brier)+'</td></tr>';}).join("")+'</tbody></table></div>':'<p class="muted small">No calibrated forecasts have been graded after publication yet.</p>')+
       '</section>';
   }
+  function collegeRosterResults(sport) {
+    var r=(state.data.college_availability_validation||{})[sport];
+    if (!r) return "";
+    return '<section class="card"><h2>Do roster adjustments help?</h2><p class="muted small">'+r.games+' finished games with estimated player impacts, saved before kickoff or tipoff.</p>'+
+      (r.games?'<div class="table-scroll"><table class="data"><thead><tr><th>Average error</th><th>Before</th><th>Adjusted</th></tr></thead><tbody>'+
+        [["Margin (pts)","margin_error",1],["Total (pts)","total_error",1],["Win probability score","brier",3]].map(function(x){return '<tr><td>'+x[0]+'</td><td>'+fixed(r["baseline_"+x[1]],x[2])+'</td><td>'+fixed(r["adjusted_"+x[1]],x[2])+'</td></tr>';}).join("")+'</tbody></table></div>':'<p>Waiting for the first adjusted forecast to finish.</p>')+
+      '<p class="muted small">Lower error is better. Experimental results are not proof of improvement, especially with small samples.</p></section>';
+  }
+  function forecastTrackerBlock(sport) {
+    var tr=state.data.forecast_tracker||{}, sports=tr.sports||{}, pending=tr.pending||{}, selected=sport==="all"?SPORTS:[sport], rows=[];
+    selected.forEach(function(s){var block=sports[s]||{}; [["margin","Margin miss"],["total","Total miss"],["win","Win chance error"]].forEach(function(item){var r=block[item[0]];if(r&&r.n) rows.push([s,item[1],r]);});});
+    var wait=selected.reduce(function(n,s){return n+(pending[s]||0);},0);
+    return '<section class="card forecast-tracker"><h2>Russdex tracker</h2><p class="section-note">First saved pregame forecasts, compared on the same finished games. Lower error is better.</p>'+
+      (rows.length?'<div class="table-scroll"><table class="data tracker-table"><thead><tr><th>Prediction</th><th>Games</th><th>Russdex</th><th>Market</th><th>Cal.</th></tr></thead><tbody>'+rows.map(function(x){
+        var r=x[2], min=Math.min(r.model,r.market,r.calibrated);
+        function cell(k){return '<td class="'+(r[k]===min?'best':'')+'">'+fixed(r[k],2)+'</td>';}
+        return '<tr><th scope="row">'+(sport==="all"?esc(sportLabel(x[0]))+'<small>':'')+esc(x[1])+(sport==="all"?"</small>":"")+'</th><td>'+r.n+'</td>'+cell("model")+cell("market")+cell("calibrated")+'</tr>';
+      }).join("")+'</tbody></table></div><p class="muted small">Margin and total errors are in score units. Win chance error is squared probability error × 100. Cal. = calibrated.</p>':'<p class="muted small">Waiting for the first newly recorded pregame comparisons to finish. Earlier forecasts aren’t recreated with today’s weights.</p>')+
+      (wait?'<p class="muted small">'+wait+' recorded '+(wait===1?"game":"games")+' awaiting results.</p>':'')+'</section>';
+  }
+  function modelVersionBlock(sport) {
+    var versions=(state.data.forecast_tracker||{}).by_model_version||{}, selected=sport==="all"?SPORTS:[sport], rows=[];
+    selected.forEach(function(s){Object.keys(versions[s]||{}).sort().forEach(function(v){
+      [["margin","Spread"],["total","Total"],["win","Winner"]].forEach(function(m){var r=versions[s][v][m[0]];if(r&&r.n) rows.push([s,v,m[1],r]);});
+    });});
+    if (!rows.length) return "";
+    return '<section class="card"><details class="more"><summary>Accuracy by Russdex version</summary><p class="section-note">Version recorded with the first pregame forecast for each market. Older records without a saved version remain unrecorded. Lower error is better.</p><div class="table-scroll"><table class="data"><thead><tr><th>Sport / version / market</th><th>Games</th><th>Russdex</th><th>15% blend</th><th>Market</th></tr></thead><tbody>'+rows.map(function(x){
+      var r=x[3];return '<tr><th scope="row">'+esc(sportLabel(x[0])+" · "+x[2])+'<small>'+esc(x[1]==="unrecorded"?"Version not recorded":x[1])+'</small></th><td>'+r.n+'</td><td>'+fixed(r.model,2)+'</td><td>'+fixed(r.experimental,2)+'</td><td>'+fixed(r.market,2)+'</td></tr>';
+    }).join("")+'</tbody></table></div><p class="muted small">Spread and total use score units; winner uses squared probability error × 100. Versions may have different game samples.</p></details></section>';
+  }
+  function weightStudyBlock(sport) {
+    var tr=state.data.forecast_tracker||{}, study=tr.weight_study||{}, sports=study.sports||{}, weights=study.weights||TRIAL_WEIGHTS, selected=(sport==="all"?SPORTS:[sport]).filter(function(s){return sports[s]&&Object.keys(sports[s]).length;});
+    var metrics=[["margin","Margin"],["total","Total"],["win","Win %"]];
+    function table(s){
+      var stats=sports[s]; 
+      function cell(m,w){var r=stats[m], values=r&&r.errors;if(!values||!num(values[w]))return '<td>—</td>';var min=Math.min.apply(null,weights.map(function(k){return values[k];}).filter(num));return '<td class="'+(values[w]===min?'best':'')+'">'+fixed(values[w],2)+'</td>';}
+      return '<div class="table-scroll"><table class="data weight-table"><thead><tr><th>Russdex weight</th>'+metrics.map(function(m){return '<th>'+m[1]+'<small>'+((stats[m[0]]||{}).n||0)+' games</small></th>';}).join("")+'</tr></thead><tbody>'+weights.map(function(w){return '<tr class="'+(w===15?'experimental-emphasis':'')+'"><th scope="row">'+w+'%'+(w===15?' <small>test</small>':w===0?' <small>market</small>':w===100?' <small>Russdex</small>':'')+'</th>'+metrics.map(function(m){return cell(m[0],w);}).join("")+'</tr>';}).join("")+'</tbody></table></div>';
+    }
+    return '<section class="card weight-study"><h2>Weight experiment</h2><p class="section-note">Seven fixed blends, calculated from the same saved pregame forecasts. Lower error is better. The 15% blend is for study only.</p>'+
+      (selected.length?selected.map(function(s,i){return sport==="all"?'<details class="more weight-sport"'+(i===0?' open':'')+'><summary>'+esc(sportLabel(s))+'</summary>'+table(s)+'</details>':table(s);}).join(""):'<p class="muted small">Waiting for saved pregame forecasts to finish. Every weight will be graded on the same games.</p>')+
+      '<p class="muted small">Margin and total are average score-unit misses. Win % is squared probability error × 100. Lower is better; small samples can mislead. No weight changes automatically, and these are not posted plays.</p></section>';
+  }
+  // ----- Results: visual comparison of saved pregame forecasts and sportsbooks -----
+  var RC_MARKETS = { margin: "Spread", total: "Total", win: "Winner" };
+  function rcMarkets() {
+    var m = state.resultMarket;
+    return RC_MARKETS[m] ? [m] : ["margin", "total", "win"];
+  }
+  function rcProb(v) { return num(v) && v >= 0 && v <= 1; }
+  function rcLoss(m, p, y) { return m === "win" ? 100 * (p - y) * (p - y) : Math.abs(p - y); }
+  function rcWho(a, b) { return !num(a) || !num(b) ? "none" : Math.abs(a - b) < 1e-9 ? "tie" : a < b ? "model" : "books"; }
+  function rcFmt(m, v) { return num(v) ? fixed(v, m === "win" ? 2 : 1) : "—"; }
+  function rcCount(n, one, many) { return n + " " + (n === 1 ? one : (many || one + "s")); }
+  function rcData(sport) {
+    var finals = allFinals().filter(function (g) { return g && g.home && g.away && (sport === "all" || g.sport === sport); });
+    var rows = [], excluded = 0;
+    finals.forEach(function (g) {
+      var start = Date.parse(g.start_utc), cap = g.snapshot_captured_at;
+      if (g.carried_snapshot || (cap && (!isFinite(Date.parse(cap)) || !isFinite(start) || Date.parse(cap) >= start)) ||
+          (g.pricedAt && (!isFinite(start) || g.pricedAt >= start))) { excluded++; return; }
+      var n = numbers(g), h = g.result.home_score, a = g.result.away_score;
+      var pairs = isUfc(g.sport) ? {
+        margin: [null, null, null],
+        total: [n.total, n.tline, num(g.result.total_rounds) ? g.result.total_rounds : null],
+        win: [n.win, n.mwin, h === a ? null : h > a ? 1 : 0]
+      } : isSoccer(g.sport) ? {
+        margin: [n.margin, num(n.line) ? -n.line : null, h - a],
+        total: [n.total, n.tline, h + a],
+        win: [n.win, n.mwin, h > a ? 1 : 0]
+      } : {
+        margin: [n.margin, num(n.line) ? -n.line : null, h - a],
+        total: [n.total, n.tline, h + a],
+        win: [n.win, n.mwin, h === a ? null : h > a ? 1 : 0]
+      };
+      Object.keys(pairs).forEach(function (m) {
+        var p = pairs[m];
+        if (!p.every(num)) return;
+        if (m === "win" && (!rcProb(p[0]) || !rcProb(p[1]))) return;
+        var blend = forecastBlend(p[0], p[1], DISPLAY_BLEND_WEIGHT, m === "win");
+        rows.push({ g: g, key: gameKey(g), m: m, model: p[0], market: p[1], blend: blend, actual: p[2],
+          em: rcLoss(m, p[0], p[2]), eb: rcLoss(m, p[1], p[2]), ex: rcLoss(m, blend, p[2]), start: start });
+      });
+    });
+    rows.sort(function (a, b) {
+      var x = isFinite(a.start) ? a.start : 9e15, y = isFinite(b.start) ? b.start : 9e15;
+      return x - y || a.key.localeCompare(b.key);
+    });
+    return { finals: finals, rows: rows, excluded: excluded };
+  }
+  function rcStats(rows) {
+    var s = { n: rows.length, model: null, market: null, blend: null, closer: 0, books: 0, ties: 0, blendCloser: 0,
+      modelHits: 0, marketHits: 0, modelPicks: 0, marketPicks: 0, modelLog: null, marketLog: null };
+    if (!rows.length) return s;
+    var sm = 0, sb = 0, sx = 0, lm = 0, lb = 0, nl = 0;
+    function ll(p, y) { p = Math.max(.000001, Math.min(.999999, p)); return -(y ? Math.log(p) : Math.log(1 - p)); }
+    rows.forEach(function (r) {
+      sm += r.em; sb += r.eb; sx += r.ex;
+      var w = rcWho(r.em, r.eb);
+      if (w === "model") s.closer++; else if (w === "books") s.books++; else s.ties++;
+      if (rcWho(r.ex, r.eb) === "model") s.blendCloser++;
+      if (r.m === "win") {
+        nl++; lm += ll(r.model, r.actual); lb += ll(r.market, r.actual);
+        if (r.model !== .5) { s.modelPicks++; if ((r.model > .5 ? 1 : 0) === r.actual) s.modelHits++; }
+        if (r.market !== .5) { s.marketPicks++; if ((r.market > .5 ? 1 : 0) === r.actual) s.marketHits++; }
+      }
+    });
+    s.model = sm / s.n; s.market = sb / s.n; s.blend = sx / s.n;
+    if (nl) { s.modelLog = lm / nl; s.marketLog = lb / nl; }
+    return s;
+  }
+  function rcUnits(rows) {
+    var units = [];
+    rows.forEach(function (r) { var u = unitOf(r.g.sport); if (units.indexOf(u) < 0) units.push(u); });
+    return units;
+  }
+  function rcVerdict(a, b, m, unit) {
+    var w = rcWho(a, b);
+    if (w === "none") return '<span class="rc-badge rc-tie">Not available</span>';
+    if (w === "tie") return '<span class="rc-badge rc-tie">Equally close</span>';
+    var diff = Math.abs(a - b);
+    var amount = m === "win" ? fixed(diff, 2) : fixed(diff, 1) + " " + unit;
+    if (m !== "win" && Number(diff.toFixed(1)) === 0) amount = fixed(diff, 2) + " " + unit;
+    return '<span class="rc-badge rc-' + w + '">' + (w === "model" ? "Russdex" : "Books") + " closer by " + esc(amount) + "</span>";
+  }
+  function rcSvg(w, h, label, body, cls) {
+    return '<svg class="rc-svg ' + (cls || "") + '" viewBox="0 0 ' + w + " " + h + '" role="img" aria-label="' + esc(label) + '" xmlns="http://www.w3.org/2000/svg"><title>' + esc(label) + "</title>" + body + "</svg>";
+  }
+  function rcText(x, y, text, anchor, cls) {
+    return '<text x="' + Number(x).toFixed(1) + '" y="' + Number(y).toFixed(1) + '" text-anchor="' + (anchor || "start") + '" class="' + (cls || "") + '">' + esc(text) + "</text>";
+  }
+  function rcEmpty(text) { return '<p class="rc-empty">' + esc(text) + "</p>"; }
+  function rcLegend(items) {
+    return '<div class="rc-legend">' + items.map(function (x) { return '<span><i class="rc-key rc-key-' + x[0] + '" aria-hidden="true"></i>' + esc(x[1]) + "</span>"; }).join("") + "</div>";
+  }
+  function rcGames(rows) {
+    var seen = {};
+    rows.forEach(function (r) { seen[r.key] = true; });
+    return Object.keys(seen).length;
+  }
+  function rcClosing(sport) {
+    var p = state.data.performance || {}, c = p.clv && p.clv[sport];
+    return c && num(c.n) ? c : null;
+  }
+  var RC_NORM_NOTE = "Each sport's average miss is compared as a percentage with its own books' average miss, then sports are averaged by game count.";
+  var RC_LITERAL_NOTE = "Filter to a single sport to see literal points, goals, or runs.";
+  function rcSports(rows) {
+    var sports = [];
+    rows.forEach(function (r) { if (sports.indexOf(r.g.sport) < 0) sports.push(r.g.sport); });
+    return sports;
+  }
+  function rcRelative(rows) {
+    var out = { n: 0, excluded: 0, model: null, market: null, blend: null }, sums = { model: 0, blend: 0 };
+    rcSports(rows).forEach(function (sp) {
+      var list = rows.filter(function (r) { return r.g.sport === sp; }), s = rcStats(list);
+      if (!(s.market > 0)) { out.excluded += s.n; return; }
+      out.n += s.n;
+      sums.model += s.n * 100 * (s.model - s.market) / s.market;
+      sums.blend += s.n * 100 * (s.blend - s.market) / s.market;
+    });
+    if (out.n) { out.model = sums.model / out.n; out.blend = sums.blend / out.n; out.market = 0; }
+    return out;
+  }
+  function rcSigned(v, digits) {
+    if (!num(v)) return "—";
+    var d = digits == null ? 1 : digits, rounded = Number(v.toFixed(d));
+    return (rounded > 0 ? "+" : "") + fixed(rounded === 0 ? 0 : rounded, d) + "%";
+  }
+  function rcExcluded(n) {
+    return n ? " " + rcCount(n, "game") + " excluded because the books' average miss for that sport was zero, so no percentage can be calculated." : "";
+  }
+  function rcScore(sport, data, rows, markets) {
+    var s = rcStats(rows), n = rcGames(rows), html = '<section class="rc-section" id="rc-score"><div class="rc-heading"><h2>Russdex vs Books at a Glance</h2>' +
+      (n ? '<span class="rc-sample ' + (n < 100 ? "rc-early" : "") + '">' + (n < 100 ? "Early sample" : "Graded sample") + " · " + rcCount(n, "game") + "</span>" : "") + "</div>";
+    if (s.n) {
+      var lead = s.closer > s.books ? "Russdex was closer more often than the sportsbooks." : s.closer < s.books ? "The sportsbooks were closer more often than Russdex." : "Russdex and the sportsbooks were closer equally often.";
+      html += '<p class="rc-summary"><b>' + lead + "</b> Across " + rcCount(s.n, "paired comparison") + ", Russdex was closer " + s.closer + " " + (s.closer === 1 ? "time" : "times") + ", the books " + s.books + (s.ties ? ", and " + s.ties + " tied" : "") + ".</p>";
+    } else html += rcEmpty("No finished " + (sport === "all" ? "" : sportLabel(sport) + " ") + "games with both a Russdex forecast and a sportsbook line for this selection yet. Charts will appear when games finish.");
+    html += '<p class="rc-note">Books = last saved pregame sportsbook line, used as the closing-line benchmark. Same games for both sides.</p><div class="rc-kpis">';
+    markets.forEach(function (m) {
+      var list = rows.filter(function (r) { return r.m === m; }), x = rcStats(list), units = rcUnits(list), mixed = m !== "win" && rcSports(list).length > 1;
+      var title = m === "win" ? "Win probability error" : RC_MARKETS[m] + " average miss";
+      var unit = m === "win" ? "" : mixed ? "" : units[0] || (sport !== "all" ? unitOf(sport) : "points");
+      html += '<article class="rc-kpi" data-rc-kpi="' + m + '"><h3>' + title + "</h3>";
+      if (!x.n) html += '<div class="rc-value">—</div><p>No graded comparisons yet.</p>';
+      else {
+        var w = rcWho(x.model, x.market);
+        if (mixed) {
+          var rel = rcRelative(list);
+          w = rcWho(rel.model, rel.market);
+          html += '<div class="rc-value rc-' + w + '">' + rcSigned(rel.model) + '<small>% vs books · Russdex</small></div><p>Books <b>' + rcSigned(rel.market) + '</b> · 15% blend <b>' + rcSigned(rel.blend) + '</b></p>';
+        } else {
+          html += '<div class="rc-value rc-' + w + '">' + rcFmt(m, x.model) + '<small>' + (m === "win" ? "Russdex" : esc(unit) + " · Russdex") + "</small></div>" +
+            '<p>Books <b>' + rcFmt(m, x.market) + "</b> · 15% blend <b>" + rcFmt(m, x.blend) + "</b></p>" + rcVerdict(x.model, x.market, m, unit);
+        }
+        html += '<p class="rc-hint">' + (mixed ? RC_NORM_NOTE + " Negative means smaller misses than the books. " + RC_LITERAL_NOTE + rcExcluded(rcRelative(list).excluded) + " " : m === "win" ? "Average squared probability error × 100. " : "Average distance from the final result. ") + "Lower is better. " + rcCount(x.n, "game") + ".</p>";
+        if (m === "win") html += '<p class="rc-hint">Winners picked: Russdex ' + x.modelHits + "/" + x.modelPicks + ", books " + x.marketHits + "/" + x.marketPicks + ". Log loss: Russdex " + fixed(x.modelLog, 3) + ", books " + fixed(x.marketLog, 3) + " (lower is better).</p>";
+      }
+      html += "</article>";
+    });
+    var perf = state.data.performance || {}, ps = perf.sports || {}, tracked = 0, pending = 0, hasTracked = false;
+    (sport === "all" ? SPORTS : [sport]).forEach(function (sp) {
+      var last = ps[sp] && ps[sp].last;
+      if (last) { if (num(last.graded)) { tracked += last.graded; hasTracked = true; } if (num(last.pending)) pending += last.pending; }
+    });
+    html += '<article class="rc-kpi" data-rc-kpi="sample"><h3>Graded games</h3><div class="rc-value">' + n + '<small>compared</small></div><p>' + rcCount(data.finals.length, "finished game") + " in the recent feed.</p>" +
+      (hasTracked ? '<p class="rc-hint">Longer-running tracker: ' + tracked + " graded, " + pending + " awaiting results.</p>" : "") +
+      (data.excluded ? '<p class="rc-hint">' + rcCount(data.excluded, "game") + " excluded because the saved forecast could not be verified as pregame.</p>" : "") +
+      '<p class="rc-hint">' + (n < 100 ? "Too few games to tell skill from luck." : "Compare trends over time; no single stretch is conclusive.") + "</p></article>";
+    var c = rcClosing(sport), filtered = markets.length === 1;
+    html += '<article class="rc-kpi" data-rc-kpi="close"><h3>Beat the closing line</h3>';
+    if (filtered) html += '<div class="rc-value">—</div><p>Closing-line value is published across all markets only.</p><p class="rc-hint">Choose All markets to see this measure.</p>';
+    else if (c && c.n > 0 && num(c.positive)) html += '<div class="rc-value rc-' + (c.positive / c.n > .5 ? "model" : c.positive / c.n < .5 ? "books" : "tie") + '">' + pct(c.positive / c.n, 0) + "</div><p>" + c.positive + " of " + c.n + ' watched prices had positive closing-line value.</p><p class="rc-hint">Higher is better. Compares a watched price with a later pregame quote.</p>';
+    else html += '<div class="rc-value">—</div><p>No qualifying closing-line comparisons yet.</p><p class="rc-hint">Requires a later comparable quote within 60 minutes of the start.</p>';
+    html += "</article></div></section>";
+    return html;
+  }
+
+  function rcBars(list, m, label, sport) {
+    var s = rcStats(list), max = Math.max(s.model, s.market, s.blend, .000001), w = rcWho(s.model, s.market);
+    var series = [["Russdex", s.model, w], ["15% blend", s.blend, "blend"], ["Books", s.market, "book"]];
+    var body = "";
+    series.forEach(function (v, i) {
+      var y = 8 + i * 29, width = 218 * v[1] / max;
+      body += rcText(0, y + 13, v[0]) + '<rect class="rc-track" x="70" y="' + y + '" width="218" height="18" rx="3"/>' +
+        '<rect class="rc-fill-' + v[2] + '" x="70" y="' + y + '" width="' + width.toFixed(1) + '" height="18" rx="3"><title>' + esc(v[0] + ": " + rcFmt(m, v[1])) + "</title></rect>" +
+        rcText(296, y + 13, rcFmt(m, v[1]), "start", "rc-strong");
+    });
+    var unit = m === "win" ? "" : unitOf(sport);
+    return '<div class="rc-bar-group">' + (sport ? sportTag(sport) : "") + ' <b>' + esc(label) + '</b><span class="rc-mini">' + rcCount(s.n, "game") + " · " + (m === "win" ? "probability error × 100" : esc(unit)) + "</span>" +
+      rcSvg(340, 94, (sport ? sportLabel(sport) + " " : "") + label + ": Russdex " + rcFmt(m, s.model) + ", 15% blend " + rcFmt(m, s.blend) + ", books " + rcFmt(m, s.market) + ". Lower is better.", body) +
+      rcVerdict(s.model, s.market, m, unit) + "</div>";
+  }
+  function rcRelativeBars(list, m) {
+    var s = rcRelative(list);
+    var head = '<div class="rc-bar-group" data-rc-combined="' + m + '"><b>All sports · ' + RC_MARKETS[m] + '</b><span class="rc-mini">' + rcCount(s.n, "game") + " · % vs books</span>";
+    if (!s.n) return head + rcEmpty("Percentage comparison unavailable." + rcExcluded(s.excluded)) + "</div>";
+    var max = Math.max(100 + s.model, 100, 100 + s.blend, .000001);
+    var series = [["Russdex", s.model, rcWho(s.model, 0)], ["15% blend", s.blend, "blend"], ["Books", 0, "book"]];
+    var body = "";
+    series.forEach(function (v, i) {
+      var y = 8 + i * 29, width = 208 * (100 + Number(v[1])) / max;
+      body += rcText(0, y + 13, v[0]) + '<rect class="rc-track" x="70" y="' + y + '" width="208" height="18" rx="3"/>' +
+        '<rect class="rc-fill-' + v[2] + '" x="70" y="' + y + '" width="' + width.toFixed(1) + '" height="18" rx="3"><title>' + esc(v[0] + ": " + rcSigned(v[1]) + " vs books") + "</title></rect>" +
+        rcText(284, y + 13, rcSigned(v[1]), "start", "rc-strong");
+    });
+    var w = rcWho(s.model, 0);
+    return head + rcSvg(340, 94, "All sports " + RC_MARKETS[m] + " percentage versus books: Russdex " + rcSigned(s.model) + ", 15% blend " + rcSigned(s.blend) + ", books 0%. Lower is better.", body) +
+      '<span class="rc-badge rc-' + w + '">' + (w === "tie" ? "Equally close" : w === "model" ? "Russdex beats books" : "Books beat Russdex") + "</span>" +
+      (s.excluded ? '<p class="rc-hint">' + esc(rcExcluded(s.excluded).trim()) + "</p>" : "") + "</div>";
+  }
+  function rcHead(sport, rows, markets) {
+    var groups = "", combined = false;
+    ["margin", "total"].forEach(function (m) {
+      if (markets.indexOf(m) < 0) return;
+      var list = rows.filter(function (r) { return r.m === m; });
+      if (rcSports(list).length > 1) { combined = true; groups += rcRelativeBars(list, m); }
+    });
+    (sport === "all" ? SPORTS : [sport]).forEach(function (sp) {
+      markets.forEach(function (m) {
+        var list = rows.filter(function (r) { return r.g.sport === sp && r.m === m; });
+        if (list.length) groups += rcBars(list, m, RC_MARKETS[m], sp);
+      });
+    });
+    return '<section class="card rc-card" id="rc-head"><h2>Head-to-head by sport and market</h2><p class="rc-note">Shorter bars mean smaller errors. Each group has its own scale starting at zero. The 15% blend combines 15% Russdex and 85% sportsbooks.</p>' +
+      (combined ? '<p class="rc-note">' + RC_NORM_NOTE + ' Combined bars show relative error size; 0% equals the books. ' + RC_LITERAL_NOTE + '</p>' : '') +
+      (groups ? rcLegend([["model", "Russdex beats books"], ["books", "Books beat Russdex"], ["tie", "Tie"], ["blend", "15% experimental blend"], ["book", "Sportsbooks"]]) + '<div class="rc-bars">' + groups + "</div>" : rcEmpty("Waiting for finished games to compare Russdex and sportsbooks.")) + "</section>";
+  }
+
+  function rcNice(v) {
+    if (!(v > 0)) return 1;
+    var p = Math.pow(10, Math.floor(Math.log(v) / Math.LN10)), f = v / p;
+    return (f <= 1 ? 1 : f <= 2 ? 2 : f <= 2.5 ? 2.5 : f <= 5 ? 5 : 10) * p;
+  }
+  function rcTick(v) {
+    var a = Math.abs(v);
+    return String(Number(v.toFixed(2)));
+  }
+  // Generic responsive line chart. Series use distinct colors and dash patterns.
+  function rcLines(label, series, xs, xlabels, options) {
+    options = options || {};
+    var W = 360, H = options.height || 230, L = 43, R = 18, T = 18, B = 43;
+    if (options.inset) { L += 8; }
+    if (options.percentChange) { L += 20; }
+    var vals = [];
+    series.forEach(function (s) { s.values.forEach(function (v) { if (num(v)) vals.push(v); }); });
+    if (!vals.length) return rcEmpty("No values available for this chart yet.");
+    var lo = Math.min.apply(null, vals), hi = Math.max.apply(null, vals);
+    if (options.fixed) { lo = 0; hi = 1; }
+    else {
+      if (options.zero || lo >= 0 && !options.fit) lo = Math.min(0, lo);
+      if (options.includeZero) { lo = Math.min(0, lo); hi = Math.max(0, hi); }
+      if (hi === lo) { var pad = Math.abs(hi) * .1 || 1; hi += pad; if (lo !== 0) lo -= pad; }
+      var step = rcNice((hi - lo) / 4);
+      lo = Math.floor(lo / step) * step; hi = Math.ceil(hi / step) * step;
+    }
+    var xmin = xs[0], xmax = xs[xs.length - 1];
+    function X(v) { return xmax === xmin ? (L + W - R) / 2 : L + (v - xmin) / (xmax - xmin) * (W - L - R); }
+    function Y(v) { return T + (hi - v) / (hi - lo) * (H - T - B); }
+    var body = "", ticks = 4;
+    for (var i = 0; i <= ticks; i++) {
+      var v = lo + (hi - lo) * i / ticks, y = Y(v);
+      body += '<line class="rc-gridline" x1="' + L + '" x2="' + (W - R) + '" y1="' + y.toFixed(1) + '" y2="' + y.toFixed(1) + '"/>' +
+        rcText(L - (options.percentChange ? 13 : 7), y + 4, options.percent ? Math.round(v * 100) + "%" : rcTick(v) + (options.percentChange ? "%" : ""), "end");
+    }
+    if (lo < 0 && hi > 0) body += '<line class="rc-zero" x1="' + L + '" x2="' + (W - R) + '" y1="' + Y(0).toFixed(1) + '" y2="' + Y(0).toFixed(1) + '"/>';
+    xlabels.forEach(function (idx) {
+      var anchor = options.inset ? "middle" : idx === 0 && xs.length > 1 ? "start" : idx === xs.length - 1 && xs.length > 1 ? "end" : "middle";
+      body += rcText(X(xs[idx]), H - B + 19, options.xformat ? options.xformat(idx) : String(xs[idx]), anchor);
+    });
+    if (options.xlabel) body += rcText((L + W - R) / 2, H - 5, options.xlabel, "middle");
+    series.forEach(function (s) {
+      var d = "", startedPath = false;
+      s.values.forEach(function (v, i) {
+        if (!num(v)) { startedPath = false; return; }
+        d += (startedPath ? " L" : " M") + X(xs[i]).toFixed(1) + " " + Y(v).toFixed(1); startedPath = true;
+      });
+      if (s.area && s.values.length > 1 && s.values.every(num)) {
+        var base = Y(Math.max(lo, Math.min(hi, 0)));
+        body += '<path class="rc-area rc-area-' + s.kind + '" d="' + d + " L" + X(xs[xs.length - 1]).toFixed(1) + " " + base.toFixed(1) + " L" + X(xs[0]).toFixed(1) + " " + base.toFixed(1) + ' Z"/>';
+      }
+      body += '<path class="rc-line rc-line-' + s.kind + '" d="' + d.trim() + '"/>';
+      s.values.forEach(function (v, i) {
+        if (!num(v)) return;
+        var cx = X(xs[i]), cy = Y(v), title = "<title>" + esc(s.name + " · " + (options.tip ? options.tip(i) : String(xs[i])) + ": " + (options.percentChange ? rcSigned(v, 2) : fixed(v, 2))) + "</title>";
+        if (s.values.length <= 40 || i === s.values.length - 1) {
+          if (s.kind === "book") body += '<rect class="rc-point rc-fill-book" x="' + (cx - 3).toFixed(1) + '" y="' + (cy - 3).toFixed(1) + '" width="6" height="6">' + title + "</rect>";
+          else body += '<circle class="rc-point rc-fill-' + s.kind + '" cx="' + cx.toFixed(1) + '" cy="' + cy.toFixed(1) + '" r="3.5">' + title + "</circle>";
+        }
+        if (options.highlight) body += options.highlight(i, cx, cy, s);
+      });
+    });
+    return rcSvg(W, H, label, body);
+  }
+
+  function rcTrend(rows, markets) {
+    var html = '<section class="card rc-card" id="rc-trend"><h2>Russdex vs Books over time</h2>';
+    if (!rows.length) return html + rcEmpty("The trend will appear after the first graded game.") + "</section>";
+    var m = markets.length === 1 ? markets[0] : RC_MARKETS[state.resultTrendMarket] ? state.resultTrendMarket : "margin";
+    var trendRows = rows.filter(function (r) { return r.m === m; });
+    var mixed = m !== "win" && rcSports(trendRows).length > 1;
+    var order = [], by = {};
+    trendRows.forEach(function (r) {
+      if (!isFinite(r.start)) return;
+      if (!by[r.key]) { by[r.key] = []; order.push(r.key); }
+      by[r.key].push(r);
+    });
+    if (!order.length) return html + rcEmpty("No dated graded games are available yet.") + "</section>";
+    var cumulative = [], model = [], books = [], blend = [], net = [], days = [];
+    order.forEach(function (k) {
+      cumulative = cumulative.concat(by[k]);
+      var s = rcStats(cumulative);
+      var shown = mixed ? rcRelative(cumulative) : s;
+      model.push(shown.model); books.push(shown.market); blend.push(shown.blend);
+      net.push(!m ? s.closer - s.books : s.market > 0 ? 100 * (s.market - s.model) / s.market : 0);
+      var d = etDay(by[k][0].g.start_utc); if (days.indexOf(d) < 0) days.push(d);
+    });
+    var xs = order.map(function (_, i) { return i + 1; }), labels = [0];
+    if (xs.length > 2) labels.push(Math.floor((xs.length - 1) / 2));
+    if (xs.length > 1) labels.push(xs.length - 1);
+    var relative = !m;
+    if (markets.length > 1) html += '<div class="rc-controls" role="group" aria-label="Trend chart market">' + Object.keys(RC_MARKETS).map(function (k) {
+      return '<button type="button" data-act="result-trend-market" data-k="' + k + '" aria-pressed="' + (k === m) + '">' + RC_MARKETS[k] + "</button>";
+    }).join("") + "</div>";
+    if (!order.length) return html + rcEmpty("No graded games for this trend yet.") + "</section>";
+    html += '<p class="rc-note">' + (!m ? "Running count: comparisons where Russdex was closer, minus those where the books were closer. Above zero, Russdex leads; below zero, the books lead." :
+      mixed ? "Cumulative " + RC_MARKETS[m].toLowerCase() + " error, % vs books. " + RC_NORM_NOTE + " Recalculated after each game; below 0% beats the books. " + RC_LITERAL_NOTE + rcExcluded(rcRelative(cumulative).excluded) :
+      "Cumulative " + (m === "win" ? "win probability error × 100" : RC_MARKETS[m].toLowerCase() + " average miss (" + esc(rcUnits(trendRows)[0]) + ")") + " after each game. Lower is better.") + "</p>";
+    var series;
+    if (relative) {
+      var last = net[net.length - 1];
+      series = [{ name: !m ? "Russdex minus books" : "Russdex advantage (%)", kind: last > 0 ? "model" : last < 0 ? "books" : "tie", values: net, area: true }];
+    } else series = [
+      { name: "Books", kind: "book", values: books },
+      { name: "15% blend", kind: "blend", values: blend },
+      { name: "Russdex", kind: "primary", values: model }
+    ];
+    if (!relative) html += rcLegend([["primary", "Russdex"], ["blend", "15% blend"], ["book", "Sportsbooks"]]);
+    html += rcLines(mixed ? "Cumulative Russdex versus sportsbooks performance, percentage versus books" : "Cumulative Russdex versus sportsbooks performance", series, xs, labels, {
+      includeZero: relative || mixed, zero: !relative && !mixed, fit: mixed, percentChange: mixed, xlabel: "Finished games, oldest to newest",
+      tip: function (i) { var g = by[order[i]][0].g; return formatDay(g.start_utc) + " " + g.away.abbr + " at " + g.home.abbr; }
+    });
+    html += '<p class="rc-note">' + (days.length === 1 ? "All " + rcCount(order.length, "graded game") + " so far " + (order.length === 1 ? "is" : "are") + " from " + esc(shortDay(days[0])) + " (ET). This shows game-by-game progress, not yet a multi-day trend." :
+      esc(shortDay(days[0])) + " to " + esc(shortDay(days[days.length - 1])) + " (ET). " + rcCount(order.length, "game") + " across " + rcCount(days.length, "day") + ".") + "</p>";
+    if (days.length > 1) {
+      html += '<details class="rc-details"' + (state.open["m:rc-days"] ? " open" : "") + '><summary data-act="more" data-id="rc-days">Daily breakdown</summary><table class="rc-table"><thead><tr><th>Date (ET)</th><th>Games</th><th>Russdex closer</th><th>Books closer</th></tr></thead><tbody>' +
+        days.slice().reverse().map(function (d) { var list = trendRows.filter(function (r) { return isFinite(r.start) && etDay(r.g.start_utc) === d; }), s = rcStats(list); return "<tr><th>" + esc(shortDay(d)) + "</th><td>" + rcGames(list) + '</td><td class="rc-model">' + s.closer + '</td><td class="rc-books">' + s.books + "</td></tr>"; }).join("") + "</tbody></table></details>";
+    }
+    return html + "</section>";
+  }
+
+  function rcWeightData(sport, rows, m, source) {
+    var tr = state.data.forecast_tracker || {}, study = tr.weight_study || {};
+    var weights = (Array.isArray(study.weights) && study.weights.length ? study.weights : TRIAL_WEIGHTS).filter(function (w) { return num(w) && w >= 0 && w <= 100; }).slice().sort(function (a, b) { return a - b; });
+    var groups = [];
+    (sport === "all" ? SPORTS : [sport]).forEach(function (sp) {
+      if (source === "tracker") {
+        var r = study.sports && study.sports[sp] && study.sports[sp][m];
+        if (r && num(r.n) && r.n > 0 && r.errors) groups.push({ sport: sp, n: r.n, values: weights.map(function (w) { return num(r.errors[w]) ? r.errors[w] : null; }) });
+      } else {
+        var list = rows.filter(function (r) { return r.g.sport === sp && r.m === m; });
+        if (list.length) groups.push({ sport: sp, n: list.length, values: weights.map(function (w) {
+          return list.reduce(function (sum, r) { return sum + rcLoss(m, forecastBlend(r.model, r.market, w / 100, m === "win"), r.actual); }, 0) / list.length;
+        }) });
+      }
+    });
+    var units = [];
+    groups.forEach(function (g) { var u = unitOf(g.sport); if (units.indexOf(u) < 0) units.push(u); });
+    var normalized = m !== "win" && groups.length > 1, excluded = 0;
+    if (normalized) {
+      var before = groups.reduce(function (sum, g) { return sum + g.n; }, 0);
+      groups = groups.filter(function (g) { var i = weights.indexOf(0); return i >= 0 && num(g.values[i]) && g.values[i] > 0; }).map(function (g) {
+        var base = g.values[weights.indexOf(0)];
+        return { sport: g.sport, n: g.n, values: g.values.map(function (v) { return num(v) ? 100 * (v - base) / base : null; }) };
+      });
+      excluded = before - groups.reduce(function (sum, g) { return sum + g.n; }, 0);
+    }
+    var n = groups.reduce(function (sum, g) { return sum + g.n; }, 0);
+    var values = weights.map(function (_, i) {
+      if (!n || groups.some(function (g) { return !num(g.values[i]); })) return null;
+      return groups.reduce(function (sum, g) { return sum + g.values[i] * g.n; }, 0) / n;
+    });
+    return { weights: weights, values: values, n: n, normalized: normalized, excluded: excluded, unit: normalized ? "% vs books" : m === "win" ? "probability error × 100" : units[0] || "points" };
+  }
+  function rcWeights(sport, rows, markets) {
+    var tr = state.data.forecast_tracker || {}, study = tr.weight_study || {};
+    var m = markets.length === 1 ? markets[0] : RC_MARKETS[state.resultWeightMarket] ? state.resultWeightMarket : "win";
+    var official = rcWeightData(sport, rows, m, "tracker");
+    var source = state.resultWeightSource === "tracker" ? "tracker" : "recent";
+    var d = source === "tracker" ? official : rcWeightData(sport, rows, m, "recent");
+    var html = '<section class="card rc-card" id="rc-weights"><h2>How much should Russdex count?</h2><p class="rc-note">Fixed blend weights, from 0% (sportsbooks only) to 100% (Russdex only). Lower error is better.</p>';
+    if (markets.length > 1) html += '<div class="rc-controls" role="group" aria-label="Weight chart market">' + Object.keys(RC_MARKETS).map(function (k) {
+      return '<button type="button" data-act="result-weight-market" data-k="' + k + '" aria-pressed="' + (k === m) + '">' + RC_MARKETS[k] + "</button>";
+    }).join("") + "</div>";
+    html += '<div class="rc-controls" role="group" aria-label="Weight chart data"><button type="button" data-act="result-weight-source" data-k="recent" aria-pressed="' + (source === "recent") + '">Recent finished games</button><button type="button" data-act="result-weight-source" data-k="tracker" aria-pressed="' + (source === "tracker") + '">First-forecast experiment</button></div>';
+    html += '<p class="rc-note">' + (source === "recent" ? "Exploratory calculation using the recent finished games on this page. Separate from the official first-forecast experiment." : "Official experiment using the first saved pregame forecasts. Every weight is graded on the same games.") + "</p>";
+    var valid = d.values.filter(num);
+    if (valid.length) {
+      var best = Math.min.apply(null, valid), bestWeights = d.weights.filter(function (_, i) { return num(d.values[i]) && Math.abs(d.values[i] - best) < 1e-9; });
+      var labels = d.weights.map(function (_, i) { return i; });
+      if (labels.length > 8) labels = [0, Math.floor((d.weights.length - 1) / 2), d.weights.length - 1];
+      html += rcLegend([["blend", "15% experimental blend"], ["best", "Lowest error so far"]]);
+      html += rcLines(RC_MARKETS[m] + " error across Russdex weights", [{ name: RC_MARKETS[m] + " error", kind: "primary", values: d.values }], d.weights.map(function (_, i) { return i; }), labels, {
+        fit: true, inset: true, percentChange: d.normalized, xlabel: "Tested Russdex weights (evenly spaced)", xformat: function (i) { return d.weights[i] + "%"; }, tip: function (i) { return d.weights[i] + "% Russdex"; },
+        highlight: function (i, x, y) {
+          var out = "";
+          if (bestWeights.indexOf(d.weights[i]) >= 0) out += '<circle class="rc-best-ring" cx="' + x.toFixed(1) + '" cy="' + y.toFixed(1) + '" r="8"/>';
+          if (d.weights[i] === 15) out += '<path class="rc-fill-blend rc-point" d="M' + x.toFixed(1) + " " + (y - 5).toFixed(1) + " l5 5 -5 5 -5 -5 Z\"/>";
+          return out;
+        }
+      });
+      var i15 = d.weights.indexOf(15);
+      html += '<p class="rc-note">Vertical axis: ' + esc(d.unit) + '.</p><p class="rc-callout"><b>Lowest error so far: ' + bestWeights.map(function (w) { return w + "%"; }).join(", ") + "</b> (" + (d.normalized ? rcSigned(best, 2) : fixed(best, 2)) + ")." +
+        (i15 >= 0 && num(d.values[i15]) ? " The 15% blend: <b>" + (d.normalized ? rcSigned(d.values[i15], 2) : fixed(d.values[i15], 2)) + "</b>." : "") + " Based on " + rcCount(d.n, "game") + ".</p>";
+      html += '<div class="rc-weight-values' + (d.normalized ? ' rc-weight-relative' : '') + '">' + d.weights.map(function (w, i) {
+        return '<div class="' + (w === 15 ? "rc-weight-trial" : "") + '"><span>' + w + "%</span><b>" + (d.normalized ? rcSigned(d.values[i], 1) : fixed(d.values[i], 2)) + "</b>" + (bestWeights.indexOf(w) >= 0 ? "<small>Lowest</small>" : w === 15 ? "<small>Test</small>" : "") + "</div>";
+      }).join("") + "</div>";
+      html += '<p class="rc-note">The vertical axis fits the observed range to make small differences visible.' + (d.normalized ? " " + RC_NORM_NOTE + " 0% equals the books. " + RC_LITERAL_NOTE + rcExcluded(d.excluded) : "") + " The lowest observed weight is not automatically adopted.</p>";
+    } else html += rcEmpty(d.excluded ? "Percentage comparison unavailable." + rcExcluded(d.excluded) : source === "tracker" ? "The first-forecast experiment has no graded games for this selection yet." : "No graded games for this weight curve yet.");
+    if (source === "recent" && !official.n) {
+      var pending = tr.pending || {}, wait = (sport === "all" ? SPORTS : [sport]).reduce(function (n, sp) { return n + (num(pending[sp]) ? pending[sp] : 0); }, 0);
+      html += '<p class="rc-note rc-pending">Official first-forecast experiment: no graded ' + esc(RC_MARKETS[m].toLowerCase()) + " results yet" + (wait ? "; " + rcCount(wait, "recorded game") + " awaiting results" : "") + ". It will appear under First-forecast experiment when available.</p>";
+    }
+    return html + "</section>";
+  }
+
+  function rcBins(rows, key) {
+    var bins = [];
+    for (var i = 0; i < 5; i++) bins.push({ n: 0, p: 0, y: 0 });
+    rows.forEach(function (r) { var p = r[key], b = bins[Math.min(4, Math.floor(p * 5))]; b.n++; b.p += p; b.y += r.actual; });
+    return bins.map(function (b, i) { return { n: b.n, lo: i / 5, hi: (i + 1) / 5, p: b.n ? b.p / b.n : null, y: b.n ? b.y / b.n : null }; });
+  }
+  function rcCalibration(rows, markets) {
+    var html = '<section class="card rc-card" id="rc-calibration"><h2>Are the win probabilities reliable?</h2>';
+    if (markets.indexOf("win") < 0) return html + rcEmpty("Win probability calibration is shown for Winner or All markets.") + "</section>";
+    var list = rows.filter(function (r) { return r.m === "win"; });
+    if (!list.length) return html + rcEmpty("No graded win probabilities yet. The calibration chart will appear when games finish.") + "</section>";
+    var model = rcBins(list, "model"), books = rcBins(list, "market");
+    var W = 360, H = 290, L = 48, R = 18, T = 15, B = 43;
+    function X(v) { return L + v * (W - L - R); }
+    function Y(v) { return T + (1 - v) * (H - T - B); }
+    var body = "";
+    [0, .25, .5, .75, 1].forEach(function (v) {
+      body += '<line class="rc-gridline" x1="' + L + '" x2="' + (W - R) + '" y1="' + Y(v) + '" y2="' + Y(v) + '"/>' +
+        rcText(L - 7, Y(v) + 4, Math.round(v * 100) + "%", "end") + rcText(X(v), H - B + 23, Math.round(v * 100) + "%", "middle");
+    });
+    body += rcText((L + W - R) / 2, H - 5, "Predicted home-team win chance", "middle");
+    body += '<line class="rc-diagonal" x1="' + X(0) + '" y1="' + Y(0) + '" x2="' + X(1) + '" y2="' + Y(1) + '"/>';
+    [["book", "Books", books], ["primary", "Russdex", model]].forEach(function (s) {
+      var bins = s[2].filter(function (b) { return b.n; });
+      body += '<path class="rc-line rc-line-' + s[0] + '" d="' + bins.map(function (b, i) { return (i ? "L" : "M") + X(b.p).toFixed(1) + " " + Y(b.y).toFixed(1); }).join(" ") + '"/>';
+      bins.forEach(function (b) {
+        var x = X(b.p), y = Y(b.y), title = "<title>" + esc(s[1] + ": predicted " + pct(b.p, 1) + ", actual " + pct(b.y, 1) + ", " + rcCount(b.n, "game")) + "</title>";
+        if (s[0] === "book") body += '<rect class="rc-point rc-fill-book" x="' + (x - 4).toFixed(1) + '" y="' + (y - 4).toFixed(1) + '" width="8" height="8">' + title + "</rect>";
+        else body += '<circle class="rc-point rc-fill-primary" cx="' + x.toFixed(1) + '" cy="' + y.toFixed(1) + '" r="4.5">' + title + "</circle>";
+      });
+    });
+    html += '<p class="rc-note">Vertical axis: how often the home team actually won. The dashed diagonal is perfect calibration. Above it, home wins happened more often than predicted; below it, less often.</p>' +
+      rcLegend([["primary", "Russdex"], ["book", "Sportsbooks"], ["diagonal", "Perfect calibration"]]) + rcSvg(W, H, "Calibration chart: predicted versus actual home win probability for Russdex and sportsbooks", body);
+    if (list.length < 100) html += '<p class="rc-note rc-pending">Early sample: ' + rcCount(list.length, "game") + ". Bins are calculated from these finished games; with so few games, each result moves the chart a lot. Tied games are excluded.</p>";
+    html += '<details class="rc-details"' + (state.open["m:rc-cal"] ? " open" : "") + '><summary data-act="more" data-id="rc-cal">See calibration groups</summary><table class="rc-table"><thead><tr><th>Home win chance</th><th>Russdex: predicted → actual</th><th>Books: predicted → actual</th></tr></thead><tbody>' +
+      model.map(function (b, i) {
+        var c = books[i];
+        function cell(x) { return x.n ? pct(x.p, 0) + " → " + pct(x.y, 0) + "<small>" + rcCount(x.n, "game") + "</small>" : "—"; }
+        return "<tr><th>" + Math.round(b.lo * 100) + "–" + Math.round(b.hi * 100) + "%</th><td>" + cell(b) + "</td><td>" + cell(c) + "</td></tr>";
+      }).join("") + "</tbody></table></details>";
+    return html + "</section>";
+  }
+
+  function rcValue(g, m, v, actual) {
+    if (!num(v)) return "—";
+    if (m === "total") return actual ? String(v) : fixed(v, 1);
+    if (m === "win") {
+      if (actual) return esc((v === 1 ? g.home : g.away).abbr) + " won";
+      return esc(g.home.abbr) + " " + pct(v, 1);
+    }
+    var digits = actual ? 0 : 1;
+    if (Number(Math.abs(v).toFixed(digits)) === 0) return "Tie";
+    return esc((v > 0 ? g.home : g.away).abbr) + "<small>by " + fixed(Math.abs(v), digits) + "</small>";
+  }
+  function rcGameList(sport, data, rows, markets) {
+    var html = '<section class="rc-section" id="rc-games"><h2>Game-by-game comparison</h2><p class="rc-note">Russdex projection, last saved pregame sportsbook line, and actual final. Tap a team to open its page. Winner probabilities refer to the home team.</p>';
+    if (!data.finals.length) return html + rcEmpty("No finished games for this selection yet.") + "</section>";
+    var limit = state.resultGameLimit || 6, list = data.finals.slice(0, limit);
+    html += '<div class="rc-game-grid">';
+    list.forEach(function (g) {
+      var h = g.result.home_score, a = g.result.away_score;
+      function team(t, score) {
+        return teamLink(g.sport, t.abbr, matchLogo(g, t, "row-logo") + "<b>" + esc(t.abbr) + '</b><span class="rc-score">' + esc(score) + "</span>", "rc-team");
+      }
+      html += '<article class="rc-game"><div class="rc-game-head">' + sportTag(g.sport, g) + "<span>" + esc(formatET(g.start_utc)) + '</span><span class="rc-final">Final</span></div><div class="rc-teams">' + team(g.away, a) + '<span class="rc-at">at</span>' + team(g.home, h) + "</div>";
+      html += '<table class="rc-table rc-game-table"><thead><tr><th scope="col">Market</th><th scope="col">Russdex</th><th scope="col">Books</th><th scope="col">Actual</th></tr></thead><tbody>';
+      markets.forEach(function (m) {
+        var r = rows.filter(function (x) { return x.key === gameKey(g) && x.m === m; })[0];
+        if (!r) {
+          var actual = m === "margin" ? h - a : m === "total" ? h + a : h === a ? null : h > a ? 1 : 0;
+          html += '<tr><th scope="row">' + RC_MARKETS[m] + '</th><td>—</td><td>—</td><td>' + (m === "win" && actual == null ? "Tie" : rcValue(g, m, actual, true)) + '</td></tr><tr class="rc-verdict-row"><td colspan="4"><span class="rc-badge rc-tie">No paired pregame comparison</span></td></tr>';
+          return;
+        }
+        var unit = unitOf(g.sport);
+        html += '<tr><th scope="row">' + RC_MARKETS[m] + "</th><td>" + rcValue(g, m, r.model, false) + "</td><td>" + rcValue(g, m, r.market, false) + "</td><td><b>" + rcValue(g, m, r.actual, true) + "</b></td></tr>" +
+          '<tr class="rc-verdict-row"><td colspan="4"><div class="rc-game-verdict">' + rcVerdict(r.em, r.eb, m, unit) + '<span>Miss: Russdex ' + fixed(r.em, 2) + " · books " + fixed(r.eb, 2) + (m === "win" ? " (×100)" : "") + "</span></div>" +
+          '<div class="rc-blend-note">15% blend: ' + esc(m === "margin" ? marginLabel(g, r.blend, 1) : m === "win" ? g.home.abbr + " " + pct(r.blend, 1) : fixed(r.blend, 1)) + "</div></td></tr>";
+      });
+      html += "</tbody></table>";
+      if (g.snapshot_captured_at) html += '<p class="rc-captured">Saved ' + esc(formatET(g.snapshot_captured_at)) + "</p>";
+      html += "</article>";
+    });
+    html += "</div>";
+    if (data.finals.length > limit) html += '<button type="button" class="btn rc-more" data-act="result-more">Show more games (' + (data.finals.length - limit) + " remaining)</button>";
+    else if (limit > 6 && data.finals.length > 6) html += '<button type="button" class="btn rc-more" data-act="result-less">Show fewer games</button>';
+    return html + "</section>";
+  }
+
+  function rcClosingBlock(sport, markets) {
+    var p = state.data.performance || {}, c = rcClosing(sport), watch = state.data.price_watch || {};
+    var w = sport === "all" ? watch.all : (watch.by_sport || {})[sport];
+    var html = '<section class="card rc-card" id="rc-closing"><h2>Closing-line breakdown</h2><p class="rc-note">Two different questions: was the forecast close to the final result, and was a watched price better than the later market price?</p>';
+    if (markets.length > 1) {
+      html += '<div class="rc-close-grid"><div><h3>Verified closing-line value</h3>';
+      if (c && (c.n > 0 || c.moved_n > 0)) {
+        html += "<p>" + (c.n > 0 ? esc(c.positive) + " of " + esc(c.n) + " unchanged-line prices had positive value. Average value: " + (num(c.mean) ? signedPct(c.mean, 1) : "—") + "." : "No comparable unchanged-line prices yet.") + "</p><p>" +
+          (num(c.moved_n) && c.moved_n > 0 ? esc(c.moved_positive) + " of " + esc(c.moved_n) + " moved lines moved in the watched direction." : "No graded line movements yet.") + "</p>";
+      } else html += "<p>No qualifying comparisons yet.</p>";
+      html += '<p class="rc-hint">Only later quotes from at least two books, captured within 60 minutes before the start, count here.</p></div><div><h3>Watched prices</h3>';
+      if (w && num(w.close_n) && w.close_n > 0 && num(w.beat_close)) html += '<p><b class="rc-' + (w.beat_close * 2 > w.close_n ? "model" : w.beat_close * 2 < w.close_n ? "books" : "tie") + '">' + w.beat_close + " of " + w.close_n + "</b> watched prices beat their last saved market price.</p>";
+      else html += "<p>No watched prices with a closing comparison yet.</p>";
+      html += '<p class="rc-hint">Broader price-watch measure; it does not require the same timing checks. These are selected prices, not every Russdex forecast.</p></div></div>';
+    } else html += rcEmpty("Published price and closing-line value totals are not split by market. Choose All markets to view them.");
+
+    var ps = p.sports || {}, table = "";
+    (sport === "all" ? SPORTS : [sport]).forEach(function (sp) {
+      markets.forEach(function (m) {
+        var key = m === "margin" ? "spread" : m === "win" ? "winner" : "total";
+        var first = ps[sp] && ps[sp].first && ps[sp].first[key], last = ps[sp] && ps[sp].last && ps[sp].last[key];
+        function cell(x) {
+          if (!x || !num(x.n) || !x.n || !num(x.model_error) || !num(x.market_error)) return "<td>—</td>";
+          var scale = m === "win" ? 100 : 1;
+          return '<td><span class="rc-' + rcWho(x.model_error, x.market_error) + '">' + rcFmt(m, x.model_error * scale) + "</span> / " + rcFmt(m, x.market_error * scale) + "<small>" + rcCount(x.n, "game") + "</small></td>";
+        }
+        if ((first && first.n) || (last && last.n)) table += "<tr><th scope=\"row\">" + sportTag(sp) + "<small>" + RC_MARKETS[m] + "</small></th>" + cell(first) + cell(last) + "</tr>";
+      });
+    });
+    html += "<h3>First vs last saved forecasts</h3>";
+    html += table ? '<p class="rc-note">Longer-running tracker' + (p.since ? " since " + esc(formatET(p.since)) : "") + '. Each cell shows Russdex / books error; lower is better. Win probability errors are × 100.</p><table class="rc-table"><thead><tr><th>Sport / market</th><th>First saved</th><th>Last pregame</th></tr></thead><tbody>' + table + "</tbody></table>" :
+      rcEmpty("No longer-running tracker results for this selection yet.");
+    return html + "</section>";
+  }
+
+  function rcHistorical(sport, markets) {
+    var h = state.data.historical_backtest, groups = "";
+    if (h && h.sports) (sport === "all" ? SPORTS : [sport]).forEach(function (sp) {
+      var x = h.sports[sp];
+      if (!x) return;
+      markets.forEach(function (m) {
+        var prefix = m === "win" ? "ml" : m === "margin" ? "spread" : "total";
+        var a = x[prefix + "_brier"], b = x[prefix + "_close"];
+        if (!num(a) || !num(b)) return;
+        a *= 100; b *= 100;
+        var max = Math.max(a, b, .00001), who = rcWho(a, b);
+        var body = [[ "Russdex", a, who ], [ "Closing line", b, "book" ]].map(function (v, i) {
+          var y = 5 + i * 28;
+          return rcText(0, y + 13, i ? "Close" : "Russdex") + '<rect class="rc-track" x="60" y="' + y + '" width="220" height="18" rx="3"/><rect class="rc-fill-' + v[2] + '" x="60" y="' + y + '" width="' + (220 * v[1] / max).toFixed(1) + '" height="18" rx="3"/>' + rcText(289, y + 13, fixed(v[1], 2), "start", "rc-strong");
+        }).join("");
+        groups += '<div class="rc-bar-group">' + sportTag(sp) + " <b>" + RC_MARKETS[m] + '</b><span class="rc-mini">' + (num(x.n_games) ? rcCount(x.n_games, "game") : "") + "</span>" +
+          rcSvg(340, 62, sportLabel(sp) + " historical " + RC_MARKETS[m] + ": Russdex " + fixed(a, 2) + ", closing line " + fixed(b, 2), body) + rcVerdict(a, b, "win", "") + "</div>";
+      });
+    });
+    return '<details class="more rc-history"' + (state.open["m:rc-history"] ? " open" : "") + '><summary data-act="more" data-id="rc-history">Past seasons: Russdex vs closing lines</summary><p class="rc-note">Separate historical backtest. These games are not included in the live results above. All values are squared probability errors × 100, including spread and total probabilities. Lower is better.</p>' +
+      (groups ? '<div class="rc-bars">' + groups + "</div>" : rcEmpty("No historical closing-line comparison is available for this selection.")) + "</details>";
+  }
+
+  function resultsDashboard(sport) {
+    var data = rcData(sport), markets = rcMarkets(), rows = data.rows.filter(function (r) { return markets.indexOf(r.m) >= 0; });
+    var current = markets.length === 1 ? markets[0] : "all";
+    var html = '<div class="rc-dashboard"><div class="rc-market-filter" role="group" aria-label="Market">' + [["all", "All markets"], ["margin", "Spread"], ["total", "Total"], ["win", "Winner"]].map(function (m) {
+      return '<button type="button" data-act="result-market" data-k="' + m[0] + '" aria-pressed="' + (current === m[0]) + '">' + m[1] + "</button>";
+    }).join("") + "</div>";
+    html += safely("Scorecard", function () { return rcScore(sport, data, rows, markets); });
+    html += safely("Head-to-head chart", function () { return rcHead(sport, rows, markets); });
+    html += '<div class="rc-chart-grid">' + safely("Performance trend", function () { return rcTrend(rows, markets); }) +
+      safely("Weight chart", function () { return rcWeights(sport, rows, markets); }) +
+      safely("Calibration chart", function () { return rcCalibration(rows, markets); }) +
+      safely("Closing-line breakdown", function () { return rcClosingBlock(sport, markets); }) + "</div>";
+    html += safely("Game comparisons", function () { return rcGameList(sport, data, rows, markets); });
+    html += safely("Historical comparison", function () { return rcHistorical(sport, markets); });
+    return html + "</div>";
+  }
+
   function renderResults() {
-    var sport = state.resultSport, all = allFinals(), list = all.filter(function (g) { return sport === "all" || g.sport === sport; }), html = "<h1>Results</h1>" + pagePills("result-sport", sport, true) + (COLLEGE[sport] ? '<section class="card"><p>We don\'t make ' + COLLEGE[sport] + " plays yet, so there's no betting record. Below is how close our number came on every game.</p></section>" : safely("Our plays", function () { return proofBlock(sport); }));
+    var sport = state.resultSport, all = allFinals(), list = all.filter(function (g) { return sport === "all" || g.sport === sport; }), html = "<h1>Results</h1>" + '<div class="rc-results-sports">' + pagePills("result-sport", sport, true) + "</div>" + safely("Results dashboard", function () { return resultsDashboard(sport); }) + '<h2 class="rc-previous">Earlier records and detailed results</h2>' + (COLLEGE[sport] ? '<section class="card"><p>We don\'t make ' + COLLEGE[sport] + " plays yet, so there's no betting record. Below is how close our number came on every game.</p></section>" : safely("Our plays", function () { return proofBlock(sport); }));
+    html += safely("Russdex tracker", function () { return forecastTrackerBlock(sport); });
+    html += safely("Weight experiment", function () { return weightStudyBlock(sport); });
+    html += safely("Russdex version accuracy", function () { return modelVersionBlock(sport); });
+    html += safely("Football challenger results", function () { return footballChallengerResults(sport); });
+    html += safely("NBA challenger results", function () { return nbaChallengerResults(sport); });
+    if (COLLEGE[sport]) html += collegeRosterResults(sport);
     if (list.length) {
       html += '<h2>Picking every game</h2><section class="card"><p class="section-note">How our number did on every game from the last ' + (sport === "ncaab" ? "5 days" : "10 days" + (sport === "all" ? " (5 for college basketball)" : "")) + ', including all the ones we wouldn\'t call a play.</p><div class="table-scroll"><table class="data"><thead><tr><th></th><th>Spread</th><th>Total</th><th>Winner</th></tr></thead><tbody>' + (sport === "all" ? SPORTS : [sport]).map(function (s) {
         var x = list.filter(function (g) { return g.sport === s; }), c = tally(x);
         return x.length ? "<tr><td><b>" + sportLabel(s) + "</b></td><td>" + c.spread.join("-") + "</td><td>" + c.total.join("-") + "</td><td>" + c.win.join("-") + "</td></tr>" : "";
       }).join("") + "</tbody></table></div>";
-      var t = tally(list);
-      if (t.n) html += '<table class="data"><thead><tr><th>Average miss</th><th>Us</th><th>Line</th></tr></thead><tbody>' + [["Margin", 0], ["Total", 2]].map(function (x) {
+      var t = tally(list), legacySports = [];
+      list.forEach(function (g) { if (tally([g]).n && legacySports.indexOf(g.sport) < 0) legacySports.push(g.sport); });
+      if (t.n && legacySports.length > 1) {
+        html += '<table class="data"><thead><tr><th>% vs books</th><th>Us</th><th>Line</th></tr></thead><tbody>' + [["Margin", 0], ["Total", 2]].map(function (x) {
+          var rows = [];
+          list.forEach(function (g) {
+            var c = tally([g]);
+            if (c.n) rows.push({ g: g, em: c.off[x[1]], eb: c.off[x[1] + 1], ex: 0 });
+          });
+          var rel = rcRelative(rows), a = rel.model, count = rel.n;
+          return "<tr><td>" + x[0] + '</td><td class="' + (num(a) && a < 0 ? "best" : "") + '">' + rcSigned(a) + '</td><td class="' + (num(a) && a > 0 ? "best" : "") + '">' + (count ? "0.0%" : "—") + "</td></tr>";
+        }).join("") + '</tbody></table><p class="muted small">' + RC_NORM_NOTE + " Negative is better. " + RC_LITERAL_NOTE + " A sport is excluded if its books had a zero average miss." + (list.length < 100 ? " " + list.length + (list.length === 1 ? " game is" : " games is") + " too few to judge." : "") + "</p>";
+      } else if (t.n) html += '<table class="data"><thead><tr><th>Average miss</th><th>Us</th><th>Line</th></tr></thead><tbody>' + [["Margin", 0], ["Total", 2]].map(function (x) {
         var a = t.off[x[1]] / t.n, b = t.off[x[1] + 1] / t.n;
         return "<tr><td>" + x[0] + '</td><td class="' + (a < b ? "best" : "") + '">' + fixed(a, 1) + '</td><td class="' + (b < a ? "best" : "") + '">' + fixed(b, 1) + "</td></tr>";
       }).join("") + '</tbody></table><p class="muted small">Closer to the real score is better, and it\'s highlighted.' + (list.length < 100 ? " " + list.length + (list.length === 1 ? " game is" : " games is") + " too few to judge." : "") + "</p>";
@@ -1725,7 +2806,7 @@
       var id = "day" + d[0], open = state.open["m:" + id] == null ? i === 0 : state.open["m:" + id];
       html += '<details class="more day"' + (open ? " open" : "") + '><summary data-act="day" data-id="' + id + '" data-k="' + (open ? "" : "1") + '">' + esc(dayTitle(d[1][0].start_utc)) + " (" + d[1].length + (d[1].length === 1 ? " game" : " games") + ")</summary>" + (open ? longBoard("", d[1], "Final") : "") + "</details>";
     });
-    return html + safely("Accuracy", function () { return accuracyBlock(sport); }) + (COLLEGE[sport] ? "" : safely("Calibration", function () { return calibrationProgress(sport); })) + safely("Updates", updatesBlock) + '<p><button class="btn" type="button" data-act="view" data-v="audit">How the model did on past seasons</button></p>';
+    return html + safely("Accuracy", function () { return accuracyBlock(sport); }) + (COLLEGE[sport] ? "" : safely("Calibration", function () { return calibrationProgress(sport); })) + safely("Updates", updatesBlock) + '<p><button class="btn" type="button" data-act="view" data-v="audit">How Russdex did on past seasons</button></p>';
   }
   function dayTitle(t) { try { return new Intl.DateTimeFormat("en-US", { timeZone: "America/New_York", weekday: "long", month: "short", day: "numeric" }).format(new Date(t)); } catch (e) { return String(t).slice(0, 10); } }
   // ----- Proof: every play we posted, at the first price we showed -----
@@ -1749,13 +2830,13 @@
       Object.keys(keys).forEach(function (k) {
         var s = k.split(":")[0], start = ((R.posted || {})[k] || (R.games || {})[k] || {}).start; if (sport !== "all" && s !== sport) return;
         postedPlays(k).forEach(function (t) { take(function () {
-          out.push({ kind: s, start: start, name: topLine(t), price: t.price, book: t.book, at: t.entry, line: t.line, close: t.close, status: t.status || "", beat: t.beat, note: num(t.result) ? "Finished with " + t.result : t.status === "V" ? "Didn't play" : "" });
+          out.push({ kind: s, strength: t.strength || 0, start: start, name: topLine(t), price: t.price, book: t.book, at: t.entry, line: t.line, close: t.close, status: t.status || "", beat: t.beat, note: num(t.result) ? "Finished with " + t.result : t.status === "V" ? "Didn't play" : "" });
         }); });
       });
     }
     [[W.latest, "gap"], [(W.early || {}).latest, "early"]].forEach(function (z) {
       (z[0] || []).forEach(function (b) { take(function () {
-        if (sport === "all" || b.sport === sport) out.push({ kind: z[1], start: b.start_utc, name: (b.market === "total" ? String(b.matchup || "").replace(" @ ", " at ") + " " : "") + pickName(b), price: b.price, book: b.book, at: b.flagged_at, line: b.line, market: b.market, close: b.close, status: b.status === "open" ? "" : b.status === "void" ? "V" : b.status, beat: b.beat_close, note: b.score || "" });
+        if (sport === "all" || b.sport === sport) out.push({ kind: z[1], strength: 3, start: b.start_utc, name: (b.market === "total" ? String(b.matchup || "").replace(" @ ", " at ") + " " : "") + pickName(b), price: b.price, book: b.book, at: b.flagged_at, line: b.line, market: b.market, close: b.close, status: b.status === "open" ? "" : b.status === "void" ? "V" : b.status, beat: b.beat_close, note: b.score || "" });
       }); });
     });
     return out.sort(function (a, b) { return String(b.start).localeCompare(String(a.start)); });
@@ -1772,7 +2853,26 @@
         var r = x[1], k = r.w + r.l, all = x[0] === "All plays";
         return "<tr" + (all ? ' class="all"' : "") + "><td>" + x[0] + "</td><td>" + recordText(r) + '</td><td class="' + (k && r.units > 0 ? "up" : k && r.units < 0 ? "down" : "") + '">' + (k ? signedPct(r.units / k) : "–") + "</td><td>" + (r.closed ? r.beat + " of " + r.closed : "–") + "</td></tr>";
       }).join("") + '</tbody></table><p class="muted small">' + (risked < 500 ? (n ? n + " graded so far. " : "") + "It takes several hundred to tell skill from luck. " : "") + "Every play counts at the first price we posted, win or lose, even if it was gone by game time.</p></section>";
-    return html + playLog(list);
+    return html + strengthRecord(sport, list) + playLog(list);
+  }
+  // Does a darker green really do better? Each play keeps the strength it had when we first posted it.
+  function strengthRecord(sport, list) {
+    var W = state.data.price_watch || {}, by = {}, wait = {}, total = 0;
+    function row(n) { return by[n] = by[n] || { w: 0, l: 0, p: 0, units: 0, beat: 0, closed: 0 }; }
+    list.forEach(function (x) {
+      if (!x.status) { wait[x.strength] = (wait[x.strength] || 0) + 1; return; }
+      if (x.kind === "gap" || x.kind === "early" || !/^[WLP]$/.test(x.status)) return;      // those two are added below from their full record
+      var r = row(x.strength), d = americanToDecimal(x.price) || 1; r[x.status.toLowerCase()]++; r.units += x.status === "W" ? d - 1 : x.status === "L" ? -1 : 0;
+      if (x.beat === true || x.beat === false) { r.closed++; if (x.beat) r.beat++; }
+    });
+    [sport === "all" ? W.all : (W.by_sport || {})[sport], sport === "all" || sport === "nba" ? W.early : null].forEach(function (x) {
+      if (!x) return; var r = row(3); r.w += x.w || 0; r.l += x.l || 0; r.p += x.p || 0; r.units += x.units || 0; r.beat += x.beat_close || 0; r.closed += x.close_n || 0;
+    });
+    var html = [5, 4, 3, 2, 1].concat(by[0] || wait[0] ? [0] : []).map(function (n) {
+      var r = by[n] || { w: 0, l: 0, p: 0, units: 0, beat: 0, closed: 0 }, k = r.w + r.l; total += k + r.p;
+      return '<tr><td><span class="strength-name">' + (n ? '<i class="s' + n + '"></i>' + STRENGTH[n] : "Not rated") + "</span></td><td>" + recordText(r) + '</td><td class="' + (k && r.units > 0 ? "up" : k && r.units < 0 ? "down" : "") + '">' + (k ? signedPct(r.units / k) : "–") + "</td><td>" + (r.closed ? r.beat + " of " + r.closed : "–") + "</td><td>" + (wait[n] || 0) + "</td></tr>";
+    }).join("");
+    return '<h2>Record by strength</h2><section class="card"><table class="data record strengths"><thead><tr><th></th><th>Record</th><th>Return</th><th>Beat close</th><th>Waiting</th></tr></thead><tbody>' + html + '</tbody></table><p class="muted small">If the colors mean something, the greens should do better than the reds over time.' + (total < 300 ? " Each color needs a hundred or more results before you can tell." : "") + " Early totals and better prices always count as Medium.</p></section>";
   }
   function playLog(list) {
     var done = list.filter(function (x) { return x.status; }), wait = list.filter(function (x) { return !x.status; }).reverse(), tab = state.logTab || (done.length ? "done" : "wait"), show = tab === "done" ? done : wait, all = !!state.open.donelist;
@@ -1780,7 +2880,7 @@
     return '<h2>Every play</h2><div class="seg" role="group" aria-label="Plays to show">' + [["done", "Graded (" + done.length + ")"], ["wait", "Waiting (" + wait.length + ")"]].map(function (x) { return '<button type="button" data-act="log-tab" data-k="' + x[0] + '" class="' + (tab === x[0] ? "active" : "") + '" aria-pressed="' + (tab === x[0]) + '">' + x[1] + "</button>"; }).join("") + "</div>" +
       (show.length ? '<section class="sheet log-list">' + show.slice(0, all ? 200 : 10).map(function (x) {
         var c = closeText(x), end = { W: "✓", L: "✗", P: "Push", V: "Void" }[x.status], beat = x.beat === true ? '<span class="up">Beat the close</span>' : x.beat === false ? "<span>Didn't beat the close</span>" : "";
-        return '<div class="log-row"><div><b>' + esc(x.name) + "</b><small>" + esc(x.status ? [x.note, formatDay(x.start)].filter(Boolean).join(". ") : "Starts " + formatET(x.start)) + "</small></div>" + (end ? '<strong class="' + (x.status === "W" ? "hit" : x.status === "L" ? "miss" : "small") + '" aria-label="' + ({ W: "Won", L: "Lost" }[x.status] || end) + '">' + end + "</strong>" : "<span></span>") +
+        return '<div class="log-row"><div><b>' + (x.strength ? '<i class="strength-dot s' + x.strength + '" role="img" aria-label="' + STRENGTH[x.strength] + '"></i>' : "") + esc(x.name) + "</b><small>" + esc(x.status ? [x.note, formatDay(x.start)].filter(Boolean).join(". ") : "Starts " + formatET(x.start)) + "</small></div>" + (end ? '<strong class="' + (x.status === "W" ? "hit" : x.status === "L" ? "miss" : "small") + '" aria-label="' + ({ W: "Won", L: "Lost" }[x.status] || end) + '">' + end + "</strong>" : "<span></span>") +
           '<dl><div><dt>Posted</dt><dd>' + american(x.price) + (x.book ? " <small>" + esc(x.book) + "</small>" : "") + "</dd></div><div><dt>" + (x.status ? "Closed" : "Fair now") + "</dt><dd>" + (c || "–") + "</dd></div>" + (beat ? "<div><dt>Result</dt><dd>" + beat + "</dd></div>" : "") + "</dl></div>";
       }).join("") + "</section>" + (show.length > 10 ? '<button class="btn" type="button" data-act="open" data-id="donelist">' + (all ? "Show fewer" : "Show all " + show.length) + "</button>" : "") : '<div class="empty">' + (tab === "done" ? "Nothing graded yet. Plays are graded soon after each game ends." : "No plays waiting on a game.") + "</div>") +
       '<p class="muted small">"Closed" is the fair price once the sportsbooks\' fee is removed, or the new number if the line moved.</p>';
@@ -1792,10 +2892,30 @@
     var html = "<h1>Team stats</h1>" + pagePills("team-sport", s, false);
     if (!T || !T[s]) return html + '<div class="empty">Team stats are loading, or haven\'t been published yet.</div>';
     state.teamShown = s;
+    if (isSoccer(s)) {
+      var allClubs = (T.soccer.teams || []).slice();
+      var scRows = allClubs.filter(function (c) { return state.soccerStatsLeague === "all" || c.league_code === state.soccerStatsLeague; })
+        .sort(function (a, b) { return (b.pts || 0) - (a.pts || 0) || (b.gd || 0) - (a.gd || 0) || (b.gf || 0) - (a.gf || 0); });
+      return "<h1>Soccer clubs</h1>" + pagePills("team-sport", s, false) +
+        soccerLeagueStrip(allClubs, state.soccerStatsLeague, "soccer-stats-league") +
+        '<section class="card"><div class="table-scroll"><table class="data teams"><thead><tr><th scope="col">Club</th><th scope="col">League</th><th scope="col">W-D-L</th><th scope="col">Pts</th><th scope="col">PPG</th><th scope="col">GF</th><th scope="col">GA</th><th scope="col">GD</th></tr></thead><tbody>' +
+        scRows.map(function (c) {
+          var gd = num(c.gd) ? (c.gd > 0 ? "+" + c.gd : String(c.gd)) : "0";
+          return '<tr><td><button type="button" class="team-open" data-act="team" data-k="soccer" data-id="' + esc(c.abbr) + '" aria-label="Open ' + esc(c.name || c.abbr) + '">' + clubCrest(c, false) + "<b>" + esc(c.name || c.abbr) + '</b></button></td><td><span class="sc-lg-pill">' + soccerLeagueLogo(c.league_code) + esc(c.league_code || "—") + "</span></td><td>" + esc(c.record || "—") + "</td><td><b>" + (num(c.pts) ? c.pts : "—") + "</b></td><td>" + (num(c.ppg) ? fixed(c.ppg, 2) : "—") + "</td><td>" + (num(c.gf) ? c.gf : "—") + "</td><td>" + (num(c.ga) ? c.ga : "—") + "</td><td>" + esc(gd) + "</td></tr>";
+        }).join("") + '</tbody></table></div><p class="muted small">Tap any club to open their standings profile, xG splits, and match log.</p></section><p><button class="btn" type="button" data-act="view" data-v="calc">Open the odds calculator</button></p>';
+    }
+    if (isUfc(s)) {
+      var frows = (T.ufc.teams || []).slice().sort(function (a, b) { return (b.w || 0) - (a.w || 0); });
+      return "<h1>UFC fighters</h1>" + pagePills("team-sport", s, false) + '<div class="stats-league">' + sportTag("ufc") + '</div><section class="card"><div class="table-scroll"><table class="data teams"><thead><tr><th scope="col">Fighter</th><th scope="col">Record</th><th scope="col">Division</th><th scope="col">Reach</th><th scope="col">SLpM</th><th scope="col">Str. Acc</th><th scope="col">TD Acc</th></tr></thead><tbody>' +
+        frows.map(function (f) {
+          return '<tr><td><button type="button" class="team-open" data-act="team" data-k="ufc" data-id="' + esc(f.abbr) + '" aria-label="Open ' + esc(f.name || f.abbr) + '">' + fighterAvatar(f, false) + "<b>" + esc(f.name || f.abbr) + "</b></button></td><td>" + esc(f.record || "—") + "</td><td>" + esc(f.weight_class || "—") + "</td><td>" + esc(f.reach || "—") + "</td><td>" + (num(f.slpm) ? fixed(f.slpm, 2) : "—") + "</td><td>" + (num(f.sacc) ? fixed(f.sacc, 0) + "%" : "—") + "</td><td>" + (num(f.tdacc) ? fixed(f.tdacc, 0) + "%" : "—") + "</td></tr>";
+        }).join("") + '</tbody></table></div><p class="muted small">Tap any fighter to open their profile, stats, and bout history.</p></section><p><button class="btn" type="button" data-act="view" data-v="calc">Open the odds calculator</button></p>';
+    }
     var ncaa = !!COLLEGE[s], k = ncaa && !state.teamSorted[s] ? "rating" : !ncaa && state.teamSort === "rating" ? "win_pct" : state.teamSort, digits = s === "nhl" || s === "mlb" ? 2 : 1, month = new Date().getMonth();
     var val = { rating: function (t) { return t.rating; }, win_pct: function (t) { return t.win_pct; }, scored: function (t) { return t.scored; }, allowed: function (t) { return -t.allowed; }, diff: function (t) { return t.scored - t.allowed; }, last10: function (t) { var x = String(t.last10 || "").split("-").map(Number); return x.length > 1 ? x[0] * 2 + (x[2] || 0) : -1; } }[k];
     var rows = T[s].teams.slice().sort(function (a, b) { return val(b) - val(a); }), ten = rows.some(function (t) { return t.last10; }), many = rows.length > 40 && !state.open["st:" + s], total = rows.length;
     if (many) rows = rows.slice(0, 25);
+    html += '<div class="stats-league">' + sportTag(s) + '</div>';
     function head(key, label) { return '<th scope="col"><button type="button" data-act="team-sort" data-k="' + key + '" aria-pressed="' + (k === key) + '">' + label + (k === key ? " ▾" : "") + "</button></th>"; }
     return html + (s === "mlb" && (month >= 10 || month <= 1) ? '<p class="section-note">Offseason. These are last season\'s numbers.</p>' : "") + '<section class="card"><div class="table-scroll"><table class="data teams"><thead><tr><th scope="col">Team</th>' + (ncaa ? head("rating", "Rating") : "") + head("win_pct", "W-L") + (ten ? head("last10", "Last 10") : "") + head("scored", "Scored") + head("allowed", "Allowed") + head("diff", "+/−") + '<th scope="col">Streak</th><th scope="col">Home</th><th scope="col">Road</th></tr></thead><tbody>' + rows.map(function (t) {
       var d = t.scored - t.allowed;
@@ -1821,7 +2941,7 @@
       if (x && x.teams) state.teamFiles[sport] = { at: now, data: x }; else if (!had) state.teamFiles[sport] = { at: now, data: null };
     } catch (e) { if (!had) state.teamFiles[sport] = { at: now, data: null }; }
     teamBusy[sport] = false;
-    if ((state.view === "team" && state.team.sport === sport) || state.view === "slate") { if (editingField()) state.pendingLiveRender = true; else render(); }
+    if ((state.view === "team" && state.team && state.team.sport === sport) || (state.view === "player" && state.player && state.player.sport === sport) || state.view === "slate") { if (editingField()) state.pendingLiveRender = true; else render(); }
   }
   function mean(v) { return v.length ? v.reduce(function (a, b) { return a + b; }, 0) / v.length : null; }
   function teamSplit(list) {
@@ -1909,7 +3029,7 @@
   function place(n) { var t = n % 100; return n + (t > 10 && t < 14 ? "th" : ["th", "st", "nd", "rd"][n % 10] || "th"); }
   function renderTeam() {
     var t = state.team, sport = t.sport, file = state.teamFiles[sport], page = file && file.data && file.data.teams[t.abbr], T = state.teams && state.teams.sports && state.teams.sports[sport], me = teamStats(sport, t.abbr), dg = points(sport) ? 1 : 2;
-    var html = '<p><button type="button" class="text-link back" data-act="view" data-v="stats">All ' + sportLabel(sport) + ' teams</button></p><header class="team-head">' + teamBadge(sport, t.abbr) + "<div><h1>" + esc(me && me.name || t.abbr) + "</h1>";
+    var html = '<p><button type="button" class="text-link back" data-act="view" data-v="stats">All ' + sportLabel(sport) + ' teams</button></p><header class="team-head">' + teamBadge(sport, t.abbr) + "<div>" + sportTag(sport) + "<h1>" + esc(me && me.name || t.abbr) + "</h1>";
     if (me && T) {
       var rank = function (f) { return place(1 + T.teams.filter(function (x) { return f(x) > f(me); }).length); };
       html += "<p>" + [esc(me.record), /^[WL]\d+$/.test(me.streak || "") ? (me.streak.charAt(0) === "W" ? "won " : "lost ") + (me.streak === "W1" || me.streak === "L1" ? "their last game" : me.streak.slice(1) + " straight") : ""].filter(Boolean).join(", ") + ".</p><p>Scoring " + fixed(me.scored, dg) + " a game (" + rank(function (x) { return x.scored; }) + "), allowing " + fixed(me.allowed, dg) + " (" + rank(function (x) { return -x.allowed; }) + ").</p>";
@@ -1989,21 +3109,21 @@
   function renderAudit() {
     var hb = state.data.historical_backtest || {}, sports = hb.sports || {}, nhl = sports.nhl || {}, ch = hb.challengers || [];
     var order = ["nfl", "nba", "nhl", "mlb"].filter(function (k) { return sports[k]; });
-    var html = '<h1>How the model tests out</h1><p><button class="details-link" type="button" data-act="view" data-v="results">‹ Back to results</button></p>' + '<section class="card"><h3>What past games showed</h3>' +
-      "<p><b>The model:</b> it didn't reliably beat the market in any sport, so for now it doesn't pick bets by itself. For NHL and MLB we replayed the full model on 10,277 games, goalies and starting pitchers included. The final price already knew what the model knew.</p>" +
-      "<p><b>NBA lineups:</b> the model now works out who is likely to play and for how long. On 693 games it hadn't seen, that made it clearly more accurate, but the final price was still closer.</p>" +
-      "<p><b>Still being tested:</b> whether the model beats earlier prices. The app is now saving prices through the day to find out." +
+    var html = '<h1>How Russdex tests out</h1><p><button class="details-link" type="button" data-act="view" data-v="results">‹ Back to results</button></p>' + '<section class="card"><h3>What past games showed</h3>' +
+      "<p><b>Russdex:</b> it didn't reliably beat the market in any sport, so for now it doesn't pick bets by itself. For NHL and MLB we replayed Russdex in full on 10,277 games, goalies and starting pitchers included. The final price already knew what Russdex knew.</p>" +
+      "<p><b>NBA lineups:</b> Russdex now works out who is likely to play and for how long. On 693 games it hadn't seen, that made it clearly more accurate, but the final price was still closer.</p>" +
+      "<p><b>Still being tested:</b> whether Russdex beats earlier prices. The app is now saving prices through the day to find out.</p>" +
       "<p><b>Prices to watch:</b> 1,015 past NBA, NHL and MLB bets returned +2.1%, against −3.4% for ordinary prices. That's promising, not proven. The likely range runs from −3.5% to +8.4%, and the latest 225 lost 2.5%. There wasn't enough NFL price history to test.</p>" +
       "<p><b>College:</b> on the newest two seasons, which we didn't use to build them, our ratings missed the final margin by more than the last line did: 0.6 to 1.1 points more in football, 0.4 to 0.9 in basketball. Prices that beat the other books were too rare and too mixed to use, so there are no college plays.</p></section>";
     if (!order.length) return html + '<div class="empty">The older test results didn\'t load. Try Refresh.</div>';
-    html += '<section class="card"><h3>Model against market</h3><p class="section-note">How far off each was at picking winners. Lower is better.</p><table class="data"><thead><tr><th></th><th>Games</th><th>Model</th><th>Market</th></tr></thead><tbody>' + order.map(function (k) {
+    html += '<section class="card"><h3>Russdex against market</h3><p class="section-note">How far off each was at picking winners. Lower is better.</p><table class="data"><thead><tr><th></th><th>Games</th><th>Russdex</th><th>Market</th></tr></thead><tbody>' + order.map(function (k) {
       var r = sports[k], m = r.ml_brier < r.ml_close;
       return "<tr><td><b>" + sportLabel(k) + "</b></td><td>" + esc(r.n_games) + '</td><td class="' + (m ? "best" : "") + '">' + fixed(r.ml_brier, 3) + '</td><td class="' + (m ? "" : "best") + '">' + fixed(r.ml_close, 3) + "</td></tr>";
     }).join("") + '</tbody></table><p class="muted small">The better number is highlighted.</p></section>';
     html += '<section class="card"><h3>Returns on those games</h3><table class="data"><thead><tr><th></th><th>Old settings</th><th>New settings</th></tr></thead><tbody>' + order.map(function (k) {
       return "<tr><td><b>" + sportLabel(k) + "</b></td><td>" + signedPct(sports[k].uk_return) + "</td><td>" + ({ nba: "No bets", nhl: "No bets", mlb: "No bets", nfl: "No bets" }[k]) + "</td></tr>";
     }).join("") + "</tbody></table></section>";
-    html += '<details class="more"' + (state.open["m:tech"] ? " open" : "") + '><summary data-act="more" data-id="tech">Technical details</summary><h3>Brier scores, model (closing line)</h3><div class="table-scroll"><table class="data"><thead><tr><th></th><th>Winner</th><th>Spread</th><th>Total</th></tr></thead><tbody>' + order.map(function (k) {
+    html += '<details class="more"' + (state.open["m:tech"] ? " open" : "") + '><summary data-act="more" data-id="tech">Technical details</summary><h3>Brier scores, Russdex (closing line)</h3><div class="table-scroll"><table class="data"><thead><tr><th></th><th>Winner</th><th>Spread</th><th>Total</th></tr></thead><tbody>' + order.map(function (k) {
       var r = sports[k]; function c(a, b) { return "<td>" + fixed(a, 4) + " (" + fixed(b, 4) + ")</td>"; }
       return "<tr><td>" + sportLabel(k) + "</td>" + c(r.ml_brier, r.ml_close) + c(r.spread_brier, r.spread_close) + c(r.total_brier, r.total_close) + "</tr>";
     }).join("") + "</tbody></table></div>" +
@@ -2015,10 +3135,194 @@
     return html;
   }
 
+  // ----- Russdex featured matchup, lines ticker, and entrance effects -----
+  function matchLogo(g, t, size) {
+    if (!t) return "";
+    var sport = g.sport, inner;
+    if (isUfc(sport)) {
+      var known = teamStats(sport, t.abbr) || {};
+      inner = fighterAvatar(Object.assign({}, known, t, { headshot: t.headshot || known.headshot }), false);
+    } else if (isSoccer(sport)) {
+      var club = teamStats(sport, t.abbr) || {};
+      inner = clubCrest(Object.assign({}, club, t, { logo: t.logo || club.logo }), false);
+    } else {
+      inner = teamBadge(sport, t.abbr, false);
+    }
+    if (size === "feature-logo") inner = inner.replace(/loading="lazy"/g, 'loading="eager"');
+    return '<span class="match-logo ' + (size || "") + '" aria-hidden="true">' + inner + "</span>";
+  }
+  function matchName(g, t) {
+    if (isUfc(g.sport)) return String(t.name || t.abbr || "TBD");
+    if (isSoccer(g.sport)) return String(t.short_name || t.short || t.name || t.abbr || "");
+    return nick(g.sport, t);
+  }
+  function marketLines(g) {
+    var n = numbers(g), out = [];
+    if (!isUfc(g.sport) && !isSoccer(g.sport) && num(n.line)) out.push({ label: "Spread", value: favLine(g, n.line) });
+    if (!isUfc(g.sport) && num(n.tline)) out.push({ label: "Total", value: lineFmt(n.tline) });
+    var ml = marketOf(g, "moneyline"), best = ml.best || [];
+    if (isUfc(g.sport) || isSoccer(g.sport) || !out.length) {
+      var sides = isSoccer(g.sport) ? [g.away.abbr, "DRAW", g.home.abbr] : [g.away.abbr, g.home.abbr];
+      sides.forEach(function (side) {
+        var q = best.filter(function (b) { return b.side === side && num(b.price); })[0];
+        if (q) out.push({ label: side === "DRAW" ? "Draw" : side, value: american(q.price) });
+      });
+    }
+    return out;
+  }
+  function featuredGame(list) {
+    var upcoming = (list || []).filter(function (g) {
+      return g && g.away && g.home && upcomingOnly(g) && Date.parse(g.start_utc) > Date.now();
+    });
+    var today = etDay(Date.now());
+    var todays = upcoming.filter(function (g) { return etDay(g.start_utc) === today; });
+    var pool = todays.length ? todays : upcoming;
+    pool = pool.slice().sort(function (a, b) {
+      var ga = disagreeGap(a), gb = disagreeGap(b);
+      var va = num(ga) ? Math.abs(ga) : -1, vb = num(gb) ? Math.abs(gb) : -1;
+      return vb - va || Date.parse(a.start_utc) - Date.parse(b.start_utc);
+    });
+    return pool[0] || null;
+  }
+  function featuredMatchup(list) {
+    var g = featuredGame(list);
+    if (!g) return "";
+    var n = numbers(g), p = g.proj || {}, gap = disagreeGap(g);
+    var side = num(gap) ? (gap >= 0 ? "home" : "away") : (num(n.win) && n.win < .5 ? "away" : "home");
+    // Soccer is three-way: show the home win chance that the featured gap measures.
+    if (isSoccer(g.sport)) side = "home";
+    var chosen = g[side];
+    var rw = num(n.win) ? (side === "home" ? n.win : 1 - n.win) : null;
+    var mw = num(n.mwin) ? (side === "home" ? n.mwin : 1 - n.mwin) : null;
+    function competitor(t) {
+      return '<div class="feature-team">' + matchLogo(g, t, "feature-logo") +
+        '<strong>' + esc(matchName(g, t)) + '</strong>' +
+        (t.record ? '<small>' + esc(t.record) + '</small>' : '') + '</div>';
+    }
+    var lines = marketLines(g);
+    var projected = num(p.away_score) && num(p.home_score) && !isUfc(g.sport)
+      ? fixed(p.away_score, isSoccer(g.sport) || g.sport === "nhl" ? 1 : 0) + " – " + fixed(p.home_score, isSoccer(g.sport) || g.sport === "nhl" ? 1 : 0)
+      : "—";
+    var reason = num(gap) ? "Biggest Russdex vs market gap" : "Next upcoming matchup";
+    var day = etDay(g.start_utc) === etDay(Date.now()) ? "Today" : dayName(g.start_utc);
+    return '<section class="feature-card" aria-label="Featured matchup"><span class="feature-neon" aria-hidden="true"><span></span></span>' +
+      '<div class="feature-top"><span class="feature-kicker">Featured matchup</span><span class="feature-time">' + sportTag(g.sport, g) + ' ' + esc(day + " · " + clock(g.start_utc) + " ET") + '</span></div>' +
+      '<div class="feature-teams">' + competitor(g.away) + '<span class="feature-vs">' + (isUfc(g.sport) ? "VS" : "@") + '</span>' + competitor(g.home) + '</div>' +
+      '<div class="feature-compare"><div class="feature-reason"><span>' + reason + '</span>' +
+        (num(gap) ? '<b>' + fixed(Math.abs(gap) * 100, 1) + ' pts</b>' : '') + '</div>' +
+      '<div class="feature-probs"><div><small>Russdex · ' + esc(isUfc(g.sport) ? matchName(g, chosen).split(' ').slice(-1)[0] : chosen.abbr) + '</small><b class="feature-russdex">' + pct(rw, 0) + '</b></div>' +
+      '<div><small>Market · ' + esc(isUfc(g.sport) ? matchName(g, chosen).split(' ').slice(-1)[0] : chosen.abbr) + '</small><b>' + pct(mw, 0) + '</b></div>' +
+      '<div><small>' + (projected !== "—" ? "Russdex score" : "Russdex total") + '</small><b>' + esc(projected !== "—" ? projected : num(n.total) ? fixed(n.total, 1) : "—") + '</b></div></div></div>' +
+      '<div class="feature-bottom"><div class="feature-lines">' + (lines.length ? lines.map(function (l) { return '<span><small>' + esc(l.label) + '</small><b>' + esc(l.value) + '</b></span>'; }).join("") : '<span class="muted">Market lines unavailable</span>') + '</div>' +
+      '<button type="button" class="feature-open" data-act="russdex-open" data-id="' + esc(gameKey(g)) + '">View matchup <span aria-hidden="true">→</span></button></div>' +
+      '<p class="feature-note">Win chances shown for ' + esc(matchName(g, chosen)) + '. A gap is not a proven edge.</p></section>';
+  }
+
+  function tickerGames() {
+    var list = games().filter(function (g) { return g && g.away && g.home && upcomingOnly(g) && marketLines(g).length; });
+    list.sort(function (a, b) { return Date.parse(a.start_utc) - Date.parse(b.start_utc); });
+    // Interleave sports so the ticker represents the whole slate.
+    var groups = Object.create(null), order = [], out = [];
+    list.forEach(function (g) {
+      if (!groups[g.sport]) { groups[g.sport] = []; order.push(g.sport); }
+      groups[g.sport].push(g);
+    });
+    while (out.length < 18 && order.some(function (s) { return groups[s].length; })) {
+      for (var i = 0; i < order.length && out.length < 18; i++) {
+        if (groups[order[i]].length) out.push(groups[order[i]].shift());
+      }
+    }
+    return out;
+  }
+  var tickerSignature = "", tickerPaused = false;
+  function renderTicker() {
+    var el = $("#linesTicker");
+    if (!el) return;
+    var hidden = !state.data || (state.breakUntil > Date.now());
+    var list = hidden ? [] : tickerGames();
+    if (!list.length) { el.hidden = true; el.innerHTML = ""; tickerSignature = ""; return; }
+    function group(copy) {
+      return '<div class="ticker-group"' + (copy ? ' aria-hidden="true"' : '') + '>' + list.map(function (g) {
+        var name = isUfc(g.sport) ? matchName(g, g.away).split(" ").slice(-1)[0] + " vs " + matchName(g, g.home).split(" ").slice(-1)[0] : g.away.abbr + " @ " + g.home.abbr;
+        return '<button type="button" class="ticker-item" data-act="russdex-open" data-id="' + esc(gameKey(g)) + '"' + (copy ? ' tabindex="-1"' : '') + '>' +
+          '<span class="ticker-sport">' + sportLogo(g.sport, g) + esc(sportLabel(g.sport)) + '</span>' +
+          '<span class="ticker-logos">' + matchLogo(g, g.away, "ticker-logo") + matchLogo(g, g.home, "ticker-logo") + '</span>' +
+          '<b>' + esc(name) + '</b>' + marketLines(g).map(function (l) { return '<span class="ticker-line"><small>' + esc(l.label) + '</small> ' + esc(l.value) + '</span>'; }).join("") + '</button>';
+      }).join("") + '</div>';
+    }
+    var content = group(false) + group(true);
+    el.hidden = false;
+    if (content === tickerSignature) return;
+    tickerSignature = content;
+    el.innerHTML = '<span class="ticker-label">Lines</span><div class="ticker-window"><div class="ticker-track" style="--ticker-duration:' + Math.max(35, list.length * 6) + 's">' + content + '</div></div>' +
+      '<button type="button" class="ticker-toggle" data-act="ticker-toggle" aria-label="' + (tickerPaused ? "Resume" : "Pause") + ' scrolling lines" aria-pressed="' + tickerPaused + '">' + (tickerPaused ? "▶" : "Ⅱ") + '</button>';
+    el.classList.toggle("paused", tickerPaused);
+    hydrateMedia();
+  }
+
+  var visualView = "", visualAnimations = [];
+  function reducedMotion() {
+    return typeof window !== "undefined" && window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+  }
+  function animateView() {
+    if (typeof window === "undefined" || !window.requestAnimationFrame || !document.createTreeWalker) return;
+    var key = [state.view, state.view === "slate" ? state.sport + ":" + state.scope + ":" + state.soccerLeague : "", state.view === "team" && state.team ? state.team.sport + ":" + state.team.abbr : "", state.view === "player" && state.player ? JSON.stringify(state.player) : ""].join("|");
+    visualAnimations.forEach(function (a) { if (a.cancel) a.cancel(); });
+    visualAnimations = [];
+    if (key === visualView) return;
+    visualView = key;
+    if (reducedMotion()) return;
+    var app = $("#app");
+    if (!app) return;
+    var cards = Array.prototype.slice.call(app.querySelectorAll(".feature-card, .pulse, .card, .row, .rc-kpi, .rc-card, .rc-game, .prop, .hero-head, .kpi-card"));
+    var visible = cards.filter(function (el) {
+      var r = el.getBoundingClientRect();
+      return r.width > 0 && r.bottom > 0 && r.top < window.innerHeight;
+    }).slice(0, 14);
+    visible.forEach(function (el, i) {
+      if (!el.animate) return;
+      el.animate([{ opacity: 0, transform: "translateY(12px)" }, { opacity: 1, transform: "translateY(0)" }],
+        { duration: 420, delay: Math.min(i * 35, 210), easing: "cubic-bezier(.2,.7,.2,1)", fill: "backwards" });
+    });
+    var targets = app.querySelectorAll(".feature-probs b, .pc-total b, .rc-kpi .rc-value, .kpi-card b, .pi-num, .forecast-mini b, .row .model-main b, .rc-game .rc-score, .prop-value, .pulse b");
+    var count = 0;
+    Array.prototype.forEach.call(targets, function (el) {
+      if (count >= 40) return;
+      var walker = document.createTreeWalker(el, 4), node;
+      while ((node = walker.nextNode())) {
+        var original = node.nodeValue, m = /^(\s*[+−-]?)(\d+(?:\.\d+)?)(%?\s*)$/.exec(original);
+        if (!m) continue;
+        count++;
+        (function (textNode, finalText, match) {
+          var value = Number(match[2]), decimals = (match[2].split(".")[1] || "").length, start = null, done = false;
+          var last = finalText;
+          function restore() { if (textNode.nodeValue === last) textNode.nodeValue = finalText; done = true; }
+          var control = { cancel: restore };
+          visualAnimations.push(control);
+          function frame(now) {
+            if (done) return;
+            if (!textNode.isConnected || reducedMotion()) { restore(); return; }
+            if (textNode.nodeValue !== last) { done = true; return; }
+            if (start === null) start = now;
+            var progress = Math.min(1, (now - start) / 650);
+            if (progress >= 1) { restore(); return; }
+            var eased = 1 - Math.pow(1 - progress, 3);
+            last = match[1] + (value * eased).toFixed(decimals) + match[3];
+            textNode.nodeValue = last;
+            window.requestAnimationFrame(frame);
+          }
+          window.requestAnimationFrame(frame);
+        })(node, original, m);
+        break;
+      }
+    });
+  }
+
   function render() {
     var app = $("#app");
     if (state.error && !state.data) {
       app.innerHTML = '<div class="err">' + esc(state.error) + '</div><p><button class="btn primary" type="button" data-act="refresh">Try again</button></p>';
+      renderTicker();
       updateStamp();
       return;
     }
@@ -2027,15 +3331,17 @@
       return;
     }
     var html = "";
-    if (state.breakUntil > Date.now() && state.view !== "results" && state.view !== "stats" && state.view !== "team") html = '<section class="hero"><h2>Done for now</h2><p>You\'re on a break until ' + esc(formatET(new Date(state.breakUntil).toISOString())) + ". Odds are hidden until then. Results and team stats are still open.</p></section>" + HELPLINE;
+    if (state.breakUntil > Date.now() && state.view !== "results" && state.view !== "stats" && state.view !== "team" && state.view !== "player") html = '<section class="hero"><h2>Done for now</h2><p>You\'re on a break until ' + esc(formatET(new Date(state.breakUntil).toISOString())) + ". Odds are hidden until then. Results and team stats are still open.</p></section>" + HELPLINE;
     else html = safely("This page", function () {
-      return state.view === "slate" ? changesBlock() + renderSlate() : state.view === "props" ? renderProps() : state.view === "stats" ? renderStats() : state.view === "team" ? renderTeam() :
+      return state.view === "slate" ? changesBlock() + renderSlate() : state.view === "props" ? renderProps() : state.view === "stats" ? renderStats() : state.view === "team" ? renderTeamPlus() : state.view === "player" ? renderPlayer() :
         state.view === "calc" ? renderCalc() : state.view === "audit" ? renderAudit() : renderResults();
     });
     app.innerHTML = '<div id="snapshotNotice">' + snapshotWarning() + "</div>" + html;
+    renderTicker();
     hydrateMedia();
+    animateView();
     document.querySelectorAll(".tab").forEach(function (t) {
-      var active = t.getAttribute("data-view") === (state.view === "audit" ? "results" : state.view === "calc" || state.view === "team" ? "stats" : state.view);
+      var active = t.getAttribute("data-view") === (state.view === "audit" ? "results" : state.view === "calc" || state.view === "team" || state.view === "player" ? "stats" : state.view);
       t.classList.toggle("active", active);
       if (active) t.setAttribute("aria-current", "page"); else t.removeAttribute("aria-current");
     });
@@ -2053,10 +3359,10 @@
   }
 
   function setView(v) {
-    var tag = "#" + v + (v === "team" ? "/" + state.team.sport + "/" + state.team.abbr : "");
+    var tag = "#" + v + (v === "team" && state.team ? "/" + state.team.sport + "/" + encodeURIComponent(state.team.abbr) : v === "player" && state.player ? "/" + state.player.sport + "/" + encodeURIComponent(state.player.team || "-") + "/" + encodeURIComponent(state.player.slug) : "");
     state.view = v;
     if (location.hash !== tag) {
-      try { history[v === "team" ? "pushState" : "replaceState"](null, "", tag); } catch (e) {}
+      try { history[v === "team" || v === "player" ? "pushState" : "replaceState"](null, "", tag); } catch (e) {}
     }
     render();
     window.scrollTo(0, 0);
@@ -2219,9 +3525,14 @@
       return;
     }
     var act = t.getAttribute("data-act");
+    if ((act === "team" || act === "player") && ev.preventDefault && t.closest && t.closest("summary")) ev.preventDefault();
     if (companionClick(act, t)) return;
     if (act === "sport") { state.sport = t.getAttribute("data-sport"); render(); }
+    else if (act === "soccer-league") { state.soccerLeague = t.getAttribute("data-league") || "all"; render(); }
+    else if (act === "soccer-stats-league") { state.soccerStatsLeague = t.getAttribute("data-league") || "all"; render(); }
     else if (act === "scope") { state.scope = t.getAttribute("data-scope"); render(); }
+    else if (act === "pulse-view") { state.pulseView = t.getAttribute("data-k") === "lines" ? "lines" : "story"; render(); }
+    else if (act === "line-kind") { state.lineKind[t.getAttribute("data-id")] = t.getAttribute("data-k") === "total" ? "total" : "spread"; render(); }
     else if (act === "save") { var key = t.getAttribute("data-id"); if (state.saved[key]) delete state.saved[key]; else state.saved[key] = true; saveSaved(); render(); }
     else if (act === "toggle") {
       var id = t.getAttribute("data-id");
@@ -2251,6 +3562,33 @@
     else if (act === "calc-prob") { state.calc.prob = t.value; rerenderKeep(t, "prob"); }
     else if (act === "calc-oddsA") { state.calc.oddsA = t.value; rerenderKeep(t, "oddsA"); }
     else if (act === "calc-oddsB") { state.calc.oddsB = t.value; rerenderKeep(t, "oddsB"); }
+    else if (act === "wf-ufc") {
+      var uid = t.getAttribute("data-id"), us = state.whatif[uid] || (state.whatif[uid] = {});
+      us.ufcProb = parseFloat(t.value);
+      var ug = gameFor(uid);
+      if (ug) {
+        var uo = document.getElementById("wufo-" + uid);
+        if (uo) uo.innerHTML = ufcWhatIfOut(ug, us.ufcProb / 100);
+        var ul = t.previousElementSibling;
+        if (ul && ul.tagName === "LABEL") { var ub = ul.querySelector("b"); if (ub) ub.textContent = Math.round(us.ufcProb) + "%"; }
+      }
+    }
+    else if (act === "wf-line" || act === "wf-shift" || act === "wf-total") {
+      var wid = t.getAttribute("data-id"), ws = state.whatif[wid] || (state.whatif[wid] = { line: null, shift: 0, total: null });
+      var val = parseFloat(t.value);
+      if (act === "wf-line") ws.line = val; else if (act === "wf-shift") ws.shift = val; else ws.total = val;
+      var gg = gameFor(wid);
+      if (gg) {
+        var o1 = document.getElementById("wo-" + wid), o2 = document.getElementById("wto-" + wid);
+        if (o1) o1.innerHTML = whatIfOut(gg);
+        if (o2) o2.innerHTML = whatIfTotalOut(gg);
+        var lab = t.previousElementSibling;
+        if (lab && lab.tagName === "LABEL") {
+          var bb = lab.querySelector("b");
+          if (bb) bb.textContent = act === "wf-line" ? gg.home.abbr + " " + spreadFmt(val) : act === "wf-shift" ? (val > 0 ? "+" : "") + fixed(val, 1) : lineFmt(val);
+        }
+      }
+    }
   }
 
   function rerenderKeep(t, id) {
@@ -2270,8 +3608,11 @@
   }
 
   function openHash(hash) {
-    var t = /^team\/(nfl|nba|nhl|mlb|ncaaf|ncaab)\/([A-Z&-]{1,6})$/.exec(hash);
-    if (t) { state.view = "team"; state.team = { sport: t[1], abbr: t[2] }; }
+    try { hash = decodeURIComponent(hash); } catch (e) {}
+    var t = /^team\/([a-z0-9]{2,12})\/([A-Z0-9&-]{1,6})$/.exec(hash);
+    var pl = /^player\/([a-z0-9]{2,12})\/([^\/]{1,40})\/([^\/]{1,120})$/.exec(hash);
+    if (t) { state.view = "team"; state.team = { sport: t[1], abbr: decodeURIComponent(t[2]) }; }
+    else if (pl) { var pn = decodeURIComponent(pl[3]); state.view = "player"; state.player = { sport: pl[1], team: pl[2] === "-" ? "" : decodeURIComponent(pl[2]), name: pn.replace(/-/g, " "), slug: pn }; }
     else if (["slate", "props", "results", "stats", "calc", "audit"].indexOf(hash) !== -1) state.view = hash;
   }
   function boot() {
@@ -2280,7 +3621,7 @@
     var hash = (location.hash || "").replace("#", "");
     if (hash === "perf") hash = "results";
     openHash(hash); setBooks(readStore(BOOKS_KEY, null));
-    if (window.addEventListener) window.addEventListener("popstate", function () { openHash((location.hash || "#slate").replace("#", "")); if (state.view === "team") loadTeam(); render(); window.scrollTo(0, 0); });
+    if (window.addEventListener) window.addEventListener("popstate", function () { openHash((location.hash || "#slate").replace("#", "")); if (state.view === "team") loadTeam(); if (state.view === "player" && state.player) loadTeamFile(state.player.sport, 3e5); render(); window.scrollTo(0, 0); });
     document.addEventListener("load", mediaEvent, true);
     document.addEventListener("error", mediaEvent, true);
     document.addEventListener("click", onClick);
@@ -2301,6 +3642,1397 @@
         else loadData(false);
       }
     }, 60000);
+  }
+
+
+  // ---------- Grok redesign: slate pulse, matchup previews, deep-dive analyzer ----------
+  // Everything below reads the published snapshot only. Nothing here invents a number.
+  var SPORT_STYLE = {
+    nfl: ["NFL", "#475569"], nba: ["NBA", "#5b6ee1"], nhl: ["NHL", "#2e7ea8"], mlb: ["MLB", "#6d5ba8"],
+    ncaaf: ["NCAAF", "#3b6998"], cfb: ["CFB", "#3b6998"], ncaab: ["NCAAB", "#7b5ea7"], cbb: ["CBB", "#7b5ea7"], ufc: ["UFC", "#43506c"], soccer: ["SOCCER", "#335c81"]
+  };
+  var FALLBACK_COLORS = ["#475569", "#5b6ee1", "#2e7ea8", "#6d5ba8", "#3b6998", "#7b5ea7"];
+  function sportStyle(s) {
+    s = String(s || "").toLowerCase();
+    if (SPORT_STYLE[s]) return SPORT_STYLE[s];
+    var h = 0; for (var i = 0; i < s.length; i++) h = (h * 31 + s.charCodeAt(i)) >>> 0;
+    return [s.toUpperCase() || "—", FALLBACK_COLORS[h % FALLBACK_COLORS.length]];
+  }
+  function sportTag(s, g) { return '<span class="sport-tag" style="--sport:' + sportStyle(s)[1] + '">' + sportLogo(s, g) + esc(sportStyle(s)[0]) + "</span>"; }
+  function sportList() {
+    var out = SPORTS.slice(), add = function (s) { s = String(s || "").toLowerCase(); if (s && out.indexOf(s) === -1) out.push(s); };
+    if (state.data) {
+      ((state.data.meta || {}).sports || []).forEach(add);
+      games().concat(state.data.recent || [], state.data.upcoming || []).forEach(function (g) { add(g.sport); });
+    }
+    return out;
+  }
+  function unitOf(sport) { return sport === "nhl" || sport === "soccer" ? "goals" : sport === "mlb" ? "runs" : sport === "ufc" ? "rounds" : "points"; }
+  function upcomingOnly(g) { return !isFinal(g) && !started(g) && !g.past; }
+  function slateUpcoming() {
+    return games().filter(function (g) { return upcomingOnly(g) && (state.sport === "all" || g.sport === state.sport) && (state.scope !== "saved" || state.saved[gameKey(g)]); });
+  }
+  function matchupName(g) { return isUfc(g.sport) ? (g.away.name || g.away.abbr) + " vs " + (g.home.name || g.home.abbr) : g.away.abbr + " @ " + g.home.abbr; }
+  function matchupLinks(g) {
+    if (!g || !g.away || !g.home) return esc(g ? matchupName(g) : "");
+    return '<span class="linked-matchup">' + matchLogo(g, g.away, "ticker-logo") +
+      teamLink(g.sport, g.away.abbr, esc(isUfc(g.sport) ? (g.away.name || g.away.abbr) : g.away.abbr), "inline-team") +
+      (isUfc(g.sport) ? " vs " : " @ ") + matchLogo(g, g.home, "ticker-logo") +
+      teamLink(g.sport, g.home.abbr, esc(isUfc(g.sport) ? (g.home.name || g.home.abbr) : g.home.abbr), "inline-team") + '</span>';
+  }
+  function jumpBtn(g, cls, inner, label) {
+    return '<button type="button" class="' + cls + '" data-act="note" data-id="' + esc(gameKey(g)) + '"' + (label ? ' aria-label="' + esc(label) + '"' : "") + ">" + inner + "</button>";
+  }
+
+  // Price Watch flags recorded by the publisher for this game.
+  function watchFlags(g) {
+    var W = (state.data && state.data.price_watch) || {}, name = matchupName(g), day = etDay(g.start_utc);
+    return (W.latest || []).concat((W.early || {}).latest || []).filter(function (b) {
+      return b && (b.status !== "open" || mine(b.book)) && b.sport === g.sport && b.matchup === name && (!b.start_utc || etDay(b.start_utc) === day);
+    });
+  }
+  function moveOf(g) {
+    var mv = g.movement || {}, n = numbers(g);
+    var sp = num(mv.spread_open) && num(n.line) ? n.line - mv.spread_open : num(mv.spread_open) && num(mv.spread_now) ? mv.spread_now - mv.spread_open : null;
+    var tt = num(mv.total_open) && num(n.tline) ? n.tline - mv.total_open : num(mv.total_open) && num(mv.total_now) ? mv.total_now - mv.total_open : null;
+    return { spread: sp, total: tt };
+  }
+  function bigMove(g) {
+    var m = moveOf(g), s = g.sport === "nhl" || g.sport === "mlb" ? 0.5 : g.sport === "nfl" || g.sport === "ncaaf" || g.sport === "cfb" ? 2.5 : 2;
+    var t = g.sport === "nhl" || g.sport === "mlb" ? 0.5 : 3;
+    return (num(m.spread) && Math.abs(m.spread) >= s) || (num(m.total) && Math.abs(m.total) >= t);
+  }
+  function disagreeGap(g) {
+    var n = numbers(g);
+    return num(n.win) && num(n.mwin) ? n.win - n.mwin : null;
+  }
+  function injuryBits(g) {
+    var rep = Array.isArray(g.injury_report) ? g.injury_report : [];
+    var out = rep.filter(function (r) { return /^(out|injured reserve|ir|suspension|suspended)$/i.test(String(r.status || "")); }).length;
+    var q = rep.filter(function (r) { return /questionable|day-to-day|doubtful|game.time/i.test(String(r.status || "")); }).length;
+    return { out: out, q: q, stars: (g.scenarios || []).length };
+  }
+  function gameTags(g) {
+    var tags = [], n = numbers(g), inj = injuryBits(g), gap = disagreeGap(g);
+    if (num(n.mwin) && Math.abs(n.mwin - 0.5) <= 0.06) tags.push(["close", "Close game"]);
+    if (bigMove(g)) tags.push(["move", "Big line move"]);
+    if (inj.stars) tags.push(["star", "Star questionable"]);
+    else if (inj.q) tags.push(["star", "Questionable players"]);
+    if (inj.out >= 3) tags.push(["injury", inj.out + " listed out"]);
+    if (watchFlags(g).some(function (b) { return b.status === "open"; })) tags.push(["watch", "Price Watch"]);
+    if (num(gap) && Math.abs(gap) >= 0.06) tags.push(["model", "Russdex disagrees"]);
+    if (state.saved[gameKey(g)]) tags.push(["saved", "★ Watchlist"]);
+    return tags;
+  }
+  function tagsHtml(g) {
+    var t = gameTags(g);
+    return t.length ? '<div class="gtags">' + t.map(function (x) { return '<span class="gtag ' + x[0] + '">' + esc(x[1]) + "</span>"; }).join("") + "</div>" : "";
+  }
+
+  // Plain-English readout built only from fields on this game.
+  function narrative(g) {
+    var n = numbers(g), bits = [], unit = unitOf(g.sport), mv = g.movement || {}, gap = disagreeGap(g);
+    if (num(n.mwin)) {
+      var fav = n.mwin >= 0.5 ? g.home : g.away, fp = Math.max(n.mwin, 1 - n.mwin);
+      bits.push(fp < 0.56 ? "The market sees a toss-up (" + fav.abbr + " " + pct(fp, 0) + ")." : "The market makes " + nick(g.sport, fav) + " " + pct(fp, 0) + " to win.");
+    }
+    if (num(gap) && Math.abs(gap) >= 0.03 && num(n.win)) {
+      var side = gap > 0 ? g.home : g.away;
+      var mp = gap > 0 ? n.win : 1 - n.win, kp = gap > 0 ? n.mwin : 1 - n.mwin;
+      bits.push("Russdex gives " + side.abbr + " " + pct(mp, 0) + " against the market's " + pct(kp, 0) + ".");
+    } else if (num(gap)) bits.push("Russdex and the market nearly agree on the winner.");
+    var m = moveOf(g);
+    if (num(m.spread) && Math.abs(m.spread) >= 0.5 && num(mv.spread_open) && num(n.line)) bits.push("The spread opened " + favLine(g, mv.spread_open) + " and is now " + favLine(g, n.line) + ".");
+    else if (num(m.total) && Math.abs(m.total) >= (g.sport === "nhl" || g.sport === "mlb" ? 0.5 : 1.5) && num(mv.total_open) && num(n.tline)) bits.push("The total moved from " + lineFmt(mv.total_open) + " to " + lineFmt(n.tline) + ".");
+    var drivers = (g.drivers || []).filter(function (d) { return typeof d === "string"; });
+    var pts = drivers.map(function (d) { var x = /(-?\d+(?:\.\d+)?)pts/.exec(d); return x ? { d: d, v: Math.abs(parseFloat(x[1])) } : null; }).filter(Boolean).sort(function (a, b) { return b.v - a.v; })[0];
+    if (pts) bits.push("Biggest listed injury impact: " + pts.d.replace(/^(Q|OUT|GTD|D):\s*/, "") + ".");
+    else {
+      var gs = drivers.filter(function (d) { return /^G:/.test(d); }).map(function (d) { return d.replace(/^G:\s*/, ""); });
+      if (gs.length) bits.push("Goalies: " + gs.join("; ") + ".");
+      else if (drivers.length && /^(OUT|Q|[A-Z]{2,4} )/.test(drivers[0])) bits.push("Injury notes: " + drivers.slice(0, 2).join("; ") + ".");
+    }
+    return bits.slice(0, 3).join(" ");
+  }
+
+  function tugBar(g, compact) {
+    var n = numbers(g);
+    if (!num(n.mwin)) return "";
+    var home = Math.max(0, Math.min(1, n.mwin)) * 100, model = num(n.win) ? Math.max(0, Math.min(1, n.win)) * 100 : null;
+    return '<div class="tug' + (compact ? " compact" : "") + '">' +
+      '<div class="tug-labels"><span><b>' + esc(g.away.abbr) + "</b> " + pct(1 - n.mwin, 0) + "</span><span>market win chance</span><span>" + pct(n.mwin, 0) + " <b>" + esc(g.home.abbr) + "</b></span></div>" +
+      '<div class="tug-track" role="img" aria-label="' + esc(g.away.abbr + " " + pct(1 - n.mwin, 0) + ", " + g.home.abbr + " " + pct(n.mwin, 0) + " market win chance" + (model != null ? "; Russdex has " + g.home.abbr + " " + pct(n.win, 0) : "")) + '">' +
+      '<span class="tug-away" style="width:' + (100 - home).toFixed(1) + '%"></span><span class="tug-home" style="width:' + home.toFixed(1) + '%"></span>' +
+      (model != null ? '<span class="tug-model" style="left:' + model.toFixed(1) + '%" title="Russdex"></span>' : "") + "</div>" +
+      (model != null ? '<div class="tug-key"><i></i> Russdex: ' + esc(g.home.abbr) + " " + pct(n.win, 0) + "</div>" : "") + "</div>";
+  }
+
+  function scoreHero(g,plain) {
+    var p = g.proj || {}, n = numbers(g), d = g.sport === "nhl" || g.sport === "mlb" ? 1 : 1;
+    if (!num(p.away_score) || !num(p.home_score)) return "";
+    var total = "";
+    if (!plain && num(n.total) && num(n.tline)) {
+      var diff = n.total - n.tline, span = Math.max(Math.abs(diff), n.tline * 0.06, 1), pos = 50 + 40 * diff / span;
+      total = '<div class="ou"><div class="ou-labels"><span>Line ' + lineFmt(n.tline) + "</span><span>Russdex " + fixed(n.total, 1) + "</span></div>" +
+        '<div class="ou-track"><span class="ou-mid"></span><span class="ou-dot" style="left:' + Math.max(4, Math.min(96, pos)).toFixed(1) + '%"></span></div>' +
+        '<small>' + (Math.abs(diff) < 0.05 ? "Russdex matches the total" : "Russdex total " + fixed(Math.abs(diff), 1) + " " + unitOf(g.sport) + " " + (diff > 0 ? "higher" : "lower")) + "</small></div>";
+    }
+    return '<div class="hero-score"><div class="hs-team">' + teamLink(g.sport, g.away.abbr, teamBadge(g.sport, g.away.abbr) + "<span>" + esc(g.away.abbr) + "</span>", "hs-link") + "<b>" + fixed(p.away_score, d) + "</b></div>" +
+      '<div class="hs-mid"><small>Russdex margin</small><b class="margin-pill">' + esc(marginLabel(g, n.margin, 1)) + "</b></div>" +
+      '<div class="hs-team right"><b>' + fixed(p.home_score, d) + "</b>" + teamLink(g.sport, g.home.abbr, "<span>" + esc(g.home.abbr) + "</span>" + teamBadge(g.sport, g.home.abbr), "hs-link") + "</div></div>" + total;
+  }
+
+  function previewStrip(g) {
+    if (!upcomingOnly(g)) return "";
+    var story = narrative(g), saved = !!state.saved[gameKey(g)];
+    return '<div class="preview" style="--sport:' + sportStyle(g.sport)[1] + '"><div class="preview-top">' + forecastComparison(g,true) +
+      '<button type="button" class="pin" data-act="save" data-id="' + esc(gameKey(g)) + '" aria-pressed="' + saved + '" aria-label="' + (saved ? "Remove from watchlist: " : "Add to watchlist: ") + esc(matchupName(g)) + '">' + (saved ? "★" : "☆") + "</button></div>" +
+      tagsHtml(g) + (story ? '<p class="story">' + esc(story) + "</p>" : "") + "</div>";
+  }
+
+  // ----- Quantile math: piecewise-linear interpolation of the published simulated quantiles -----
+  function qPoints(q) {
+    if (!q) return null;
+    var pts = [["q05", 0.05], ["q25", 0.25], ["q50", 0.5], ["q75", 0.75], ["q95", 0.95]].filter(function (x) { return num(q[x[0]]); }).map(function (x) { return [q[x[0]], x[1]]; });
+    if (pts.length < 3) return null;
+    for (var i = 1; i < pts.length; i++) if (pts[i][0] < pts[i - 1][0]) return null;
+    return pts;
+  }
+  // P(X <= x), extended past the 5th/95th percentile with the nearest segment slope.
+  function cdfAt(pts, x) {
+    var n = pts.length;
+    function seg(i) { var a = pts[i], b = pts[i + 1]; return b[0] === a[0] ? 0 : (b[1] - a[1]) / (b[0] - a[0]); }
+    if (x <= pts[0][0]) return Math.max(0.005, pts[0][1] - (pts[0][0] - x) * seg(0));
+    if (x >= pts[n - 1][0]) return Math.min(0.995, pts[n - 1][1] + (x - pts[n - 1][0]) * seg(n - 2));
+    for (var i = 0; i < n - 1; i++) if (x >= pts[i][0] && x <= pts[i + 1][0]) return pts[i][1] + (x - pts[i][0]) * seg(i);
+    return null;
+  }
+  function fairAmerican(p) {
+    if (!num(p) || p <= 0.005 || p >= 0.995) return "—";
+    return american(p >= 0.5 ? -Math.round(100 * p / (1 - p)) : Math.round(100 * (1 - p) / p));
+  }
+
+  function distChart(g, kind, marker, markerLabel, shift) {
+    var u = g.uncertainty || {}, q = kind === "margin" ? u.margin_home : u.total, pts = qPoints(q);
+    if (!pts) return "";
+    shift = num(shift) ? shift : 0;
+    pts = pts.map(function (p) { return [p[0] + shift, p[1]]; });
+    var lo = pts[0][0] - (pts[1][0] - pts[0][0]) * 0.6, hi = pts[pts.length - 1][0] + (pts[pts.length - 1][0] - pts[pts.length - 2][0]) * 0.6;
+    if (num(marker)) { lo = Math.min(lo, marker - (hi - lo) * 0.05); hi = Math.max(hi, marker + (hi - lo) * 0.05); }
+    var W = 320, H = 120, L = 8, R = 312, TOP = 14, BASE = 98, N = 64, dens = [], maxD = 0;
+    for (var i = 0; i <= N; i++) {
+      var x = lo + (hi - lo) * i / N, e = (hi - lo) / N;
+      var dd = Math.max(0, cdfAt(pts, x + e) - cdfAt(pts, x - e));
+      dens.push([x, dd]); if (dd > maxD) maxD = dd;
+    }
+    var X = function (v) { return L + (R - L) * (v - lo) / (hi - lo); };
+    var Y = function (dv) { return BASE - (BASE - TOP) * (maxD ? dv / maxD : 0); };
+    var path = dens.map(function (p, i) { return (i ? "L" : "M") + X(p[0]).toFixed(1) + " " + Y(p[1]).toFixed(1); }).join(" ");
+    var area = "";
+    if (num(marker)) {
+      // Shade the side the marker splits: for margin, home covers when margin_home > -home line.
+      var right = dens.filter(function (p) { return kind === "margin" ? p[0] > marker : p[0] > marker; });
+      if (right.length) area = '<path class="dist-area" d="M' + X(Math.max(marker, lo)).toFixed(1) + " " + BASE + " " + right.map(function (p) { return "L" + X(p[0]).toFixed(1) + " " + Y(p[1]).toFixed(1); }).join(" ") + " L" + X(right[right.length - 1][0]).toFixed(1) + " " + BASE + ' Z"/>';
+    }
+    var ticks = kind === "margin" ? [pts[0][0], pts[Math.floor(pts.length / 2)][0], pts[pts.length - 1][0]] : [pts[0][0], pts[Math.floor(pts.length / 2)][0], pts[pts.length - 1][0]];
+    var fmt = function (v) { return kind === "margin" ? marginLabel(g, v, 0) : lineFmt(Math.round(v)); };
+    var mk = num(marker) ? '<line class="dist-marker" x1="' + X(marker).toFixed(1) + '" x2="' + X(marker).toFixed(1) + '" y1="' + (TOP - 6) + '" y2="' + BASE + '"/><text class="dist-mlabel" x="' + Math.max(40, Math.min(280, X(marker))).toFixed(1) + '" y="9" text-anchor="middle">' + esc(markerLabel || "") + "</text>" : "";
+    return '<svg class="dist-plot" viewBox="0 0 ' + W + " " + H + '" role="img" aria-label="' + esc((kind === "margin" ? "Simulated margin" : "Simulated total") + " distribution" + (markerLabel ? ", " + markerLabel : "")) + '">' + area +
+      '<path class="dist-line" d="' + path + '"/><line class="dist-base" x1="' + L + '" x2="' + R + '" y1="' + BASE + '" y2="' + BASE + '"/>' + mk +
+      ticks.map(function (t) { return '<text class="dist-tick" x="' + X(t).toFixed(1) + '" y="' + (H - 6) + '" text-anchor="middle">' + esc(fmt(t)) + "</text>"; }).join("") + "</svg>";
+  }
+
+  function ufcTaleOfTape(g) {
+    var a = g.away || {}, h = g.home || {}, sa = a.stats || {}, sh = h.stats || {}, rows = [];
+    function add(label, av, hv, at, ht, better) {
+      if (at == null && ht == null) return;
+      rows.push({ label: label, av: av, hv: hv, at: at || "—", ht: ht || "—", better: better || "high" });
+    }
+    add("Record", recordWins(a.record), recordWins(h.record), a.record || null, h.record || null, "high");
+    if (a.age || h.age) add("Age", a.age, h.age, a.age ? String(a.age) : null, h.age ? String(h.age) : null, "none");
+    if (a.height || h.height) add("Height", null, null, a.height || null, h.height || null, "none");
+    if (a.reach || h.reach) {
+      var ra = parseFloat(String(a.reach || "")), rh = parseFloat(String(h.reach || ""));
+      add("Reach", isFinite(ra) ? ra : null, isFinite(rh) ? rh : null, a.reach || null, h.reach || null, "high");
+    }
+    if (a.stance || h.stance) add("Stance", null, null, a.stance || null, h.stance || null, "none");
+    if (num(sa.strikeLPM) || num(sh.strikeLPM)) add("Sig. strikes / min", sa.strikeLPM, sh.strikeLPM, num(sa.strikeLPM) ? fixed(sa.strikeLPM, 2) : null, num(sh.strikeLPM) ? fixed(sh.strikeLPM, 2) : null, "high");
+    if (num(sa.strikeAccuracy) || num(sh.strikeAccuracy)) add("Strike accuracy", sa.strikeAccuracy, sh.strikeAccuracy, num(sa.strikeAccuracy) ? fixed(sa.strikeAccuracy, 1) + "%" : null, num(sh.strikeAccuracy) ? fixed(sh.strikeAccuracy, 1) + "%" : null, "high");
+    if (num(sa.takedownAccuracy) || num(sh.takedownAccuracy)) add("Takedown accuracy", sa.takedownAccuracy, sh.takedownAccuracy, num(sa.takedownAccuracy) ? fixed(sa.takedownAccuracy, 1) + "%" : null, num(sh.takedownAccuracy) ? fixed(sh.takedownAccuracy, 1) + "%" : null, "high");
+    if (num(sa.takedownAvg) || num(sh.takedownAvg)) add("Takedowns / 15m", sa.takedownAvg, sh.takedownAvg, num(sa.takedownAvg) ? fixed(sa.takedownAvg, 2) : null, num(sh.takedownAvg) ? fixed(sh.takedownAvg, 2) : null, "high");
+    var koA = num(sa.koPercentage) || num(sa.tkoPercentage) ? (sa.koPercentage || 0) + (sa.tkoPercentage || 0) : null;
+    var koH = num(sh.koPercentage) || num(sh.tkoPercentage) ? (sh.koPercentage || 0) + (sh.tkoPercentage || 0) : null;
+    if (koA != null || koH != null) add("KO / TKO win %", koA, koH, koA != null ? fixed(koA, 0) + "%" : null, koH != null ? fixed(koH, 0) + "%" : null, "high");
+    if (!rows.length) return "";
+    var body = rows.map(function (r) {
+      var adv = "", cls = "even";
+      if (r.better !== "none" && num(r.av) && num(r.hv) && Math.abs(r.hv - r.av) > 1e-9) {
+        adv = (r.hv > r.av ? h.abbr : a.abbr) + " edge"; cls = "edge";
+      }
+      var max = Math.max(Math.abs(num(r.av) ? r.av : 0), Math.abs(num(r.hv) ? r.hv : 0)) || 1;
+      var wa = num(r.av) ? Math.max(6, 100 * Math.abs(r.av) / max) : 0, wh = num(r.hv) ? Math.max(6, 100 * Math.abs(r.hv) / max) : 0;
+      return '<div class="h2h-row"><div class="h2h-val away"><b>' + esc(r.at) + '</b><span class="h2h-track"><i class="h2h-bar away" style="width:' + wa.toFixed(0) + '%"></i></span></div>' +
+        '<div class="h2h-mid"><span>' + esc(r.label) + "</span>" + (adv ? '<small class="h2h-adv ' + cls + '">' + esc(adv) + "</small>" : "") + "</div>" +
+        '<div class="h2h-val home"><b>' + esc(r.ht) + '</b><span class="h2h-track"><i class="h2h-bar home" style="width:' + wh.toFixed(0) + '%"></i></span></div></div>';
+    }).join("");
+    return '<section class="analysis-card h2h ufc-tape"><div class="analysis-heading"><h3>Tale of the tape</h3><span class="muted small">' + esc((g.ufc || {}).weight_class || "UFC") + "</span></div>" +
+      '<div class="h2h-head"><span>' + teamLink("ufc", a.abbr, fighterAvatar(a, false) + " <b>" + esc(a.name || a.abbr) + "</b>", "inline-team", true) + "</span><span>" + teamLink("ufc", h.abbr, "<b>" + esc(h.name || h.abbr) + "</b> " + fighterAvatar(h, false), "inline-team", true) + "</span></div>" +
+      body + '<p class="muted small">Fighter physicals and career striking/grappling rates from ESPN MMA.</p></section>';
+  }
+  function ufcWhatIf(g) {
+    var id = gameKey(g), n = numbers(g);
+    if (!num(n.win)) return "";
+    var st = state.whatif[id] || (state.whatif[id] = { ufcProb: Math.round(n.win * 100) });
+    var pHome = num(st.ufcProb) ? Math.max(10, Math.min(90, st.ufcProb)) / 100 : n.win;
+    var pAway = 1 - pHome;
+    return '<section class="analysis-card whatif"><div class="analysis-heading"><h3>What-if win probability</h3><span class="muted small">Fair moneyline explorer</span></div>' +
+      '<label class="wf-label" for="wufc-' + esc(id) + '">' + esc(g.home.name || g.home.abbr) + ' win chance: <b>' + pct(pHome, 0) + '</b></label>' +
+      '<input id="wufc-' + esc(id) + '" class="wf-range" type="range" min="10" max="90" step="1" value="' + Math.round(pHome * 100) + '" data-act="wf-ufc" data-id="' + esc(id) + '">' +
+      '<div class="wf-out" id="wufo-' + esc(id) + '">' + ufcWhatIfOut(g, pHome) + '</div>' +
+      '<p class="muted small">Slide to test your own win probability estimate and see the equivalent no-vig fair moneylines.</p></section>';
+  }
+  function ufcWhatIfOut(g, pHome) {
+    var pAway = 1 - pHome;
+    return '<div class="wf-grid"><div><span>' + esc(g.away.name || g.away.abbr) + '</span><b>' + pct(pAway, 0) + '</b><small>fair ' + fairAmerican(pAway) + '</small></div>' +
+      '<div><span>' + esc(g.home.name || g.home.abbr) + '</span><b>' + pct(pHome, 0) + '</b><small>fair ' + fairAmerican(pHome) + '</small></div></div>';
+  }
+  function whatIf(g) {
+    if (isUfc(g.sport)) return ufcWhatIf(g);
+    var id = gameKey(g), n = numbers(g), u = g.uncertainty || {};
+    var mp = qPoints(u.margin_home), tp = qPoints(u.total);
+    if (!mp && !tp) return "";
+    var st = state.whatif[id] || (state.whatif[id] = { line: null, shift: 0, total: null });
+    var step = g.sport === "nhl" || g.sport === "mlb" ? 0.5 : 0.5;
+    var line = num(st.line) ? st.line : num(n.line) ? n.line : 0;
+    var total = num(st.total) ? st.total : num(n.tline) ? n.tline : null;
+    var out = '<section class="analysis-card whatif"><div class="analysis-heading"><h3>What-if explorer</h3><span class="muted small">Uses this game\'s simulated range</span></div>';
+    if (mp && num(n.line)) {
+      var span = Math.max(6, Math.ceil((mp[mp.length - 1][0] - mp[0][0]) / 6));
+      out += '<label class="wf-label" for="wl-' + esc(id) + '">Home spread to test: <b>' + esc(g.home.abbr) + " " + spreadFmt(line) + "</b></label>" +
+        '<input id="wl-' + esc(id) + '" class="wf-range" type="range" min="' + (n.line - span) + '" max="' + (n.line + span) + '" step="' + step + '" value="' + line + '" data-act="wf-line" data-id="' + esc(id) + '">' +
+        '<label class="wf-label" for="ws-' + esc(id) + '">If ' + esc(g.home.abbr) + ' plays better or worse than projected: <b>' + (st.shift > 0 ? "+" : "") + fixed(st.shift, 1) + "</b></label>" +
+        '<input id="ws-' + esc(id) + '" class="wf-range" type="range" min="-10" max="10" step="0.5" value="' + st.shift + '" data-act="wf-shift" data-id="' + esc(id) + '">' +
+        '<div class="wf-out" id="wo-' + esc(id) + '">' + whatIfOut(g) + "</div>";
+    }
+    if (tp && num(total)) {
+      out += '<label class="wf-label" for="wt-' + esc(id) + '">Total to test: <b>' + lineFmt(total) + "</b></label>" +
+        '<input id="wt-' + esc(id) + '" class="wf-range" type="range" min="' + (n.tline - 12) + '" max="' + (n.tline + 12) + '" step="0.5" value="' + total + '" data-act="wf-total" data-id="' + esc(id) + '">' +
+        '<div class="wf-out" id="wto-' + esc(id) + '">' + whatIfTotalOut(g) + "</div>";
+    }
+    return out + '<p class="muted small">Probabilities are read from the published 5th to 95th percentile range, so treat them as approximate. They are not a betting recommendation.</p></section>';
+  }
+  function whatIfOut(g) {
+    var id = gameKey(g), n = numbers(g), st = state.whatif[id] || {}, pts = qPoints((g.uncertainty || {}).margin_home);
+    if (!pts || !num(n.line)) return "";
+    var line = num(st.line) ? st.line : n.line, shift = num(st.shift) ? st.shift : 0;
+    var shifted = pts.map(function (p) { return [p[0] + shift, p[1]]; });
+    var homeCover = 1 - cdfAt(shifted, -line);
+    return '<div class="wf-grid"><div><span>' + esc(g.home.abbr) + " " + spreadFmt(line) + ' covers</span><b>' + pct(homeCover, 0) + "</b><small>fair " + fairAmerican(homeCover) + "</small></div>" +
+      '<div><span>' + esc(g.away.abbr) + " " + spreadFmt(-line) + ' covers</span><b>' + pct(1 - homeCover, 0) + "</b><small>fair " + fairAmerican(1 - homeCover) + "</small></div></div>" +
+      distChart(g, "margin", -line, "Line: " + g.home.abbr + " " + spreadFmt(line), shift) +
+      '<p class="muted small">Shaded area: simulated outcomes where ' + esc(g.home.abbr) + " covers.</p>";
+  }
+  function whatIfTotalOut(g) {
+    var id = gameKey(g), n = numbers(g), st = state.whatif[id] || {}, pts = qPoints((g.uncertainty || {}).total);
+    if (!pts || !num(n.tline)) return "";
+    var total = num(st.total) ? st.total : n.tline, over = 1 - cdfAt(pts, total);
+    return '<div class="wf-grid"><div><span>Over ' + lineFmt(total) + "</span><b>" + pct(over, 0) + "</b><small>fair " + fairAmerican(over) + "</small></div>" +
+      '<div><span>Under ' + lineFmt(total) + "</span><b>" + pct(1 - over, 0) + "</b><small>fair " + fairAmerican(1 - over) + "</small></div></div>" +
+      distChart(g, "total", total, "Line " + lineFmt(total), 0) + '<p class="muted small">Shaded area: simulated outcomes that go over.</p>';
+  }
+
+  function shopGrid(g) {
+    var blocks = (g.markets || []).map(function (m) {
+      var rows = (m.books || []).filter(function (b) { return b && b.a && b.b && num(b.a.price) && num(b.b.price); });
+      if (!rows.length) return "";
+      var L = m.side_labels || {};
+      function score(b, k) { var x = b[k], ln = num(x.line) ? (m.market === "total" && k === "a" ? -x.line : x.line) : 0; return [ln, americanToDecimal(x.price) || 0]; }
+      function isBest(b, k) {
+        if (b.stale) return false;
+        var s = score(b, k);
+        return rows.every(function (o) { if (o.stale) return true; var t = score(o, k); return t[0] < s[0] || (t[0] === s[0] && t[1] <= s[1] + 1e-9); });
+      }
+      var title = m.market === "moneyline" ? "Moneyline" : m.market === "spread" ? "Spread" : "Total";
+      return '<div class="shop-block"><h4>' + title + '</h4><div class="shop-scroll"><table class="shop-grid"><thead><tr><th>Book</th><th>' + (m.market === "total" ? "Over" : teamLink(g.sport, L.a, esc(L.a), "inline-team")) + "</th><th>" + (m.market === "total" ? "Under" : teamLink(g.sport, L.b, esc(L.b), "inline-team")) + "</th><th>Hold</th></tr></thead><tbody>" +
+        rows.map(function (b) {
+          var da = americanToDecimal(b.a.price), db = americanToDecimal(b.b.price), hold = da && db ? 1 / da + 1 / db - 1 : null;
+          function c(k) { var x = b[k]; return '<td class="' + (isBest(b, k) ? "shop-best" : "") + '">' + (m.market === "moneyline" ? "" : m.market === "spread" ? spreadFmt(x.line) + " " : lineFmt(x.line) + " ") + american(x.price) + "</td>"; }
+          return "<tr><th scope=\"row\">" + esc(b.book) + (b.stale ? ' <span class="warn-text">old</span>' : "") + "</th>" + c("a") + c("b") + "<td>" + (num(hold) ? pct(hold, 1) : "—") + "</td></tr>";
+        }).join("") + "</tbody></table></div></div>";
+    }).join("");
+    return blocks ? '<section class="analysis-card line-shop"><div class="analysis-heading"><h3>Line shopper</h3><span class="muted small">Best price in green</span></div><div class="shop-blocks">' + blocks + '</div><p class="muted small">Hold is the book\'s built-in margin on both sides. Prices are from the last update.</p></section>' : "";
+  }
+
+  function contextPills(g) {
+    var items = [];
+    (g.drivers || []).forEach(function (d) {
+      if (typeof d !== "string") return;
+      var m = /\(([-\d.]+)pts\)/.exec(d);
+      items.push(contextPill(g, d));
+    });
+    (g.context_chips || []).filter(function (c) { return c.kind !== "injury" || !items.length; }).forEach(function (c) { var cp = chipPlayer(c); items.push('<span class="ctx-pill ' + esc(c.tone || "") + '">' + (cp && teamOnGame(g, cp.team) ? playerLink(g.sport, cp.team, cp.name, esc(c.text), "pill-link", true) : esc(c.text)) + "</span>"); });
+    return items.length ? '<section class="analysis-card"><div class="analysis-heading"><h3>Injuries and context</h3></div><div class="ctx-pills">' + items.join("") + "</div></section>" : "";
+  }
+
+  function analyzer(g) {
+    if (isFinal(g) || g.past) return scoreNow(g) ? '<section class="analyzer" aria-label="Deep dive">' + safely("Live tracker", function () { return liveTracker(g, false); }) + "</section>" : "";
+    if (started(g)) return '<section class="analyzer" aria-label="Deep dive"><div class="analyzer-head"><h3>Deep dive</h3>' + sportTag(g.sport, g) + "</div>" + safely("Live tracker", function () { return liveTracker(g, false); }) + safely("Matchup breakdown", function () { return matchupBreakdown(g); }) + "</section>";
+    var flags = watchFlags(g);
+    return '<section class="analyzer" aria-label="Deep dive">' +
+      '<div class="analyzer-head"><h3>Deep dive</h3>' + sportTag(g.sport, g) + "</div>" +
+      (narrative(g) ? '<p class="story big">' + esc(narrative(g)) + "</p>" : "") +
+      (flags.length ? '<div class="watch-flags">' + flags.map(function (b) { return '<span class="gtag watch">Price Watch: ' + esc(pickName(b)) + " " + american(b.price) + " · " + esc(b.book || "") + " · " + esc(b.status === "open" ? "open" : b.status) + "</span>"; }).join("") + "</div>" : "") +
+      safely("Matchup breakdown", function () { return matchupBreakdown(g); }) +
+      safely("Line movement", function () { return intradayChart(g); }) +
+      safely("Line shopper", function () { return shopGrid(g); }) +
+      ((g.scenarios || []).length ? '<div class="scenario-inline">' + scenarioBlock(g) + "</div>" : "") +
+      safely("What-if", function () { return whatIf(g); }) +
+      safely("Context", function () { return contextPills(g); }) +
+      "</section>";
+  }
+
+  // ----- Slate pulse -----
+  function pulseBlock() {
+    var list = slateUpcoming();
+    if (!list.length) return "";
+    var bySport = {};
+    list.forEach(function (g) { bySport[g.sport] = (bySport[g.sport] || 0) + 1; });
+    var disagree = list.filter(function (g) { return num(disagreeGap(g)); }).sort(function (a, b) { return Math.abs(disagreeGap(b)) - Math.abs(disagreeGap(a)); }).slice(0, 3);
+    var movers = list.map(function (g) { return { g: g, m: moveOf(g) }; }).filter(function (x) { return (num(x.m.spread) && x.m.spread !== 0) || (num(x.m.total) && x.m.total !== 0); })
+      .sort(function (a, b) { var sa = Math.max(Math.abs(a.m.spread || 0), Math.abs(a.m.total || 0) * 0.8), sb = Math.max(Math.abs(b.m.spread || 0), Math.abs(b.m.total || 0) * 0.8); return sb - sa; }).slice(0, 3);
+    var close = list.filter(function (g) { return num(numbers(g).mwin); }).sort(function (a, b) { return Math.abs(numbers(a).mwin - 0.5) - Math.abs(numbers(b).mwin - 0.5); })[0];
+    var high = list.filter(function (g) { return num(numbers(g).tline) && (g.sport === "nba" || g.sport === "ncaab" || g.sport === "cbb"); }).sort(function (a, b) { return numbers(b).tline - numbers(a).tline; })[0]
+      || list.filter(function (g) { return num((g.proj || {}).total); }).sort(function (a, b) { return (b.proj.total / (numbers(b).tline || b.proj.total)) - (a.proj.total / (numbers(a).tline || a.proj.total)); })[0];
+    var W = state.data.price_watch || {}, openFlags = (W.latest || []).concat((W.early || {}).latest || []).filter(function (b) {
+      return b && b.status === "open" && mine(b.book) && (state.sport === "all" || b.sport === state.sport) &&
+        list.some(function (g) { return g.sport === b.sport && matchupName(g) === b.matchup && (!b.start_utc || etDay(b.start_utc) === etDay(g.start_utc)); });
+    });
+    var rec = state.sport === "all" ? W.all || {} : (W.by_sport || {})[state.sport] || {};
+    function findFlag(b) { return list.concat(games()).filter(function (g) { return g.sport === b.sport && matchupName(g) === b.matchup; })[0]; }
+    var html = '<section class="pulse" aria-label="Slate pulse"><div class="pulse-head"><div><p class="eyebrow">Slate pulse</p><h2>Today\'s storylines</h2></div><div class="pulse-counts">' +
+      '<span class="pc-total"><b>' + list.length + "</b> games</span>" + sportList().filter(function (s) { return bySport[s]; }).map(function (s) { return '<span class="sport-tag" style="--sport:' + sportStyle(s)[1] + '">' + esc(sportStyle(s)[0]) + " " + bySport[s] + "</span>"; }).join("") + "</div></div>";
+    html += '<div class="pulse-grid">';
+    html += '<div class="pulse-card"><h3>Where Russdex disagrees most</h3><p class="muted small">Raw Russdex vs. market win chance. A gap is not a proven edge.</p>' + (disagree.length ? '<ul class="pulse-list">' + disagree.map(function (g) {
+      var gap = disagreeGap(g), side = gap > 0 ? g.home : g.away, n = numbers(g);
+      return "<li>" + jumpBtn(g, "pulse-item", sportTag(g.sport, g) + '<span class="pi-main"><b>' + matchupLinks(g) + "</b><small>Russdex " + esc(side.abbr) + " " + pct(gap > 0 ? n.win : 1 - n.win, 0) + " · market " + pct(gap > 0 ? n.mwin : 1 - n.mwin, 0) + '</small></span><b class="pi-num">' + fixed(Math.abs(gap) * 100, 1) + "<small>pts</small></b>") + "</li>";
+    }).join("") + "</ul>" : '<p class="muted small">No win chances to compare yet.</p>') + "</div>";
+    html += '<div class="pulse-card"><h3>Biggest line movers</h3><p class="muted small">Opening line to the current line.</p>' + (movers.length ? '<ul class="pulse-list">' + movers.map(function (x) {
+      var g = x.g, mv = g.movement || {}, n = numbers(g), useSpread = Math.abs(x.m.spread || 0) >= Math.abs(x.m.total || 0) * 0.8;
+      var d = useSpread ? x.m.spread : x.m.total;
+      var txt = useSpread ? favLine(g, mv.spread_open) + " → " + favLine(g, n.line) : "Total " + lineFmt(mv.total_open) + " → " + lineFmt(n.tline);
+      return "<li>" + jumpBtn(g, "pulse-item", sportTag(g.sport, g) + '<span class="pi-main"><b>' + matchupLinks(g) + "</b><small>" + esc(txt) + '</small></span><b class="pi-num">' + (d > 0 ? "▲" : "▼") + " " + lineFmt(Math.abs(d)) + "</b>") + "</li>";
+    }).join("") + "</ul>" : '<p class="muted small">No lines have moved since they opened.</p>') + "</div>";
+    html += '<div class="pulse-card watch"><h3>Price Watch</h3><div class="pw-kpis"><div><b>' + openFlags.length + "</b><span>shown open flags</span></div><div><b>" + (num(rec.w) ? rec.w : 0) + "-" + (num(rec.l) ? rec.l : 0) + (rec.p ? "-" + rec.p : "") + "</b><span>graded record (all books)</span></div><div><b>" + (num(rec.roi) ? signedPct(rec.roi, 1) : "—") + "</b><span>return</span></div></div>" +
+      (openFlags.length ? '<ul class="pulse-list">' + openFlags.slice(0, 3).map(function (b) {
+        var g = findFlag(b), inner = sportTag(b.sport, g) + '<span class="pi-main"><b>' + (g ? matchupLinks(g) : esc(b.matchup)) + "</b><small>" + esc(pickName(b)) + " " + american(b.price) + " · " + esc(b.book || "") + "</small></span>";
+        return "<li>" + (g ? jumpBtn(g, "pulse-item", inner) : '<span class="pulse-item">' + inner + "</span>") + "</li>";
+      }).join("") + "</ul>" : '<p class="muted small">No open Price Watch flags for this selection.</p>') + '<p class="muted small">Tracked results only; a small sample is not proof.</p></div>';
+    html += '<div class="pulse-card"><h3>Quick reads</h3><ul class="pulse-list">' +
+      (close ? "<li>" + jumpBtn(close, "pulse-item", '<span class="pi-ico">⚖️</span><span class="pi-main"><b>Closest game</b><small>' + matchupLinks(close) + " · " + esc(favChance(close, numbers(close).mwin)) + "</small></span>") + "</li>" : "") +
+      (high ? "<li>" + jumpBtn(high, "pulse-item", '<span class="pi-ico">🔥</span><span class="pi-main"><b>Highest total</b><small>' + matchupLinks(high) + " · line " + lineFmt(numbers(high).tline) + (num((high.proj || {}).total) ? " · Russdex " + fixed(high.proj.total, 1) : "") + "</small></span>") + "</li>" : "") +
+      "</ul></div>";
+    return html + "</div></section>";
+  }
+
+
+  // ---------- Site upgrades: watchlist strip, best lines, intraday chart, matchup breakdown, live tracker ----------
+  // Every number below comes from the published snapshot, the published price history, the published team files,
+  // or the live score/odds pulls already wired above. Missing fields hide their row.
+
+  function etClock(t) {
+    var ms = typeof t === "number" ? t : Date.parse(t);
+    if (!isFinite(ms)) return "";
+    try { return new Intl.DateTimeFormat("en-US", { timeZone: "America/New_York", hour: "numeric", minute: "2-digit" }).format(new Date(ms)); } catch (e) { return ""; }
+  }
+  function historyStamp(t) { return /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(?::\d{2}(?:\.\d+)?)?$/.test(String(t)) ? t + "Z" : t; }
+  function dayShift(day, n) {
+    var d = new Date(day + "T12:00:00Z");
+    if (isNaN(d.getTime())) return "";
+    d.setUTCDate(d.getUTCDate() + n);
+    return d.toISOString().slice(0, 10);
+  }
+  function allKnownGames() {
+    var seen = {}, out = [];
+    games().concat(lateGames(), (state.data && state.data.recent) || []).forEach(function (g) {
+      if (!g || !g.away || !g.home) return;
+      var k = gameKey(g);
+      if (seen[k]) return;
+      seen[k] = 1; out.push(g);
+    });
+    return out;
+  }
+  function findKnown(id) { return allKnownGames().filter(function (g) { return gameKey(g) === id; })[0] || null; }
+
+  async function loadPrices() {
+    if (!state.automationUrl || !state.data) return;
+    var days = {};
+    games().concat(lateGames()).forEach(function (g) { var d = etDay(g.start_utc); if (d) { days[d] = 1; days[dayShift(d, -1)] = 1; } });
+    var changed = false;
+    await Promise.all(Object.keys(days).filter(Boolean).map(async function (day) {
+      var had = state.priceDays[day];
+      if (had && Date.now() - had.at < 4 * 60000) return;
+      try {
+        var x = await getJSON(state.automationUrl.replace("dashboard.json", "prices/" + day + ".json"));
+        if (x && typeof x === "object" && !Array.isArray(x)) { state.priceDays[day] = { at: Date.now(), data: x }; changed = true; }
+      } catch (e) { state.priceDays[day] = had || { at: Date.now(), data: null }; }
+    }));
+    if (changed && state.data && state.view === "slate") { if (editingField()) state.pendingLiveRender = true; else render(); }
+  }
+
+  function publishedHistory(g) {
+    var key = gameKey(g), out = [];
+    Object.keys(state.priceDays).forEach(function (day) {
+      var data = state.priceDays[day] && state.priceDays[day].data, row = data && data[key];
+      if (row && Array.isArray(row.history)) out = out.concat(row.history);
+    });
+    return out;
+  }
+
+  // Series of consensus lines: opening line (no timestamp is published for it), saved snapshots, current line, and this browser's newer odds pull.
+  function lineSeries(g, kind) {
+    var mv = g.movement || {}, n = numbers(g), pts = [], seen = {};
+    function add(t, v, src) {
+      var ms = Date.parse(t);
+      if (!isFinite(ms) || !num(v)) return;
+      var k = Math.round(ms / 1000);
+      if (seen[k]) return;
+      seen[k] = 1;
+      pts.push({ t: ms, v: v, src: src });
+    }
+    var pub = publishedHistory(g);
+    pub.forEach(function (h) { var f = h && h.fair && h.fair[kind]; if (f) add(h.t, f.line, "saved"); });
+    if (!pub.length) (g.line_history || []).forEach(function (h) { add(historyStamp(h.t), h[kind], "saved"); });
+    (state.sessionLines[gameKey(g)] || []).forEach(function (h) { add(h.t, h[kind], "live"); });
+    pts.sort(function (a, b) { return a.t - b.t; });
+    var now = kind === "spread" ? (num(n.line) ? n.line : mv.spread_now) : (num(n.tline) ? n.tline : mv.total_now);
+    var nowAt = num(g.pricedAt) ? g.pricedAt : Date.parse(g.snapshot_captured_at || (state.data.meta || {}).generated_at_et);
+    if (num(now)) {
+      if (!pts.length || pts[pts.length - 1].v !== now || (isFinite(nowAt) && nowAt - pts[pts.length - 1].t > 60000)) {
+        var t = isFinite(nowAt) ? nowAt : Date.now();
+        if (pts.length && t <= pts[pts.length - 1].t) t = pts[pts.length - 1].t + 1000;
+        pts.push({ t: t, v: now, src: num(g.pricedAt) ? "live" : "now" });
+      }
+    }
+    var open = kind === "spread" ? mv.spread_open : mv.total_open;
+    return { open: num(open) ? open : null, pts: pts, snapshots: pts.filter(function (p) { return p.src === "saved"; }).length };
+  }
+
+  function lineText(g, kind, v) {
+    if (!num(v)) return "—";
+    return kind === "spread" ? favLine(g, v) : lineFmt(v);
+  }
+
+  function intradayChart(g) {
+    var kind = state.lineKind[gameKey(g)] === "total" ? "total" : "spread";
+    var s = lineSeries(g, kind), pts = s.pts;
+    var toggle = '<div class="seg" role="group" aria-label="Line chart market">' + [["spread", "Spread"], ["total", "Total"]].map(function (x) {
+      return '<button type="button" data-act="line-kind" data-id="' + esc(gameKey(g)) + '" data-k="' + x[0] + '" aria-pressed="' + (kind === x[0]) + '">' + x[1] + "</button>";
+    }).join("") + "</div>";
+    var head = '<div class="analysis-heading"><h3>Line movement today</h3>' + toggle + "</div>";
+    if (!pts.length && s.open == null) return '<section class="analysis-card intraday">' + head + '<p class="muted small">No saved ' + kind + ' lines for this game yet.</p></section>';
+    var first = s.open != null ? s.open : pts.length ? pts[0].v : null;
+    var last = pts.length ? pts[pts.length - 1].v : s.open;
+    var delta = num(first) && num(last) ? last - first : null;
+    var tone = !num(delta) || Math.abs(delta) < 0.01 ? "flat" : "moved";
+    var deltaText = !num(delta) ? "" : Math.abs(delta) < 0.01 ? "No change " + (s.open != null ? "from open" : "since first snapshot") : "Moved from " + lineText(g, kind, first) + " to " + lineText(g, kind, last);
+    var pill = deltaText ? '<span class="delta-pill ' + tone + (num(delta) && Math.abs(delta) >= 0.01 ? (delta > 0 ? " rise" : " fall") : "") + '">' + esc(deltaText) + "</span>" : "";
+
+    var W = 340, H = 150, L = 14, R = 326, TOP = 16, BOT = 112;
+    var vals = pts.map(function (p) { return p.v; }).concat(s.open != null ? [s.open] : []);
+    var lo = Math.min.apply(null, vals), hi = Math.max.apply(null, vals);
+    if (hi - lo < 1) { lo -= 0.5; hi += 0.5; }
+    var pad = (hi - lo) * 0.15; lo -= pad; hi += pad;
+    var t0 = pts.length ? pts[0].t : 0, t1 = pts.length ? pts[pts.length - 1].t : 1;
+    var left = s.open != null ? L + 34 : L;
+    function X(t) { return t1 > t0 ? left + (R - left) * (t - t0) / (t1 - t0) : (left + R) / 2; }
+    function Y(v) { return TOP + (BOT - TOP) * (hi - v) / (hi - lo); }
+    var svg = "";
+    if (pts.length) {
+      var path = pts.map(function (p, i) { return (i ? "L" : "M") + X(p.t).toFixed(1) + " " + Y(p.v).toFixed(1); }).join(" ");
+      if (s.open != null) path = "M" + L.toFixed(1) + " " + Y(s.open).toFixed(1) + " L" + X(pts[0].t).toFixed(1) + " " + Y(pts[0].v).toFixed(1) + " " + path.replace(/^M/, "L");
+      var dots = pts.map(function (p) { return '<circle cx="' + X(p.t).toFixed(1) + '" cy="' + Y(p.v).toFixed(1) + '" r="' + (p.src === "saved" ? 2.6 : 3.6) + '" class="lp ' + p.src + '"/>'; }).join("");
+      var labels = "";
+      if (pts.length === 1) labels = '<text x="' + X(pts[0].t).toFixed(1) + '" y="136" text-anchor="middle" class="lt">' + esc(etClock(pts[0].t)) + "</text>";
+      else {
+        labels = '<text x="' + X(pts[0].t).toFixed(1) + '" y="136" text-anchor="start" class="lt">' + esc(etClock(pts[0].t)) + "</text>" +
+          '<text x="' + R + '" y="136" text-anchor="end" class="lt">' + esc(etClock(pts[pts.length - 1].t)) + "</text>";
+        var midT = (t0 + t1) / 2, mid = pts.reduce(function (b, p) { return Math.abs(p.t - midT) < Math.abs(b.t - midT) ? p : b; }, pts[0]);
+        var mx = X(mid.t);
+        if (mx - X(pts[0].t) > 62 && R - mx > 62) labels += '<text x="' + mx.toFixed(1) + '" y="136" text-anchor="middle" class="lt">' + esc(etClock(mid.t)) + "</text>";
+      }
+      svg = '<svg class="intraday-plot" viewBox="0 0 ' + W + " " + H + '" role="img" aria-label="' + esc((kind === "spread" ? "Spread" : "Total") + " from " + lineText(g, kind, first) + " to " + lineText(g, kind, last) + " across " + pts.length + " snapshots") + '">' +
+        '<line x1="' + L + '" x2="' + R + '" y1="' + BOT + '" y2="' + BOT + '" class="laxis"/>' +
+        (s.open != null ? '<line x1="' + L + '" x2="' + R + '" y1="' + Y(s.open).toFixed(1) + '" y2="' + Y(s.open).toFixed(1) + '" class="lopen"/>' : "") +
+        '<path d="' + path + '" class="lline"/>' + dots +
+        (s.open != null ? '<circle cx="' + L + '" cy="' + Y(s.open).toFixed(1) + '" r="3.6" class="lp open"/><text x="' + L + '" y="136" text-anchor="start" class="lt">Open</text>' : "") +
+        labels +
+        '<text x="' + R + '" y="' + Math.max(11, Y(last) - 7).toFixed(1) + '" text-anchor="end" class="lv">' + esc(lineText(g, kind, last)) + "</text></svg>";
+    }
+    var loaded = Object.keys(state.priceDays).some(function (d) { return state.priceDays[d] && state.priceDays[d].data; });
+    var caption;
+    if (s.snapshots >= 2) caption = s.snapshots + " saved snapshots of the consensus line" + (pts.some(function (p) { return p.src === "live"; }) ? ", plus this browser's latest odds pull" : "") + ". Times are ET.";
+    else if (s.open != null && pts.length) caption = "Only the opening line and the current line are available for this game" + (loaded ? "." : "; the saved intraday snapshots haven't loaded.");
+    else caption = "Only one line is available for this game so far.";
+    var ends = '<div class="movement-points"><div><span>' + (s.open != null ? "Open" : "First saved") + "</span><b>" + esc(lineText(g, kind, first)) + "</b></div><span aria-hidden=\"true\">→</span><div><span>Now</span><b>" + esc(lineText(g, kind, last)) + "</b>" + (pts.length ? "<small>" + esc(etClock(pts[pts.length - 1].t)) + " ET</small>" : "") + "</div></div>";
+    return '<section class="analysis-card intraday">' + head + '<div class="intraday-top">' + pill + "</div>" + ends + svg + '<p class="muted small">' + esc(caption) + "</p></section>";
+  }
+
+  function recordWins(rec) {
+    var p = String(rec || "").split("-").map(Number);
+    if (p.length < 2 || !isFinite(p[0]) || !isFinite(p[1])) return null;
+    var t = p[2] || 0, n = p[0] + p[1] + t;
+    return n ? (p[0] + t * 0.5) / n : null;
+  }
+  function teamLog(g, t) {
+    var file = state.teamFiles[g.sport], data = file && file.data, page = data && data.teams && data.teams[t.abbr];
+    if (!page || !Array.isArray(page.games)) return null;
+    var day = etDay(g.start_utc);
+    return page.games.filter(function (x) { return Array.isArray(x) && x[0] < day; });
+  }
+  function formText(list, n) {
+    if (!list || !list.length) return null;
+    var last = list.slice(-n), w = 0, l = 0, t = 0;
+    last.forEach(function (x) { if (x[3] > x[4]) w++; else if (x[3] < x[4]) l++; else t++; });
+    return { text: w + "-" + l + (t ? "-" + t : ""), v: (w + t * 0.5) / last.length, n: last.length };
+  }
+
+  function soccerBreakdown(g) {
+    var a = g.away || {}, h = g.home || {}, p = g.proj || {}, sc = g.soccer || {};
+    var ml = (g.markets || []).filter(function (m) { return m.market === "moneyline"; })[0];
+    var cons = (ml && ml.consensus) || {};
+    var bestMap = {};
+    ((ml && ml.best) || []).forEach(function (b) { bestMap[b.side] = b; });
+    var pa = num(p.away_win_prob) ? p.away_win_prob : null;
+    var pd = num(p.draw_prob) ? p.draw_prob : null;
+    var pb = num(p.home_win_prob) ? p.home_win_prob : null;
+
+    var probTable = '<div class="sc-3way-card"><div class="sc-3way-head"><h4>3-Way Win / Draw / Win</h4>' +
+      (num(p.away_score) && num(p.home_score) ? '<span class="muted small">Projected xG: ' + esc(a.abbr) + " " + fixed(p.away_score, 2) + " – " + fixed(p.home_score, 2) + " " + esc(h.abbr) + " (" + fixed(p.total, 2) + " goals)</span>" : "") +
+      '</div><table class="data sc-3way-table"><thead><tr><th>Outcome</th><th>Russdex</th><th>Books Fair</th><th>Best Odds</th></tr></thead><tbody>' +
+      [
+        [esc(a.short_name || a.name || a.abbr) + " Win", pa, cons.fair_prob_a, bestMap[a.abbr]],
+        ["Draw", pd, cons.fair_prob_draw, bestMap.DRAW],
+        [esc(h.short_name || h.name || h.abbr) + " Win", pb, cons.fair_prob_b, bestMap[h.abbr]]
+      ].map(function (r) {
+        return "<tr><td><b>" + r[0] + "</b></td><td>" + pct(r[1], 1) + "</td><td>" + (num(r[2]) ? pct(r[2], 1) : "—") + "</td><td>" + (r[3] ? american(r[3].price) + ' <small class="muted">' + esc(r[3].book_display || r[3].book || "") + "</small>" : "—") + "</td></tr>";
+      }).join("") + "</tbody></table></div>";
+
+    var rows = [
+      ["League", null, null, sc.league_name || sc.league_code || "Soccer", sc.league_name || sc.league_code || "Soccer"],
+      ["Table rank", a.rank ? -a.rank : null, h.rank ? -h.rank : null, a.rank ? "#" + a.rank : "—", h.rank ? "#" + h.rank : "—"],
+      ["Record (W-D-L)", a.points, h.points, a.record || "—", h.record || "—"],
+      ["Points (PPG)", a.ppg, h.ppg, num(a.points) ? a.points + " (" + fixed(a.ppg, 2) + ")" : "—", num(h.points) ? h.points + " (" + fixed(h.ppg, 2) + ")" : "—"],
+      ["Goals for / against", a.gd, h.gd, num(a.gp) && a.gp > 0 ? a.gf + " / " + a.ga + " (" + (a.gd > 0 ? "+" : "") + a.gd + ")" : "—", num(h.gp) && h.gp > 0 ? h.gf + " / " + h.ga + " (" + (h.gd > 0 ? "+" : "") + h.gd + ")" : "—"]
+    ];
+    var formTable = '<div class="breakdown"><h4>Club form comparison</h4><table class="data"><thead><tr><th>Metric</th><th>' + esc(a.abbr) + "</th><th>" + esc(h.abbr) + "</th></tr></thead><tbody>" +
+      rows.map(function (r) { return "<tr><td>" + esc(r[0]) + "</td><td>" + esc(r[3]) + "</td><td>" + esc(r[4]) + "</td></tr>"; }).join("") +
+      "</tbody></table></div>";
+    return probTable + formTable;
+  }
+  function matchupBreakdown(g) {
+    if (isUfc(g.sport)) return ufcTaleOfTape(g);
+    if (isSoccer(g.sport)) return soccerBreakdown(g);
+    var a = teamStats(g.sport, g.away.abbr), h = teamStats(g.sport, g.home.abbr);
+    var la = teamLog(g, g.away), lh = teamLog(g, g.home);
+    var rows = [];
+    function row(label, av, hv, at, ht, better, note) {
+      if (av == null && hv == null && !at && !ht) return;
+      rows.push({ label: label, av: av, hv: hv, at: at == null ? "—" : at, ht: ht == null ? "—" : ht, better: better || "high", note: note || "" });
+    }
+    if (a || h) {
+      row("Record", a && num(a.win_pct) ? a.win_pct : a ? recordWins(a.record) : null, h && num(h.win_pct) ? h.win_pct : h ? recordWins(h.record) : null, a && a.record, h && h.record, "high");
+      if (g.neutral) row("Win rate", a && recordWins(a.road), h && recordWins(h.road), a && a.road, h && h.road, "high", "road records, neutral site");
+      else row(g.away.abbr + " road · " + g.home.abbr + " home", a && recordWins(a.road), h && recordWins(h.home), a && a.road, h && h.home, "high");
+      if ((a && a.last10) || (h && h.last10)) row("Last 10", a && recordWins(a.last10), h && recordWins(h.last10), a && a.last10, h && h.last10, "high");
+      var fa = formText(la, 5), fh = formText(lh, 5);
+      if (fa || fh) row("Last 5 games", fa && fa.v, fh && fh.v, fa && fa.text, fh && fh.text, "high");
+      var low = g.sport === "nhl" || g.sport === "mlb" ? 2 : 1, unit = unitOf(g.sport);
+      row("Scored per game", a && a.scored, h && h.scored, a && num(a.scored) ? fixed(a.scored, low) : null, h && num(h.scored) ? fixed(h.scored, low) : null, "high");
+      row("Allowed per game", a && a.allowed, h && h.allowed, a && num(a.allowed) ? fixed(a.allowed, low) : null, h && num(h.allowed) ? fixed(h.allowed, low) : null, "low");
+      if (a && h && num(a.scored) && num(a.allowed) && num(h.scored) && num(h.allowed)) row("Scoring margin", a.scored - a.allowed, h.scored - h.allowed, (a.scored - a.allowed > 0 ? "+" : "") + fixed(a.scored - a.allowed, low), (h.scored - h.allowed > 0 ? "+" : "") + fixed(h.scored - h.allowed, low), "high", unit);
+      if ((a && num(a.rating)) || (h && num(h.rating))) row("Rating", a && a.rating, h && h.rating, a && num(a.rating) ? fixed(a.rating, 1) + (num(a.place) ? " · #" + a.place : "") : null, h && num(h.rating) ? fixed(h.rating, 1) + (num(h.place) ? " · #" + h.place : "") : null, "high");
+      if ((a && a.streak) || (h && h.streak)) row("Streak", null, null, a && a.streak, h && h.streak, "none");
+    }
+    function rest(list) {
+      if (!list || !list.length) return null;
+      var last = list[list.length - 1][0];
+      var d = Math.round((Date.parse(etDay(g.start_utc)) - Date.parse(last)) / 864e5);
+      return isFinite(d) ? d : null;
+    }
+    var ra = rest(la), rh = rest(lh);
+    if (ra != null || rh != null) row("Days since last game", ra, rh, ra == null ? null : String(ra), rh == null ? null : String(rh), "high");
+
+    var goalies = (g.drivers || []).map(function (d) { return typeof d === "string" ? /^G: ([A-Z0-9]{2,5}) (.+?) \((\w+)(?:, GSAx60=([+-]?\d+(?:\.\d+)?))?\)/.exec(d) : null; }).filter(Boolean);
+    var ga = goalies.filter(function (x) { return x[1] === g.away.abbr; })[0], gh = goalies.filter(function (x) { return x[1] === g.home.abbr; })[0];
+    if (ga || gh) {
+      var va = ga && ga[4] != null ? Number(ga[4]) : null, vh = gh && gh[4] != null ? Number(gh[4]) : null;
+      row("Goalie GSAx/60", va, vh, ga ? playerLink(g.sport, g.away.abbr, ga[2], esc(ga[2]), "inline-player") + (va == null ? "" : " " + (va > 0 ? "+" : "") + fixed(va, 2)) : null, gh ? playerLink(g.sport, g.home.abbr, gh[2], esc(gh[2]), "inline-player") + (vh == null ? "" : " " + (vh > 0 ? "+" : "") + fixed(vh, 2)) : null, "high", "expected goalies");
+      if (rows.length && rows[rows.length - 1].label === "Goalie GSAx/60") rows[rows.length - 1].html = true;
+    }
+    var weather = (g.context_chips || []).filter(function (c) { return c.kind === "weather"; })[0];
+
+    if (!rows.length && !weather) return "";
+    var body = rows.map(function (r) {
+      var adv = "", cls = "even";
+      if (r.better !== "none" && num(r.av) && num(r.hv)) {
+        var diff = r.hv - r.av;
+        if (Math.abs(diff) < 1e-9) adv = "Even";
+        else {
+          var homeBetter = r.better === "low" ? diff < 0 : diff > 0;
+          adv = (homeBetter ? g.home.abbr : g.away.abbr) + " edge";
+          cls = "edge";
+        }
+      }
+      var max = Math.max(Math.abs(num(r.av) ? r.av : 0), Math.abs(num(r.hv) ? r.hv : 0)) || 1;
+      var wa = num(r.av) ? Math.max(4, 100 * Math.abs(r.av) / max) : 0, wh = num(r.hv) ? Math.max(4, 100 * Math.abs(r.hv) / max) : 0;
+      if (r.label === "Record" || /road|Last/.test(r.label)) { wa = num(r.av) ? Math.max(4, 100 * r.av) : 0; wh = num(r.hv) ? Math.max(4, 100 * r.hv) : 0; }
+      return '<div class="h2h-row"><div class="h2h-val away"><b>' + (r.html ? r.at : esc(r.at)) + '</b><span class="h2h-track"><i class="h2h-bar away" style="width:' + wa.toFixed(0) + '%"></i></span></div>' +
+        '<div class="h2h-mid"><span>' + esc(r.label) + "</span>" + (adv ? '<small class="h2h-adv ' + cls + '">' + esc(adv) + "</small>" : r.note ? '<small class="muted">' + esc(r.note) + "</small>" : "") + "</div>" +
+        '<div class="h2h-val home"><b>' + (r.html ? r.ht : esc(r.ht)) + '</b><span class="h2h-track"><i class="h2h-bar home" style="width:' + wh.toFixed(0) + '%"></i></span></div></div>';
+    }).join("");
+    var missing = [];
+    if (!la || !lh) missing.push("game logs");
+    if (!weather && (g.sport === "nfl" || g.sport === "ncaaf")) missing.push("weather");
+    return '<section class="analysis-card h2h"><div class="analysis-heading"><h3>Matchup breakdown</h3><span class="muted small">' + esc(g.away.abbr) + " vs " + esc(g.home.abbr) + "</span></div>" +
+      '<div class="h2h-head"><span>' + teamLink(g.sport, g.away.abbr, teamBadge(g.sport, g.away.abbr, true) + " <b>" + esc(g.away.abbr) + "</b>", "inline-team", true) + "</span><span>" + teamLink(g.sport, g.home.abbr, "<b>" + esc(g.home.abbr) + "</b> " + teamBadge(g.sport, g.home.abbr, true), "inline-team", true) + "</span></div>" +
+      body + (weather ? '<p class="small h2h-weather">Weather: ' + esc(weather.text) + "</p>" : "") +
+      '<p class="muted small">Season stats from the published team file' + (la && lh ? ", recent form and rest from each team's game log" : "") + "." + (missing.length ? " Not published for this game: " + missing.join(", ") + "." : "") + "</p></section>";
+  }
+
+  function scoreNow(g) {
+    if (isFinal(g)) return { a: g.result.away_score, h: g.result.home_score, text: "Final" + (/OT|SO/i.test(g.result.end_type || "") ? " " + g.result.end_type : ""), final: true };
+    if (g.now && num(g.now.a) && num(g.now.h)) return { a: g.now.a, h: g.now.h, text: String(g.now.text || "In progress").replace(" - ", " "), final: g.now.state === "post" };
+    return null;
+  }
+  // Share of regulation played, only when the clock text says so. Null when it can't be read.
+  function gameFraction(g, text, final) {
+    if (final) return 1;
+    var s = String(text || ""), sport = g.sport;
+    if (/halftime/i.test(s)) return 0.5;
+    var periods = sport === "nhl" ? 3 : sport === "ncaab" || sport === "cbb" ? 2 : 4;
+    var plen = sport === "nfl" || sport === "ncaaf" || sport === "cfb" ? 15 : sport === "nba" ? 12 : sport === "nhl" ? 20 : sport === "ncaab" || sport === "cbb" ? 20 : 0;
+    if (sport === "mlb") {
+      var inn = /(top|bot|bottom|mid|middle|end)\s*(\d+)/i.exec(s);
+      if (!inn) return null;
+      var half = /top/i.test(inn[1]) ? 0 : /end/i.test(inn[1]) ? 1 : 0.5;
+      return Math.min(1, (Number(inn[2]) - 1 + half) / 9);
+    }
+    if (!plen) return null;
+    if (/\bOT\b|overtime|shootout/i.test(s)) return 1;
+    var p = /(\d+)(?:st|nd|rd|th)/i.exec(s);
+    if (!p) return null;
+    var idx = Number(p[1]);
+    if (idx < 1 || idx > periods) return null;
+    var c = /(\d+):(\d\d)/.exec(s), left;
+    if (c) left = Number(c[1]) + Number(c[2]) / 60;
+    else if (/^end of/i.test(s.trim())) left = 0;
+    else return null;
+    return Math.max(0, Math.min(1, ((idx - 1) * plen + (plen - left)) / (periods * plen)));
+  }
+  function oneScore(sport) { return sport === "nfl" || sport === "ncaaf" || sport === "cfb" ? 8 : sport === "nhl" || sport === "mlb" ? 1 : 3; }
+
+  function trackPill(tone, text) { return '<span class="track-pill ' + tone + '">' + esc(text) + "</span>"; }
+
+  function liveTracker(g, compact) {
+    var sc = scoreNow(g);
+    if (!sc) return "";
+    var n = numbers(g), p = g.proj || {}, unit = unitOf(g.sport), tight = oneScore(g.sport);
+    var margin = sc.h - sc.a, total = sc.a + sc.h;
+    var frac = gameFraction(g, sc.text, sc.final);
+    var pills = [];
+    if (num(n.line)) {
+      var cover = margin + n.line; // > 0 home side of the market spread is covering
+      var who = cover > 0 ? g.home.abbr : g.away.abbr;
+      if (Math.abs(cover) < 0.001) pills.push(trackPill("tight", "Spread tied"));
+      else if (Math.abs(cover) <= tight) pills.push(trackPill("tight", who + " covering by " + lineFmt(Math.abs(cover)) + " · tight"));
+      else pills.push(trackPill("good", who + " covering by " + lineFmt(Math.abs(cover))));
+    }
+    if (num(n.margin)) {
+      var dm = margin - n.margin;
+      var leader = dm > 0 ? g.home.abbr : g.away.abbr;
+      if (Math.abs(dm) <= tight) pills.push(trackPill("tight", "Margin within " + lineFmt(Math.abs(dm)) + " of Russdex"));
+      else pills.push(trackPill("flat", leader + " " + lineFmt(Math.abs(dm)) + " " + unit + " better than the Russdex margin"));
+    }
+    if (num(n.tline)) {
+      if (total > n.tline) pills.push(trackPill("good", "Over " + lineFmt(n.tline) + " already"));
+      else if (sc.final) pills.push(trackPill(n.tline - total <= tight ? "tight" : "bad", "Under " + lineFmt(n.tline) + " by " + lineFmt(n.tline - total)));
+      else if (frac != null && frac >= 0.08) {
+        var pace = total / frac, gap = pace - n.tline;
+        if (Math.abs(gap) <= tight) pills.push(trackPill("tight", "Pace " + fixed(pace, 1) + " · tight to " + lineFmt(n.tline)));
+        else if (gap > 0) pills.push(trackPill("good", "Pace " + fixed(pace, 1) + " · over pace"));
+        else pills.push(trackPill("bad", "Pace " + fixed(pace, 1) + " · behind pace"));
+      } else pills.push(trackPill("flat", total + " scored · line " + lineFmt(n.tline)));
+    }
+    var flags = watchFlags(g).filter(function (b) { return b.status === "open" || sc.final || b.status; });
+    var flagHtml = flags.slice(0, 2).map(function (b) {
+      var status = "", tone = "flat";
+      if (b.market === "total" && num(b.line)) {
+        var over = String(b.side).toLowerCase() === "over";
+        if (over) { status = total > b.line ? "already over" : sc.final ? "finished under" : "needs " + lineFmt(b.line - total + 0.01) + " more"; tone = total > b.line ? "good" : sc.final ? "bad" : "tight"; }
+        else { status = total > b.line ? (sc.final ? "finished over" : "already over the line") : sc.final ? "stayed under" : "still under"; tone = total > b.line ? "bad" : sc.final ? "good" : "tight"; }
+      } else if (b.market === "spread" && num(b.line)) {
+        var sideHome = b.side === g.home.abbr, m = sideHome ? margin : -margin, c = m + b.line;
+        status = Math.abs(c) < 0.001 ? "push so far" : (c > 0 ? "covering" : "behind") + " by " + lineFmt(Math.abs(c));
+        tone = Math.abs(c) < 0.001 || Math.abs(c) <= tight ? "tight" : c > 0 ? "good" : "bad";
+      } else if (b.market === "moneyline") {
+        var sideHome2 = b.side === g.home.abbr, m2 = sideHome2 ? margin : -margin;
+        status = m2 > 0 ? "ahead" : m2 < 0 ? "behind" : "tied";
+        tone = m2 > 0 ? "good" : m2 < 0 ? (Math.abs(m2) <= tight ? "tight" : "bad") : "tight";
+      }
+      return '<div class="track-flag"><span class="gtag watch">Price Watch</span><span>' + esc(pickName(b)) + " " + american(b.price) + " · " + esc(b.book || "") + "</span>" + (status ? trackPill(tone, status) : "") + "</div>";
+    }).join("");
+    var pa = num(p.away_score) ? p.away_score : num(p.margin_home) && num(p.total) ? (p.total - p.margin_home) / 2 : null;
+    var ph = num(p.home_score) ? p.home_score : num(p.margin_home) && num(p.total) ? (p.total + p.margin_home) / 2 : null;
+    var proj = num(pa) && num(ph) ? fixed(pa, 1) + " – " + fixed(ph, 1) : "—";
+    return '<div class="tracker' + (compact ? " compact" : "") + '"><div class="tracker-top"><span class="tracker-clock">' + esc(sc.final ? sc.text : "Live · " + sc.text) + '</span><span class="tracker-score"><b>' + teamLink(g.sport, g.away.abbr, esc(g.away.abbr), "inline-team") + " " + sc.a + "</b><span>–</span><b>" + sc.h + " " + teamLink(g.sport, g.home.abbr, esc(g.home.abbr), "inline-team") + '</b></span><span class="tracker-proj">Projected ' + esc(proj) + "</span></div>" +
+      (pills.length ? '<div class="track-pills">' + pills.join("") + "</div>" : "") + flagHtml + "</div>";
+  }
+
+  function watchlistStrip() {
+    var list = allKnownGames().filter(function (g) { return state.saved[gameKey(g)]; });
+    if (!list.length) return "";
+    list.sort(function (a, b) { return (Date.parse(a.start_utc) || 0) - (Date.parse(b.start_utc) || 0); });
+    return '<section class="watchstrip" aria-label="My watchlist"><div class="watchstrip-head"><h2>My Watchlist</h2><span class="muted small">' + list.length + (list.length === 1 ? " game" : " games") + '</span></div><div class="watchstrip-row">' +
+      list.map(function (g) {
+        var sc = scoreNow(g), n = numbers(g), live = !isFinal(g) && started(g);
+        var when = sc ? (sc.final ? "Final " : "") + sc.a + "–" + sc.h : live ? "Live" : when0(g);
+        var line = num(n.line) ? favLine(g, n.line) : num(n.tline) ? "O/U " + lineFmt(n.tline) : "";
+        return '<div class="watchchip">' + jumpBtn(g, "watchchip-main", '<span class="watchchip-text"><b>' + matchupLinks(g) + "</b><small>" + esc(when) + (line ? " · " + esc(line) : "") + "</small></span>", "Open " + matchupName(g)) +
+          '<button type="button" class="watchchip-x" data-act="save" data-id="' + esc(gameKey(g)) + '" aria-label="Unpin ' + esc(matchupName(g)) + '">×</button></div>';
+      }).join("") + "</div></section>";
+  }
+  function when0(g) {
+    var t = etClock(g.start_utc);
+    var day = etDay(g.start_utc), today = etDay(Date.now());
+    if (day && today && day !== today) {
+      try { return new Intl.DateTimeFormat("en-US", { timeZone: "America/New_York", weekday: "short" }).format(new Date(g.start_utc)) + " " + t; } catch (e) { return t; }
+    }
+    return t ? t + " ET" : (g.start_time_et || "");
+  }
+
+  function quoteBetter(m, k, a, b) {
+    // positive if a is better for the bettor than b
+    if (m.market !== "moneyline" && num(a.line) && num(b.line) && a.line !== b.line) {
+      var aLineBetter = m.market === "total" && k === "a" ? a.line < b.line : a.line > b.line;
+      return aLineBetter ? 1 : -1;
+    }
+    return (americanToDecimal(a.price) || 0) - (americanToDecimal(b.price) || 0);
+  }
+  // Every best price for one game: the better number first, then the better odds, among this person's books.
+  function bestLinesFor(g) {
+    var out = {}, any = false;
+    (g.markets || []).forEach(function (m) {
+      if (m.market === "total" && !totalOrderKnown(m)) return;
+      var books = (m.books || []).filter(function (b) { return b && !b.stale && mine(b.book) && b.a && b.b && num(b.a.price) && num(b.b.price); });
+      if (m.market !== "moneyline") {
+        // Drop alternate lines that sit far from the consensus number; they are not the same bet.
+        var lines = books.map(function (b) { return b.b.line; }).filter(num).sort(function (x, y) { return x - y; }), mid = num((m.consensus || {}).line) ? m.consensus.line : lines[Math.floor(lines.length / 2)];
+        var lim = g.sport === "nhl" || g.sport === "mlb" ? 1.5 : 3;
+        books = books.filter(function (b) { return num(b.b.line) && num(b.a.line) && (!num(mid) || Math.abs(b.b.line - mid) <= lim) && (m.market !== "spread" || Math.abs(b.a.line + b.b.line) < 0.01); });
+      }
+      if (!books.length) return;
+      any = true; out[m.market] = {};
+      ["a", "b"].forEach(function (k) {
+        var qs = books.map(function (b) { return { book: b.book, line: b[k].line, price: b[k].price }; }).sort(function (x, y) { return quoteBetter(m, k, y, x); }), top = qs[0];
+        top.same = qs.filter(function (q) { return quoteBetter(m, k, top, q) === 0; }).map(function (q) { return q.book; });
+        top.every = qs.length > 2 && top.same.length === qs.length;
+        out[m.market][k] = top;
+      });
+    });
+    return any ? out : null;
+  }
+  var SHORT_BOOK = { DraftKings: "DK", FanDuel: "FD", BetMGM: "MGM", Caesars: "CZR", BetRivers: "BR" };
+  function bestLinesCard(g, lines) {
+    function cell(market, k) {
+      var q = (lines[market] || {})[k]; if (!q) return '<span class="bl-cell"><b>—</b></span>';
+      var label = market === "moneyline" ? american(q.price) : (market === "spread" ? spreadFmt(q.line) : (k === "a" ? "O " : "U ") + lineFmt(q.line));
+      return '<span class="bl-cell"><b>' + esc(label) + "</b>" + (market === "moneyline" ? "" : "<span>" + american(q.price) + "</span>") + "<small>" + esc(q.every ? "Every book" : q.same.length > 1 ? q.same.map(function (b) { return SHORT_BOOK[b] || b; }).join(", ") : q.book) + "</small></span>";
+    }
+    function team(t, k) { return '<span class="bl-row"><span class="bl-team">' + teamLink(g.sport, t.abbr, teamBadge(g.sport, t.abbr, true) + (/\S{11}/.test(nick(g.sport, t)) ? '<b class="tight">' : "<b>") + esc(nick(g.sport, t)).replace(/\S{11,}/g, function (w) { return w.replace(/^(North|South|East|West|Middle)|(?=(?:town|ville|burg|field|bama|sippi)$)/, "$1&shy;"); }) + "</b>", "inline-team") + "</span>" + cell("spread", k) + cell("total", k) + cell("moneyline", k) + "</span>"; }
+    return jumpBtn(g, "bl-card", '<span class="bl-head">' + sportTag(g.sport, g) + "<span>" + esc(when0(g)) + '</span></span><span class="bl-row bl-cols" aria-hidden="true"><span></span><span>' + (g.sport === "nhl" ? "Puck line" : g.sport === "mlb" ? "Run line" : "Spread") + "</span><span>Total</span><span>To win</span></span>" + team(g.away, "a") + team(g.home, "b"), "Open " + matchupName(g));
+  }
+  function bestLinesBlock() {
+    var list = slateUpcoming().map(function (g) { return [g, bestLinesFor(g)]; }).filter(function (x) { return x[1]; }).sort(function (a, b) { return (Date.parse(a[0].start_utc) || 9e15) - (Date.parse(b[0].start_utc) || 9e15); }), all = !!state.open.shopAll;
+    return '<section class="bestlines" aria-label="Best lines"><h2>Best lines</h2><p class="section-note">The best number for each side' + (state.books ? " at your sportsbooks" : "") + ", and who has it. Tap a game for every price.</p>" +
+      (list.length ? '<div class="bl-list">' + list.slice(0, all ? 200 : 12).map(function (x) { return bestLinesCard(x[0], x[1]); }).join("") + "</div>" + (list.length > 12 ? '<button type="button" class="btn" data-act="open" data-id="shopAll">' + (all ? "Show fewer" : "Show all " + list.length + " games") + "</button>" : "") : '<div class="empty">No prices on upcoming games right now.</div>') + "</section>";
+  }
+  function pulseToggle() {
+    var v = state.pulseView === "lines" ? "lines" : "story";
+    return '<div class="seg pulse-toggle" role="group" aria-label="Slate view">' + [["story", "Storylines"], ["lines", "Best Lines"]].map(function (x) {
+      return '<button type="button" data-act="pulse-view" data-k="' + x[0] + '" aria-pressed="' + (v === x[0]) + '">' + x[1] + "</button>";
+    }).join("") + "</div>";
+  }
+
+
+  // ---------- Team and player pages: clickable teams and players, trend explorers ----------
+  // Every number here comes from the published team files (teams.json, teams/{sport}.json),
+  // props.json, and the game cards in dashboard.json. Nothing is estimated or filled in.
+  state.trail = [];
+  state.player = null;
+  state.playerStat = {};
+
+  function trailPush() {
+    var y = 0;
+    try { y = window.scrollY || window.pageYOffset || 0; } catch (e) {}
+    state.trail.push({ view: state.view, team: state.team, player: state.player, hash: location.hash || "", y: y });
+    if (state.trail.length > 30) state.trail.shift();
+  }
+  function goTeam(sport, abbr) {
+    if (!sport || !abbr) return;
+    trailPush();
+    state.team = { sport: String(sport).toLowerCase(), abbr: String(abbr) };
+    loadTeamFile(state.team.sport, 3e5);
+    setView("team");
+  }
+  function goPlayer(sport, team, name) {
+    if (!sport || !name) return;
+    trailPush();
+    state.player = { sport: String(sport).toLowerCase(), team: String(team || ""), name: String(name), slug: slug(name) };
+    loadTeamFile(state.player.sport, 3e5);
+    setView("player");
+  }
+  function goBack() {
+    var prev = state.trail.pop();
+    if (!prev) {
+      if (state.view === "player" && state.player && state.player.team) { state.team = { sport: state.player.sport, abbr: canonTeam(state.player.sport, state.player.team) }; loadTeamFile(state.team.sport, 3e5); setView("team"); }
+      else setView(state.view === "team" ? "stats" : "slate");
+      return;
+    }
+    state.view = prev.view; state.team = prev.team; state.player = prev.player;
+    try { history.replaceState(null, "", prev.hash || "#" + prev.view); } catch (e) {}
+    if (state.view === "team" && state.team) loadTeamFile(state.team.sport, 3e5);
+    if (state.view === "player" && state.player) loadTeamFile(state.player.sport, 3e5);
+    render();
+    try { window.scrollTo(0, prev.y || 0); } catch (e) {}
+  }
+  function backLabel() {
+    var prev = state.trail[state.trail.length - 1];
+    if (!prev) return state.view === "player" ? "Team page" : "All teams";
+    if (prev.view === "team") return "Back to " + ((teamStats(prev.team.sport, prev.team.abbr) || {}).short || prev.team.abbr);
+    if (prev.view === "player") return "Back to " + prev.player.name;
+    return "Back to " + ({ slate: "Today", props: "Props", results: "Results", stats: "Stats", calc: "the calculator", audit: "Results" }[prev.view] || "where you were");
+  }
+  function backBar(extra) {
+    return '<p class="back-bar"><button type="button" class="btn back-btn" data-act="nav-back">‹ ' + esc(backLabel()) + "</button>" + (extra || "") + "</p>";
+  }
+
+  // Props feeds use ESPN-style abbreviations (TBL, NJD, WAS); team files use the dashboard ones (TB, NJ, WSH).
+  function canonTeam(sport, abbr) {
+    var a = String(abbr || "").toUpperCase(), list = state.teams && state.teams.sports[sport] && state.teams.sports[sport].teams;
+    if (list && list.some(function (t) { return t.abbr === a; })) return a;
+    var m = mediaTeam(sport, a);
+    if (list && list.some(function (t) { return t.abbr === m; })) return m;
+    var file = state.teamFiles[sport];
+    if (file && file.data && file.data.teams) { if (file.data.teams[a]) return a; if (file.data.teams[m]) return m; }
+    return m || a;
+  }
+  function teamKnown(sport, abbr) {
+    var a = canonTeam(sport, abbr), list = state.teams && state.teams.sports[sport] && state.teams.sports[sport].teams, file = state.teamFiles[sport];
+    return !!((list && list.some(function (t) { return t.abbr === a; })) || (file && file.data && file.data.teams && file.data.teams[a]));
+  }
+  // College game logs name opponents ("Georgia", "Abilene Chrstn"); map the ones that are in the team list.
+  function oppAbbr(sport, label) {
+    var s = String(label || ""), list = state.teams && state.teams.sports[sport] && state.teams.sports[sport].teams;
+    if (!list) return /^[A-Z0-9&-]{1,6}$/.test(s) && !COLLEGE[sport] ? s : null;
+    var hit = list.filter(function (t) { return t.abbr === s; })[0] || list.filter(function (t) { return t.short === s || t.name === s; })[0];
+    return hit ? hit.abbr : null;
+  }
+  function teamFullName(sport, abbr) {
+    var t = teamStats(sport, canonTeam(sport, abbr));
+    return t ? (t.name || t.short || t.abbr) : String(abbr || "");
+  }
+
+  function teamLink(sport, abbr, inner, cls, cue) {
+    if (!sport || !abbr) return inner;
+    var a = canonTeam(sport, abbr);
+    return '<span class="tap-team' + (cls ? " " + cls : "") + '" role="link" tabindex="0" data-act="team" data-k="' + esc(String(sport).toLowerCase()) + '" data-id="' + esc(a) + '" aria-label="Open ' + esc(teamFullName(sport, a)) + ' team page">' + inner + (cue ? '<i class="tap-cue" aria-hidden="true">›</i>' : "") + "</span>";
+  }
+  function playerLink(sport, team, name, inner, cls, cue) {
+    if (!sport || !name) return inner;
+    return '<span class="tap-player' + (cls ? " " + cls : "") + '" role="link" tabindex="0" data-act="player" data-k="' + esc(String(sport).toLowerCase()) + '" data-id="' + esc(canonTeam(sport, team)) + '" data-n="' + esc(name) + '" aria-label="Open ' + esc(name) + ' player page">' + inner + (cue ? '<i class="tap-cue" aria-hidden="true">›</i>' : "") + "</span>";
+  }
+
+  // Driver strings that name a player: "Q: WSH Anthony Davis (Day-To-Day, -1.6pts)", "OUT: POR Damian Lillard (-1.2pts)",
+  // "G: SJ Alex Nedeljkovic (expected, GSAx60=-0.05)", "CIN WR Colbie Young (Questionable)".
+  function driverPlayer(d) {
+    d = String(d || "");
+    var m = /^(OUT|Q|D|GTD|P):\s+(\S+)\s+(.+?)\s+\(([^()]*)\)$/.exec(d);
+    if (m) return { team: m[2], name: m[3], note: m[4], kind: m[1] === "G" ? "player" : "injury" };
+    m = /^G:\s+([A-Z0-9&-]{2,6})\s+(.+?)\s+\((\w+)(?:,\s*GSAx60=([+-]?\d+(?:\.\d+)?))?\)/.exec(d);
+    if (m) return { team: m[1], name: m[2], note: m[3], gsax: m[4] == null ? null : Number(m[4]), kind: "goalie" };
+    m = /^(\S+)\s+([A-Z]{1,4})\s+(.+?)\s+\((Out|Injured Reserve|Questionable|Doubtful|Probable|Day-To-Day|Active)\)$/i.exec(d);
+    if (m) return { team: m[1], name: m[3], note: m[4], kind: "injury" };
+    return null;
+  }
+  function chipPlayer(c) {
+    if (!c || c.kind !== "injury") return null;
+    var m = /^(\S+)\s+(.+?)\s+\(([^()]+)\)$/.exec(String(c.text || ""));
+    return m ? { team: m[1], name: m[2], note: m[3] } : null;
+  }
+  function contextPill(g, d) {
+    var cls = /^OUT/.test(d) ? " out" : /^Q:/.test(d) ? " q" : /^G:/.test(d) ? " goalie" : "", p = driverPlayer(d);
+    var inner = esc(d);
+    if (p && (p.kind === "goalie" || teamOnGame(g, p.team))) inner = playerLink(g.sport, p.team, p.name, inner, "pill-link", true);
+    return '<span class="ctx-pill' + cls + '">' + inner + "</span>";
+  }
+  function teamOnGame(g, team) {
+    var t = mediaTeam(g.sport, team);
+    return mediaTeam(g.sport, g.away.abbr) === t || mediaTeam(g.sport, g.home.abbr) === t;
+  }
+
+  // ----- Collecting what is published about one player -----
+  function nameMatch(a, b) {
+    if (slug(a) === slug(b)) return 2;
+    function parts(n) {
+      n = String(n || "").trim();
+      var m = /^(\p{L})\.\s+(.+)$/u.exec(n);
+      if (m) return { ini: slug(m[1]), last: slug(m[2]), short: true };
+      var w = n.split(/\s+/);
+      return { ini: slug(w[0]).charAt(0), last: slug(w.slice(1).join(" ")), short: false };
+    }
+    var x = parts(a), y = parts(b);
+    return (x.short || y.short) && x.last && x.last === y.last && x.ini === y.ini ? 1 : 0;
+  }
+  function findNamed(list, name, key) {
+    var best = null, score = 0, ties = 0;
+    (list || []).forEach(function (p) {
+      var s = nameMatch(key ? p[key] : p, name);
+      if (s > score) { best = p; score = s; ties = 1; } else if (s && s === score) ties++;
+    });
+    return ties === 1 ? best : null;
+  }
+  function teamPageOf(sport, abbr) {
+    var file = state.teamFiles[sport], a = canonTeam(sport, abbr);
+    return file && file.data && file.data.teams ? file.data.teams[a] || null : null;
+  }
+  function propsEntries(sport, team, name) {
+    var out = [], P = state.props && state.props.games;
+    if (!P) return out;
+    Object.keys(P).forEach(function (gk) {
+      if (gk.split(":")[0] !== sport) return;
+      var all = P[gk] || {};
+      Object.keys(all).forEach(function (n) {
+        var p = all[n];
+        if (team && canonTeam(sport, p.team) !== canonTeam(sport, team)) return;
+        if (nameMatch(n, name)) out.push({ key: gk, name: n, p: p, score: nameMatch(n, name) });
+      });
+    });
+    return out.sort(function (a, b) { return b.score - a.score; });
+  }
+  function gameByKey(k) {
+    return allKnownGames().filter(function (g) { return gameKey(g) === k; })[0] || null;
+  }
+  function playerReports(sport, team, name) {
+    var out = [];
+    allKnownGames().forEach(function (g) {
+      if (g.sport !== sport) return;
+      if (team && !teamOnGame(g, team)) return;
+      availabilityReport(g).forEach(function (r) {
+        if (team && canonTeam(sport, r.team) !== canonTeam(sport, team)) return;
+        if (nameMatch(r.player, name)) out.push({ g: g, r: r });
+      });
+      (g.drivers || []).forEach(function (d) {
+        var p = typeof d === "string" ? driverPlayer(d) : null;
+        if (p && (!team || canonTeam(sport, p.team) === canonTeam(sport, team)) && nameMatch(p.name, name)) out.push({ g: g, d: p, text: d });
+      });
+      var adj = g.availability_adjustment;
+      ((adj && adj.players) || []).forEach(function (x) {
+        if ((!team || canonTeam(sport, x.team) === canonTeam(sport, team)) && nameMatch(x.player, name)) out.push({ g: g, adj: x });
+      });
+    });
+    return out;
+  }
+  function teamGamesFor(sport, team) {
+    var a = canonTeam(sport, team);
+    return allKnownGames().filter(function (g) { return g.sport === sport && (canonTeam(sport, g.away.abbr) === a || canonTeam(sport, g.home.abbr) === a); })
+      .sort(function (x, y) { return (Date.parse(x.start_utc) || 0) - (Date.parse(y.start_utc) || 0); });
+  }
+
+  // ----- Small pieces -----
+  function formPills(list, n) {
+    var v = list.slice(-n);
+    if (!v.length) return '<span class="muted small">No games yet</span>';
+    return '<span class="form-pills">' + v.map(function (g) {
+      var m = g[3] - g[4], r = m > 0 ? "w" : m < 0 ? "l" : "t";
+      return '<i class="fp ' + r + '" title="' + esc(shortDay(g[0]) + " " + (g[2] ? "vs " : "at ") + g[1] + " " + g[3] + "-" + g[4]) + '">' + r.toUpperCase() + "</i>";
+    }).join("") + "</span>";
+  }
+  function streakPill(s) {
+    if (!/^[WLT]\d+$/.test(String(s || ""))) return s ? '<span class="streak-pill">' + esc(s) + "</span>" : "";
+    var k = s.charAt(0);
+    return '<span class="streak-pill ' + (k === "W" ? "w" : k === "L" ? "l" : "") + '">' + esc(s) + " streak</span>";
+  }
+  function kpiCard(label, value, cls, sub) {
+    return '<div class="kpi-card"><span>' + esc(label) + '</span><b class="' + (cls || "") + '">' + value + "</b>" + (sub ? "<small>" + sub + "</small>" : "") + "</div>";
+  }
+  function daysBetween(a, b) { var d = Math.round((Date.parse(b) - Date.parse(a)) / 864e5); return isFinite(d) ? d : null; }
+
+  // Margin bars for the last games, green for wins and red for losses, with the opponent under each bar and the average drawn across.
+  function marginTrendChart(sport, list) {
+    var v = list.slice(-12), n = v.length;
+    if (n < 2) return "";
+    var W = 360, H0 = 150, top = 16, bot = 26, ms = v.map(function (g) { return g[3] - g[4]; }), avg = mean(ms);
+    var hi = Math.max.apply(null, ms.concat([0])), lo = Math.min.apply(null, ms.concat([0])), span = Math.max(hi - lo, 1);
+    var y = function (m) { return top + (hi - m) / span * (H0 - top - bot); }, zero = y(0), w = W / n;
+    var body = v.map(function (g, i) {
+      var m = ms[i], a = y(Math.max(m, 0)), b = y(Math.min(m, 0));
+      return '<rect x="' + (i * w + w * 0.18).toFixed(1) + '" y="' + a.toFixed(1) + '" width="' + (w * 0.64).toFixed(1) + '" height="' + Math.max(1.5, b - a).toFixed(1) + '" rx="2" class="' + (m > 0 ? "win" : m < 0 ? "loss" : "tie") + '"/>' +
+        '<text class="mv" x="' + (i * w + w / 2).toFixed(1) + '" y="' + (m >= 0 ? a - 4 : b + 11).toFixed(1) + '">' + (m > 0 ? "+" : m < 0 ? "−" : "") + Math.abs(m) + "</text>" +
+        '<text class="op" x="' + (i * w + w / 2).toFixed(1) + '" y="' + (H0 - 8) + '">' + esc((g[2] ? "" : "@") + g[1]).slice(0, 7) + "</text>";
+    }).join("");
+    return '<svg class="trend-chart margin-trend" viewBox="0 0 ' + W + " " + H0 + '" role="img" aria-label="Scoring margin in the last ' + n + " games, oldest on the left: " + ms.join(", ") + '">' + body +
+      '<line class="zero" x1="0" x2="' + W + '" y1="' + zero.toFixed(1) + '" y2="' + zero.toFixed(1) + '"/>' +
+      '<line class="avg" x1="0" x2="' + W + '" y1="' + y(avg).toFixed(1) + '" y2="' + y(avg).toFixed(1) + '"/></svg>' +
+      '<p class="chart-key"><span><i class="k-win"></i>Win</span><span><i class="k-loss"></i>Loss</span><span><i class="k-avg"></i>Average margin ' + (avg > 0 ? "+" : avg < 0 ? "−" : "") + fixed(Math.abs(avg), 1) + '</span></p>' +
+      '<p class="muted small">Last ' + n + " games, oldest on the left. @ means on the road.</p>";
+  }
+  // Points scored and points allowed in each of the last games.
+  function scoringTrendChart(sport, list) {
+    var v = list.slice(-12), n = v.length;
+    if (n < 2) return "";
+    var W = 360, H = 160, top = 14, bot = 26, left = 24, pf = v.map(function (g) { return g[3]; }), pa = v.map(function (g) { return g[4]; });
+    var hi = Math.max.apply(null, pf.concat(pa)) || 1, lo = Math.min(0, Math.min.apply(null, pf.concat(pa)));
+    var x = function (i) { return left + (n === 1 ? 0 : i * (W - left - 8) / (n - 1)); }, y = function (s) { return top + (hi - s) / Math.max(hi - lo, 1) * (H - top - bot); };
+    function line(arr, cls) { return '<polyline class="' + cls + '" points="' + arr.map(function (s, i) { return x(i).toFixed(1) + "," + y(s).toFixed(1); }).join(" ") + '"/>' + arr.map(function (s, i) { return '<circle class="' + cls + '" cx="' + x(i).toFixed(1) + '" cy="' + y(s).toFixed(1) + '" r="3"/>'; }).join(""); }
+    var ticks = [hi, Math.round((hi + lo) / 2), lo].map(function (t) { return '<text class="ax" x="' + (left - 4) + '" y="' + (y(t) + 3).toFixed(1) + '">' + t + '</text><line class="grid" x1="' + left + '" x2="' + W + '" y1="' + y(t).toFixed(1) + '" y2="' + y(t).toFixed(1) + '"/>'; }).join("");
+    var labels = v.map(function (g, i) { return n > 8 && i % 2 ? "" : '<text class="op" x="' + x(i).toFixed(1) + '" y="' + (H - 8) + '">' + esc((g[2] ? "" : "@") + g[1]).slice(0, 6) + "</text>"; }).join("");
+    var unit = unitOf(sport), dg = points(sport) ? 1 : 2;
+    return '<svg class="trend-chart score-trend" viewBox="0 0 ' + W + " " + H + '" role="img" aria-label="' + esc(unit) + " scored and allowed in the last " + n + ' games">' + ticks + line(pf, "pf") + line(pa, "pa") + labels + "</svg>" +
+      '<p class="chart-key"><span><i class="k-pf"></i>Scored (avg ' + fixed(mean(pf), dg) + ')</span><span><i class="k-pa"></i>Allowed (avg ' + fixed(mean(pa), dg) + ')</span></p>' +
+      '<p class="muted small">Combined ' + esc(unit) + " per game over these " + n + ": " + fixed(mean(pf.map(function (s, i) { return s + pa[i]; })), dg) + ".</p>";
+  }
+
+  function nextGameCard(sport, abbr, title) {
+    var list = teamGamesFor(sport, abbr).filter(function (g) { return !isFinal(g); });
+    var g = list.filter(function (x) { return !x.past; })[0] || list[0];
+    if (!g) return "";
+    var a = canonTeam(sport, abbr), home = canonTeam(sport, g.home.abbr) === a, opp = home ? g.away : g.home, p = g.proj || {}, n = numbers(g), live = started(g) && !isFinal(g);
+    var mine = home ? p.home_score : p.away_score, theirs = home ? p.away_score : p.home_score;
+    return "<h2>" + esc(title || (live ? "Playing now" : "Next game")) + '</h2><section class="card next-game" data-game="' + esc(gameKey(g)) + '"><div class="ng-top">' + sportTag(sport, g) + "<span>" + esc(live ? "Live" : when0(g)) + "</span></div>" +
+      '<div class="ng-teams">' + teamLink(sport, g.away.abbr, matchLogo(g, g.away, "row-logo") + "<b>" + esc(nick(sport, g.away)) + "</b>", "ng-team") + '<span class="ng-at">' + (g.neutral ? "vs" : "@") + "</span>" + teamLink(sport, g.home.abbr, matchLogo(g, g.home, "row-logo") + "<b>" + esc(nick(sport, g.home)) + "</b>", "ng-team") + "</div>" +
+      '<p class="muted small">' + (home ? (g.neutral ? "Neutral site" : "Home") : g.neutral ? "Neutral site" : "On the road") + " against " + esc(nick(sport, opp)) + (num(mine) && num(theirs) ? " · projected " + esc(nick(sport, home ? g.home : g.away)) + " " + fixed(mine, 1) + ", " + esc(nick(sport, opp)) + " " + fixed(theirs, 1) : "") +
+      (num(n.line) ? " · line " + esc(favLine(g, n.line)) : "") + (num(n.tline) ? " · total " + lineFmt(n.tline) : "") + "</p>" +
+      '<button type="button" class="btn primary" data-act="note" data-id="' + esc(gameKey(g)) + '">Open game deep dive →</button></section>';
+  }
+
+  // Players tied to a team: the published player stats plus anyone on today's availability report or model notes.
+  function teamRoster(sport, abbr) {
+    var page = teamPageOf(sport, abbr), rows = [], seen = {};
+    ((page && page.players) || []).forEach(function (p) {
+      seen[slug(p.name)] = rows.length;
+      rows.push({ name: p.name, pos: p.pos || "", p: p, status: null });
+    });
+    function addStatus(name, label, group, detail) {
+      var hit = findNamed(rows, name, "name");
+      if (hit) { if (!hit.status) { hit.status = label; hit.group = group; hit.detail = detail; } return; }
+      if (seen["x:" + slug(name)] != null) return;
+      seen["x:" + slug(name)] = 1;
+      rows.push({ name: name, pos: "", p: null, status: label, group: group, detail: detail, extra: true });
+    }
+    teamGamesFor(sport, abbr).forEach(function (g) {
+      availabilityReport(g).forEach(function (r) { if (canonTeam(sport, r.team) === canonTeam(sport, abbr) && r.group !== "available") addStatus(r.player, r.label + (/opted out/i.test(r.detail || "") ? " · Bowl opt-out" : ""), r.group, r.detail); });
+      (g.drivers || []).forEach(function (d) { var p = typeof d === "string" ? driverPlayer(d) : null; if (p && canonTeam(sport, p.team) === canonTeam(sport, abbr)) addStatus(p.name, p.kind === "goalie" ? "Goalie · " + p.note : p.note.split(",")[0], p.kind === "goalie" ? "goalie" : /^out|injured/i.test(p.note) || p.kind === "injury" && /^OUT/.test(d) ? "out" : "uncertain", ""); });
+      var all = state.props && state.props.games && state.props.games[gameKey(g)];
+      if (all) Object.keys(all).forEach(function (n) {
+        if (canonTeam(sport, all[n].team) !== canonTeam(sport, abbr)) return;
+        var hit = findNamed(rows, n, "name");
+        if (hit) { hit.props = true; if (hit.p && hit.name !== n) hit.full = n; }
+        else if (seen["x:" + slug(n)] == null) { seen["x:" + slug(n)] = 1; rows.push({ name: n, pos: "", p: null, props: true, extra: true }); }
+      });
+    });
+    return rows;
+  }
+  function rosterBlock(sport, abbr) {
+    var rows = teamRoster(sport, abbr), file = state.teamFiles[sport];
+    if (!rows.length) {
+      if (!file) return "<h2>Players</h2><div class=\"empty\">Loading players…</div>";
+      return "<h2>Players</h2><section class=\"card\"><p class=\"muted small\">No player stats or availability notes are published for this team yet.</p></section>";
+    }
+    var flagged = rows.filter(function (r) { return r.status; });
+    var html = "";
+    if (flagged.length) html += '<h3>Injury and availability watch</h3><ul class="roster-list watch">' + flagged.map(function (r) { return rosterRow(sport, abbr, r); }).join("") + "</ul>";
+    var rest = rows.filter(function (r) { return !r.status; });
+    if (rest.length) html += (flagged.length ? "<h3>Everyone else listed</h3>" : "") + '<ul class="roster-list">' + rest.map(function (r) { return rosterRow(sport, abbr, r); }).join("") + "</ul>";
+    return "<h2>Players</h2><section class=\"card\">" + html + '<p class="muted small">Tap a player for their page.' + (file && file.data && file.data.players_through ? " Player stats through " + (/^Week/.test(file.data.players_through) ? file.data.players_through.toLowerCase() : esc(shortDay(file.data.players_through))) + "." : "") + "</p></section>";
+  }
+  function rosterRow(sport, abbr, r) {
+    var main = "", s = r.p && r.p.stats, keys = (TEAM_STATS[sport] || []).filter(function (k) { return s && s[k[0]] && k[0] !== "min" && k[0] !== "toi" && k[0] !== "tgt"; });
+    if (keys.length) { var k = keys[0]; main = fixed(s[k[0]][0], 1) + " " + TEAM_WORDS[k[0]]; }
+    var bits = [r.pos, r.p ? r.p.gp + " games" : "", main, r.props ? "prop posted today" : ""].filter(Boolean).join(" · ");
+    return '<li>' + playerLink(sport, abbr, r.full || r.name, playerPicture(sport, abbr, r.full || r.name) + '<span class="rl-text"><b>' + esc(r.full || r.name) + "</b><small>" + esc(bits) + "</small></span>", "roster-link", true) +
+      (r.status ? '<span class="availability-tag ' + (r.group === "out" ? "out" : r.group === "uncertain" ? "uncertain" : "") + '">' + esc(r.status) + "</span>" : "") + "</li>";
+  }
+
+  function renderUfcFighter(abbr) {
+    var file = state.teamFiles.ufc, page = file && file.data && file.data.teams && file.data.teams[abbr];
+    var summary = (((state.teams || {}).sports || {}).ufc || { teams: [] }).teams.filter(function (x) { return x.abbr === abbr; })[0];
+    var matchGame = games().concat((state.data || {}).recent || []).filter(function (g) { return isUfc(g.sport) && (g.away.abbr === abbr || g.home.abbr === abbr); })[0];
+    var fromCard = matchGame ? (matchGame.away.abbr === abbr ? matchGame.away : matchGame.home) : null;
+    var f = Object.assign({}, summary || {}, fromCard || {}, page || {});
+    var name = f.name || abbr, st = f.stats || {};
+    var bioBits = [
+      f.weight_class || (matchGame && matchGame.ufc && matchGame.ufc.weight_class),
+      f.stance,
+      f.height ? "Ht " + f.height : "",
+      f.reach ? "Reach " + f.reach : "",
+      num(f.age) ? "Age " + f.age : "",
+      f.country
+    ].filter(Boolean);
+    var html = '<div class="back-row"><button type="button" class="back" data-act="back">← Back</button>' + sportTag("ufc") + "</div>" +
+      '<section class="card hero-card"><div class="hero-head">' + fighterAvatar(f, true) + '<div><div class="hero-tags">' + sportTag("ufc") + (f.record ? '<span class="gtag">' + esc(f.record) + "</span>" : "") + "</div><h1>" + esc(name) + "</h1>" +
+      (f.nickname ? '<p class="muted">“' + esc(f.nickname) + "”</p>" : "") +
+      (bioBits.length ? '<div class="ufc-bio-chips">' + bioBits.map(function (b) { return '<span class="ufc-bio-chip">' + esc(b) + "</span>"; }).join("") + "</div>" : "") +
+      "</div></div>";
+    var metricItems = [
+      ["Sig. strikes / min", num(st.strikeLPM) ? fixed(st.strikeLPM, 2) : null],
+      ["Strike accuracy", num(st.strikeAccuracy) ? fixed(st.strikeAccuracy, 1) + "%" : null],
+      ["Takedown accuracy", num(st.takedownAccuracy) ? fixed(st.takedownAccuracy, 1) + "%" : null],
+      ["Takedowns / 15m", num(st.takedownAvg) ? fixed(st.takedownAvg, 2) : null],
+      ["Submissions / 15m", num(st.submissionAvg) ? fixed(st.submissionAvg, 2) : null],
+      ["KO / TKO win %", (num(st.koPercentage) || num(st.tkoPercentage)) ? fixed((st.koPercentage || 0) + (st.tkoPercentage || 0), 0) + "%" : null]
+    ].filter(function (x) { return x[1] != null; });
+    if (metricItems.length) {
+      html += '<div class="ufc-stat-grid">' + metricItems.map(function (x) { return '<div class="ufc-stat-box"><span>' + esc(x[0]) + "</span><b>" + esc(x[1]) + "</b></div>"; }).join("") + "</div>";
+    }
+    html += "</section>";
+    var nextBout = games().filter(function (g) { return isUfc(g.sport) && !isFinal(g) && (g.away.abbr === abbr || g.home.abbr === abbr); })[0];
+    if (nextBout) {
+      var opp = nextBout.away.abbr === abbr ? nextBout.home : nextBout.away;
+      var n = numbers(nextBout), myWin = num(n.win) ? (nextBout.home.abbr === abbr ? n.win : 1 - n.win) : null;
+      html += '<h2>Upcoming bout</h2><section class="card"><p><b>' + esc(name) + " vs " + esc(opp.name || opp.abbr) + "</b> · " + esc((nextBout.ufc || {}).event_name || "UFC") + "</p>" +
+        '<p class="muted small">' + esc(when0(nextBout)) + (myWin != null ? " · Russdex win chance: " + pct(myWin, 0) : "") + "</p>" +
+        '<p><button type="button" class="btn" data-act="note" data-id="' + esc(gameKey(nextBout)) + '">Open bout Deep Dive</button></p></section>';
+    }
+    var log = (page && Array.isArray(page.games) ? page.games : []).slice().reverse();
+    if (log.length) {
+      html += '<h2>Recent UFC bouts</h2><section class="card"><div class="table-scroll"><table class="data log"><thead><tr><th>Date</th><th>Opponent</th><th>Result</th><th>Round</th></tr></thead><tbody>' +
+        log.map(function (r) {
+          var won = r[3] > r[4], draw = r[3] === r[4];
+          return "<tr><td>" + esc(shortDay(r[0])) + '</td><td class="opp-cell" data-act="team" data-k="ufc" data-id="' + esc(r[1]) + '" role="link" tabindex="0">vs ' + esc(r[1]) + '</td><td><b class="' + (won ? "up" : draw ? "" : "down") + '">' + (won ? "W" : draw ? "D" : "L") + "</b></td><td>" + (r[6] ? "R" + r[6] + (r[7] ? " " + esc(r[7]) : "") : esc(r[5] || "Final")) + "</td></tr>";
+        }).join("") + "</tbody></table></div></section>";
+    }
+    return html;
+  }
+  function renderSoccerClub(abbr) {
+    var file = state.teamFiles.soccer, page = file && file.data && file.data.teams && file.data.teams[abbr];
+    var summary = (((state.teams || {}).sports || {}).soccer || { teams: [] }).teams.filter(function (x) { return x.abbr === abbr; })[0];
+    var matchGame = games().concat((state.data || {}).recent || []).filter(function (g) { return isSoccer(g.sport) && (g.away.abbr === abbr || g.home.abbr === abbr); })[0];
+    var fromCard = matchGame ? (matchGame.away.abbr === abbr ? matchGame.away : matchGame.home) : null;
+    var c = Object.assign({}, summary || {}, fromCard || {}, page || {});
+    var name = c.name || abbr;
+    var lgCode = c.league_code || (matchGame && matchGame.soccer && matchGame.soccer.league_code) || "Soccer";
+    var lgName = c.league_name || (matchGame && matchGame.soccer && matchGame.soccer.league_name) || "";
+    var pts = num(c.points) ? c.points : num(c.pts) ? c.pts : null;
+    var html = '<div class="back-row"><button type="button" class="back" data-act="back">← Back</button>' + sportTag("soccer") + "</div>" +
+      '<section class="card hero-card"><div class="hero-head">' + clubCrest(c, true) + '<div><div class="hero-tags">' + sportTag("soccer") + '<span class="sc-lg-pill">' + soccerLeagueLogo(lgCode) + esc(lgCode) + "</span>" + (c.rank ? '<span class="gtag">#' + esc(c.rank) + " in table</span>" : "") + (c.record ? '<span class="gtag">' + esc(c.record) + "</span>" : "") + "</div><h1>" + esc(name) + "</h1>" +
+      (lgName ? '<p class="muted">' + esc(lgName) + "</p>" : "") + "</div></div>";
+    var stats = [
+      ["Points", pts != null ? String(pts) : null],
+      ["Points / game", num(c.ppg) ? fixed(c.ppg, 2) : null],
+      ["Goals for", num(c.gf) ? String(c.gf) : null],
+      ["Goals against", num(c.ga) ? String(c.ga) : null],
+      ["Goal diff", num(c.gd) ? (c.gd > 0 ? "+" : "") + c.gd : null],
+      ["Matches played", num(c.gp) && c.gp > 0 ? String(c.gp) : null]
+    ].filter(function (x) { return x[1] != null; });
+    if (stats.length) {
+      html += '<div class="ufc-stat-grid">' + stats.map(function (x) { return '<div class="ufc-stat-box"><span>' + esc(x[0]) + "</span><b>" + esc(x[1]) + "</b></div>"; }).join("") + "</div>";
+    }
+    html += "</section>";
+    var nextMatch = games().filter(function (g) { return isSoccer(g.sport) && !isFinal(g) && (g.away.abbr === abbr || g.home.abbr === abbr); })[0];
+    if (nextMatch) {
+      var isHome = nextMatch.home.abbr === abbr, opp = isHome ? nextMatch.away : nextMatch.home, p = nextMatch.proj || {};
+      var myWin = isHome ? p.home_win_prob : p.away_win_prob;
+      html += '<h2>Next fixture</h2><section class="card"><p><b>' + esc(nextMatch.away.short_name || nextMatch.away.name) + " @ " + esc(nextMatch.home.short_name || nextMatch.home.name) + "</b> · " + sportLogo("soccer", nextMatch) + esc((nextMatch.soccer || {}).league_code || "Soccer") + "</p>" +
+        '<p class="muted small">' + esc(when0(nextMatch)) + (num(myWin) ? " · Russdex win chance: " + pct(myWin, 0) + (num(p.draw_prob) ? " (Draw " + pct(p.draw_prob, 0) + ")" : "") : "") + "</p>" +
+        '<p><button type="button" class="btn" data-act="note" data-id="' + esc(gameKey(nextMatch)) + '">Open fixture Deep Dive</button></p></section>';
+    }
+    var log = (page && Array.isArray(page.games) ? page.games : []).slice().reverse();
+    if (log.length) {
+      html += '<h2>Recent matches</h2><section class="card"><div class="table-scroll"><table class="data log"><thead><tr><th>Date</th><th>Opponent</th><th>Score</th><th>Result</th><th>League</th></tr></thead><tbody>' +
+        log.map(function (r) {
+          var won = r[3] > r[4], draw = r[3] === r[4];
+          return "<tr><td>" + esc(shortDay(r[0])) + '</td><td class="opp-cell" data-act="team" data-k="soccer" data-id="' + esc(r[1]) + '" role="link" tabindex="0">' + (r[2] ? "vs " : "@ ") + esc(r[1]) + "</td><td>" + r[3] + "–" + r[4] + '</td><td><b class="' + (won ? "up" : draw ? "" : "down") + '">' + (won ? "W" : draw ? "D" : "L") + "</b></td><td>" + esc(r[5] || lgCode) + "</td></tr>";
+        }).join("") + "</tbody></table></div></section>";
+    }
+    return html;
+  }
+  function renderTeamPlus() {
+    if (state.team && isUfc(state.team.sport)) return renderUfcFighter(state.team.abbr);
+    if (state.team && isSoccer(state.team.sport)) return renderSoccerClub(state.team.abbr);
+    var t = state.team, sport = t.sport, abbr = canonTeam(sport, t.abbr), me = teamStats(sport, abbr), T = state.teams && state.teams.sports && state.teams.sports[sport];
+    var file = state.teamFiles[sport], page = teamPageOf(sport, abbr), dg = points(sport) ? 1 : 2, unit = unitOf(sport);
+    var html = backBar('<button type="button" class="text-link" data-act="view" data-v="stats">All ' + sportLabel(sport) + " teams</button>");
+    html += '<header class="team-head hero-head">' + teamBadge(sport, abbr) + '<div><div class="hero-tags">' + sportTag(sport) + (me && me.streak ? streakPill(me.streak) : "") + (me && num(me.rating) ? '<span class="rating-pill">Rating ' + (me.rating > 0 ? "+" : me.rating < 0 ? "−" : "") + fixed(Math.abs(me.rating), 1) + (num(me.place) && T ? " · #" + me.place + " of " + T.teams.length : "") + "</span>" : "") + "</div><h1>" + esc(me && me.name || abbr) + "</h1>";
+    if (me) html += "<p>" + [esc(me.record), /^[WL]\d+$/.test(me.streak || "") ? (me.streak.charAt(0) === "W" ? "won " : "lost ") + (me.streak === "W1" || me.streak === "L1" ? "their last game" : me.streak.slice(1) + " straight") : ""].filter(Boolean).join(", ") + ".</p>" + (me.group ? '<p class="hero-sub">' + esc(me.group) + "</p>" : "");
+    if (me && T) {
+      var rank = function (f) { return place(1 + T.teams.filter(function (x) { return f(x) > f(me); }).length); };
+      html += "<p>Scoring " + fixed(me.scored, dg) + " a game (" + rank(function (x) { return x.scored; }) + "), allowing " + fixed(me.allowed, dg) + " (" + rank(function (x) { return -x.allowed; }) + ").</p>";
+    }
+    if (me && num(me.rating) && T) html += "<p>We rate them " + fixed(Math.abs(me.rating), 1) + " points " + (me.rating < 0 ? "below" : "above") + " an average team, " + place(me.place) + " of " + T.teams.length + ".</p>";
+    html += "</div></header>";
+    html += nextGameCard(sport, abbr);
+    if (!page) return html + '<div class="empty">' + (file && !file.data ? "Team trends couldn't load. Tap Refresh to try again." : file ? "No trends for this team yet." : "Loading trends…") + "</div>" + rosterBlock(sport, abbr);
+    var list = page.games || [], N = weekly(sport) ? 5 : 10;
+    if (list.length) {
+      var all = teamSplit(list), lastN = teamSplit(list.slice(-N)), h = teamSplit(list.filter(function (g) { return g[2] === 1; })), rd = teamSplit(list.filter(function (g) { return !g[2]; }));
+      var net = all.pf - all.pa, lastDate = list[list.length - 1][0], next = teamGamesFor(sport, abbr).filter(function (g) { return !isFinal(g); })[0];
+      var rest = daysBetween(lastDate, next ? etDay(next.start_utc) : etDay(Date.now()));
+      html += '<div class="kpi-grid">' +
+        kpiCard("Scored / game", fixed(all.pf, dg), "", esc(unit)) +
+        kpiCard("Allowed / game", fixed(all.pa, dg), "", esc(unit)) +
+        kpiCard("Net margin", (net > 0 ? "+" : net < 0 ? "−" : "") + fixed(Math.abs(net), dg), net > 0 ? "up" : net < 0 ? "down" : "", "per game") +
+        kpiCard("Home", esc(me && me.home || wlp([h.w, h.l, h.t])), "", h.n ? (h.pf - h.pa > 0 ? "+" : h.pf - h.pa < 0 ? "−" : "") + fixed(Math.abs(h.pf - h.pa), dg) + " margin" : "") +
+        kpiCard("Road", esc(me && me.road || wlp([rd.w, rd.l, rd.t])), "", rd.n ? (rd.pf - rd.pa > 0 ? "+" : rd.pf - rd.pa < 0 ? "−" : "") + fixed(Math.abs(rd.pf - rd.pa), dg) + " margin" : "") +
+        kpiCard("Last " + Math.min(N, list.length), wlp([lastN.w, lastN.l, lastN.t]), "", fixed(lastN.pf, dg) + " scored · " + fixed(lastN.pa, dg) + " allowed") +
+        '</div>';
+      html += '<section class="card form-card"><div class="form-line"><span>Last 10</span>' + formPills(list, 10) + '</div><div class="form-line"><span>Last 5</span>' + formPills(list, 5) + "</div>" +
+        (rest != null && rest >= 0 ? '<div class="form-line"><span>' + (next ? "Rest before next game" : "Days since last game") + "</span><b>" + rest + (rest === 1 ? " day" : " days") + "</b></div>" : "") + "</section>";
+      var tr = teamTrends(sport, list);
+      html += "<h2>What stands out</h2><section class=\"card\">" + (tr.length ? '<ul class="lines trends">' + tr.map(function (x) { return "<li><span><b>" + x[0] + "</b><small>" + x[1] + "</small></span></li>"; }).join("") + "</ul>" : "<p>Nothing unusual in their last " + N + " games.</p>") + '<p class="muted small">Trends say what happened. The line usually accounts for them already.</p></section>';
+      html += '<h2>Trends</h2><section class="card"><h3>Scoring margin</h3>' + marginTrendChart(sport, list) + "<h3>" + titleCase(unit) + " scored vs. allowed</h3>" + scoringTrendChart(sport, list) + "</section>";
+      html += marginChart(sport, list).replace(/^/, '<section class="card"><h3>Margin vs. the spread</h3>') + "</section>";
+
+      var lined = list.filter(function (g) { return num(g[6]); }).length;
+      var fav = list.filter(function (g) { return points(sport) ? num(g[5]) && g[5] < 0 : num(g[7]) && g[7] < 0; }), dog = list.filter(function (g) { return points(sport) ? num(g[5]) && g[5] > 0 : num(g[7]) && g[7] > 0; }), money = !points(sport);
+      var splits = [["Season", list], ["Last " + N, list.slice(-N)], ["Home", list.filter(function (g) { return g[2] === 1; })], ["Road", list.filter(function (g) { return !g[2]; })], ["Favorite", fav], ["Underdog", dog]].filter(function (x) { return x[1].length; });
+      html += '<h2>Records</h2><section class="card"><table class="data splits"><thead><tr><th></th><th>W-L</th><th>' + (money ? "Bet return" : "Spread") + "</th><th>Over-under</th><th>+/−</th></tr></thead><tbody>" + splits.map(function (x) {
+        var o = teamSplit(x[1]), d = o.pf - o.pa, roi = o.stake ? o.won / o.stake : null;
+        return "<tr><td>" + x[0] + "</td><td>" + wlp([o.w, o.l, o.t]) + "</td><td" + (money && roi != null ? ' class="' + (roi > 0 ? "up" : "down") + '"' : "") + ">" + (money ? roi == null ? "–" : signedPct(roi, 0) : wlp(o.ats)) + "</td><td>" + wlp(o.ou) + "</td><td>" + (d > 0 ? "+" : d < 0 ? "−" : "") + fixed(Math.abs(d), dg) + "</td></tr>";
+      }).join("") + '</tbody></table><p class="muted small">' + (money ? "Bet return is what the same bet on them to win every game would have made. " : "Spread is their record against the closing spread. ") + "Over-under is how often the over hit against the under." + (sport === "nhl" ? " Overtime losses count as losses." : "") + (me && num(me.played) && list.length > me.played ? " These include the postseason, so they won't match the standings record." : "") + "</p>" + (lined < list.length - 2 ? '<p class="warn-text small">We have odds for ' + lined + " of their " + list.length + " games so far. " + (COLLEGE[sport] ? "We began saving college lines on December 26, 2026." : "More load with each update.") + "</p>" : "") + "</section>";
+    }
+    if (page.players && page.players.length) html += teamPlayersLinked(sport, abbr, page.players, file.data.players_through);
+    html += rosterBlock(sport, abbr);
+    if (list.length) {
+      var openAll = !!state.open["tg:" + sport + abbr], log = list.slice().reverse().slice(0, openAll ? 200 : 10), money2 = !points(sport);
+      html += '<h2>Game log</h2><section class="card"><div class="table-scroll"><table class="data log"><thead><tr><th>Date</th><th>Opponent</th><th>Score</th><th>' + (money2 ? "Odds" : "Spread") + "</th><th>Total</th></tr></thead><tbody>" + log.map(function (g) {
+        var m = g[3] - g[4], d = m + g[5], x = g[3] + g[4] - g[6], oa = oppAbbr(sport, g[1]);
+
+        return "<tr><td>" + esc(shortDay(g[0])) + "</td><td" + (oa ? ' data-act="team" data-k="' + esc(sport) + '" data-id="' + esc(oa) + '" role="link" tabindex="0" class="opp-cell"' : "") + ">" + (g[2] === 2 ? "vs. " : g[2] ? "" : "at ") + esc(g[1]) + '</td><td><b class="' + (m > 0 ? "up" : m < 0 ? "down" : "") + '">' + (m > 0 ? "W" : m < 0 ? "L" : "T") + "</b> " + g[3] + "-" + g[4] + "</td><td>" + (money2 ? num(g[7]) ? american(g[7]) : "–" : num(g[5]) ? spreadFmt(g[5]) + " " + (d > 0 ? '<b class="up" role="img" aria-label="Covered">✓</b>' : d < 0 ? '<b class="down" role="img" aria-label="Did not cover">✗</b>' : "push") : "–") + "</td><td>" + (num(g[6]) ? lineFmt(g[6]) + " " + (x > 0 ? "over" : x < 0 ? "under" : "push") : "–") + "</td></tr>";
+      }).join("") + '</tbody></table></div><p class="muted small">“at” means on the road and “vs.” a neutral site. Tap an opponent to open their team page.</p></section>' + (list.length > 10 ? '<button class="btn" type="button" data-act="open" data-id="tg:' + sport + esc(abbr) + '">' + (openAll ? "Show fewer" : "Show all " + list.length + " games") + "</button>" : "");
+    }
+    return html;
+  }
+
+  // Existing player-trends block, with each player's name turned into a link to their page.
+  function teamPlayersLinked(sport, abbr, list, through) {
+    var html = teamPlayers(sport, abbr, list, through);
+    list.forEach(function (p) {
+      var safe = esc(p.name);
+      html = html.split("<b>" + safe + "</b>").join("<b>" + playerLink(sport, abbr, p.name, safe, "inline-player", false) + "</b>");
+    });
+    return html;
+  }
+
+  // ----- Player page -----
+  function playerStatList(sport, tp, props) {
+    var out = [], seen = {};
+    (TEAM_STATS[sport] || []).forEach(function (k) { if (tp && tp.stats[k[0]]) { out.push(k); seen[k[0]] = 1; } });
+    if (tp) Object.keys(tp.stats).forEach(function (k) { if (!seen[k]) { out.push([k, titleCase(TEAM_WORDS[k] || k)]); seen[k] = 1; } });
+    if (props) Object.keys(props.stats || {}).forEach(function (k) { if (!seen[k]) { out.push([k, titleCase(statName(k) || TEAM_WORDS[k] || k)]); seen[k] = 1; } });
+    return out;
+  }
+  function playerBars(v, avg, line) {
+    var n = v.length, W = 340, H = 150, top = 18, bot = 20, ref = num(line) ? line : avg;
+    var hi = Math.max.apply(null, v.concat([avg || 0], num(line) ? [line] : [])) || 1, w = W / n;
+    var y = function (x) { return top + (1 - Math.max(0, x) / hi) * (H - top - bot); };
+    var bars = v.map(function (x, i) {
+      var cls = num(ref) ? (x > ref ? "over" : x < ref ? "under" : "push") : "plain";
+      return '<rect x="' + (i * w + w * 0.18).toFixed(1) + '" y="' + y(x).toFixed(1) + '" width="' + (w * 0.64).toFixed(1) + '" height="' + Math.max(1.5, H - bot - y(x)).toFixed(1) + '" rx="2" class="' + cls + '"/>' +
+        '<text x="' + (i * w + w / 2).toFixed(1) + '" y="' + (y(x) - 4).toFixed(1) + '">' + (Math.round(x * 10) / 10) + "</text>" +
+        '<text class="op" x="' + (i * w + w / 2).toFixed(1) + '" y="' + (H - 5) + '">' + (i === n - 1 ? "latest" : "−" + (n - 1 - i)) + "</text>";
+    }).join("");
+    return '<svg class="trend-chart player-bars" viewBox="0 0 ' + W + " " + H + '" role="img" aria-label="Last ' + n + " games, oldest on the left: " + v.join(", ") + '">' + bars +
+      (num(avg) ? '<line class="avg" x1="0" x2="' + W + '" y1="' + y(avg).toFixed(1) + '" y2="' + y(avg).toFixed(1) + '"/>' : "") +
+      (num(line) ? '<line class="pline" x1="0" x2="' + W + '" y1="' + y(line).toFixed(1) + '" y2="' + y(line).toFixed(1) + '"/>' : "") + "</svg>";
+  }
+  function renderPlayer() {
+    var pl = state.player, sport = pl.sport, team = canonTeam(sport, pl.team), file = state.teamFiles[sport];
+    var page = teamPageOf(sport, team), tp = page ? findNamed(page.players || [], pl.name, "name") : null;
+    var props = propsEntries(sport, team, pl.name), pe = props[0] || null, pp = pe && pe.p;
+    if (!team && pp) team = canonTeam(sport, pp.team);
+    var display = pe ? pe.name : tp ? tp.name : pl.name;
+    var reports = playerReports(sport, team, pl.name).concat(pe && pe.name !== pl.name ? playerReports(sport, team, pe.name).filter(function (x) { return !playerReports(sport, team, pl.name).some(function (y) { return y.g === x.g && (y.r === x.r || y.d === x.d); }); }) : []);
+    var me = teamStats(sport, team);
+    var status = null, statusGroup = "", impact = "", notes = [];
+    reports.forEach(function (x) {
+      if (x.r && !status) { status = x.r.label + (/opted out/i.test(x.r.detail || "") ? " · Bowl opt-out" : ""); statusGroup = x.r.group; if (x.r.detail && !/opted out/i.test(x.r.detail)) notes.push(x.r.detail); if (x.r.position) notes.push(x.r.position); }
+      if (x.d) {
+        var pts = /([+-]?\d+(?:\.\d+)?)pts/.exec(x.d.note || "");
+        if (pts && !impact) impact = (Number(pts[1]) > 0 ? "+" : Number(pts[1]) < 0 ? "−" : "") + fixed(Math.abs(Number(pts[1])), 1) + " pts";
+        if (!status && x.d.kind !== "goalie") { status = x.d.kind === "injury" && /^OUT/.test(x.text) ? "Out" : x.d.note.split(",")[0]; statusGroup = status && /^out|injured/i.test(status) ? "out" : "uncertain"; }
+        if (x.d.kind === "goalie") notes.push("Expected goalie (" + x.d.note + ")" + (num(x.d.gsax) ? ", GSAx/60 " + (x.d.gsax > 0 ? "+" : "") + fixed(x.d.gsax, 2) : ""));
+      }
+      if (x.adj) notes.push(x.adj.status === "estimated" ? "Availability adjustment: team scoring −" + fixed(x.adj.offense_loss, 1) + ", opponent scoring +" + fixed(x.adj.defense_loss, 1) + (x.adj.reason ? " (" + x.adj.reason + ")" : "") : "Listed, no extra scoring adjustment" + (x.adj.reason ? ": " + x.adj.reason : ""));
+      if (x.r && x.r.scenario && num(x.r.scenario.p_out)) notes.push("Russdex estimates a " + pct(x.r.scenario.p_out, 0) + " chance he misses the game. " + scenarioImpact(x.g, x.r.scenario));
+    });
+    notes = notes.filter(function (x, i, a) { return x && a.indexOf(x) === i; });
+
+    var html = backBar();
+    html += '<header class="team-head hero-head player-hero">' + playerPicture(sport, team, display) + '<div><div class="hero-tags">' + sportTag(sport) +
+      (status ? '<span class="availability-tag status-pill ' + (statusGroup === "out" ? "out" : statusGroup === "uncertain" ? "uncertain" : "") + '">' + esc(status) + (impact ? " · " + esc(impact) : "") + "</span>" : impact ? '<span class="availability-tag status-pill">Russdex impact ' + esc(impact) + "</span>" : "") + "</div><h1>" + esc(display) + "</h1>" +
+      '<p class="hero-sub">' + (team ? teamLink(sport, team, teamBadge(sport, team, true) + "<span>" + esc(teamFullName(sport, team)) + "</span>", "inline-team", true) : "") + (tp && tp.pos ? " · " + esc(tp.pos) : "") + (tp ? " · <span class='nowrap'>" + tp.gp + " games played</span>" : "") + "</p></div></header>";
+    if (notes.length) html += '<section class="card note-card"><ul class="lines">' + notes.map(function (x) { return "<li><span><small>" + esc(x) + "</small></span></li>"; }).join("") + "</ul></section>";
+
+    var stats = playerStatList(sport, tp, pp), id = sport + ":" + team + ":" + pl.slug;
+    var propKeys = pp ? Object.keys(pp.stats || {}) : [];
+    var k = state.playerStat[id] || (propKeys.filter(function (x) { return stats.some(function (s) { return s[0] === x; }); })[0]) || (stats.filter(function (s) { return s[0] !== "min" && s[0] !== "toi" && s[0] !== "tgt"; })[0] || stats[0] || [])[0];
+    if (stats.length && k) {
+      if (stats.length > 1) html += '<div class="player-stats">' + statTabs(stats, k, "player-stat", id) + "</div>";
+      var s = tp && tp.stats[k], pm = pp && pp.stats[k];
+      var series = s && Array.isArray(s[1]) ? s[1].filter(num) : pm && Array.isArray(pm.l10) ? pm.l10.filter(num) : [];
+      var season = s && num(s[0]) ? s[0] : null, l10 = series.length ? mean(series.slice(-10)) : null, l5 = series.length ? mean(series.slice(-5)) : null;
+      var line = pm && num(pm.line) ? pm.line : null, word = TEAM_WORDS[k] || statName(k) || k;
+      var trend = num(l5) && num(season) ? Math.round((l5 - season) * 10) / 10 : num(l5) && num(l10) ? Math.round((l5 - l10) * 10) / 10 : null;
+      var arrow = trend == null ? "" : trend > 0 ? ' <span class="up" aria-label="up">▲</span>' : trend < 0 ? ' <span class="down" aria-label="down">▼</span>' : "";
+      html += "<h2>" + esc(titleCase(word)) + '</h2><div class="kpi-grid">' +
+        kpiCard("Season avg", num(season) ? fixed(season, 1) : "—", "", s ? "published season average" : "not published") +
+        kpiCard("Last 10 avg", num(l10) ? fixed(l10, 1) : "—", "", series.length ? "last " + Math.min(10, series.length) + " logged games" : "") +
+        kpiCard("Last 5 avg", num(l5) ? fixed(l5, 1) + arrow : "—", trend > 0 ? "up" : trend < 0 ? "down" : "", trend == null ? "" : (trend > 0 ? "+" : trend < 0 ? "−" : "") + fixed(Math.abs(trend), 1) + (num(season) ? " vs season" : " vs last 10")) +
+        (line != null ? kpiCard("Today's line", lineFmt(line), "", num(pm.proj) ? "Russdex " + fixed(pm.proj, 1) : "") : pm && num(pm.proj) ? kpiCard("Russdex projection", fixed(pm.proj, 1), "", "") : "") +
+        "</div>";
+      if (series.length >= 2) {
+        var ref = line != null ? line : season != null ? season : l10;
+        var shownSeries = series.slice(-10), over = shownSeries.filter(function (x) { return x > ref; }).length, under = shownSeries.filter(function (x) { return x < ref; }).length;
+        html += '<section class="card"><h3>Game by game</h3>' + playerBars(series.slice(-10), season != null ? season : l10, line) +
+          '<p class="chart-key">' + (num(season) || !num(line) ? '<span><i class="k-avg"></i>' + (num(season) ? "Season average " + fixed(season, 1) : "Average " + fixed(l10, 1)) + "</span>" : '<span><i class="k-avg"></i>Average ' + fixed(l10, 1) + "</span>") + (line != null ? '<span><i class="k-line"></i>Today\'s line ' + lineFmt(line) + "</span>" : "") + '<span><i class="k-over"></i>Above ' + (line != null ? "the line" : "average") + '</span><span><i class="k-under"></i>Below</span></p>' +
+          '<p class="muted small">' + over + " above, " + under + " below " + (line != null ? "today's line of " + lineFmt(line) : "the average") + " in these " + shownSeries.length + " logged games." + (s && tp && s[1].length < tp.gp ? " The log keeps his last " + s[1].length + " games of " + tp.gp + " played." : "") + "</p></section>";
+        var rev = series.slice().reverse();
+        html += '<h2>Game log</h2><section class="card"><div class="table-scroll"><table class="data log"><thead><tr><th>Game</th><th>' + esc(titleCase(word)) + "</th><th>vs average</th>" + (line != null ? "<th>vs line</th>" : "") + "</tr></thead><tbody>" + rev.map(function (x, i) {
+          var base = season != null ? season : l10, dv = num(base) ? Math.round((x - base) * 10) / 10 : null;
+          return "<tr><td>" + (i === 0 ? "Latest" : i + (i === 1 ? " game before" : " games before")) + "</td><td><b>" + x + '</b></td><td class="' + (dv > 0 ? "up" : dv < 0 ? "down" : "") + '">' + (dv == null ? "–" : (dv > 0 ? "+" : dv < 0 ? "−" : "") + fixed(Math.abs(dv), 1)) + "</td>" +
+            (line != null ? '<td class="' + (x > line ? "up" : x < line ? "down" : "") + '">' + (x > line ? "Over" : x < line ? "Under" : "Push") + "</td>" : "") + "</tr>";
+        }).join("") + '</tbody></table></div><p class="muted small">Newest first. The published player log lists game values only, without dates or opponents.</p></section>';
+      } else html += '<section class="card"><p class="muted small">No game-by-game log is published for this stat.</p></section>';
+    } else if (!file) {
+      html += '<div class="empty">Loading player stats…</div>';
+    }
+
+    // Other stats at a glance
+    if (tp && stats.length > 1) {
+      html += '<h2>All stats</h2><section class="card"><div class="table-scroll"><table class="data"><thead><tr><th>Stat</th><th>Season</th><th>Last 10</th><th>Last 5</th><th>Today\'s line</th></tr></thead><tbody>' + stats.filter(function (x) { return tp.stats[x[0]]; }).map(function (x) {
+        var z = tp.stats[x[0]], v = (z[1] || []).filter(num), pl2 = pp && pp.stats[x[0]];
+        return '<tr><th scope="row">' + esc(x[1]) + "</th><td>" + fixed(z[0], 1) + "</td><td>" + (v.length ? fixed(mean(v.slice(-10)), 1) : "—") + "</td><td>" + (v.length ? fixed(mean(v.slice(-5)), 1) : "—") + "</td><td>" + (pl2 && num(pl2.line) ? lineFmt(pl2.line) : "–") + "</td></tr>";
+      }).join("") + "</tbody></table></div></section>";
+    }
+
+    if (pp && propKeys.length) {
+      var pg = gameByKey(pe.key);
+      html += "<h2>Today's props</h2>" + propKeys.map(function (x) {
+        var m = pp.stats[x], v = (m.l10 || []).filter(num);
+        return '<section class="card prop-card"><h3>' + esc(titleCase(statName(x) || TEAM_WORDS[x] || x)) + ' <small class="muted">line ' + lineFmt(m.line) + (num(m.proj) ? " · Russdex " + fixed(m.proj, 1) : "") + "</small></h3>" +
+          (v.length ? '<p class="small">Over ' + lineFmt(m.line) + " in <b>" + v.filter(function (z) { return z > m.line; }).length + " of his last " + v.length + "</b> logged games.</p>" : "") +
+          bookTable(m) + "</section>";
+      }).join("") + '<p class="muted small">Best price for each side is highlighted.' + (pg ? " Game: " + esc(matchupName(pg)) + ", " + esc(when0(pg)) + "." : "") + "</p>";
+    }
+
+    if (team) html += nextGameCard(sport, team, "Next game");
+    var missing = [];
+    if (!tp) missing.push(COLLEGE[sport] ? "college player game logs aren't published" : file ? "no season game log is published for this player" : "");
+    if (!pp) missing.push("no prop line is posted for him today");
+    missing = missing.filter(Boolean);
+    if (missing.length) html += '<p class="muted small missing-note">Not available: ' + esc(missing.join("; ")) + ". Everything shown above is from the published reports.</p>";
+    if (!tp && !pp && !reports.length && file) html += '<div class="empty">No stats, props, or availability notes are published for this player yet.</div>';
+    return html;
   }
 
   if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", boot);

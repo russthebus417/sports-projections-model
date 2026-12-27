@@ -413,13 +413,33 @@ def find_player(box: dict, name: str, team: str | None):
     return same[0] if len(same) == 1 else None
 
 
-def track_prop_prices(g, rows, picks, now):
+def strength(t: dict) -> int | None:
+    """How strong a play looked when posted, 1 to 5. Same cut-offs as strength() in app.js. Never changed afterwards, so the record is fair."""
+    if t.get("chance") is not None:                 # NHL shots: edge at the posted price
+        ev = t["chance"] * dec(t["price"]) - 1
+        return 5 if ev >= 0.06 else 4 if ev >= 0.04 else 3 if ev >= 0.03 else 2 if ev >= 0.025 else 1
+    if t.get("ours") is None or t.get("market") is None:
+        return None
+    gap = t["ours"] - t["market"]                   # NBA: our chance against the market's
+    return 5 if gap >= 0.16 else 3 if gap >= 0.06 else 2
+
+
+# Plays posted before strength was saved (Dec 26, 2026), worked out from the props file published at the time.
+EARLIER = Path(__file__).with_name("strength_backfill.json")
+
+
+def track_prop_prices(g, rows, picks, now, game_key=None):
     """First observed flagged prop and later pregame consensus, separate from last-pick grading."""
     tracked = g.setdefault("clv_picks", {})
+    if game_key and any("strength" not in t for t in tracked.values()):
+        known = json.loads(EARLIER.read_text()).get(game_key, {}) if EARLIER.exists() else {}
+        for k, t in tracked.items():
+            now_shown = next((x for x in picks if f"{x['player']}:{x['stat']}:{x['side']}" == k and (x["line"], x["price"]) == (t["line"], t["price"])), None)
+            t.setdefault("strength", known.get(k) or (strength(now_shown) if now_shown else None))
     for t in picks:
         key = f"{t['player']}:{t['stat']}:{t['side']}"
         tracked.setdefault(key, {"player": t["player"], "stat": t["stat"], "side": t["side"], "line": t["line"], "price": t["price"],
-                                 "book": t.get("book"), "team": t.get("team"), "proj": t.get("proj"), "entry": now.isoformat()})
+                                 "book": t.get("book"), "team": t.get("team"), "proj": t.get("proj"), "strength": strength(t), "entry": now.isoformat()})
     for t in tracked.values():
         m = (rows.get(t["player"], {}).get("stats") or {}).get(t["stat"]) or {}
         if not isinstance(m.get("n"), int) or m["n"] < 2 or not isinstance(m.get("line"), (int, float)):
@@ -498,7 +518,7 @@ def update_results(saved: dict, board: dict, dash: dict, now: datetime, summary)
         if key in board.get("top", {}):
             g["top"] = board["top"][key]      # the picks shown at the last update before the start are the ones graded
         g["start"] = starts.get(key) or g.get("start")
-        track_prop_prices(g, rows, board.get("top", {}).get(key, []), now)
+        track_prop_prices(g, rows, board.get("top", {}).get(key, []), now, key)
         for name, r in rows.items():
             p = g["players"].setdefault(name, {"team": r["team"], "close": {}})
             p["close"].update({s: [m["line"], m["p_over"]] for s, m in r["stats"].items()})

@@ -1,6 +1,6 @@
 """Team pages: every game with its closing line, and each regular player's recent games. Writes one file per sport.
 
-Game rows, oldest first: [date, opponent, home 1/0, scored, allowed, spread, total, moneyline]. The spread is from this
+Game rows, oldest first: [date, opponent, home 1/0 (2 = neutral site), scored, allowed, spread, total, moneyline]. The spread is from this
 team's side (-4 = favoured by 4). Players: {name, pos, gp, last, stats: {stat: [season average, [last 20 games, oldest first]]}}.
 Lines already saved are kept, and at most MAX_DAYS missing days are looked up per run.
 """
@@ -38,7 +38,7 @@ def season_of(sport: str, day) -> int:
 
 
 def results(sport: str, season: int) -> list[tuple]:
-    """(date, away, home, away score, home score, home spread, total, away price, home price) for finished games."""
+    """(date, away, home, away score, home score, home spread, total, away price, home price) for finished games, plus True at a neutral site."""
     n = lambda a: norm(sport, str(a)); num = lambda v: None if pd.isna(v) else float(v)
     if sport == "nfl":
         g = advanced.nflverse_games(); g = g[(g["season"] == season) & g["home_score"].notna()]
@@ -51,6 +51,10 @@ def results(sport: str, season: int) -> list[tuple]:
         for a in t[t["matchup"].str.contains(" @ ", regex=False)].itertuples():
             h = home.get(a.game_id)
             if h is not None: out.append((str(a.game_date)[:10], n(a.team_abbreviation), n(h.team_abbreviation), int(a.pts), int(h.pts), None, None, None, None))
+        for gid, g in t[~t["game_id"].isin(home)].groupby("game_id"):      # neutral sites: the league marks both teams "@"
+            if len(g) == 2:
+                a, h = sorted(g.itertuples(), key=lambda x: n(x.team_abbreviation))
+                out.append((str(a.game_date)[:10], n(a.team_abbreviation), n(h.team_abbreviation), int(a.pts), int(h.pts), None, None, None, None, True))
         return out
     from backtest import historical_data as H
     if sport == "nhl":
@@ -63,13 +67,26 @@ def results(sport: str, season: int) -> list[tuple]:
 
 def board_results(sport: str, dash: dict) -> list[tuple]:
     """Finished games on our own board. These arrive a day or two before the public logs do."""
-    out = []
+    out, seen = [], set()
     for g in (dash.get("recent") or []) + (dash.get("slate") or []):
         if g.get("sport") != sport or not g.get("result"): continue
+        k = (g["start_utc"], g["away"]["abbr"], g["home"]["abbr"])
+        if k in seen: continue
+        seen.add(k)
         day = datetime.fromisoformat(g["start_utc"].replace("Z", "+00:00")).astimezone(ET).date().isoformat()
         line = {m["market"]: (m.get("consensus") or {}).get("line") for m in g.get("markets") or []}
         out.append((day, norm(sport, g["away"]["abbr"]), norm(sport, g["home"]["abbr"]), g["result"]["away_score"], g["result"]["home_score"], line.get("spread"), line.get("total"), None, None))
     return out
+
+
+def merge(board: list[tuple], logs: list[tuple]) -> list[tuple]:
+    """One row per game, and the public logs win where both have it. Two games on one day can end with the same score."""
+    out = {}
+    for rows in (board, logs):
+        n = {}
+        for r in rows:
+            k = (r[0], frozenset(((r[1], r[3]), (r[2], r[4])))); n[k] = n.get(k, 0) + 1; out[(k, n[k])] = r
+    return list(out.values())
 
 
 def closing(sport: str, days: list[str]) -> dict:
@@ -89,16 +106,19 @@ def games(sport: str, rows: list[tuple], saved: dict, today: str, lines=closing)
     for r in rows: count[r[:3]] = count.get(r[:3], 0) + 1
     missing = sorted({r[0] for r in rows if r[6] is None and have.get(r[:3], {}).get("total") is None and r[0] < today}, reverse=True)[:MAX_DAYS]
     new, out = lines(sport, missing), {}
-    for d, a, h, sa, sh, sp, tot, ma, mh in sorted(rows, key=lambda r: r[0]):
-        k = (d, a, h)
+    for d, a, h, sa, sh, sp, tot, ma, mh, *neutral in sorted(rows, key=lambda r: r[0]):
+        k, neutral = (d, a, h), any(neutral)
         if count[k] == 1:
             old, n = have.get(k, {}), new.get(k) or (None,) * 4
+            if neutral:      # each side was saved as its own "home" row, and the books may list the teams the other way round
+                old = {**old, "ma": have.get((d, h, a), {}).get("mh")}; f = new.get((d, h, a))
+                if f and k not in new: n = (None if f[0] is None else 0.0 - f[0], f[1], f[3], f[2])
             pick = lambda *v: next((x for x in v if x is not None), None)
             sp, tot, ma, mh = pick(n[0], old.get("spread"), sp), pick(n[1], old.get("total"), tot), pick(n[2], old.get("ma"), ma), pick(n[3], old.get("mh"), mh)
         else: sp = tot = ma = mh = None
         i = lambda x: None if x is None else int(x)
-        out.setdefault(h, []).append([d, a, 1, sh, sa, sp, tot, i(mh)])
-        out.setdefault(a, []).append([d, h, 0, sa, sh, None if sp is None else 0.0 - sp, tot, i(ma)])
+        out.setdefault(h, []).append([d, a, 2 if neutral else 1, sh, sa, sp, tot, i(mh)])
+        out.setdefault(a, []).append([d, h, 2 if neutral else 0, sa, sh, None if sp is None else 0.0 - sp, tot, i(ma)])
     return out
 
 
@@ -151,9 +171,7 @@ def nhl_names(props: dict) -> dict:
 def build(sport: str, espn: list[str], dash: dict, saved: dict, names: dict, now: datetime) -> dict:
     day = now.astimezone(ET).date(); season = season_of(sport, day); back = {norm(sport, a): a for a in espn}
     old = {norm(sport, k): {**v, "games": [[g[0], norm(sport, g[1]), *g[2:]] for g in v.get("games") or []]} for k, v in (saved.get("teams") or {}).items()} if saved.get("season") == season else {}
-    rows = {r[:3] + r[3:5]: r for r in board_results(sport, dash)}      # the public logs win where both have a game
-    rows.update({r[:3] + r[3:5]: r for r in results(sport, season)})
-    g = games(sport, list(rows.values()), old, day.isoformat())
+    g = games(sport, merge(board_results(sport, dash), results(sport, season)), old, day.isoformat())
     p, through = {}, None
     if sport in STATS:
         t = player_rows(sport, season); p = players(sport, t, names)

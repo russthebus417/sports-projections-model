@@ -1,0 +1,223 @@
+const assert = require("node:assert/strict");
+const fs = require("node:fs");
+const path = require("node:path");
+const test = require("node:test");
+const vm = require("node:vm");
+
+function loadApp() {
+  const src = fs.readFileSync(path.join(__dirname, "..", "app.js"), "utf8");
+  const errors = [];
+  const sandbox = {
+    document: { readyState: "loading", addEventListener() {} },
+    console: { ...console, error: (...a) => errors.push(a) },
+    Date, Intl, Math,
+  };
+  vm.runInNewContext(
+    src.replace(
+      /\}\)\(\)\;\s*$/,
+      "globalThis.test={state,SPORTS,sportStyle,unitOf,matchupName,renderSlate,board,analyzer,renderStats,renderSoccerClub,rcData,gradeGame,soccerLeagueStrip};})();"
+    ),
+    sandbox
+  );
+  return { t: sandbox.test, errors };
+}
+
+function sampleSoccerMatch(completed = false, leagueCode = "EPL", id = "700101", draw = false) {
+  const start = completed ? "2026-12-26T12:30:00Z" : "2026-12-29T19:30:00Z";
+  const cap = completed ? "2026-12-26T10:00:00Z" : "2026-12-26T18:00:00Z";
+  return {
+    sport: "soccer",
+    event_id: id,
+    snapshot_captured_at: cap,
+    start_utc: start,
+    start_time_et: completed ? "Sat Dec 26 7:30 AM ET" : "Tue Dec 29 2:30 PM ET",
+    status: completed ? "Final" : "Scheduled",
+    total_probability_order: "over_under",
+    model_weight: { spread: 0.15, total: 0.15, moneyline: 0.15 },
+    away: {
+      abbr: "MUN",
+      name: "Manchester United",
+      short_name: "Man Utd",
+      logo: "https://a.espncdn.com/i/teamlogos/soccer/500/360.png",
+      record: "8-4-6",
+      rank: 7,
+      points: 28,
+      gp: 18,
+      gf: 24,
+      ga: 22,
+      gd: 2,
+      ppg: 1.56,
+    },
+    home: {
+      abbr: "ARS",
+      name: "Arsenal",
+      short_name: "Arsenal",
+      logo: "https://a.espncdn.com/i/teamlogos/soccer/500/359.png",
+      record: "13-3-2",
+      rank: 1,
+      points: 42,
+      gp: 18,
+      gf: 38,
+      ga: 14,
+      gd: 24,
+      ppg: 2.33,
+    },
+    soccer: {
+      league: leagueCode === "EPL" ? "eng.1" : "esp.1",
+      league_code: leagueCode,
+      league_name: leagueCode === "EPL" ? "Premier League" : "La Liga",
+      venue: "Emirates Stadium",
+      broadcast: "NBC",
+    },
+    proj: {
+      home_score: 1.82,
+      away_score: 0.94,
+      margin_home: 0.88,
+      total: 2.76,
+      home_win_prob: 0.562,
+      draw_prob: 0.244,
+      away_win_prob: 0.194,
+    },
+    result: completed
+      ? draw
+        ? { home_score: 1, away_score: 1, winner_side: "draw" }
+        : { home_score: 2, away_score: 1, winner_side: "home" }
+      : null,
+    markets: [
+      {
+        market: "moneyline",
+        three_way: true,
+        side_labels: { a: "MUN", d: "DRAW", b: "ARS" },
+        model: { line: null, prob_a: 0.194, prob_draw: 0.244, prob_b: 0.562, proj_value: 0.562 },
+        consensus: { line: null, fair_prob_a: 0.22, fair_prob_draw: 0.26, fair_prob_b: 0.52, n_books: 2, books: ["DraftKings", "FanDuel"] },
+        best: [
+          { side: "MUN", book: "draftkings", book_display: "DraftKings", line: null, price: 320 },
+          { side: "DRAW", book: "draftkings", book_display: "DraftKings", line: null, price: 265 },
+          { side: "ARS", book: "fanduel", book_display: "FanDuel", line: null, price: -125 },
+        ],
+        books: [{ book: "DraftKings", a: { line: null, price: 320 }, d: { line: null, price: 265 }, b: { line: null, price: -125 }, stale: false }],
+      },
+      {
+        market: "total",
+        total_probability_order: "over_under",
+        side_labels: { a: "over", b: "under" },
+        model: { line: 2.76, prob_a: 0.54, prob_b: 0.46, proj_value: 2.76 },
+        consensus: { line: 2.5, fair_prob_a: 0.52, fair_prob_b: 0.48, n_books: 2, books: ["DraftKings", "FanDuel"] },
+        best: [
+          { side: "over", book: "draftkings", book_display: "DraftKings", line: 2.5, price: -115 },
+          { side: "under", book: "fanduel", book_display: "FanDuel", line: 2.5, price: -105 },
+        ],
+        books: [{ book: "DraftKings", a: { line: 2.5, price: -115 }, b: { line: 2.5, price: -105 }, stale: false }],
+      },
+      {
+        market: "spread",
+        side_labels: { a: "MUN", b: "ARS" },
+        model: { line: -0.88, prob_a: 0.44, prob_b: 0.56, proj_value: 0.88 },
+        consensus: { line: -0.5, fair_prob_a: 0.47, fair_prob_b: 0.53, n_books: 2, books: ["DraftKings", "FanDuel"] },
+        best: [
+          { side: "MUN", book: "draftkings", book_display: "DraftKings", line: 0.5, price: 100 },
+          { side: "ARS", book: "fanduel", book_display: "FanDuel", line: -0.5, price: -120 },
+        ],
+        books: [{ book: "DraftKings", a: { line: 0.5, price: 100 }, b: { line: -0.5, price: -120 }, stale: false }],
+      },
+    ],
+    drivers: ["Dixon-Coles xG model projects Man Utd 0.94 – Arsenal 1.82 (2.76 total goals)."],
+  };
+}
+
+const { t, errors } = loadApp();
+
+test("Soccer is registered with cool neutral badge color and goals unit", () => {
+  assert.ok(t.SPORTS.includes("soccer"));
+  const [label, color] = t.sportStyle("soccer");
+  assert.equal(label, "SOCCER");
+  assert.equal(color, "#335c81");
+  assert.equal(t.unitOf("soccer"), "goals");
+});
+
+test("Soccer fixture card renders club crests, league pill, 3-way prob bar, and league filter", () => {
+  const epl = sampleSoccerMatch(false, "EPL", "700101");
+  const laliga = sampleSoccerMatch(false, "La Liga", "700102");
+  t.state.data = { meta: { sports: ["soccer"] }, slate: [epl, laliga], recent: [] };
+  t.state.sport = "soccer";
+  t.state.soccerLeague = "all";
+
+  const slateHtml = t.renderSlate();
+  assert.ok(slateHtml.includes("All Leagues (2)"));
+  assert.ok(slateHtml.includes("EPL (1)"));
+  assert.ok(slateHtml.includes("La Liga (1)"));
+  assert.ok(slateHtml.includes("sc-prob-track"));
+  assert.ok(slateHtml.includes("sc-prob-draw"));
+  assert.ok(slateHtml.includes("359.png"));
+  assert.ok(slateHtml.includes("Draw 24%"));
+  assert.ok(slateHtml.includes("O/U 2.5"));
+  assert.ok(!/\b(paper|bankroll|stake)\b/i.test(slateHtml));
+
+  // Filter to EPL only
+  t.state.soccerLeague = "EPL";
+  const eplOnly = t.renderSlate();
+  assert.ok(eplOnly.includes('data-game="soccer:700101"'));
+  assert.ok(!eplOnly.includes('data-game="soccer:700102"'));
+  t.state.soccerLeague = "all";
+});
+
+test("Soccer Deep Dive renders 3-way Model vs Books table and club form comparison", () => {
+  const m = sampleSoccerMatch(false, "EPL", "700101");
+  t.state.data = { meta: { sports: ["soccer"] }, slate: [m], recent: [] };
+  const html = t.analyzer(m);
+  assert.ok(html.includes("3-Way Win / Draw / Win"));
+  assert.ok(html.includes("Projected xG"));
+  assert.ok(html.includes("Club form comparison"));
+  assert.ok(html.includes("DraftKings"));
+  assert.ok(html.includes("+265"));
+  assert.ok(!/\b(paper|bankroll|stake)\b/i.test(html));
+});
+
+test("Soccer Club Profile page and Stats table render cleanly", () => {
+  const m = sampleSoccerMatch(false, "EPL", "700101");
+  t.state.data = { meta: { sports: ["soccer"] }, slate: [m], recent: [] };
+  t.state.teams = {
+    sports: {
+      soccer: {
+        teams: [
+          { abbr: "ARS", name: "Arsenal", short: "Arsenal", logo: m.home.logo, league_code: "EPL", league_name: "Premier League", record: "13-3-2", rank: 1, gp: 18, w: 13, d: 3, l: 2, gf: 38, ga: 14, gd: 24, pts: 42, ppg: 2.33 },
+        ],
+      },
+    },
+  };
+  t.state.teamFiles = {
+    soccer: {
+      data: {
+        teams: {
+          ARS: { ...m.home, league_code: "EPL", league_name: "Premier League", games: [["2026-12-20", "CHE", 1, 2, 0, "EPL"]] },
+        },
+      },
+    },
+  };
+  t.state.teamSport = "soccer";
+
+  const statsHtml = t.renderStats();
+  assert.ok(statsHtml.includes("Soccer clubs"));
+  assert.ok(statsHtml.includes("Arsenal"));
+  assert.ok(statsHtml.includes("EPL"));
+
+  const clubHtml = t.renderSoccerClub("ARS");
+  assert.ok(clubHtml.includes("Premier League"));
+  assert.ok(clubHtml.includes("#1 in table"));
+  assert.ok(clubHtml.includes("Next fixture"));
+  assert.ok(clubHtml.includes("Recent matches"));
+  assert.ok(!/\b(paper|bankroll|stake)\b/i.test(clubHtml));
+});
+
+test("Soccer Results grades draws cleanly in win, total, and margin", () => {
+  const drawMatch = sampleSoccerMatch(true, "EPL", "700199", true);
+  t.state.data = { meta: { sports: ["soccer"] }, slate: [], recent: [drawMatch] };
+  const d = t.rcData("soccer");
+  const markets = d.rows.map((r) => r.m).sort();
+  assert.deepEqual(Array.from(markets), ["margin", "total", "win"]);
+  const winRow = d.rows.find((r) => r.m === "win");
+  assert.equal(winRow.actual, 0);
+  const totRow = d.rows.find((r) => r.m === "total");
+  assert.equal(totRow.actual, 2);
+  assert.equal(errors.length, 0);
+});

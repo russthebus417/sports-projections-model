@@ -26,6 +26,21 @@ class TeamPagesTest(unittest.TestCase):
         g = T.games("mlb", two, {}, "2026-06-05", lambda s, d: {("2026-06-01", "NYY", "BOS"): (-1.5, 9.0, 120.0, -130.0)})
         self.assertEqual([x[5:] for x in g["BOS"]], [[None, None, None]] * 2)
 
+    def test_neutral_site_and_same_score_doubleheader(self):
+        log = lambda gid, team, m, pts: dict(game_id=gid, game_date="2026-11-07", season_type="regular-season", team_abbreviation=team, matchup=m, pts=pts)
+        t = pd.DataFrame([log(1, "DEN", "DEN @ IND", 114), log(1, "IND", "IND @ DEN", 102), log(2, "BOS", "BOS vs. ATL", 100), log(2, "ATL", "ATL @ BOS", 90)])
+        with mock.patch.object(T.advanced, "nba_season_logs", return_value=(t, None)): rows = T.results("nba", 2027)
+        self.assertEqual(len(rows), 2)
+        board = [("2026-11-07", "IND", "DEN", 102, 114, -4.0, 230.0, None, None)]
+        rows = T.merge(board, rows); self.assertEqual(len(rows), 2)
+        g = T.games("nba", rows, {}, "2026-11-09", lambda s, d: {("2026-11-07", "IND", "DEN"): (-4.5, 231.0, 160.0, -190.0)})
+        self.assertEqual(g["DEN"], [["2026-11-07", "IND", 2, 114, 102, -4.5, 231.0, -190]])
+        self.assertEqual(g["IND"], [["2026-11-07", "DEN", 2, 102, 114, 4.5, 231.0, 160]])
+        again = T.games("nba", rows, {k: {"games": v} for k, v in g.items()}, "2026-11-10", lambda s, d: {})
+        self.assertEqual((again["DEN"], again["IND"]), (g["DEN"], g["IND"]))
+        two = [("2026-09-23", "TOR", "BAL", 2, 4, None, None, None, None)] * 2
+        self.assertEqual(len(T.merge(two[:1], two)), 2)
+
     def test_players_move_with_trades_and_drop_when_gone(self):
         def row(pid, name, team, day, pts, mins=30): return dict(player_id=pid, name=name, team=team, when=f"2026-12-{day:02d}", pos="", min=mins, pts=pts, reb=1, ast=1, fg3m=0)
         t = pd.DataFrame([row(1, "Traded", "ATL", 1, 10), row(1, "Traded", "ATL", 3, 20), row(1, "Traded", "BOS", 20, 30), row(2, "Bench", "BOS", 18, 2, 5), row(2, "Bench", "BOS", 19, 2, 5), row(2, "Bench", "BOS", 20, 2, 5)])

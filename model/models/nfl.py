@@ -243,6 +243,10 @@ class NFLEngine(ProjectionEngine):
                 "plays_off": plays_off,
                 "plays_def": plays_def,
                 "games": int(len(og)),
+                "style": {"pass_share": float((og["pass_n"] * og["w_off"]).sum() / max(((og["pass_n"] + og["rush_n"]) * og["w_off"]).sum(), 1.0)),
+                          "pass_n": int(og["pass_n"].sum()), "rush_n": int(og["rush_n"].sum()),
+                          "off_pass": off_pass[t] - lg_pass, "off_rush": off_rush[t] - lg_rush,
+                          "def_pass": def_pass[t] - lg_pass, "def_rush": def_rush[t] - lg_rush},
             }
 
         res = {
@@ -531,6 +535,7 @@ class NFLEngine(ProjectionEngine):
         proj_total = (h_pts + a_pts) + total_inj_delta
 
         # Outdoor weather (pre-distribution)
+        pre_weather_total = proj_total
         wx = nfl_weather_delta(ctx.weather)
         proj_total += wx["delta_total"]
         sigma_tot_mult = wx["sigma_total_mult"]
@@ -575,6 +580,9 @@ class NFLEngine(ProjectionEngine):
                     "net_home_margin_delta": round(margin_inj_delta, 2),
                 },
                 "weather": wx,
+                "football_research": {"pre_weather_total": pre_weather_total, "baseline_weather_delta": wx["delta_total"],
+                                      "home": hr.get("style"), "away": ar.get("style"), "home_plays": h_plays, "away_plays": a_plays,
+                                      "home_games": hr["games"], "away_games": ar["games"]},
             },
             notes=notes,
             data_quality=ctx.data_quality.to_dict(),

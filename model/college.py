@@ -57,6 +57,9 @@ def parse_scoreboard(j: dict) -> list[dict]:
             g = {"id": str(e["id"]), "start": datetime.fromisoformat(e["date"].replace("Z", "+00:00")).astimezone(timezone.utc), "status": st.get("name", ""),
                  "neutral": bool(c.get("neutralSite")), "note": next((n.get("headline") for n in c.get("notes") or [] if n.get("headline")), None),
                  "final": bool(st.get("completed")) and "FINAL" in str(st.get("name")), "detail": st.get("shortDetail") or ""}
+            venue = c.get("venue") or {}
+            g["football_venue"] = {"name": venue.get("fullName"), "indoor": venue.get("indoor"), "address": venue.get("address") or {},
+                                   "latitude": venue.get("latitude"), "longitude": venue.get("longitude"), "neutral": g["neutral"]}
             for side in ("away", "home"):
                 t, x = sides[side]["team"], sides[side]; r = (x.get("curatedRank") or {}).get("current")
                 g[side] = {"id": str(t["id"]), "abbr": t.get("abbreviation") or "?", "name": t.get("displayName") or "?", "short": t.get("shortDisplayName") or t.get("location"),
@@ -233,7 +236,11 @@ def build(sport: str, g: dict, lines: list[MarketLine], odds_id, r: ratings.Coll
         history = (history + [{"t": stamp[:16], "spread": by["spread"]["line"], "total": by["total"]["line"]}])[-12:]
     side = lambda x: {k: x[k] for k in ("abbr", "name", "short", "record", "rank", "colors")}
     limits = [x for x in audit["limitations"] if sport == "ncaaf" and g["note"] or x != "no verified player availability report"]      # normal for college, and said in the notes
+<<<<<<< HEAD
     return {"sport": sport, "event_id": g["id"], "odds_id": odds_id, "model_version": VERSION, "away": side(g["away"]), "home": side(g["home"]), "neutral": g["neutral"], "note": g["note"],
+=======
+    return {"sport": sport, "event_id": g["id"], "odds_id": odds_id, "model_version": VERSION, "total_probability_order": "over_under", "football_venue": g.get("football_venue") if sport == "ncaaf" else None, "away": side(g["away"]), "home": side(g["home"]), "neutral": g["neutral"], "note": g["note"],
+>>>>>>> companion-upgrade
             "start_time_et": dashboard._fmt_start(g["start"].isoformat()), "start_utc": g["start"].isoformat(), "status": g["status"], "result": None,
             "data_quality_badge": "missing_odds" if not lines else "degraded" if few or limits else "good", "data_quality_reasons": ([f"only a few games to judge {' and '.join(few)} by"] if few else []) + limits,
             "top_tier": "none", "markets": ms, "alerts": [], "suspects": [], "scenarios": [], "context_chips": [], "drivers": drivers(sport, g, r, missing, audit), "injury_report": missing, "availability_adjustment": audit,
@@ -252,7 +259,11 @@ def settle(card: dict, g: dict) -> None:
 
 def trim(card: dict) -> dict:
     """What finished games need, in the same shape as the other sports."""
+<<<<<<< HEAD
     return {**{k: card.get(k) for k in ("sport", "event_id", "start_utc", "status", "result", "snapshot_captured_at", "model_version", "availability_adjustment")},
+=======
+    return {**{k: card.get(k) for k in ("sport", "event_id", "start_utc", "status", "result", "snapshot_captured_at", "model_version", "total_probability_order", "availability_adjustment")},
+>>>>>>> companion-upgrade
             **{s: {k: card[s].get(k) for k in ("abbr", "name", "short", "rank", "colors")} for s in ("away", "home")},
             "proj": {k: (card.get("proj") or {}).get(k) for k in ("margin_home", "total", "home_win_prob")},
             "markets": [{"market": m["market"], "side_labels": m["side_labels"], "consensus": {k: m["consensus"].get(k) for k in ("line", "fair_prob_a", "fair_prob_b")}} for m in card.get("markets") or []]}
@@ -370,6 +381,9 @@ def merge(dash: dict, state: dict, upcoming: list[dict], today: str) -> None:
             dash[name] = sorted([g for g in dash.get(name) or [] if g["sport"] != sport] + list(rows or []), key=lambda g: g.get("start_utc") or "")
     dash["upcoming"] = [u for u in dash.get("upcoming") or [] if u["sport"] not in SPORTS] + upcoming
     dash["meta"]["sports"] = [s for s in dash["meta"].get("sports") or [] if s not in SPORTS] + list(SPORTS)
+    for card in dash["slate"] + dash["recent"]:
+        if card.get("sport") in SPORTS:
+            card["total_probability_order"] = "over_under"
 
 
 def main(argv=None) -> None:

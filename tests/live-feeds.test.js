@@ -45,7 +45,7 @@ const row = (h, n) => h.match(new RegExp('<th scope="row">' + n + "</th>.*?</tr>
   let a = await launch(dash([game("1", 3)]), {odds: odds()}); a.open("nba:1");
   assert.match(a.html(), /\+3\.5<\/b><small>-105<.*?O 223\.5<\/b><small>-108<.*?\+125/); assert.match(a.html(), /−3<\/b><small>-105<.*?U 224<\/b><small>-110<.*?-140/);
   assert.match(row(a.html(), "Line now"), /GS −3\.5<\/td><td>223\.5/); assert.match(a.stamp(), /^Odds .* Our numbers /);
-  assert.match(row(a.html(), "Our number"), /GS −3<\/td><td>220/);
+  assert.match(a.html(), /<tr class="ours"><th scope="row">Russdex<\/th><td>GS −3<\/td><td>220/);
   // Live or suspended prices, a started game and a wrong game never replace the last pregame prices.
   for (const bad of [odds(3, {is_live: true}), odds(3, {line_status: "suspended"}), odds(3, {}, "inprogress"), odds(40), {games: null}, null]) {
     const x = await launch(dash([game("1", 3)]), {odds: bad}); x.open("nba:1"); assert.match(row(x.html(), "Line now"), /GS −2\.5<\/td><td>221\.5/); assert.doesNotMatch(x.stamp(), /^Odds/);
@@ -68,6 +68,6 @@ const row = (h, n) => h.match(new RegExp('<th scope="row">' + n + "</th>.*?</tr>
   a = await launch(dash([game("1", 3)]), {odds: odds(), props: live()}, props());
   assert.match(a.html(), /<strong>Star One<\/strong><span class="slip-pick">Over 25\.5 points/); assert.match(a.html(), /<b>\+104<\/b><span>DraftKings/);
   a = await launch(dash([game("1", 3)]), {props: live()}, props(), "#props"); assert.match(a.html(), /<b class="us">28\.0/); assert.doesNotMatch(a.html(), /Gone Guy/);
-  a = await launch(dash([game("1", 3)]), {props: live(27.5)}, props()); assert.match(a.html(), /No plays right now/); assert.doesNotMatch(a.html(), /class="slip"/);
+  a = await launch(dash([game("1", 3)]), {props: live(27.5)}, props()); assert.match(a.html(), /No tested plays right now/); assert.doesNotMatch(a.html(), /class="slip"/);
   console.log("Live feed tests passed: odds, bad prices, scores, finals, late games, props, moved lines, repeat taps.");
 })().catch(e => { console.error(e); process.exit(1); });

@@ -49,7 +49,7 @@ async function launch(data, storage = {}) {
 (async () => {
   const a = await launch(base);
   assert.match(a.app.innerHTML,/>Games</);
-  assert.match(a.app.innerHTML,/<b>CHI −4<\/b><b>47\.75<\/b><\/span><span class="cell us"><b>CHI −5<\/b>/);
+  assert.match(a.app.innerHTML,/<b>CHI −5<\/b><b>49\.5<\/b><\/span><span class="cell us"><b>CHI −4<\/b><b>47\.75<\/b>/);
   assert.doesNotMatch(a.app.innerHTML,/Range of results/);
   a.action({"data-act":"toggle","data-id":"nfl:123"});
   a.action({"data-act":"game-tab","data-id":"nfl:123","data-k":"stats"});

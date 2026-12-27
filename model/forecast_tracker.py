@@ -1,0 +1,156 @@
+"""Public forecast comparison ledger, independent of picks and staking.
+Freeze the first complete pregame triplet for each metric, and grade on identical games.
+"""
+from __future__ import annotations
+import argparse
+from datetime import datetime,timezone
+import json, math
+from pathlib import Path
+
+METRICS={"margin":"spread","total":"total","win":"moneyline"}
+TRIAL_WEIGHTS=(0,5,10,15,25,50,100)
+EXPERIMENTAL_WEIGHT=15
+
+def finite(v): return isinstance(v,(int,float)) and not isinstance(v,bool) and math.isfinite(v)
+def probability(v): return finite(v) and 0<=v<=1
+def iso(s):
+    try:
+        t=datetime.fromisoformat(str(s).replace("Z","+00:00"))
+        return t.astimezone(timezone.utc) if t.tzinfo else None
+    except (ValueError,TypeError): return None
+def blend(model,market,weight,prob=False):
+    if not all(finite(x) for x in (model,market,weight)) or not 0<=weight<=1: return None
+    if prob and not (probability(model) and probability(market)): return None
+    if weight==0: return market
+    if weight==1: return model
+    if not prob: return weight*model+(1-weight)*market
+    def logit(x):
+        x=min(1-1e-6,max(1e-6,x)); return math.log(x/(1-x))
+    return 1/(1+math.exp(-(weight*logit(model)+(1-weight)*logit(market))))
+
+def comparison(game):
+    p=game.get("proj") or {}; w=game.get("model_weight") or {}
+    ms={m["market"]:m for m in game.get("markets") or [] if isinstance(m,dict) and "market" in m}
+    cons=lambda k: (ms.get(k) or {}).get("consensus") or {}
+    ml=(ms.get("moneyline") or {}).get("model") or {}
+    mw=ml.get("prob_b"); mw=mw if probability(mw) else p.get("home_win_prob")
+    line=cons("spread").get("line")
+    values={"margin":(p.get("margin_home"),-line if finite(line) else None),
+            "total":(p.get("total"),cons("total").get("line")),
+            "win":(mw,cons("moneyline").get("fair_prob_b"))}
+    out={}
+    for metric,(raw,market) in values.items():
+        check=probability if metric=="win" else finite
+        raw=raw if check(raw) else None; market=market if check(market) else None
+        weight=w.get(METRICS[metric]); weight=weight if finite(weight) and 0<=weight<=1 else None
+        value=blend(raw,market,weight,metric=="win")
+        out[metric]={"model":raw,"market":market,"calibrated":value,"model_weight":weight,
+                     "experimental":blend(raw,market,EXPERIMENTAL_WEIGHT/100,metric=="win"),"experimental_weight":EXPERIMENTAL_WEIGHT/100}
+    return out
+
+def key(g):
+    return str(g.get("sport"))+":"+str(g.get("event_id")) if g.get("sport") and g.get("event_id") is not None else None
+def teams(g): return ((g.get("away") or {}).get("abbr"),(g.get("home") or {}).get("abbr"))
+
+def update(dashboard,ledger,now):
+    if ledger.get("version",1)!=1 or not isinstance(ledger.get("games",{}),dict):
+        raise ValueError("unsupported forecast ledger")
+    records=ledger.setdefault("games",{}); ledger["version"]=1
+    for g in dashboard.get("slate") or []:
+        k=key(g); start=iso(g.get("start_utc")); captured=iso(g.get("snapshot_captured_at"))
+        # Do not reconstruct forecasts on already started games, on stale fallback cards,
+        # or from a snapshot timestamp that cannot be authenticated as pregame.
+        if not k or not start or not captured or not captured<=now<start or g.get("result") or g.get("carried_snapshot"): continue
+        c=comparison(g); g["forecast_comparison"]=c
+        if not all(teams(g)): continue
+        r=records.get(k)
+        if r is not None and tuple(r["teams"])!=teams(g): continue
+        complete={m:v for m,v in c.items() if all(finite(v[x]) for x in ("model","market","calibrated"))}
+        if not complete: continue
+        if r is None:
+            r={"sport":g["sport"],"teams":list(teams(g)),"start_utc":g["start_utc"],"metrics":{}}
+            records[k]=r
+        for m,v in complete.items():
+            r["metrics"].setdefault(m,{**v,"captured_at":g["snapshot_captured_at"],"recorded_at":now.isoformat(),"model_version":g.get("model_version") or "unrecorded"})
+    # The official actual result may be corrected; forecasts are immutable.
+    for g in (dashboard.get("slate") or [])+(dashboard.get("recent") or []):
+        r=records.get(key(g)); actual=g.get("result") or {}
+        if not r or tuple(r["teams"])!=teams(g): continue
+        start=iso(g.get("start_utc")); h,a=actual.get("home_score"),actual.get("away_score")
+        if start and now>=start and finite(h) and finite(a) and h>=0 and a>=0:
+            res_entry={"home":h,"away":a}
+            if finite(actual.get("total_rounds")) and actual["total_rounds"]>=0:
+                res_entry["total_rounds"]=actual["total_rounds"]
+            r["result"]=res_entry
+    acc={}; pending={}; studies={}; versions={}
+    for r in records.values():
+        sport=r["sport"]; result=r.get("result")
+        if not result:
+            pending[sport]=pending.get(sport,0)+1; continue
+        h,a=result["home"],result["away"]
+        if sport=="ufc":
+            tr_val=result.get("total_rounds")
+            actual={"margin":None,"total":tr_val if finite(tr_val) else None,"win":float(h>a) if h!=a else None}
+        elif sport=="soccer":
+            actual={"margin":h-a,"total":h+a,"win":float(h>a)}
+        else:
+            actual={"margin":h-a,"total":h+a,"win":float(h>a) if h!=a else None}
+        for metric,v in r["metrics"].items():
+            y=actual[metric]
+            if y is None: continue
+            z=acc.setdefault(sport,{}).setdefault(metric,{"n":0,"model":0.,"market":0.,"calibrated":0.})
+            z["n"]+=1
+            for k in ("model","market","calibrated"):
+                err=abs(v[k]-y); z[k]+=100*err**2 if metric=="win" else err
+            # Version is captured with the original metric; older ledger rows
+            # are deliberately not assigned a version retrospectively.
+            ver=v.get("model_version") or "unrecorded"
+            vz=versions.setdefault(sport,{}).setdefault(ver,{}).setdefault(metric,{"n":0,"model":0.,"market":0.,"experimental":0.,"calibrated":0.})
+            vz["n"]+=1
+            for name,pred in (("model",v["model"]),("market",v["market"]),("experimental",blend(v["model"],v["market"],EXPERIMENTAL_WEIGHT/100,metric=="win")),("calibrated",v["calibrated"])):
+                err=abs(pred-y); vz[name]+=100*err**2 if metric=="win" else err
+            # The trial grid is fixed. Derive counterfactual forecasts solely from
+            # the immutable pregame model/market pair, never from changed weights.
+            t=studies.setdefault(sport,{}).setdefault(metric,{"n":0,"errors":{str(w):0. for w in TRIAL_WEIGHTS},
+                                                           "closer_than_market":{str(w):0 for w in TRIAL_WEIGHTS}})
+            t["n"]+=1
+            def loss(pred):
+                err=abs(pred-y); return 100*err**2 if metric=="win" else err
+            market_error=loss(v["market"])
+            for w in TRIAL_WEIGHTS:
+                e=loss(blend(v["model"],v["market"],w/100,metric=="win"))
+                t["errors"][str(w)]+=e
+                t["closer_than_market"][str(w)]+=int(e<market_error-1e-10)
+
+    for metrics in acc.values():
+        for z in metrics.values():
+            for k in ("model","market","calibrated"): z[k]=round(z[k]/z["n"],4)
+    for sport_versions in versions.values():
+        for metrics in sport_versions.values():
+            for z in metrics.values():
+                for k in ("model","market","experimental","calibrated"): z[k]=round(z[k]/z["n"],4)
+    for metrics in studies.values():
+        for t in metrics.values():
+            base=t["errors"]["0"]/t["n"]
+            t["gain_vs_market"]={w:round(base-e/t["n"],4) for w,e in t["errors"].items()}
+            t["errors"]={w:round(e/t["n"],4) for w,e in t["errors"].items()}
+    ledger["updated_at"]=now.isoformat()
+    dashboard["forecast_tracker"]={"version":1,"updated_at":now.isoformat(),"sports":acc,"by_model_version":versions,"pending":pending,
+                                    "recorded_games":len(records),"weight_study":{"weights":list(TRIAL_WEIGHTS),"display_weight":EXPERIMENTAL_WEIGHT,
+                                    "sports":studies,"method":"fixed counterfactual blends of immutable first pregame model and market forecasts; no play selection or automatic promotion"},
+                                    "method":"first complete published pregame comparison per metric; no retrospective reconstruction"}
+    return dashboard,ledger
+
+def write(path,obj):
+    p=Path(path); temp=p.with_suffix(p.suffix+".tmp")
+    temp.write_text(json.dumps(obj,allow_nan=False,separators=(",",":"))+"\n")
+    temp.replace(p)
+
+def main():
+    p=argparse.ArgumentParser();p.add_argument("--dashboard",required=True);p.add_argument("--ledger",required=True);args=p.parse_args()
+    dash=json.loads(Path(args.dashboard).read_text()); path=Path(args.ledger)
+    ledger=json.loads(path.read_text()) if path.exists() else {"version":1,"games":{}}
+    dash,ledger=update(dash,ledger,datetime.now(timezone.utc))
+    write(path,ledger);write(args.dashboard,dash)
+    print("Forecast tracker:",dash["forecast_tracker"]["recorded_games"],"games recorded")
+if __name__=="__main__":main()

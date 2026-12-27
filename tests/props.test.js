@@ -53,18 +53,23 @@ async function launch(p, storage = {}, results = null, hash = "", teams = null) 
   P.top = {"nba:1": [{player: star, team: "DEN", stat: "pts", side: "over", line: 27.5, price: 102, book: "FanDuel", proj: 31.2, gap: .08}]};
   const teams = {generated_at: "x", sports: {nba: {teams: [{abbr: "DEN", record: "20-10", win_pct: .667, home: "12-3", road: "8-7", last10: "7-3", streak: "W2", scored: 116.1, allowed: 114.9}, {abbr: "GS", record: "15-15", win_pct: .5, home: "9-6", road: "6-9", last10: "4-6", streak: "L2", scored: 118.2, allowed: 113.7}]}}};
   a = await launch(P, {}, null, "", teams);
-  assert.match(a.html(), /<h1>1 play worth a look<\/h1>/); assert.match(a.html(), /<em>1 play<\/em>/);
+  assert.match(a.html(), /<h1>Game projections<\/h1>/); assert.match(a.html(), /<em>1 play<\/em>/);
   assert.match(a.html(), /<strong>Star &lt;b&gt;One&lt;\/b&gt;<\/strong><span class="slip-pick">Over 27\.5 points<\/span>.*We project 31\.2 against a line of 27\.5\..*<b>\+102<\/b><span>FanDuel<\/span><small>\+102 or better</);
   const slipId = {"data-act": "open", "data-id": "s:nba:1:" + star + ":pts"};
   a.click(slipId); assert.ok(a.html().includes("Over in 6 of his last 10.") && a.html().includes('class="l10"') && a.html().includes("isn&#39;t proven") && !a.html().includes("<b>One</b>"));
+  // Strength colours: set by the tested groups, strongest play first, and always said in words too.
+  const look = async t => { const Q = JSON.parse(JSON.stringify(P)); Q.top["nba:1"] = t.map(x => ({...P.top["nba:1"][0], ...x})); const h = (await launch(Q)).html(); return [...h.matchAll(/class="slip-stub s(\d)"><em>(\w+)</g)].map(m => m[1] + m[2]); };
+  for (const [gap, want] of [[.16, "5Strongest"], [.10, "3Medium"], [.04, "2Weak"]]) assert.deepEqual(await look([{market: .48, ours: .48 + gap + 1e-9}]), [want]);
+  assert.deepEqual(await look([{market: .48, ours: .53}, {market: .48, ours: .70}]), ["5Strongest", "2Weak"]);
+  assert.match(a.html(), /Play strength, from dark red for the weakest to dark green for the strongest/); assert.match(a.html(), /<b>Medium\.<\/b> A normal-sized gap/);
   // My sportsbooks: plays use only the chosen books, and say what was left out.
-  const slips = x => [...x.html().matchAll(/class="slip-stub"><b>([^<]+)<\/b><span>([^<]+)</g)].map(m => m[1] + " " + m[2]);
+  const slips = x => [...x.html().matchAll(/class="slip-stub s\d"><em>\w+<\/em><b>([^<]+)<\/b><span>([^<]+)</g)].map(m => m[1] + " " + m[2]);
   let mb = await launch(P); assert.deepEqual(slips(mb), ["+102 FanDuel"]); assert.match(mb.html(), /Showing prices from every sportsbook/);
   mb.click({"data-act": "open", "data-id": "books"}); mb.click({"data-act": "book", "data-k": "Caesars"}); assert.deepEqual(slips(mb), []); assert.match(mb.html(), /Your sportsbooks: <b>Caesars<\/b>.*1 more play is only at books you didn't pick/);
   mb.click({"data-act": "book", "data-k": "FanDuel"}); assert.deepEqual(slips(mb), ["+102 FanDuel"]); mb.click({"data-act": "book", "data-k": ""}); assert.match(mb.html(), /Showing prices from every sportsbook/);
   mb = await launch(P, {spm_books_v1: JSON.stringify(["Caesars", "<script>"])}); assert.match(mb.html(), /<b>Caesars<\/b>/); assert.doesNotMatch(mb.html(), /<script>/);
   // A play goes away when its prices are old, its floor isn't met, or the player's line is gone.
-  const gone = async change => { const Q = JSON.parse(JSON.stringify(P)); change(Q); const x = await launch(Q); assert.match(x.html(), /No plays right now/); assert.doesNotMatch(x.html(), /class="slip"/); return x.html(); };
+  const gone = async change => { const Q = JSON.parse(JSON.stringify(P)); change(Q); const x = await launch(Q); assert.match(x.html(), /No tested plays right now|too old to trust/); assert.doesNotMatch(x.html(), /class="slip"/); return x.html(); };
   assert.match(await gone(Q => { Q.generated_at = at(-2); }), /too old to trust/);
   await gone(Q => { Q.top["nba:1"][0].floor = 2.1; }); await gone(Q => { delete Q.games["nba:1"][star].stats.pts; });
   a.click({"data-act": "toggle", "data-id": id}); assert.ok(a.html().includes("<small>20-10</small>"));
@@ -102,6 +107,11 @@ async function launch(p, storage = {}, results = null, hash = "", teams = null) 
   a = await launch(props(), {}, posted, "#results"); const log = a.html();
   assert.match(log, /Graded \(1\)<.*Waiting \(1\)</); assert.match(log, /Won It over 20\.5 points<\/b><small>Finished with 24\..*Posted<\/dt><dd>\+105 <small>FanDuel.*Closed<\/dt><dd>21\.5<.*Beat the close/); assert.doesNotMatch(log, /MAE|Brier|not_due/);
   a.click({"data-act": "log-tab", "data-k": "wait"}); assert.match(a.html(), /Gone &lt;i&gt;Early.*\+120 <small>BetRivers.*Fair now<\/dt><dd>\+122</);
+
+  // Record by strength: props at their saved strength, better prices and early totals always Medium.
+  posted.posted["nba:7"].plays[0].strength = 5; posted.posted["nba:7"].plays.push({player: "Lost It", stat: "reb", side: "under", line: 5.5, price: -110, status: "L", beat: false, strength: 1}, {player: "Sat Out", stat: "reb", side: "under", line: 5.5, price: -110, status: "V", strength: 5}); posted.games["nba:8"] = {start: at(3), players: {}, clv_picks: {b: {player: "Later", stat: "ast", side: "over", line: 2.5, price: 100, entry: at(-1), strength: 2}}};
+  a = await launch(props(), {}, posted, "#results"); const st = a.html().match(/Record by strength[\s\S]*?<\/table>/)[0], cell = n => st.match(new RegExp(n + "<\\/span><\\/td>(.*?)<\\/tr>"))[1].replace(/<[^>]+>/g, "|").replace(/\|+/g, "|");
+  assert.equal(cell("Strongest"), "|1-0|+105.0%|1 of 1|0|"); assert.equal(cell("Weakest"), "|0-1|-100.0%|0 of 1|0|"); assert.equal(cell("Weak"), "|0-0|–|–|1|"); assert.match(a.html(), /strength-dot s5" role="img" aria-label="Strongest"/);
 
   console.log("Player props tests passed: started games, best price, stats, escaping, old prices, missing file, top props, recent games, team stats, results.");
 })().catch(e => { console.error(e); process.exit(1); });
