@@ -120,10 +120,11 @@ class HoopsRating(C.CollegeRating):
         f = lambda d, x: d.get(str(x), d[C.OTHER]); m, t = self.features(home, away, neutral, skip); real = [x for x in self.m if x != C.OTHER]; mid = lambda d: sum(d[x] for x in real) / max(len(real), 1)
         pace = self.mp + f(self.P, home) + f(self.P, away); mm, mt, mo, md = mid(self.m), mid(self.t), mid(self.O), mid(self.D); margin, total = [("home", 0. if neutral else self.home_points), ("mismatch", m[4] * MARGIN[4])], []
         for s, sign, x in (("home", 1, home), ("away", -1, away)):
-            a, b, o, d = f(self.m, x) - mm, f(self.t, x) - mt, (f(self.O, x) - mo) * pace / 100, (f(self.D, x) - md) * pace / 100      # half the margin rating and half the scoring rating is offense
+            o, d, fast = (f(self.O, x) - mo) * pace / 100, (f(self.D, x) - md) * pace / 100, 2 * self.me * f(self.P, x) / 100
+            em, et = (f(self.m, x) - mm - o - d) / 2, (f(self.t, x) - mt - o + d - fast) / 2      # what the score-only ratings see beyond offense, defense and pace: half each
             gone = sum(v for p, _, v in self.out.get(str(x), []) if p not in skip)
-            margin += [(f"attack_{s}", sign * (MARGIN[0] * (a + b) / 2 + MARGIN[1] * o)), (f"defense_{s}", sign * (MARGIN[0] * (a - b) / 2 + MARGIN[1] * d)), (f"tired_{s}", -sign * MARGIN[5] * (str(x) in self.tired)), (f"missing_{s}", -sign * MARGIN[6] * gone)]
-            total += [(f"attack_{s}", TOTAL[0] * (a + b) / 2 + TOTAL[1] * o), (f"defense_{s}", -TOTAL[0] * (a - b) / 2 - TOTAL[1] * d), (f"pace_{s}", TOTAL[1] * 2 * self.me * f(self.P, x) / 100), (f"tired_{s}", TOTAL[4] * (str(x) in self.tired))]
+            margin += [(f"attack_{s}", sign * (MARGIN[0] * (o + em) + MARGIN[1] * o)), (f"defense_{s}", sign * (MARGIN[0] * (d + em) + MARGIN[1] * d)), (f"tired_{s}", -sign * MARGIN[5] * (str(x) in self.tired)), (f"missing_{s}", -sign * MARGIN[6] * gone)]
+            total += [(f"attack_{s}", TOTAL[0] * (o + et) + TOTAL[1] * o), (f"defense_{s}", TOTAL[0] * (et - d) - TOTAL[1] * d), (f"pace_{s}", (TOTAL[0] + TOTAL[1]) * fast), (f"tired_{s}", TOTAL[4] * (str(x) in self.tired))]
         return margin, TOTAL[0] * (self.mu + 2 * mt) + TOTAL[1] * 2 * (self.me + mo - md) * self.mp / 100 + TOTAL[2] * t[2] + TOTAL[6], total + [("mismatch", TOTAL[3] * t[3]), ("level", TOTAL[5] * t[5])]
 
     def state(self) -> dict:

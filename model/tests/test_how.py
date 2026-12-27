@@ -62,6 +62,12 @@ class HowTest(unittest.TestCase):
         x = how.settle(how.finish([("shots", -.2), ("home", .11)], -.32), -.38)
         self.assertEqual(x["margin_home"], -.38); self.assertAlmostEqual(sum(v for _, v in x["pieces"]), -.38)
 
+    def test_overtime_is_not_counted_twice(self):
+        from types import SimpleNamespace as O
+        from models.simulator import _game_input_from_projection as build, simulate_game
+        for sport, h, a in (("nhl", 3.2, 2.7), ("mlb", 4.9, 4.1)):
+            r = simulate_game(build(O(sport=sport, event_id="1"), O(sport=sport, proj_margin_home=h - a, proj_total=h + a, proj_home_score=h, proj_away_score=a), n_sims=60000)); self.assertAlmostEqual(float(r.total.mean()), h + a, delta=.05); self.assertAlmostEqual(float(r.margin.mean()), h - a, delta=.06)
+
     def test_no_player_ids(self):
         from models.nfl import how_names
         self.assertEqual((how_names("Carson Beck"), how_names(None), how_names(float("nan"))), (["Carson Beck"], [], []))
