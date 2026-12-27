@@ -126,6 +126,7 @@ jobs:
           node tests/player-factors.test.js
           node tests/price-watch-v2.test.js
           node tests/line-insights.test.js
+          node tests/matchup-discrepancies.test.js
       - name: Get previous public dashboard for safe fallback
         shell: bash
         run: |

@@ -1388,3 +1388,41 @@ p > .league-logo, p > .league-soccer { margin-right: 5px; }
 .li-rank .li-tier[class*=" li-s"] { background: var(--li-edge); border-color: var(--li-edge); color: #fff; } .li-rank .li-tier.li-s5 { color: #04122b; } .li-move-key .s1 { background: var(--l1); } .li-move-key .s2 { background: var(--l2); } .li-move-key .s3 { background: var(--l3); } .li-move-key .s4 { background: var(--l4); } .li-move-key .s5 { background: var(--l5); }
 .li-row > summary { display: flex; align-items: center; justify-content: space-between; gap: 10px; min-height: 56px; padding: 9px 12px; cursor: pointer; list-style: none; } .li-row > summary::-webkit-details-marker { display: none; } .li-row > summary .li-game { display: block; } .li-item .li-row .li-game b { font-size: 1rem; } .li-item .li-row .li-game small { color: var(--muted); font-size: .85rem; } .li-row > :not(summary) { margin-left: 12px; margin-right: 12px; } .li-item .li-row > .li-more { margin-top: 8px; } .li-when { color: var(--muted); font-size: .85rem; margin-top: 0; } .li-open { display: inline-block; min-height: 44px; margin-bottom: 4px; }
 .li-rank .li-item .li-row > :not(summary) { margin-left: 12px; margin-right: 12px; }
+
+/* Matchup differences: presentation only. Logo badges keep their neutral colors. */
+.md-plays, .md-section { margin: 0 0 16px; min-width: 0; }
+.md-plays > h3, .md-section > h3 { margin: 0 0 8px; font: 800 1.35rem/1.1 var(--display); }
+.md-list { display: grid; gap: 8px; }
+.md-card { min-width: 0; padding: 11px 12px; border: 1.5px solid color-mix(in srgb, var(--blue) 48%, var(--line)); border-radius: 12px; background: linear-gradient(135deg, color-mix(in srgb, var(--blue) 10%, var(--paper)), var(--paper)); }
+.md-card.md-big { border-color: var(--blue); background: linear-gradient(135deg, color-mix(in srgb, var(--blue) 17%, var(--paper)), var(--paper)); }
+.md-card.md-flagged { border: 1.5px dashed var(--line2); background: var(--paper); }
+.md-head { display: flex; align-items: center; gap: 10px; min-width: 0; }
+.md-title { flex: 1; min-width: 0; }
+.md-title small { display: block; color: var(--muted); font-size: .75rem; line-height: 1.25; }
+.md-title strong { display: block; color: var(--ink); font-size: 1.12rem; line-height: 1.25; font-weight: 750; overflow-wrap: anywhere; }
+.md-card .li-lean-logo { width: 30px; height: 30px; flex-basis: 30px; }
+.md-icon { width: 30px; height: 30px; flex: 0 0 30px; display: inline-flex; align-items: center; justify-content: center; border-radius: 7px; background: #1c2b52; color: #e5ecff; font-size: 1.25rem; font-weight: 800; }
+.md-values { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; margin-top: 10px; padding-top: 9px; border-top: 1px solid var(--line); }
+.md-values > div { min-width: 0; }
+.md-values small { display: block; color: var(--muted); font-size: .75rem; line-height: 1.2; margin-bottom: 3px; }
+.md-values b { display: block; color: var(--ink); font-size: 1.05rem; line-height: 1.2; font-weight: 700; overflow-wrap: anywhere; }
+.md-values .md-gap b { color: var(--blue); font-weight: 800; }
+.md-values .md-gap em { display: block; font-style: normal; font-size: .72rem; font-weight: 600; line-height: 1.2; margin-top: 2px; }
+.md-flagged .md-values .md-gap b { color: var(--muted); }
+.md-warning { margin-top: 8px; color: var(--warn); font-size: .8rem; line-height: 1.35; overflow-wrap: anywhere; }
+.md-note { margin-top: 7px; color: var(--muted); font-size: .8rem; line-height: 1.35; }
+.md-price { text-align: right; flex: none; }
+.md-price b, .md-price small { display: block; }
+.md-more > summary { cursor: pointer; padding: 10px 2px; color: var(--blue); font-size: .9rem; font-weight: 650; }
+.md-plays .slips { margin: 0; }
+@media (max-width: 370px) {
+  .md-card { padding: 10px; }
+  .md-values { gap: 5px; }
+  .md-values b { font-size: .95rem; }
+}
+.md-common { margin: 0 0 8px; }
+.md-card[data-md-market="spread"] .md-values { grid-template-columns: minmax(0, 1.1fr) minmax(0, 1fr) minmax(0, 1fr); }
+@media (max-width: 430px) {
+  .md-card[data-md-market="spread"] .md-values { gap: 10px; }
+  .md-card[data-md-market="spread"] .md-values b { font-size: .9rem; }
+}
