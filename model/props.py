@@ -450,6 +450,15 @@ def track_prop_prices(g, rows, picks, now, game_key=None):
         t["close"] = {"at": now.isoformat(), "line": m["line"], "p": po if t["side"] == "over" else 1-po}
 
 
+def one_side(top, saved):
+    """Once we've posted a side, the other side of that player's stat is never a play, even if the line moves past our number."""
+    for key, picks in top.items():
+        other = {"over": "under", "under": "over"}; first = {}
+        for t in ((saved.get("games") or {}).get(key) or {}).get("clv_picks", {}).values():
+            first.setdefault((t["player"], t["stat"]), t["side"])
+        top[key] = [t for t in picks if first.get((t["player"], t["stat"])) != other[t["side"]]]
+
+
 def grade_prop_prices(saved, game, sport):
     start = when(game["start"])
     for t in game.get("clv_picks", {}).values():
@@ -593,12 +602,13 @@ def main(argv=None) -> None:
     args = ap.parse_args(argv)
     dash, now = json.loads(args.dashboard.read_text()), datetime.now(timezone.utc)
     found = build(dash, now)
+    saved = json.loads(args.results.read_text()) if args.results and args.results.exists() else {}
+    one_side(found["top"], saved)
     write(args.out, found, indent=None)
     rows = [r for g in found["games"].values() for r in g.values()]
     print(f"Props: {len(found['games'])} games, {len(rows)} players, {sum('minutes' in r for r in rows)} projected, missing {found['missing']}")
     if args.results:
         from data import espn
-        saved = json.loads(args.results.read_text()) if args.results.exists() else {}
         write(args.results, update_results(saved, found, dash, datetime.now(timezone.utc), espn.summary), indent=None)
 
 

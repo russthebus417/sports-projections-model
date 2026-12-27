@@ -92,6 +92,7 @@ jobs:
           python -m tests.test_nba_challenger
           python -m tests.test_ufc
           python -m tests.test_soccer
+          python -m tests.test_pregame
       - name: Test mixed-sport UI probability and filter regressions
         run: |
           node tests/publication-qc.test.js

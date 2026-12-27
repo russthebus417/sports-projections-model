@@ -24,6 +24,7 @@ from zoneinfo import ZoneInfo
 
 import config
 import dashboard
+import pregame
 from data import espn, http, multibook_free
 from data.types import MarketLine
 from markets import odds as market_odds
@@ -937,18 +938,10 @@ def run_update(dash: dict, state: dict, today: date, now: datetime) -> tuple[dic
     slate_cards = enrich_bouts(slate_bouts, now, fetch_profiles=True) if slate_bouts else []
     recent_cards = enrich_bouts(recent_bouts, now, fetch_profiles=False) if recent_bouts else []
 
-    # Preserve pregame projections from state when a bout settles
+    # Once a bout starts, keep the last card made before it
     prior_by_id = {c["event_id"]: c for c in (state.get("cards") or []) + (state.get("recent") or []) if c.get("event_id")}
-    merged_recent = []
-    for rc in recent_cards:
-        old = prior_by_id.get(rc["event_id"])
-        if old and not old.get("result") and rc.get("result"):
-            old_copy = dict(old)
-            old_copy["status"] = rc["status"]
-            old_copy["result"] = rc["result"]
-            merged_recent.append(old_copy)
-        else:
-            merged_recent.append(rc)
+    slate_cards = [pregame.lock(c, prior_by_id.get(c["event_id"]), now) for c in slate_cards]
+    merged_recent = [pregame.lock(c, prior_by_id.get(c["event_id"]), now) for c in recent_cards]
 
     new_state = {
         "updated_at": now.isoformat(timespec="seconds"),
