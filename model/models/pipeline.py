@@ -155,6 +155,14 @@ def canonical_ensemble_blend(
     proj.home_win_prob = round(float(ens_ml["p_ens"]), 4)
     proj.proj_home_score = round(0.5 * (bt + bm), 2)
     proj.proj_away_score = round(0.5 * (bt - bm), 2)
+    if (proj.adjustments or {}).get("how") and "elo_diff" in elo_pred:
+        try:      # an explanation must never cost us the projection
+            import how
+            from models.elo import ELO_CONFIGS
+            qb = float(((proj.adjustments.get("internal_weight_research") or {}).get("qb_elo_margin")) or 0.0) if sport == "nfl" else 0.0
+            proj.adjustments["how_final"] = how.combine(proj.adjustments["how"], float(w_ml["weights"][0]), elo_pred, ELO_CONFIGS[sport].elo_per_unit, qb, proj.proj_margin_home)
+        except Exception as exc:
+            print(f"WARNING: no breakdown for this game: {exc!r}")
     if "+elo_v22" not in proj.model_name:
         proj.model_name = f"{proj.model_name}+elo_v22"
     return proj
