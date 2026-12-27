@@ -15,7 +15,7 @@ function loadApp() {
   vm.runInNewContext(
     src.replace(
       /\}\)\(\)\;\s*$/,
-      "globalThis.test={state,SPORTS,sportStyle,unitOf,matchupName,renderSlate,board,analyzer,renderStats,renderSoccerClub,rcData,gradeGame,soccerLeagueStrip};})();"
+      "globalThis.test={state,SPORTS,sportStyle,unitOf,matchupName,renderSlate,board,analyzer,renderStats,renderSoccerClub,rcData,gradeGame,behindNews,laterCard,slateUpcoming,soccerLeagueStrip};})();"
     ),
     sandbox
   );
@@ -220,4 +220,21 @@ test("Soccer Results grades draws cleanly in win, total, and margin", () => {
   const totRow = d.rows.find((r) => r.m === "total");
   assert.equal(totRow.actual, 2);
   assert.equal(errors.length, 0);
+});
+
+test("soccer winner picks are three-way and draws count", () => {
+  const { t } = loadApp(), g = { sport: "soccer", event_id: "1", home: { abbr: "HOM" }, away: { abbr: "AWY" }, proj: {}, result: { home_score: 1, away_score: 1 },
+    markets: [{ market: "moneyline", model: { prob_a: .3, prob_draw: .25, prob_b: .45 }, consensus: { fair_prob_a: .5, fair_prob_draw: .25, fair_prob_b: .25 } }] };
+  const win = () => t.gradeGame(g).rows.find((r) => r.k === "win");
+  assert.match(win().said, /^HOM 45%/); assert.match(win().line, /^AWY 50%/); assert.equal(win().result, "Draw"); assert.equal(win().hit, false);
+  g.result = { home_score: 2, away_score: 1 }; assert.equal(win().hit, true);
+  g.markets[0].model = { prob_a: null, prob_draw: null, prob_b: null }; assert.equal(win().hit, null);
+});
+
+test("later soccer matches wait in their own tab, and a line that ran past our number is flagged", () => {
+  const { t } = loadApp(), at = (h) => new Date(Date.now() + h * 36e5).toISOString(), m = (id, h) => ({ sport: "soccer", event_id: id, start_utc: at(h), home: { abbr: "H" }, away: { abbr: "A" }, markets: [] });
+  t.state.data = { meta: {}, slate: [m("later", 72)] }; t.state.sport = "all"; t.state.scope = "all";
+  assert.equal(t.slateUpcoming().length, 0); t.state.sport = "soccer"; assert.equal(t.slateUpcoming().length, 1);
+  const nfl = (margin) => ({ sport: "nfl", proj: { margin_home: margin }, movement: { spread_open: 6.5 }, markets: [{ market: "spread", consensus: { line: -2.5 } }] });
+  assert.equal(t.behindNews(nfl(-3.4)), true); assert.equal(t.behindNews(nfl(1.5)), false); assert.equal(t.behindNews(nfl(6)), false);
 });

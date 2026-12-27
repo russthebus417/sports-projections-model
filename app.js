@@ -699,7 +699,12 @@
       var t = total - n.tline, ou = t > 0 ? "Over" : t < 0 ? "Under" : null, tg = num(n.total) ? n.total - n.tline : 0;
       row("total", isUfc(g.sport) ? "Rounds" : "Total", isUfc(g.sport) ? fixed(n.total, 2) + " rds" : halfPoint(n.total), lineFmt(n.tline), (isUfc(g.sport) ? fixed(total, 2) + " rds " : total + " ") + (ou || "Push"), Math.abs(tg) < 0.15 ? null : tg > 0 ? "Over" : "Under", ou);
     }
-    row("win", "Winner", favChance(g, n.win), favChance(g, n.mwin), margin ? (margin > 0 ? g.home : g.away).abbr : "Tie", !num(n.win) || n.win === 0.5 ? null : n.win > 0.5 ? "h" : "a", margin > 0 ? "h" : margin < 0 ? "a" : null);
+    var pd = (marketOf(g, "moneyline").model || {}).prob_draw;
+    if (isSoccer(g.sport) && num(n.win) && num(pd)) {      // three-way: our pick is the likeliest of home, draw and away
+      var ways = [["h", n.win, g.home.abbr], ["d", pd, "Draw"], ["a", 1 - n.win - pd, g.away.abbr]].sort(function (x, y) { return y[1] - x[1]; })[0];
+      var mc = marketOf(g, "moneyline").consensus || {}, mk = num(mc.fair_prob_b) && num(mc.fair_prob_draw) && num(mc.fair_prob_a) ? [[g.home.abbr, mc.fair_prob_b], ["Draw", mc.fair_prob_draw], [g.away.abbr, mc.fair_prob_a]].sort(function (x, y) { return y[1] - x[1]; })[0] : null;
+      row("win", "Winner", ways[2] + " " + pct(ways[1], 0), mk ? mk[0] + " " + pct(mk[1], 0) : "—", margin ? (margin > 0 ? g.home : g.away).abbr : "Draw", ways[0], margin > 0 ? "h" : margin < 0 ? "a" : "d");
+    } else row("win", "Winner", favChance(g, n.win), favChance(g, n.mwin), margin ? (margin > 0 ? g.home : g.away).abbr : "Tie", !num(n.win) || n.win === 0.5 ? null : n.win > 0.5 ? "h" : "a", margin > 0 ? "h" : margin < 0 ? "a" : null);
     return out;
   }
   function finalBlock(g) {
@@ -1118,7 +1123,7 @@
     });
     return '<section class="card"><h2>Football challenger results</h2><p class="section-note">Same first saved pregame forecast and same games for each comparison. Lower average miss is better.</p>'+(rows.length?'<div class="table-scroll"><table class="data"><thead><tr><th>Test</th><th>Graded / pending</th><th>Russdex</th><th>Test</th><th>Books</th></tr></thead><tbody>'+rows.map(function(x){var r=x[3];return '<tr><th scope="row">'+esc(sportLabel(x[0])+" · "+footballResearchName(x[1]))+'<small>'+ (x[2]==="margin"?"Spread":"Total")+' · '+r.active+' changed</small></th><td>'+r.graded+' / '+r.pending+'</td><td>'+fixed(r.baseline,2)+'</td><td>'+fixed(r.challenger,2)+'</td><td>'+fixed(r.market,2)+'</td></tr>';}).join("")+'</tbody></table></div>':'<p class="muted small">Waiting for eligible pregame forecasts.</p>')+'<p class="muted small">Research only. No automatic promotion; a small sample is not proof.</p></section>';
   }
-  function nbaResearchName(k) { return {pace:"Lineup pace",scoring:"Lineup scoring",travel:"Travel fatigue",combined:"Combined"}[k] || k; }
+  function nbaResearchName(k) { return {pace:"Lineup pace",scoring:"Lineup scoring",travel:"Travel fatigue",player_split_lineup:"Player offense / defense (rotation)",player_split_injuries:"Player offense / defense (injuries)",combined:"Combined"}[k] || k; }
   function nbaChallengerBlock(g) {
     var f=g.nba_challenger;if(!f)return "";
     var rows=[],r=f.rotation||{},tr=f.travel||{};
@@ -1127,7 +1132,8 @@
     function distance(side,x){return x&&num(x.miles)?esc(side.abbr)+" "+fixed(x.miles,0)+" mi · "+fixed(x.hours_between_starts,0)+"h between games":esc(side.abbr)+" unavailable";}
     var schedule=tr.away&&tr.home?'<p class="muted small">'+distance(g.away,tr.away)+' / '+distance(g.home,tr.home)+'. Approximate distance between home markets, not an actual itinerary.</p>':'<p class="muted small">Travel sequence not verified.</p>';
     var rotation=r.away&&r.home?'<p class="muted small">Rotation comparison: '+esc(g.away.abbr)+" "+fixed(r.away.effective_games,1)+" · "+esc(g.home.abbr)+" "+fixed(r.home.effective_games,1)+" effective historical games.</p>":'<p class="muted small">Comparable lineup history unavailable.</p>';
-    return '<section class="card"><h3>NBA research</h3>'+rotation+schedule+(rows.length?'<div class="table-scroll"><table class="data"><thead><tr><th>Test</th><th>Our model</th><th>Challenger</th></tr></thead><tbody>'+rows.map(function(x){return '<tr><th scope="row">'+esc(nbaResearchName(x[0]))+'<small>'+(x[1]==="margin"?"Spread":"Total")+'</small></th><td>'+esc(value(x[1],x[2].baseline))+'</td><td>'+esc(value(x[1],x[2].challenger))+'</td></tr>';}).join("")+'</tbody></table></div>':'<p class="muted small">No eligible challenger forecast yet.</p>')+'<p class="muted small">Research only. Does not change posted projections or plays.</p></section>';
+    var split=f.player_split||{},impact=f.injury_split||{};var coverage=split.home&&split.away?'<p class="muted small">Offense/defense ratings cover '+fixed(split.away.rated_minutes_pct,0)+'% / '+fixed(split.home.rated_minutes_pct,0)+'% of expected minutes.</p>':impact.home||impact.away?'<p class="muted small">Verified injury impact split available; rotation coverage incomplete.</p>':'<p class="muted small">Player offense/defense split unavailable.</p>';
+    return '<section class="card"><h3>NBA research</h3>'+rotation+schedule+coverage+(rows.length?'<div class="table-scroll"><table class="data"><thead><tr><th>Test</th><th>Our model</th><th>Challenger</th></tr></thead><tbody>'+rows.map(function(x){return '<tr><th scope="row">'+esc(nbaResearchName(x[0]))+'<small>'+(x[1]==="margin"?"Spread":"Total")+'</small></th><td>'+esc(value(x[1],x[2].baseline))+'</td><td>'+esc(value(x[1],x[2].challenger))+'</td></tr>';}).join("")+'</tbody></table></div>':'<p class="muted small">No eligible challenger forecast yet.</p>')+'<p class="muted small">Research only. Does not change posted projections or plays.</p></section>';
   }
   function nbaChallengerResults(sport) {
     var f=state.data.nba_challenger_results;if(!f||["all","nba"].indexOf(sport)<0)return "";
@@ -1135,7 +1141,7 @@
     return '<section class="card"><h2>NBA challenger results</h2><p class="section-note">Each challenger is compared with our first saved pregame forecast and the market on the same games. Lower error is better.</p>'+(rows.length?'<div class="table-scroll"><table class="data"><thead><tr><th>Test</th><th>Graded / pending</th><th>Model</th><th>Test</th><th>Books</th></tr></thead><tbody>'+rows.map(function(x){var r=x[2];return '<tr><th scope="row">'+esc(nbaResearchName(x[0]))+'<small>'+(x[1]==="margin"?"Spread":"Total")+' · '+r.active+' changed</small></th><td>'+r.graded+' / '+r.pending+'</td><td>'+fixed(r.baseline,2)+'</td><td>'+fixed(r.challenger,2)+'</td><td>'+fixed(r.market,2)+'</td></tr>';}).join("")+'</tbody></table></div>':'<p class="muted small">Waiting for first eligible games.</p>')+'<p class="muted small">No automatic promotion. Small samples can mislead.</p></section>';
   }
   function iceDiamondName(k) {
-    return ({nhl_goalies:"NHL · Confirmed goalies",nhl_special_teams:"NHL · Power-play opportunities",mlb_lineups:"MLB · Batting order",mlb_bullpen:"MLB · Bullpen workload"})[k]||k;
+    return ({nhl_goalies:"NHL · Confirmed goalies",nhl_special_teams:"NHL · Power-play opportunities",nhl_skaters:"NHL · Skater availability",nhl_recent_form:"NHL · Recent 5-on-5 form",mlb_lineups:"MLB · Batting order",mlb_bullpen:"MLB · Bullpen workload"})[k]||k;
   }
   function iceDiamondChallengerBlock(g) {
     var f=g.ice_diamond_challenger;if(!f)return "";
@@ -1143,12 +1149,35 @@
     Object.keys(f.variants||{}).forEach(function(k){Object.keys(f.variants[k]).forEach(function(m){var v=f.variants[k][m];if(num(v.baseline)&&num(v.challenger))rows.push([k,m,v]);});});
     function value(m,v){return m==="margin"?favLine(g,-v):fixed(v,2);}
     var status=g.sport==="nhl"?(x.away_goalie&&x.home_goalie?esc(x.away_goalie.name)+" / "+esc(x.home_goalie.name)+" · confirmed":"Both rated starters not confirmed yet."):(x.home_lineup&&x.away_lineup?"Both nine-player orders rated.":"Complete rated batting orders unavailable.");
-    return '<section class="card"><h3>'+esc(g.sport.toUpperCase())+' research</h3><p class="muted small">'+status+'</p>'+(rows.length?'<div class="table-scroll"><table class="data"><thead><tr><th>Test</th><th>Our model</th><th>Challenger</th></tr></thead><tbody>'+rows.map(function(r){return '<tr><th scope="row">'+esc(iceDiamondName(r[0]))+'<small>'+(r[1]==="margin"?"Spread":"Total")+'</small></th><td>'+esc(value(r[1],r[2].baseline))+'</td><td>'+esc(value(r[1],r[2].challenger))+'</td></tr>';}).join("")+'</tbody></table></div>':'<p class="muted small">No eligible research forecast yet.</p>')+'<p class="muted small">Research only; posted projections and plays are unchanged.</p></section>';
+    var extra="";if(g.sport==="nhl"){var sk=x.skaters||{},rf=x.recent_form||{},matched=[];[sk.away,sk.home].forEach(function(side){(side&&side.players||[]).forEach(function(p){matched.push(esc(p.name));});});extra='<p class="muted small">'+(matched.length?"Reported skaters modeled: "+matched.join(", "):"No verified skater adjustment.")+'</p><p class="muted small">'+(rf.home&&rf.away?"Recent form: "+rf.away.recent_games+" / "+rf.home.recent_games+" games, opponent-adjusted.":"Recent five-on-five coverage unavailable.")+'</p><p class="muted small">Expected-goals data: <a href="https://moneypuck.com/data.htm" target="_blank" rel="noopener">MoneyPuck.com</a>.</p>';}
+    return '<section class="card"><h3>'+esc(g.sport.toUpperCase())+' research</h3><p class="muted small">'+status+'</p>'+extra+(rows.length?'<div class="table-scroll"><table class="data"><thead><tr><th>Test</th><th>Our model</th><th>Challenger</th></tr></thead><tbody>'+rows.map(function(r){return '<tr><th scope="row">'+esc(iceDiamondName(r[0]))+'<small>'+(r[1]==="margin"?"Spread":"Total")+'</small></th><td>'+esc(value(r[1],r[2].baseline))+'</td><td>'+esc(value(r[1],r[2].challenger))+'</td></tr>';}).join("")+'</tbody></table></div>':'<p class="muted small">No eligible research forecast yet.</p>')+'<p class="muted small">Research only; posted projections and plays are unchanged.</p></section>';
   }
   function iceDiamondChallengerResults(sport) {
     var f=state.data.ice_diamond_challenger_results;if(!f||["all","nhl","mlb"].indexOf(sport)<0)return "";
     var rows=[];Object.keys(f.variants||{}).forEach(function(k){if(sport!=="all"&&k.indexOf(sport+"_")!==0)return;Object.keys(f.variants[k]).forEach(function(m){rows.push([k,m,f.variants[k][m]]);});});
     return '<section class="card"><h2>NHL / MLB challenger results</h2><p class="section-note">Each challenger is compared with our first saved pregame forecast and the market on the same games. Lower error is better.</p>'+(rows.length?'<div class="table-scroll"><table class="data"><thead><tr><th>Test</th><th>Graded / pending</th><th>Model</th><th>Test</th><th>Books</th></tr></thead><tbody>'+rows.map(function(x){var r=x[2];return '<tr><th scope="row">'+esc(iceDiamondName(x[0]))+'<small>'+(x[1]==="margin"?"Spread":"Total")+' · '+r.active+' changed</small></th><td>'+r.graded+' / '+r.pending+'</td><td>'+fixed(r.baseline,2)+'</td><td>'+fixed(r.challenger,2)+'</td><td>'+fixed(r.market,2)+'</td></tr>';}).join("")+'</tbody></table></div>':'<p class="muted small">Waiting for first eligible games.</p>')+'<p class="muted small">No automatic promotion. Small samples can mislead.</p></section>';
+  }
+  function weightMetricName(k){return ({margin:"Spread",total:"Total",win:"Winner",park_total:"MLB park correction",qb_margin:"QB availability effect"})[k]||k;}
+  function weightResearchBlock(g) {
+    var f=g.weight_challenger;if(!f||!Object.keys(f.metrics||{}).length)return "";
+    function value(m,v){return m==="win"?pct(v):m==="margin"?favLine(g,-v):fixed(v,2);}
+    var rows=Object.keys(f.metrics).map(function(m){var x=f.metrics[m];return '<tr><th scope="row">'+esc(weightMetricName(m))+'<small>'+Math.round(x.weight_a*100)+'% detailed · '+Math.round((1-x.weight_a)*100)+'% Elo</small></th><td>'+esc(value(m,x.values.incumbent))+'</td><td>'+esc(value(m,x.values.a_65))+'</td></tr>';});
+    Object.keys(f.metrics).forEach(function(m){var x=f.metrics[m];[["QB availability",x.qb_candidate],["Park-neutral Elo",x.park_candidate]].forEach(function(v){if(num(v[1]))rows.push('<tr><th scope="row">'+esc(v[0])+'<small>Context-only test</small></th><td>'+esc(value(m,x.values.incumbent))+'</td><td>'+esc(value(m,v[1]))+'</td></tr>');});});
+    return '<section class="card"><h3>Internal model weights</h3><p class="muted small">Detailed ratings vs. scores-only Elo, before any blend with sportsbook odds.</p><div class="table-scroll"><table class="data"><thead><tr><th>Forecast</th><th>Current</th><th>65% / context</th></tr></thead><tbody>'+rows.join("")+'</tbody></table></div><p class="muted small">Research comparison only. Does not change plays.</p></section>';
+  }
+  function weightResearchResults(sport) {
+    var f=state.data.weight_challenger_results||{}, hist=state.data.nfl_weight_audit, park=state.data.mlb_park_audit, ss=f.sports||{};
+    if(["all","nfl","nba","nhl","mlb"].indexOf(sport)<0||(!Object.keys(ss).length&&!hist&&!park))return "";
+    var rows=[];
+    Object.keys(ss).forEach(function(s){if(sport!=="all"&&sport!==s)return;Object.keys(ss[s]).forEach(function(m){rows.push([s,m,ss[s][m]]);});});
+    function fmt(m,v){return fixed(v,m==="win"?4:2);}
+    var history="";
+    if(hist&&(sport==="all"||sport==="nfl")){
+      var q=hist.qb_margin_2026&&hist.qb_margin_2026.results;
+      if(q)history='<p class="muted small">NFL 2026 QB-rating replay · '+q.n+' games · Current '+fixed(q.scores.incumbent,2)+' pts average margin error · 65% detailed '+fixed(q.scores.a_65,2)+' · books '+fixed(q.scores.market,2)+'. Frozen 2025 QB values, no live injuries. Retrospective, not proof.</p>';
+    }
+    if(park&&(sport==="all"||sport==="mlb")){var seasons=park.seasons||{},n=0,old=0,alt=0;Object.keys(seasons).forEach(function(y){var x=seasons[y].all;if(x&&x.variants){n+=x.n;old+=x.n*x.variants.existing.mae;alt+=x.n*x.variants.park_neutral_training.mae;}});if(n)history+='<p class="muted small">MLB 2024–26 park replay · '+n+' games · Existing '+fixed(old/n,3)+' runs average total error · Park-neutral '+fixed(alt/n,3)+'. Elo-only, historical sensitivity.</p>';}
+    return '<section class="card"><h2>Internal weighting research</h2><p class="section-note">Lower average error is better. Scores use the same saved pregame games; winner uses probability error. No auto-promotion.</p>'+history+(rows.length?'<div class="table-scroll"><table class="data"><thead><tr><th>Test</th><th>Current</th><th>65% / context</th><th>Books</th></tr></thead><tbody>'+rows.map(function(row){var m=row[1],z=row[2],v=z.scores||{};return '<tr><th scope="row">'+esc(row[0].toUpperCase()+" "+weightMetricName(m))+'<small>'+z.graded+' graded · '+z.pending+' pending</small></th><td>'+fmt(m,v.incumbent)+'</td><td>'+fmt(m,m==="park_total"?v.park_neutral_elo:m==="qb_margin"?v.qb_passthrough:v.a_65)+'</td><td>'+fmt(m,v.market)+'</td></tr>';}).join("")+'</tbody></table></div><details><summary>All candidate weights</summary><div class="table-scroll"><table class="data"><thead><tr><th>Forecast</th><th>Elo only</th><th>25%</th><th>50%</th><th>80%</th><th>Detailed only</th></tr></thead><tbody>'+rows.filter(function(r){return r[1]!=="park_total"&&r[1]!=="qb_margin";}).map(function(r){var m=r[1],v=r[2].scores||{};return '<tr><th scope="row">'+esc(r[0].toUpperCase()+" "+weightMetricName(m))+'</th>'+["a_0","a_25","a_50","a_80","a_100"].map(function(k){return '<td>'+fmt(m,v[k])+'</td>';}).join("")+'</tr>';}).join("")+'</tbody></table></div></details>':'<p class="muted small">Waiting for eligible pregame forecasts.</p>')+'</section>';
   }
   function gameDetail(g, ended, live) {
     var id = gameKey(g), done = ended && propDone(g), all = propsFor(g), past = !!g.past, tabs = [["main", ended ? "Result" : live ? "Now" : "Forecast"]];
@@ -1158,7 +1187,7 @@
     if (cur === "main") {
       var picks = ended || live ? [] : allSignals().filter(function (s) { return gameKey(s) === id && verdict(s).level === "pick"; });
       var mine = ended || live ? [] : plays("all").filter(function (p) { return p.g === g; });
-      html = (ended || live ? "" : forecastComparison(g,false) + footballChallengerBlock(g) + nbaChallengerBlock(g) + iceDiamondChallengerBlock(g)) + (mine.length ? "<h3>" + (mine.length === 1 ? "Play" : mine.length + " plays") + '</h3><div class="slips">' + strongest(mine).map(function (p) { return slip(p, "game"); }).join("") + "</div><h3>Odds</h3>" : "") + (ended ? finalBlock(g) : live && g.now ? nowBlock(g) : oddsGrid(g)) + (picks.length ? '<p class="card-verdict yes">Edge: ' + picks.map(function (s) { return esc(pickName(s)) + " " + american(s.price); }).join(", ") + "</p>" : "") +
+      html = (ended || live ? "" : forecastComparison(g,false) + footballChallengerBlock(g) + nbaChallengerBlock(g) + iceDiamondChallengerBlock(g) + weightResearchBlock(g)) + (mine.length ? "<h3>" + (mine.length === 1 ? "Play" : mine.length + " plays") + '</h3><div class="slips">' + strongest(mine).map(function (p) { return slip(p, "game"); }).join("") + "</div><h3>Odds</h3>" : "") + (ended ? finalBlock(g) : live && g.now ? nowBlock(g) : oddsGrid(g)) + (picks.length ? '<p class="card-verdict yes">Edge: ' + picks.map(function (s) { return esc(pickName(s)) + " " + american(s.price); }).join(", ") + "</p>" : "") +
         (ended || live || quality === "good" ? "" : '<p class="card-verdict warn-text">Incomplete data: ' + esc(dqText(g) || "some inputs are missing") + ".</p>") + (ended || live ? "" : projectionExplanation(g) + (COLLEGE[g.sport] && !Array.isArray(g.injury_report) ? "" : injuryLine(g))) + (ended || live ? donePlays(g) : "") + (ended ? "" : safely("Worth knowing", function () { return notesBlock(g); })) + (ended || live ? "" : keyBlock(g, all));
     } else if (cur === "players") html = done ? propResultsBlock(g) : propsBlock(g);
     else if (cur === "books") html = '<div class="market-cards">' + marketCards(g) + "</div>";
@@ -1372,7 +1401,7 @@
   // ----- Price watch (pw_v2): one book paying more than sharpness-weighted peer books say is fair. -----
   var WATCH = { version: "pw_v2", min: 0.01, interpMin: 0.015, max: 0.05, books: 2, decimal: 3, overround: 1.09, interpWeight: 0.65, age: 45 };
   var PROP_WATCH = { min: 0.02, max: 0.06, books: 3, decimal: 2.6, overround: 1.09, age: 45 };
-  var PW_BOOK_WEIGHTS = { pinnacle: 3.0, betonline: 2.0, betonlineag: 2.0, draftkings: 1.5, "draftkings (espn)": 1.5, fanduel: 1.5, betmgm: 1.0, caesars: 1.0, williamhill_us: 1.0, betrivers: 1.0 };
+  var PW_BOOK_WEIGHTS = { pinnacle: 3.0, betonline: 2.0, betonlineag: 2.0, draftkings: 1.5, "draftkings (espn)": 1.5, espn_draftkings: 1.5, fanduel: 1.5, betmgm: 1.0, caesars: 1.0, williamhill_us: 1.0, betrivers: 1.0 };
   var PW_SPORT_SD = { nfl: [13.5, 13.5], nba: [14.5, 19.5], nhl: [2.4, 2.1], mlb: [3.1, 3.2] };
   var PW_NFL_KEY = { 1: 1.05, 2: 0.85, 3: 1.6, 4: 1.1, 5: 0.85, 6: 1.2, 7: 1.45, 8: 1.05, 9: 0.9, 10: 1.25, 12: 0.95, 13: 1.05, 14: 1.2, 17: 1.1 };
 
@@ -1447,7 +1476,7 @@
     var out = [], age = snapshotAge();
     if (age == null) return out;
     games().forEach(function (g) {
-      if (COLLEGE[g.sport] || started(g) || g.carried_snapshot || (g.pricedAt ? (Date.now() - g.pricedAt) / 6e4 : age) > WATCH.age) return;
+      if (COLLEGE[g.sport] || isSoccer(g.sport) || isUfc(g.sport) || started(g) || g.carried_snapshot || (g.pricedAt ? (Date.now() - g.pricedAt) / 6e4 : age) > WATCH.age) return;
       (g.markets || []).forEach(function (m) {
         if (m.three_way) return;
         var L = m.side_labels || {}, rows = (m.books || []).map(function (q) {
@@ -1490,7 +1519,7 @@
     var out = [], age = snapshotAge();
     if (age == null || !state.props || !state.props.games) return out;
     games().forEach(function (g) {
-      if (COLLEGE[g.sport] || started(g) || g.carried_snapshot || age > PROP_WATCH.age) return;
+      if (COLLEGE[g.sport] || isSoccer(g.sport) || isUfc(g.sport) || started(g) || g.carried_snapshot || age > PROP_WATCH.age) return;
       var players = propsFor(g) || {};
       Object.keys(players).forEach(function (player) {
         var row = players[player] || {}, stats = row.stats || {};
@@ -2176,6 +2205,8 @@
     var shown = filteredGames(), groups = [["Upcoming", []], ["Live", []], ["Final", []]], all = games(), plain = state.scope === "all";
     if (plain) shown = shown.concat(lateGames().filter(function (g) { return state.sport === "all" || g.sport === state.sport; }));
     if (plain && state.sport === "all") shown = shown.filter(function (g) { return g.sport !== "ncaab"; });      // up to 150 a day: they get their own tab
+    var ahead = {};
+    shown = shown.filter(function (g) { if (!laterCard(g)) return true; ahead[g.sport] = (ahead[g.sport] || 0) + 1; return false; });
     shown.forEach(function (g) { groups[isFinal(g) ? 2 : started(g) ? 1 : 0][1].push(g); });
     groups.forEach(function (x, i) { x[1].sort(function (a, b) { return ((Date.parse(a.start_utc) || 9e15) - (Date.parse(b.start_utc) || 9e15)) * (i === 2 ? -1 : 1); }); });
     var last = plain ? lastFinals(state.sport) : [], college = plain && state.sport === "all" ? all.filter(function (g) { return g.sport === "ncaab"; }).length : 0, ncaa = COLLEGE[state.sport];
@@ -2194,6 +2225,7 @@
     if (!shown.length) html += plain && state.sport !== "all" ? noGames(state.sport) : '<div class="empty">' + (plain ? "No games today." : "No saved games today.") + "</div>";
     [1, 0, 2].forEach(function (i) { if (i === 0 && plain) html += safely("Around the games", function () { return aroundBlock(groups[0][1]); }); if (groups[i][1].length) html += longBoard(groups[i][0] === "Upcoming" ? "Games" : groups[i][0], groups[i][1], groups[i][0]); });
     if (college) html += '<p class="more-games"><button class="btn" type="button" data-act="game-filter" data-sport="ncaab" data-scope="all">' + college + " college basketball " + (college === 1 ? "game" : "games") + "</button></p>";
+    Object.keys(ahead).forEach(function (s) { html += '<p class="more-games"><button class="btn" type="button" data-act="game-filter" data-sport="' + s + '" data-scope="all">' + ahead[s] + " upcoming " + (isUfc(s) ? "UFC " + (ahead[s] === 1 ? "fight" : "fights") : "soccer " + (ahead[s] === 1 ? "match" : "matches")) + "</button></p>"; });
     if (last.length) html += longBoard("Results from " + esc(dayName(last[0].start_utc)), last, "Final");
     var up = plain ? (state.data.upcoming || []).filter(function (u) { return state.sport === "all" || u.sport === state.sport; }) : [];
     if (up.length) html += '<details class="more upcoming"' + (state.open["m:up"] ? " open" : "") + '><summary data-act="more" data-id="up">Coming up next (' + up.length + ")</summary><ul>" + up.map(function (u) {
@@ -2918,6 +2950,7 @@
     html += safely("Football challenger results", function () { return footballChallengerResults(sport); });
     html += safely("NBA challenger results", function () { return nbaChallengerResults(sport); });
     html += safely("NHL/MLB challenger results", function () { return iceDiamondChallengerResults(sport); });
+    html += safely("Internal weight research", function () { return weightResearchResults(sport); });
     if (COLLEGE[sport]) html += collegeRosterResults(sport);
     if (list.length) {
       html += '<h2>Picking every game</h2><section class="card"><p class="section-note">How our number did on every game from the last ' + (sport === "ncaab" ? "5 days" : "10 days" + (sport === "all" ? " (5 for college basketball)" : "")) + ', including all the ones we wouldn\'t call a play.</p><div class="table-scroll"><table class="data"><thead><tr><th></th><th>Spread</th><th>Total</th><th>Winner</th></tr></thead><tbody>' + (sport === "all" ? SPORTS : [sport]).map(function (s) {
@@ -3323,7 +3356,8 @@
     });
     var today = etDay(Date.now());
     var todays = upcoming.filter(function (g) { return etDay(g.start_utc) === today; });
-    var pool = todays.length ? todays : upcoming;
+    var pool = todays.length ? todays : upcoming, sound = pool.filter(function (g) { return !behindNews(g); });
+    if (sound.length) pool = sound;
     pool = pool.slice().sort(function (a, b) {
       var ga = disagreeGap(a), gb = disagreeGap(b);
       var va = num(ga) ? Math.abs(ga) : -1, vb = num(gb) ? Math.abs(gb) : -1;
@@ -3366,7 +3400,7 @@
   }
 
   function tickerGames() {
-    var list = games().filter(function (g) { return g && g.away && g.home && upcomingOnly(g) && marketLines(g).length; });
+    var list = games().filter(function (g) { return g && g.away && g.home && upcomingOnly(g) && !laterCard(g) && marketLines(g).length; });
     list.sort(function (a, b) { return Date.parse(a.start_utc) - Date.parse(b.start_utc); });
     // Interleave sports so the ticker represents the whole slate.
     var groups = Object.create(null), order = [], out = [];
@@ -3816,8 +3850,10 @@
   }
   function unitOf(sport) { return sport === "nhl" || sport === "soccer" ? "goals" : sport === "mlb" ? "runs" : sport === "ufc" ? "rounds" : "points"; }
   function upcomingOnly(g) { return !isFinal(g) && !started(g) && !g.past; }
+  // Soccer and UFC are listed days or weeks ahead. Outside their own tabs, show only today's.
+  function laterCard(g) { return state.sport !== g.sport && state.scope !== "saved" && (isSoccer(g.sport) || isUfc(g.sport)) && etDay(g.start_utc) > etDay(Date.now()); }
   function slateUpcoming() {
-    return games().filter(function (g) { return upcomingOnly(g) && (state.sport === "all" || g.sport === state.sport) && (state.scope !== "saved" || state.saved[gameKey(g)]); });
+    return games().filter(function (g) { return upcomingOnly(g) && !laterCard(g) && (state.sport === "all" || g.sport === state.sport) && (state.scope !== "saved" || state.saved[gameKey(g)]); });
   }
   function matchupName(g) { return isUfc(g.sport) ? (g.away.name || g.away.abbr) + " vs " + (g.home.name || g.home.abbr) : g.away.abbr + " @ " + g.home.abbr; }
   function matchupLinks(g) {
@@ -3849,6 +3885,12 @@
     var t = g.sport === "nhl" || g.sport === "mlb" ? 0.5 : 3;
     return (num(m.spread) && Math.abs(m.spread) >= s) || (num(m.total) && Math.abs(m.total) >= t);
   }
+  // The line moved a long way and our number stayed near the old one: the market has probably heard something we haven't.
+  function behindNews(g) {
+    var m = moveOf(g).spread, open = (g.movement || {}).spread_open, n = numbers(g), need = { nfl: 4, ncaaf: 5, nba: 5, ncaab: 5 }[g.sport];
+    if (!need || !num(m) || Math.abs(m) < need || !num(open) || !num(n.margin)) return false;
+    return (n.line + n.margin) * (m > 0 ? 1 : -1) > Math.abs(m) / 2;      // still closer to where it opened
+  }
   function disagreeGap(g) {
     var n = numbers(g);
     return num(n.win) && num(n.mwin) ? n.win - n.mwin : null;
@@ -3867,7 +3909,8 @@
     else if (inj.q) tags.push(["star", "Questionable players"]);
     if (inj.out >= 3) tags.push(["injury", inj.out + " listed out"]);
     if (watchFlags(g).some(function (b) { return b.status === "open"; })) tags.push(["watch", "Price Watch"]);
-    if (num(gap) && Math.abs(gap) >= 0.06) tags.push(["model", "Russdex disagrees"]);
+    if (behindNews(g)) tags.push(["model", "Our number is behind"]);
+    else if (num(gap) && Math.abs(gap) >= 0.06) tags.push(["model", "Russdex disagrees"]);
     if (state.saved[gameKey(g)]) tags.push(["saved", "★ Watchlist"]);
     return tags;
   }
@@ -3889,6 +3932,7 @@
       bits.push("Russdex gives " + side.abbr + " " + pct(mp, 0) + " against the market's " + pct(kp, 0) + ".");
     } else if (num(gap)) bits.push("Russdex and the market nearly agree on the winner.");
     var m = moveOf(g);
+    if (behindNews(g)) bits.unshift("The line has moved " + lineFmt(Math.abs(m.spread)) + " points and our number hasn't caught up, so the market probably knows something we don't. Trust the line here.");
     if (num(m.spread) && Math.abs(m.spread) >= 0.5 && num(mv.spread_open) && num(n.line)) bits.push("The spread opened " + favLine(g, mv.spread_open) + " and is now " + favLine(g, n.line) + ".");
     else if (num(m.total) && Math.abs(m.total) >= (g.sport === "nhl" || g.sport === "mlb" ? 0.5 : 1.5) && num(mv.total_open) && num(n.tline)) bits.push("The total moved from " + lineFmt(mv.total_open) + " to " + lineFmt(n.tline) + ".");
     var drivers = (g.drivers || []).filter(function (d) { return typeof d === "string"; });
@@ -4144,7 +4188,7 @@
     if (!list.length) return "";
     var bySport = {};
     list.forEach(function (g) { bySport[g.sport] = (bySport[g.sport] || 0) + 1; });
-    var disagree = list.filter(function (g) { return num(disagreeGap(g)); }).sort(function (a, b) { return Math.abs(disagreeGap(b)) - Math.abs(disagreeGap(a)); }).slice(0, 3);
+    var disagree = list.filter(function (g) { return num(disagreeGap(g)) && !behindNews(g); }).sort(function (a, b) { return Math.abs(disagreeGap(b)) - Math.abs(disagreeGap(a)); }).slice(0, 3);
     var movers = list.map(function (g) { return { g: g, m: moveOf(g) }; }).filter(function (x) { return (num(x.m.spread) && x.m.spread !== 0) || (num(x.m.total) && x.m.total !== 0); })
       .sort(function (a, b) { var sa = Math.max(Math.abs(a.m.spread || 0), Math.abs(a.m.total || 0) * 0.8), sb = Math.max(Math.abs(b.m.spread || 0), Math.abs(b.m.total || 0) * 0.8); return sb - sa; }).slice(0, 3);
     var close = list.filter(function (g) { return num(numbers(g).mwin); }).sort(function (a, b) { return Math.abs(numbers(a).mwin - 0.5) - Math.abs(numbers(b).mwin - 0.5); })[0];

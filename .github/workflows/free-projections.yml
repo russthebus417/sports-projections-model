@@ -13,6 +13,16 @@ on:
       - 'model/tests/test_football_challenger.py'
       - 'model/nba_challenger.py'
       - 'model/ice_diamond_challenger.py'
+      - 'model/models/player_factor_context.py'
+      - 'model/models/nhl_form.py'
+      - 'model/tests/test_player_factors.py'
+      - 'model/weight_challenger.py'
+      - 'model/weight_research.py'
+      - 'model/models/park_research.py'
+      - 'model/models/elo.py'
+      - 'model/tests/test_weight_research.py'
+      - 'data/nfl_weight_audit.json'
+      - 'data/mlb_park_audit.json'
       - 'model/models/ice_diamond_context.py'
       - 'model/models/mlb_context.py'
       - 'model/models/nhl.py'
@@ -97,14 +107,19 @@ jobs:
           python -m tests.test_football_challenger
           python -m tests.test_nba_challenger
           python -m tests.test_ice_diamond_challenger
+          python -m tests.test_weight_research
+          python -m tests.test_player_factors
           python -m tests.test_ufc
           python -m tests.test_soccer
+          python -m tests.test_pregame
       - name: Test mixed-sport UI probability and filter regressions
         run: |
           node tests/publication-qc.test.js
           node tests/football-challenger.test.js
           node tests/nba-challenger.test.js
           node tests/ice-diamond-challenger.test.js
+          node tests/weight-research.test.js
+          node tests/player-factors.test.js
           node tests/price-watch-v2.test.js
       - name: Get previous public dashboard for safe fallback
         shell: bash
@@ -160,6 +175,7 @@ jobs:
           (cd model && timeout 180 python soccer.py --dashboard "$RUNNER_TEMP/dashboard.json" --data-dir "$dest") || echo "::warning::Soccer matches did not update"
           python model/publication_qc.py --dashboard "$RUNNER_TEMP/dashboard.json"
           (cd model && timeout 100 python football_challenger.py --dashboard "$RUNNER_TEMP/dashboard.json" --ledger "$dest/football_challenger.json") || echo "::warning::Football research challenger did not update"
+          python model/weight_challenger.py --dashboard "$RUNNER_TEMP/dashboard.json" --ledger "$dest/weight_challenger.json" --historical data/nfl_weight_audit.json --park-historical data/mlb_park_audit.json || echo "::warning::Weight research did not update"
           python model/ice_diamond_challenger.py --dashboard "$RUNNER_TEMP/dashboard.json" --ledger "$dest/ice_diamond_challenger.json" || echo "::warning::NHL/MLB research challenger did not update"
           python model/nba_challenger.py --dashboard "$RUNNER_TEMP/dashboard.json" --ledger "$dest/nba_challenger.json" || echo "::warning::NBA research challenger did not update"
           # Also optional. The last props file stays up if this one fails, and the app hides games that have started.
@@ -172,7 +188,7 @@ jobs:
           (cd model && timeout 120 python college.py --teams --dashboard "$dest/dashboard.json" --data-dir "$dest") || echo "::warning::College team pages did not update"
           (cd model && timeout 120 python ufc.py --teams --dashboard "$dest/dashboard.json" --data-dir "$dest") || echo "::warning::UFC fighter pages did not update"
           (cd model && timeout 120 python soccer.py --teams --dashboard "$dest/dashboard.json" --data-dir "$dest") || echo "::warning::Soccer club pages did not update"
-          git -C "$dest" add -A -- dashboard.json $(cd "$dest" && ls -d college.json ufc.json soccer.json college_availability_results.json forecast_tracker.json football_challenger.json nba_challenger.json ice_diamond_challenger.json price_watch.json prices props.json prop_results.json teams.json teams 2>/dev/null || true)
+          git -C "$dest" add -A -- dashboard.json $(cd "$dest" && ls -d college.json ufc.json soccer.json college_availability_results.json forecast_tracker.json football_challenger.json nba_challenger.json ice_diamond_challenger.json weight_challenger.json price_watch.json prices props.json prop_results.json teams.json teams 2>/dev/null || true)
           if ! git -C "$dest" diff --cached --quiet; then
             git -C "$dest" commit -m "Update automated projection snapshot"
             git -C "$dest" push origin HEAD:refs/heads/model-data

@@ -11,6 +11,8 @@ NFLVERSE_GAMES = "https://github.com/nflverse/nfldata/raw/master/data/games.csv"
 NFLVERSE_PBP = "https://github.com/nflverse/nflverse-data/releases/download/pbp/play_by_play_{season}.csv.gz"
 NFLVERSE_INJ = "https://github.com/nflverse/nflverse-data/releases/download/injuries/injuries_{season}.csv"
 MONEYPUCK_TEAMS = "https://moneypuck.com/moneypuck/playerData/seasonSummary/{season}/regular/teams.csv"
+MONEYPUCK_SKATERS = "https://moneypuck.com/moneypuck/playerData/seasonSummary/{season}/regular/skaters.csv"
+MONEYPUCK_TEAM_GAMES = "https://moneypuck.com/moneypuck/playerData/teamGameByGame/{season}/regular/{team}.csv"
 MONEYPUCK_GOALIES = "https://moneypuck.com/moneypuck/playerData/seasonSummary/{season}/regular/goalies.csv"
 MAX_STALE = 36 * 3600   # season totals barely move in a day
 PBPSTATS_TEAMS = "https://api.pbpstats.com/get-totals/nba"
@@ -50,6 +52,18 @@ def moneypuck_teams(season: int = 2026) -> pd.DataFrame:
 def moneypuck_goalies(season: int = 2026) -> pd.DataFrame:
     return pd.read_csv(io.StringIO(http.get(MONEYPUCK_GOALIES.format(season=season), as_json=False,
                                            cache_seconds=3600).decode("utf-8")))
+
+
+def moneypuck_skaters(season: int) -> pd.DataFrame:
+    """Official downloadable MoneyPuck five-on-five player season stats (non-commercial research)."""
+    raw = http.get(MONEYPUCK_SKATERS.format(season=season), as_json=False, cache_seconds=3600, timeout=40)
+    return pd.read_csv(io.BytesIO(raw), low_memory=False)
+
+
+def moneypuck_team_games(season: int, team: str) -> pd.DataFrame:
+    """Official downloadable team game-by-game expected-goals file."""
+    raw = http.get(MONEYPUCK_TEAM_GAMES.format(season=season, team=team), as_json=False, cache_seconds=3600, timeout=20)
+    return pd.read_csv(io.BytesIO(raw), low_memory=False)
 
 
 def nba_team_totals(season: str = "2026-27") -> pd.DataFrame:

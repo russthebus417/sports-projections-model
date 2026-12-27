@@ -19,6 +19,8 @@ from data import advanced, nhl as nhl_api
 from data.types import Game
 from models.adjustments import injury_miss_prob
 from models.ice_diamond_context import confirmed_goalie, special_teams
+from models.player_factor_context import hockey_skater_rows, hockey_skater_losses, cap
+from models.nhl_form import recent_form, recent_score_deltas
 from models.base import GameContext, Projection, ProjectionEngine
 from models.distributions import load_quant_defaults, nhl_game_distribution, shrinkage, total_shift
 
@@ -33,6 +35,8 @@ class NHLEngine(ProjectionEngine):
         self._goalies: dict[str, list[dict]] | None = None
         self._df_goalies_cache: dict[str, dict[str, dict]] = {}
         self._played_dates: dict[str, set[str]] = {}
+        self._skater_research: dict | None = None
+        self._form_research: dict = {}
 
     def _load_teams(self) -> dict[str, Any]:
         if self._team_ratings is not None:
@@ -175,6 +179,24 @@ class NHLEngine(ProjectionEngine):
                     "status": "unconfirmed"}
         return {"name": healthy[0]["name"], "gsax60": healthy[0]["gsax60"], "status": "expected"}
 
+    def _research_skater_rows(self):
+        if self._skater_research is None:
+            self._skater_research = {}
+            try:
+                self._skater_research = hockey_skater_rows(advanced.moneypuck_skaters(self.season))
+            except Exception:
+                pass
+        return self._skater_research
+
+    def _research_form(self, team, tr, before):
+        k=(team,before)
+        if k not in self._form_research:
+            try:
+                self._form_research[k]=recent_form(advanced.moneypuck_team_games(self.season,team),team,tr["teams"],tr["lg_xgf60"],before)
+            except Exception:
+                self._form_research[k]=None
+        return self._form_research[k]
+
     def project_raw(self, game: Game, ctx: GameContext) -> Projection:
         tr = self._load_teams()
         h_mp = config.norm_nhl(game.home.abbr)
@@ -240,6 +262,29 @@ class NHLEngine(ProjectionEngine):
                 research = {"home_goalie": h_conf, "away_goalie": a_conf, "special_teams": special_teams(hr, ar, lg_5, lg_pp, lg_pk)}
         except Exception:
             research = {}
+        # Separate research blocks: a failure in one must not block the other or today's forecast.
+        if game.start_utc and game.start_utc.tzinfo and datetime.now(timezone.utc) < game.start_utc:
+            def distribution_effect(dh, da):
+                trial=nhl_game_distribution(max(1.,mu_h+dh),max(1.,mu_a+da))
+                return {"margin_delta":round(trial["mean_margin"]-dist["mean_margin"],5),"total_delta":round(trial["mean_total"]-dist["mean_total"],5)}
+            try:
+                rosters=self._research_skater_rows()
+                hs=hockey_skater_losses(rosters.get(h_mp,{}) or {},ctx.injuries.get(game.home.abbr,[]),hr["games"],injury_miss_prob)
+                aas=hockey_skater_losses(rosters.get(a_mp,{}) or {},ctx.injuries.get(game.away.abbr,[]),ar["games"],injury_miss_prob)
+                if hs or aas:
+                    home_delta=cap(-(hs or {}).get("offense_lost",0.)+(aas or {}).get("defense_lost",0.),.4)
+                    away_delta=cap(-(aas or {}).get("offense_lost",0.)+(hs or {}).get("defense_lost",0.),.4)
+                    research["skaters"]={"home":hs,"away":aas,**distribution_effect(home_delta,away_delta)}
+            except Exception:
+                pass
+            try:
+                hf=self._research_form(h_mp,tr,gdate_str)
+                af=self._research_form(a_mp,tr,gdate_str)
+                changes=recent_score_deltas(hf,af)
+                if changes:
+                    research["recent_form"]={"home":hf,"away":af,**distribution_effect(*changes)}
+            except Exception:
+                pass
         notes = [
             f"G: {game.home.abbr} {hg['name']} ({hg['status']}, GSAx60={hg['gsax60']:+.2f})",
             f"G: {game.away.abbr} {ag['name']} ({ag['status']}, GSAx60={ag['gsax60']:+.2f})",

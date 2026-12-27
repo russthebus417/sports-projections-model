@@ -9,6 +9,7 @@ import math
 from pathlib import Path
 
 COLLEGE = {"ncaaf", "ncaab"}
+ADDED = COLLEGE | {"soccer", "ufc"}     # built by their own scripts after the main four sports
 FIELDS = {"degraded": "degraded", "stale_quotes": "stale", "missing_odds": "missing_odds"}
 
 
@@ -69,11 +70,34 @@ def validate(dash):
     return dash
 
 
+def drop_bad(dash):
+    """One bad card from an added sport must not hold up every other sport's update."""
+    keep, seen = [], set()
+    for card in dash["slate"]:
+        key = (card.get("sport"), card.get("event_id"))
+        if card.get("sport") in ADDED:
+            try:
+                if key in seen:
+                    raise ValueError("duplicate game")
+                validate({"slate": [card], "meta": dict(dash["meta"])})
+            except (ValueError, TypeError, AttributeError, KeyError) as e:
+                print(f"::warning::Left out {key[0]} {key[1]}: {e}".replace("\n", " "))
+                continue
+        seen.add(key)
+        keep.append(card)
+    dropped = len(dash["slate"]) - len(keep)
+    dash["slate"] = keep
+    return dropped
+
+
 def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("--dashboard", type=Path, required=True)
     args = parser.parse_args()
-    dash = validate(json.loads(args.dashboard.read_text()))
+    dash = json.loads(args.dashboard.read_text())
+    dropped = drop_bad(dash)
+    dash = validate(dash)
+    dash["meta"]["publication_qc"]["left_out"] = dropped
     temp = args.dashboard.with_suffix(".qc.tmp")
     temp.write_text(json.dumps(dash, allow_nan=False, separators=(",", ":")) + "\n")
     temp.replace(args.dashboard)

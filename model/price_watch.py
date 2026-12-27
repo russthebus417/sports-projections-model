@@ -80,7 +80,7 @@ SPORT_SD: dict[str, tuple[float, float]] = {
     "mlb": (3.1, 3.2),
 }
 
-COLLEGE = ("ncaaf", "ncaab")   # no price plays here: on past closing prices the rule was too rare and unproven (research/college_prices.py)
+NO_PLAYS = ("ncaaf", "ncaab", "soccer", "ufc")   # no price plays here: college was too rare and unproven (research/college_prices.py), and soccer and UFC were never tested
 VOID_AFTER_DAYS = 9          # results are published for 10 days
 ET = ZoneInfo("America/New_York")
 
@@ -277,7 +277,7 @@ def _peer_fair(sport: str, market_name: str, target_line, target_row, all_rows):
 def find(game):
     out = []
     sport = game.get("sport")
-    if sport in COLLEGE:
+    if sport in NO_PLAYS:
         return out
     for m in game.get("markets") or []:
         rs, best = rows(m), None
@@ -352,7 +352,7 @@ def find_props(props_board, dash, now):
     out = []
     for game_key, players in (props_board.get("games") or {}).items():
         g = slate.get(game_key)
-        if not g or g.get("sport") in COLLEGE or not isinstance(players, dict):
+        if not g or g.get("sport") in NO_PLAYS or not isinstance(players, dict):
             continue
         matchup = f"{g['away']['abbr']} @ {g['home']['abbr']}"
         for player_name, pdata in players.items():
@@ -504,7 +504,7 @@ def beat_close(bet):
 
 
 def update(ledger, dash, now, props_board=None, prop_results=None):
-    bets = ledger.setdefault("bets", [])
+    bets = ledger["bets"] = [b for b in ledger.get("bets") or [] if b["sport"] not in NO_PLAYS or b["status"] != "open"]
     slate = dash.get("slate") or []
     key = lambda g: f"{g['sport']}:{g['event_id']}"
     games = {key(g): g for g in [*(dash.get("recent") or []), *slate]}
@@ -571,7 +571,7 @@ def capture_game(g, now):
     consensus = lambda k: (m.get(k, {}).get("consensus") or {})
     win = (m.get("moneyline", {}).get("model") or {}).get("prob_b", p.get("home_win_prob"))
     return {"captured_at": captured.isoformat(), "margin": p["margin_home"], "total": p["total"],
-            "win": win, "spread": consensus("spread").get("line"),
+            "win": win, "draw": (m.get("moneyline", {}).get("model") or {}).get("prob_draw"), "spread": consensus("spread").get("line"),
             "total_line": consensus("total").get("line"), "market_win": consensus("moneyline").get("fair_prob_b")}
 
 
@@ -607,7 +607,7 @@ def game_metrics(games, phase):
         margin, total = h-a, h+a
         for metric, model, market, actual in (("spread", p["margin"], -p["spread"] if finite(p["spread"]) else None, margin),
                                                ("total", p["total"], p["total_line"], total),
-                                               ("winner", p["win"], p["market_win"], int(margin > 0) if margin else None)):
+                                               ("winner", p["win"], p["market_win"], int(margin > 0) if margin or finite(p.get("draw")) else None)):
             if not all(finite(x) for x in (model, market, actual)):
                 continue
             r = out[metric]
@@ -616,6 +616,9 @@ def game_metrics(games, phase):
                 r["model_error"] += (model-actual)**2
                 r["market_error"] += (market-actual)**2
                 gap, truth = model-.5, actual-.5
+                if finite(p.get("draw")):     # three-way: our pick is the likeliest of home, draw and away
+                    pick = max((model, 1), (p["draw"], 0), (1-model-p["draw"], -1))[1]
+                    gap, truth = 1, 1 if pick == (margin > 0) - (margin < 0) else -1
             else:
                 r["model_error"] += abs(model-actual)
                 r["market_error"] += abs(market-actual)

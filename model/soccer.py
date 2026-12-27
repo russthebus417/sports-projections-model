@@ -22,6 +22,7 @@ import urllib.request
 from zoneinfo import ZoneInfo
 
 import dashboard
+import pregame
 def american_to_prob(price: float) -> float | None:
     if not finite(price) or price == 0:
         return None
@@ -80,6 +81,9 @@ BOOK_DISPLAY = {
     "espnbet": "ESPN BET",
     "consensus": "Consensus",
 }
+
+# ESPN gives these clubs the same code as another club, which sent people to the wrong club's page.
+CLUB_CODES = {"174": "ASM", "6851": "PFC", "6997": "SBR", "7318": "TFC", "2250": "SPO"}   # Monaco, Paris FC, Brest, Toronto, Sporting CP
 
 PRIOR_GP = 8.0
 DC_RHO = -0.08
@@ -208,7 +212,7 @@ def parse_standings(data: dict | None, league: dict) -> dict[str, dict]:
             ppg = round(pts / gp, 2) if gp > 0 else 0.0
             logos = team.get("logos") or []
             logo = logos[0].get("href", "") if logos and isinstance(logos[0], dict) else ""
-            abbr = str(team.get("abbreviation") or "").upper()
+            abbr = CLUB_CODES.get(tid) or str(team.get("abbreviation") or "").upper()
             if not abbr:
                 abbr = re.sub(r"[^A-Z0-9]", "", str(team.get("displayName") or "CLB").upper())[:3] or "CLB"
             clubs[tid] = {
@@ -317,7 +321,7 @@ def parse_espn_events(data: dict | None, league: dict, clubs_by_id: dict[str, di
             t = c.get("team") or {}
             tid = str(t.get("id") or "")
             st = clubs_by_id.get(tid) or {}
-            abbr = str(t.get("abbreviation") or st.get("abbr") or "").upper()
+            abbr = CLUB_CODES.get(tid) or str(t.get("abbreviation") or st.get("abbr") or "").upper()
             if not abbr:
                 abbr = re.sub(r"[^A-Z0-9]", "", str(t.get("displayName") or "CLB").upper())[:3] or "CLB"
             rec = ""
@@ -732,6 +736,11 @@ def build_markets(quotes: list[dict], away_abbr: str, home_abbr: str, proj: dict
             for k in ("moneyline", "total", "spread"):
                 if k in q and k not in by_book[b]:
                     by_book[b][k] = q[k]
+    # "Consensus" is an average, not a place to bet: use it only for a market no real sportsbook has posted
+    posted = {k for b, q in by_book.items() if b != "consensus" for k in ("moneyline", "total", "spread") if q.get(k)}
+    if "consensus" in by_book:
+        for k in posted:
+            by_book["consensus"].pop(k, None)
     deduped = list(by_book.values())
     ref_now = now or datetime.now(timezone.utc)
 
@@ -1197,29 +1206,15 @@ def run_update(dash: dict, state: dict, today: date, now: datetime) -> tuple[dic
     slate_cards = [_build_with_odds(m) for m in slate_matches]
     recent_cards = [build_card(m, list(m.get("espn_odds") or []), now) for m in recent_matches]
 
-    # Preserve pregame projections from persisted state when a match settles
+    # Once a match starts, keep the last card made before it
     prior_by_id = {
         c["event_id"]: c
         for c in (state.get("cards") or []) + (state.get("recent") or [])
         if c.get("event_id")
     }
-    def _preserve(cards: list[dict]) -> list[dict]:
-        out = []
-        for c in cards:
-            old = prior_by_id.get(c["event_id"])
-            if old and not old.get("result") and c.get("result"):
-                copy = dict(old)
-                copy["status"] = c["status"]
-                copy["result"] = c["result"]
-                out.append(copy)
-            else:
-                out.append(c)
-        return out
+    slate_cards = [pregame.lock(c, prior_by_id.get(c["event_id"]), now) for c in slate_cards]
+    recent_cards = [pregame.lock(c, prior_by_id.get(c["event_id"]), now) for c in recent_cards]
 
-    slate_cards = _preserve(slate_cards)
-    recent_cards = _preserve(recent_cards)
-
-    # Disambiguate club abbreviations on cards consistently with standings if needed
     new_state = {
         "updated_at": now.isoformat(timespec="seconds"),
         "date": today.isoformat(),

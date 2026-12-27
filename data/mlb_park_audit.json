@@ -1,0 +1,167 @@
+{
+  "version": "mlb_park_sensitivity_v1",
+  "through": "2026-12-26",
+  "scope": "Retrospective Elo scoring only; same-day games held out until day ends. Current configured park factors are not point-in-time historical estimates. No odds, full structural model, or automatic promotion.",
+  "seasons": {
+    "2024": {
+      "all": {
+        "n": 2256,
+        "variants": {
+          "existing": {
+            "mae": 3.4241,
+            "bias": 0.1005
+          },
+          "park_neutral_training": {
+            "mae": 3.4175,
+            "bias": 0.081
+          },
+          "no_today_park": {
+            "mae": 3.4217,
+            "bias": 0.0782
+          }
+        }
+      },
+      "other": {
+        "n": 1806,
+        "variants": {
+          "existing": {
+            "mae": 3.455,
+            "bias": 0.0591
+          },
+          "park_neutral_training": {
+            "mae": 3.4474,
+            "bias": 0.0577
+          },
+          "no_today_park": {
+            "mae": 3.4493,
+            "bias": 0.0733
+          }
+        }
+      },
+      "extreme": {
+        "n": 450,
+        "variants": {
+          "existing": {
+            "mae": 3.2997,
+            "bias": 0.2668
+          },
+          "park_neutral_training": {
+            "mae": 3.2975,
+            "bias": 0.1745
+          },
+          "no_today_park": {
+            "mae": 3.3111,
+            "bias": 0.0978
+          }
+        }
+      }
+    },
+    "2025": {
+      "all": {
+        "n": 2261,
+        "variants": {
+          "existing": {
+            "mae": 3.6423,
+            "bias": 0.0936
+          },
+          "park_neutral_training": {
+            "mae": 3.6312,
+            "bias": 0.0659
+          },
+          "no_today_park": {
+            "mae": 3.6417,
+            "bias": 0.0707
+          }
+        }
+      },
+      "extreme": {
+        "n": 451,
+        "variants": {
+          "existing": {
+            "mae": 3.6426,
+            "bias": 0.1698
+          },
+          "park_neutral_training": {
+            "mae": 3.6197,
+            "bias": 0.0498
+          },
+          "no_today_park": {
+            "mae": 3.6367,
+            "bias": -0.0008
+          }
+        }
+      },
+      "other": {
+        "n": 1810,
+        "variants": {
+          "existing": {
+            "mae": 3.6422,
+            "bias": 0.0746
+          },
+          "park_neutral_training": {
+            "mae": 3.6341,
+            "bias": 0.0699
+          },
+          "no_today_park": {
+            "mae": 3.6429,
+            "bias": 0.0885
+          }
+        }
+      }
+    },
+    "2026": {
+      "all": {
+        "n": 2266,
+        "variants": {
+          "existing": {
+            "mae": 3.5576,
+            "bias": 0.0938
+          },
+          "park_neutral_training": {
+            "mae": 3.5512,
+            "bias": 0.0682
+          },
+          "no_today_park": {
+            "mae": 3.5714,
+            "bias": 0.0719
+          }
+        }
+      },
+      "other": {
+        "n": 1816,
+        "variants": {
+          "existing": {
+            "mae": 3.5733,
+            "bias": 0.0442
+          },
+          "park_neutral_training": {
+            "mae": 3.5699,
+            "bias": 0.0353
+          },
+          "no_today_park": {
+            "mae": 3.5847,
+            "bias": 0.0579
+          }
+        }
+      },
+      "extreme": {
+        "n": 450,
+        "variants": {
+          "existing": {
+            "mae": 3.4939,
+            "bias": 0.2939
+          },
+          "park_neutral_training": {
+            "mae": 3.4755,
+            "bias": 0.2013
+          },
+          "no_today_park": {
+            "mae": 3.5174,
+            "bias": 0.1283
+          }
+        }
+      }
+    }
+  },
+  "workflow_run_id": 52098693688
+}

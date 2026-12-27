@@ -188,8 +188,11 @@ class EloRatingEngine:
         *,
         neutral: bool = False,
         season: int | None = None,
+        scoring_park_factor: float = 1.0,
     ) -> None:
         """Ingest one completed game into Elo + total state-space (strictly post-game)."""
+        if not math.isfinite(scoring_park_factor) or not 0.5 <= scoring_park_factor <= 1.5:
+            raise ValueError("invalid scoring park factor")
         if season is not None:
             self.regress_for_new_season(season)
 
@@ -226,7 +229,10 @@ class EloRatingEngine:
         # Update independent total state-space
         self.n_league_games += 1
         alpha_lg = min(0.05, 1.0 / (self.n_league_games + 20.0))
-        game_team_avg = 0.5 * (float(home_score) + float(away_score))
+        # Only the scoring EWMA is park-neutralized; actual winners and Elo MOV stay intact.
+        neutral_h = float(home_score) / scoring_park_factor
+        neutral_a = float(away_score) / scoring_park_factor
+        game_team_avg = 0.5 * (neutral_h + neutral_a)
         self.lg_team_score = (1.0 - alpha_lg) * self.lg_team_score + alpha_lg * game_team_avg
 
         a = self.cfg.total_alpha
@@ -237,8 +243,8 @@ class EloRatingEngine:
 
         exp_hs = self.lg_team_score + 0.65 * (h_off + a_def)
         exp_as = self.lg_team_score + 0.65 * (a_off + h_def)
-        err_h = float(home_score) - exp_hs
-        err_a = float(away_score) - exp_as
+        err_h = neutral_h - exp_hs
+        err_a = neutral_a - exp_as
 
         self.off_dev[home] = h_off + a * err_h
         self.def_dev[away] = a_def + a * err_h
