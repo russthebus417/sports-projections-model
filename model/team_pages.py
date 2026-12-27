@@ -124,13 +124,97 @@ def games(sport: str, rows: list[tuple], saved: dict, today: str, lines=closing)
 
 def player_rows(sport: str, season: int) -> pd.DataFrame:
     if sport == "nba":
-        t = advanced.nba_season_logs(season)[1]; t = t[~t["season_type"].astype(str).str.contains("pre|all", case=False)]
-        return t.rename(columns={"player_name": "name", "team_abbreviation": "team", "game_date": "when"}).assign(pos="")
+        team_logs, t = advanced.nba_season_logs(season)
+        t = t[~t["season_type"].astype(str).str.contains("pre|all", case=False)].copy()
+        # Build game_id -> {team_norm: (pts, ha)} from already-fetched team logs (neutral sites have no "vs.")
+        scores: dict[tuple, int] = {}
+        has_home_flag: set = set()
+        if team_logs is not None and len(team_logs):
+            for r in team_logs.itertuples():
+                gid = str(getattr(r, "game_id", ""))
+                tm = norm("nba", str(getattr(r, "team_abbreviation", "")))
+                pts = getattr(r, "pts", None)
+                if gid and tm and pd.notna(pts):
+                    scores[(gid, tm)] = int(float(pts))
+                if "vs." in str(getattr(r, "matchup", "")):
+                    has_home_flag.add(gid)
+        opps, has, pfs, pas, gids, gdates = [], [], [], [], [], []
+        for r in t.itertuples():
+            gid = str(getattr(r, "game_id", ""))
+            tm = norm("nba", str(getattr(r, "team_abbreviation", "")))
+            mu = str(getattr(r, "matchup", "") or "")
+            toks = mu.split()
+            opp = norm("nba", toks[-1]) if toks else ""
+            ha = 2 if (gid and gid not in has_home_flag and "@" in mu) else (1 if "vs." in mu else 0)
+            opps.append(opp); has.append(ha)
+            pfs.append(scores.get((gid, tm))); pas.append(scores.get((gid, opp)))
+            gids.append(gid); gdates.append(str(getattr(r, "game_date", ""))[:10])
+        t = t.assign(pos="", opp=opps, ha=has, pf=pfs, pa=pas, gid=gids, game_date_iso=gdates)
+        return t.rename(columns={"player_name": "name", "team_abbreviation": "team", "game_date": "when"})
     if sport == "nhl":
-        t = advanced.nhl_skater_boxscores(season); m = t["toi"].astype(str).str.extract(r"(\d+):(\d+)").astype(float)
-        return t.assign(toi_min=(m[0] + m[1] / 60).round(1)).rename(columns={"player_name": "name", "team_abbrev": "team", "game_date": "when", "position": "pos"})
-    t = advanced.nflverse_player_week(season)
-    return t.rename(columns={"player_display_name": "name", "week": "when", "position": "pos"})
+        t = advanced.nhl_skater_boxscores(season).copy()
+        m = t["toi"].astype(str).str.extract(r"(\d+):(\d+)").astype(float)
+        sched_map: dict[str, tuple] = {}
+        try:
+            from backtest import historical_data as H
+            s = pd.read_csv(io.BytesIO(http.get(H.SDV_NHL_SCHEDULE.format(season=season), as_json=False, cache_seconds=3600)), low_memory=False)
+            for r in s.itertuples():
+                gid = str(getattr(r, "game_id", ""))
+                if not gid: continue
+                aw = norm("nhl", str(getattr(r, "away_team_abbr", "")))
+                hm = norm("nhl", str(getattr(r, "home_team_abbr", "")))
+                aws = None if pd.isna(getattr(r, "away_score", None)) else int(float(r.away_score))
+                hms = None if pd.isna(getattr(r, "home_score", None)) else int(float(r.home_score))
+                sched_map[gid] = (aw, hm, aws, hms)
+        except Exception:
+            pass
+        opps, has, pfs, pas, gids, gdates = [], [], [], [], [], []
+        for r in t.itertuples():
+            gid = str(getattr(r, "game_id", ""))
+            tm = norm("nhl", str(getattr(r, "team_abbrev", "")))
+            ha_raw = str(getattr(r, "home_away", "") or "").lower()
+            sc = sched_map.get(gid)
+            if sc:
+                aw, hm, aws, hms = sc
+                ha = 1 if (tm == hm or ha_raw == "home") else 0
+                opp = aw if ha == 1 else hm
+                pf, pa = (hms, aws) if ha == 1 else (aws, hms)
+            else:
+                ha = 1 if ha_raw == "home" else 0
+                opp, pf, pa = "", None, None
+            opps.append(opp); has.append(ha); pfs.append(pf); pas.append(pa)
+            gids.append(gid); gdates.append(str(getattr(r, "game_date", ""))[:10])
+        return t.assign(toi_min=(m[0] + m[1] / 60).round(1), opp=opps, ha=has, pf=pfs, pa=pas, gid=gids, game_date_iso=gdates).rename(columns={"player_name": "name", "team_abbrev": "team", "game_date": "when", "position": "pos"})
+    t = advanced.nflverse_player_week(season).copy()
+    gmap: dict[tuple, tuple] = {}
+    try:
+        gm = advanced.nflverse_games()
+        gm = gm[gm["season"] == season]
+        for r in gm.itertuples():
+            wk = int(r.week)
+            day = str(getattr(r, "gameday", ""))[:10]
+            gid = str(getattr(r, "game_id", ""))
+            aw, hm = norm("nfl", str(r.away_team)), norm("nfl", str(r.home_team))
+            aws = None if pd.isna(getattr(r, "away_score", None)) else int(float(r.away_score))
+            hms = None if pd.isna(getattr(r, "home_score", None)) else int(float(r.home_score))
+            neu = str(getattr(r, "location", "") or "").lower() == "neutral"
+            gmap[(wk, hm)] = (day, aw, 2 if neu else 1, hms, aws, gid)
+            gmap[(wk, aw)] = (day, hm, 2 if neu else 0, aws, hms, gid)
+    except Exception:
+        pass
+    opps, has, pfs, pas, gids, gdates = [], [], [], [], [], []
+    for r in t.itertuples():
+        wk = int(r.week) if pd.notna(getattr(r, "week", None)) else 0
+        tm = norm("nfl", str(getattr(r, "team", "")))
+        info = gmap.get((wk, tm))
+        if info:
+            day, opp, ha, pf, pa, gid = info
+        else:
+            day = f"Wk {wk}" if wk else ""
+            opp = norm("nfl", str(getattr(r, "opponent_team", "") or ""))
+            ha, pf, pa, gid = 0, None, None, ""
+        opps.append(opp); has.append(ha); pfs.append(pf); pas.append(pa); gids.append(gid); gdates.append(day)
+    return t.assign(opp=opps, ha=has, pf=pfs, pa=pas, gid=gids, game_date_iso=gdates).rename(columns={"player_display_name": "name", "week": "when", "position": "pos"})
 
 
 def players(sport: str, t: pd.DataFrame, full_names: dict | None = None) -> dict[str, list]:
@@ -139,21 +223,35 @@ def players(sport: str, t: pd.DataFrame, full_names: dict | None = None) -> dict
     t = t.sort_values("when").copy(); t["team"] = t["team"].map(lambda x: norm(sport, str(x)))
     for c in cols.values(): t[c] = pd.to_numeric(t[c], errors="coerce").fillna(0)
     if sport == "nba": t = t[t["min"] > 0]
-    order = {x: i for i, x in enumerate(sorted(t["when"].unique()))}
+    has_meta = "opp" in t.columns and "ha" in t.columns
     recent = (lambda w: w >= t["when"].max() - 4) if sport == "nfl" else (lambda w: str(w)[:10] >= (datetime.fromisoformat(str(t["when"].max())[:10]) - timedelta(days=21)).date().isoformat())
     for _, g in t.groupby("player_id", sort=False):
         last = g.iloc[-1]
         if len(g) < 3 or not recent(last["when"]): continue
+        tail = g.tail(KEEP)
         stats = {}
         for k, c in cols.items():
             v = g[c]; avg = float(v.mean())
             if sport == "nfl" and avg < FLOOR[k]: continue
-            stats[k] = [round(avg, 2), [round(float(x), 1) if k in ("min", "toi") else int(x) for x in v.tail(KEEP)]]
+            stats[k] = [round(avg, 2), [round(float(x), 1) if k in ("min", "toi") else int(x) for x in tail[c]]]
         if not stats: continue
         use = stats.get("min") or stats.get("toi"); use = use[0] if use else sum(stats[k][0] for k in ("pass_yds", "rush_yds", "rec_yds") if k in stats)
         if (sport == "nba" and use < 10) or (sport == "nhl" and use < 9): continue
         name = (full_names or {}).get((last["team"], str(last["name"])), str(last["name"]))
-        out.setdefault(last["team"], []).append((use, {"name": name, "pos": "" if pd.isna(last["pos"]) else str(last["pos"]), "gp": len(g), "last": str(last["when"])[:10], "stats": stats}))
+        rec = {"name": name, "pos": "" if pd.isna(last["pos"]) else str(last["pos"]), "gp": len(g), "last": str(last["when"])[:10], "stats": stats}
+        if has_meta:
+            g_list = []
+            for r in tail.itertuples():
+                d_str = str(getattr(r, "game_date_iso", "") or str(getattr(r, "when", ""))[:10])
+                opp_s = norm(sport, str(getattr(r, "opp", "") or "")) if getattr(r, "opp", "") else ""
+                ha_v = int(getattr(r, "ha", 0)) if pd.notna(getattr(r, "ha", None)) else 0
+                tm_s = str(getattr(r, "team", "") or "")
+                pf_v = None if pd.isna(getattr(r, "pf", None)) else int(float(getattr(r, "pf")))
+                pa_v = None if pd.isna(getattr(r, "pa", None)) else int(float(getattr(r, "pa")))
+                gid_s = str(getattr(r, "gid", "") or "")
+                g_list.append([d_str, opp_s, ha_v, tm_s, pf_v, pa_v, gid_s])
+            rec["games"] = g_list
+        out.setdefault(last["team"], []).append((use, rec))
     return {k: [p for _, p in sorted(v, key=lambda x: -x[0])[:16]] for k, v in out.items()}
 
 
@@ -176,8 +274,15 @@ def build(sport: str, espn: list[str], dash: dict, saved: dict, names: dict, now
     if sport in STATS:
         t = player_rows(sport, season); p = players(sport, t, names)
         through = f"Week {int(t['when'].max())}" if sport == "nfl" else str(t["when"].max())[:10]
+    def map_players(plist: list[dict]) -> list[dict]:
+        mapped = []
+        for pl in plist:
+            if "games" in pl:
+                pl = {**pl, "games": [[gm[0], back.get(gm[1], gm[1]), gm[2], back.get(gm[3], gm[3]), gm[4], gm[5], gm[6]] for gm in pl["games"]]}
+            mapped.append(pl)
+        return mapped
     return {"season": season, "players_through": through,
-            "teams": {back[k]: {"games": [[x[0], back.get(x[1], x[1]), *x[2:]] for x in v], "players": p.get(k, [])} for k, v in sorted(g.items()) if k in back}}
+            "teams": {back[k]: {"games": [[x[0], back.get(x[1], x[1]), *x[2:]] for x in v], "players": map_players(p.get(k, []))} for k, v in sorted(g.items()) if k in back}}
 
 
 def main(argv=None) -> None:

@@ -1048,10 +1048,111 @@ def build_card(match: dict, quotes: list[dict], now: datetime, ratings: soccer_x
 
 
 # ---------- Club Profile Pages (teams/soccer.json & teams.json) ----------
+
+def _month_keys(today: date) -> list[str]:
+    """Previous, current, and next YYYYMM strings."""
+    y, m = today.year, today.month
+    prev_y, prev_m = (y - 1, 12) if m == 1 else (y, m - 1)
+    next_y, next_m = (y + 1, 1) if m == 12 else (y, m + 1)
+    return [f"{prev_y:04d}{prev_m:02d}", f"{y:04d}{m:02d}", f"{next_y:04d}{next_m:02d}"]
+
+
+def _parse_schedule_event(ev: dict, league: dict) -> dict | None:
+    eid = str(ev.get("id") or "")
+    comps = ev.get("competitions") or []
+    if not eid or not comps:
+        return None
+    comp = comps[0]
+    kickoff = ev.get("date") or comp.get("date") or ""
+    if not kickoff:
+        return None
+    st_type = (comp.get("status") or {}).get("type") or {}
+    state = str(st_type.get("state") or "").lower()
+    completed = bool(st_type.get("completed")) or state == "post"
+    venue = ((comp.get("venue") or {}).get("fullName") or "").strip()
+    time_valid = bool(comp.get("timeValid", True))
+    competitors = []
+    for c in comp.get("competitors") or []:
+        tm = c.get("team") or {}
+        tid = str(tm.get("id") or "")
+        if not tid:
+            continue
+        raw_sc = c.get("score")
+        sc_val = None
+        if isinstance(raw_sc, dict):
+            raw_sc = raw_sc.get("value")
+        try:
+            if raw_sc is not None and str(raw_sc).strip() != "":
+                sc_val = int(float(raw_sc))
+        except (TypeError, ValueError):
+            sc_val = None
+        competitors.append({
+            "home_away": str(c.get("homeAway") or "").lower(),
+            "team_id": tid,
+            "abbr": str(tm.get("abbreviation") or "").upper(),
+            "name": str(tm.get("displayName") or ""),
+            "short_name": str(tm.get("shortDisplayName") or tm.get("displayName") or ""),
+            "score": sc_val,
+            "winner": bool(c.get("winner")),
+            "shootout_score": c.get("shootoutScore"),
+            "form": str(c.get("form") or "").strip().upper(),
+        })
+    if len(competitors) < 2:
+        return None
+    return {
+        "id": eid,
+        "date": kickoff,
+        "time_valid": time_valid,
+        "venue": venue,
+        "state": state,
+        "completed": completed,
+        "league": league["slug"],
+        "league_code": league["code"],
+        "league_name": league["name"],
+        "competitors": competitors,
+    }
+
+
+def fetch_club_schedules(today: date, now: datetime, cache_dir: Path | None = None) -> list[dict]:
+    """Fetch previous, current, and next month across all 7 leagues for club form and next fixture."""
+    if _offline():
+        return []
+    months = _month_keys(today)
+    cur_ym = months[1]
+    seen: dict[str, dict] = {}
+    for lg in LEAGUES:
+        slug = lg["slug"]
+        for ym in months:
+            raw = None
+            cache_file = (cache_dir / f"soccer_month_{slug}_{ym}.json") if (cache_dir and ym < cur_ym) else None
+            if cache_file and cache_file.exists():
+                try:
+                    raw = json.loads(cache_file.read_text())
+                except Exception:
+                    raw = None
+            if raw is None:
+                url = f"https://site.api.espn.com/apis/site/v2/sports/soccer/{slug}/scoreboard?dates={ym}&limit=1000"
+                raw = fetch_json(url, ttl=3600, timeout=15)
+                if raw and cache_file:
+                    try:
+                        cache_file.parent.mkdir(parents=True, exist_ok=True)
+                        cache_file.write_text(json.dumps(raw, ensure_ascii=False))
+                    except Exception:
+                        pass
+            if not raw:
+                continue
+            for ev in raw.get("events") or []:
+                parsed = _parse_schedule_event(ev, lg)
+                if parsed and parsed["id"] not in seen:
+                    seen[parsed["id"]] = parsed
+    return list(seen.values())
+
+
 def build_club_pages(
     cards: list[dict],
     standings_by_league: dict[str, dict[str, dict]],
     now: datetime,
+    schedule_events: list[dict] | None = None,
 ) -> tuple[list[dict], dict]:
     """Build teams.json['sports']['soccer']['teams'] and teams/soccer.json."""
     clubs: dict[str, dict] = {}
@@ -1140,11 +1241,56 @@ def build_club_pages(
                     sc.get("league_code") or "",
                 ])
 
+    # Attach completed match logs, ESPN form, and earliest upcoming fixture from monthly schedules
+    upcoming_by_key: dict[str, tuple[str, dict]] = {}
+    cutoff = now - timedelta(hours=2)
+    for ev in schedule_events or []:
+        try:
+            ko = when(ev.get("date"))
+        except Exception:
+            continue
+        day = ko.astimezone(ET).date().isoformat()
+        comps = ev.get("competitors") or []
+        home_c = next((c for c in comps if c.get("home_away") == "home"), comps[0] if comps else None)
+        away_c = next((c for c in comps if c.get("home_away") == "away"), comps[1] if len(comps) > 1 else None)
+        if not home_c or not away_c:
+            continue
+        for me_c, opp_c, is_home in ((home_c, away_c, 1), (away_c, home_c, 0)):
+            key = id_to_key.get(str(me_c.get("team_id") or ""))
+            if not key or key not in clubs:
+                continue
+            opp_key = id_to_key.get(str(opp_c.get("team_id") or "")) or opp_c.get("abbr") or ""
+            entry = clubs[key]
+            if me_c.get("form") and not entry.get("form"):
+                entry["form"] = me_c["form"]
+            if ev.get("completed") and me_c.get("score") is not None and opp_c.get("score") is not None:
+                entry["games"].append([
+                    day,
+                    opp_key,
+                    is_home,
+                    int(me_c["score"]),
+                    int(opp_c["score"]),
+                    ev.get("league_code") or "",
+                ])
+            elif ev.get("state") == "pre" and ko >= cutoff:
+                iso_ko = ko.isoformat()
+                prev = upcoming_by_key.get(key)
+                if prev is None or iso_ko < prev[0]:
+                    upcoming_by_key[key] = (iso_ko, {
+                        "date": ev.get("date") or iso_ko,
+                        "time_valid": bool(ev.get("time_valid", True)),
+                        "home": is_home,
+                        "opp_abbr": opp_key,
+                        "opp_name": opp_c.get("short_name") or opp_c.get("name") or opp_key,
+                        "league_code": ev.get("league_code") or "",
+                        "venue": ev.get("venue") or "",
+                    })
+
     summary_list = []
     pages_by_abbr = {}
     for key in sorted(clubs, key=lambda k: (clubs[k].get("league_code") or "", -(clubs[k].get("points") or 0), clubs[k].get("name") or "")):
         e = clubs[key]
-        # Deduplicate game logs
+        # Deduplicate game logs and keep last 10
         seen_g = set()
         dedup_g = []
         for g in sorted(e["games"], key=lambda x: x[0]):
@@ -1152,7 +1298,12 @@ def build_club_pages(
             if gk not in seen_g:
                 seen_g.add(gk)
                 dedup_g.append(g)
-        e["games"] = dedup_g
+        e["games"] = dedup_g[-10:]
+        if dedup_g:
+            e["form"] = "".join("W" if g[3] > g[4] else "D" if g[3] == g[4] else "L" for g in dedup_g[-5:])
+        else:
+            e.setdefault("form", "")
+        e["next"] = upcoming_by_key[key][1] if key in upcoming_by_key else None
         summary_list.append({
             "abbr": key,
             "name": e["name"],
@@ -1295,7 +1446,8 @@ def main(argv=None) -> None:
         if not cards:
             cards = list(state.get("cards") or []) + list(state.get("recent") or [])
         standings = fetch_all_standings()
-        summary_list, pages_doc = build_club_pages(cards, standings, now)
+        schedule_events = fetch_club_schedules(today, now, cache_dir=args.data_dir / ".cache")
+        summary_list, pages_doc = build_club_pages(cards, standings, now, schedule_events=schedule_events)
         write_json(args.data_dir / "teams" / "soccer.json", pages_doc)
         teams_path = args.data_dir / "teams.json"
         teams_doc = json.loads(teams_path.read_text()) if teams_path.exists() else {"sports": {}}

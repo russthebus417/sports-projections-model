@@ -242,3 +242,32 @@ class TestSoccerModel(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class TestSoccerClubPagesSchedule(unittest.TestCase):
+    def test_club_pages_schedule_form_and_next(self):
+        now = datetime(2026, 12, 27, 15, 0, tzinfo=timezone.utc)
+        standings = {
+            "eng.1": {
+                "359": {"abbr": "ARS", "name": "Arsenal", "short_name": "Arsenal", "logo": "", "league": "eng.1", "league_code": "EPL", "league_name": "English Premier League", "record": "12-4-2", "rank": 2, "gp": 18, "wins": 12, "draws": 4, "losses": 2, "gf": 38, "ga": 14, "gd": 24, "points": 40, "ppg": 2.22},
+                "362": {"abbr": "AVL", "name": "Aston Villa", "short_name": "Aston Villa", "logo": "", "league": "eng.1", "league_code": "EPL", "league_name": "English Premier League", "record": "10-3-5", "rank": 5, "gp": 18, "wins": 10, "draws": 3, "losses": 5, "gf": 28, "ga": 20, "gd": 8, "points": 33, "ppg": 1.83},
+            },
+            "usa.1": {
+                "20232": {"abbr": "MIA", "name": "Inter Miami CF", "short_name": "Inter Miami", "logo": "", "league": "usa.1", "league_code": "MLS", "league_name": "Major League Soccer", "record": "20-6-8", "rank": 1, "gp": 34, "wins": 20, "draws": 6, "losses": 8, "gf": 70, "ga": 45, "gd": 25, "points": 66, "ppg": 1.94},
+            },
+        }
+        events = [
+            {"id": "e1", "date": "2026-12-20T15:00:00Z", "time_valid": True, "venue": "Emirates Stadium", "state": "post", "completed": True, "league": "eng.1", "league_code": "EPL", "league_name": "EPL",
+             "competitors": [{"home_away": "home", "team_id": "359", "abbr": "ARS", "name": "Arsenal", "short_name": "Arsenal", "score": 3, "winner": True, "form": "WWDLW"}, {"home_away": "away", "team_id": "362", "abbr": "AVL", "name": "Aston Villa", "short_name": "Aston Villa", "score": 1, "winner": False, "form": "LWLLW"}]},
+            {"id": "e2", "date": "2026-12-30T20:00:00Z", "time_valid": True, "venue": "Villa Park", "state": "pre", "completed": False, "league": "eng.1", "league_code": "EPL", "league_name": "EPL",
+             "competitors": [{"home_away": "home", "team_id": "362", "abbr": "AVL", "name": "Aston Villa", "short_name": "Aston Villa", "score": None, "winner": False, "form": ""}, {"home_away": "away", "team_id": "359", "abbr": "ARS", "name": "Arsenal", "short_name": "Arsenal", "score": None, "winner": False, "form": ""}]},
+        ]
+        _, doc = soccer.build_club_pages([], standings, now, schedule_events=events)
+        ars = doc["teams"]["ARS"]
+        self.assertEqual(len(ars["games"]), 1)
+        self.assertEqual(ars["games"][0], ["2026-12-20", "AVL", 1, 3, 1, "EPL"])
+        self.assertEqual(ars["form"], "W")
+        self.assertEqual(ars["next"]["opp_abbr"], "AVL")
+        self.assertEqual(ars["next"]["home"], 0)
+        self.assertEqual(ars["next"]["venue"], "Villa Park")
+        self.assertIsNone(doc["teams"]["MIA"]["next"])
