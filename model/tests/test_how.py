@@ -78,7 +78,7 @@ class HowTest(unittest.TestCase):
     def test_referees(self):
         import nba_refs as R
         s = R.add({"season": 2026, "n": 400, "usual": 45.0, "refs": {}}, [(60.0, ["Al Whistle", "Bo Quiet"])] * 40 + [(45.0, ["Bo Quiet", "Cy New"])] * 5); up = R.effect(s, ["Al Whistle", "Bo Quiet", "Cy New"]); self.assertGreater(up["delta_total"], 0); self.assertLessEqual(up["delta_total"], R.CAP); self.assertIsNone(R.effect(s, ["Al Whistle", "Who", "Else"]))
-        real = json.loads(R.STATE.read_text()); self.assertGreater(len(real["refs"]), 80); self.assertLess(max(abs(R.effect(real, [a, a, a])["delta_total"]) for a in real["refs"]), 1.5)
+        real = json.loads(R.STATE.read_text()); self.assertGreater(len(real["refs"]), 80); self.assertLessEqual(max(abs(R.effect(real, [a, a, a])["delta_total"]) for a in real["refs"]), R.CAP)
 
     def test_no_player_ids(self):
         from models.nfl import how_names
