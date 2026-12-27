@@ -1,0 +1,466 @@
+{
+  "sport": "ncaaf",
+  "through": "2026-12-26",
+  "research_only": true,
+  "live_weight_changed": false,
+  "scope": "Research only, score-only baseline (not full live injury model); EPA-derived historical challenger uses 10\u201390% win-probability snaps, regulation pace, explosive rush >=10 / pass >=20 yards, and opponent-adjusted prior-game history. Upstream EPA model may have been fit retrospectively, so not prospective evidence.",
+  "coverage": {
+    "2022": {
+      "schedule_games": 900,
+      "two_team_pbp_games": 600,
+      "competitive_snaps": 61146
+    },
+    "2023": {
+      "schedule_games": 911,
+      "two_team_pbp_games": 624,
+      "competitive_snaps": 61040
+    },
+    "2024": {
+      "schedule_games": 965,
+      "two_team_pbp_games": 648,
+      "competitive_snaps": 64040
+    },
+    "2025": {
+      "schedule_games": 958,
+      "two_team_pbp_games": 669,
+      "competitive_snaps": 66404
+    },
+    "2026": {
+      "schedule_games": 948,
+      "two_team_pbp_games": 661,
+      "competitive_snaps": 65026
+    }
+  },
+  "source": "https://github.com/sportsdataverse/sportsdataverse-data/releases/download/espn_cfb_pbp/play_by_play_{season}.parquet",
+  "eligible_games": 3558,
+  "split": {
+    "train_through": 2024,
+    "validation": 2025,
+    "holdout": 2026
+  },
+  "market_matches": 1419,
+  "margin": {
+    "train_n": 1954,
+    "validation_n": 805,
+    "holdout_n": 799,
+    "validation_winner": "pace",
+    "candidates": {
+      "score_only": {
+        "settings": {},
+        "validation": {
+          "n": 805,
+          "rmse": 15.5512,
+          "mae": 12.2407,
+          "bias": -1.3987
+        },
+        "holdout": {
+          "n": 799,
+          "rmse": 15.954,
+          "mae": 12.5883,
+          "bias": -1.031
+        },
+        "holdout_mse_gain_ci": [
+          0.0,
+          0.0
+        ]
+      },
+      "efficiency": {
+        "settings": {
+          "ridge": 0.01,
+          "adjustment_weight": 0.75,
+          "features": [
+            "efficiency_epa_offdiff",
+            "efficiency_epa_defdiff",
+            "efficiency_epa_offsum",
+            "efficiency_epa_defsum",
+            "efficiency_explosive_offdiff",
+            "efficiency_explosive_defdiff",
+            "efficiency_explosive_offsum",
+            "efficiency_explosive_defsum"
+          ]
+        },
+        "validation": {
+          "n": 805,
+          "rmse": 15.522,
+          "mae": 12.193,
+          "bias": -0.9928
+        },
+        "holdout": {
+          "n": 799,
+          "rmse": 15.9073,
+          "mae": 12.5558,
+          "bias": -0.7859
+        },
+        "holdout_mse_gain_ci": [
+          -0.429,
+          3.3837
+        ]
+      },
+      "pace": {
+        "settings": {
+          "ridge": 1.0,
+          "adjustment_weight": 1.0,
+          "features": [
+            "pace_pace_offdiff",
+            "pace_pace_defdiff",
+            "pace_pace_offsum",
+            "pace_pace_defsum"
+          ]
+        },
+        "validation": {
+          "n": 805,
+          "rmse": 15.5149,
+          "mae": 12.2057,
+          "bias": -0.9929
+        },
+        "holdout": {
+          "n": 799,
+          "rmse": 15.9489,
+          "mae": 12.5753,
+          "bias": -0.6241
+        },
+        "holdout_mse_gain_ci": [
+          -0.8498,
+          1.1679
+        ]
+      },
+      "context": {
+        "settings": {
+          "ridge": 1.0,
+          "adjustment_weight": 1.0,
+          "features": [
+            "context_rest_diff",
+            "context_neutral"
+          ]
+        },
+        "validation": {
+          "n": 805,
+          "rmse": 15.5341,
+          "mae": 12.2412,
+          "bias": -0.9463
+        },
+        "holdout": {
+          "n": 799,
+          "rmse": 15.919,
+          "mae": 12.557,
+          "bias": -0.5759
+        },
+        "holdout_mse_gain_ci": [
+          -0.2571,
+          2.4355
+        ]
+      },
+      "all": {
+        "settings": {
+          "ridge": 1.0,
+          "adjustment_weight": 0.75,
+          "features": [
+            "context_rest_diff",
+            "context_neutral",
+            "efficiency_epa_offdiff",
+            "efficiency_epa_defdiff",
+            "efficiency_epa_offsum",
+            "efficiency_epa_defsum",
+            "efficiency_explosive_offdiff",
+            "efficiency_explosive_defdiff",
+            "efficiency_explosive_offsum",
+            "efficiency_explosive_defsum",
+            "pace_pace_offdiff",
+            "pace_pace_defdiff",
+            "pace_pace_offsum",
+            "pace_pace_defsum"
+          ]
+        },
+        "validation": {
+          "n": 805,
+          "rmse": 15.5374,
+          "mae": 12.2247,
+          "bias": -1.0524
+        },
+        "holdout": {
+          "n": 799,
+          "rmse": 15.9313,
+          "mae": 12.565,
+          "bias": -0.7621
+        },
+        "holdout_mse_gain_ci": [
+          -0.5764,
+          2.0969
+        ]
+      }
+    },
+    "reference_comparisons": {
+      "om": {
+        "model_weight": 0.35000000000000003,
+        "validation_n": 693,
+        "holdout_n": 701,
+        "reference": {
+          "n": 701,
+          "rmse": 15.3436,
+          "mae": 12.1077,
+          "bias": -1.1006
+        },
+        "score_only": {
+          "n": 701,
+          "rmse": 16.1588,
+          "mae": 12.7578,
+          "bias": -1.4491
+        },
+        "challenger": {
+          "n": 701,
+          "rmse": 16.1432,
+          "mae": 12.7337,
+          "bias": -1.0446
+        },
+        "blend": {
+          "n": 701,
+          "rmse": 15.4363,
+          "mae": 12.1677,
+          "bias": -1.081
+        },
+        "blend_mse_gain_vs_reference_ci": [
+          -6.5069,
+          -0.0985
+        ],
+        "close_comparison": {
+          "opening": {
+            "n": 701,
+            "rmse": 15.3436,
+            "mae": 12.1077,
+            "bias": -1.1006
+          },
+          "closing": {
+            "n": 701,
+            "rmse": 15.0325,
+            "mae": 11.7832,
+            "bias": -0.8631
+          },
+          "challenger": {
+            "n": 701,
+            "rmse": 16.1432,
+            "mae": 12.7337,
+            "bias": -1.0446
+          },
+          "blend": {
+            "n": 701,
+            "rmse": 15.4363,
+            "mae": 12.1677,
+            "bias": -1.081
+          }
+        }
+      }
+    }
+  },
+  "total": {
+    "train_n": 1954,
+    "validation_n": 805,
+    "holdout_n": 799,
+    "validation_winner": "context",
+    "candidates": {
+      "score_only": {
+        "settings": {},
+        "validation": {
+          "n": 805,
+          "rmse": 15.7773,
+          "mae": 12.7436,
+          "bias": 0.3644
+        },
+        "holdout": {
+          "n": 799,
+          "rmse": 15.7223,
+          "mae": 12.6548,
+          "bias": 0.6272
+        },
+        "holdout_mse_gain_ci": [
+          0.0,
+          0.0
+        ]
+      },
+      "efficiency": {
+        "settings": {
+          "ridge": 1.0,
+          "adjustment_weight": 0.5,
+          "features": [
+            "efficiency_epa_offdiff",
+            "efficiency_epa_defdiff",
+            "efficiency_epa_offsum",
+            "efficiency_epa_defsum",
+            "efficiency_explosive_offdiff",
+            "efficiency_explosive_defdiff",
+            "efficiency_explosive_offsum",
+            "efficiency_explosive_defsum"
+          ]
+        },
+        "validation": {
+          "n": 805,
+          "rmse": 15.7747,
+          "mae": 12.743,
+          "bias": 0.3455
+        },
+        "holdout": {
+          "n": 799,
+          "rmse": 15.7005,
+          "mae": 12.6423,
+          "bias": 0.5484
+        },
+        "holdout_mse_gain_ci": [
+          0.0347,
+          1.2862
+        ]
+      },
+      "pace": {
+        "settings": {
+          "ridge": 1.0,
+          "adjustment_weight": 0.25,
+          "features": [
+            "pace_pace_offdiff",
+            "pace_pace_defdiff",
+            "pace_pace_offsum",
+            "pace_pace_defsum"
+          ]
+        },
+        "validation": {
+          "n": 805,
+          "rmse": 15.7771,
+          "mae": 12.7441,
+          "bias": 0.3373
+        },
+        "holdout": {
+          "n": 799,
+          "rmse": 15.7192,
+          "mae": 12.6514,
+          "bias": 0.6012
+        },
+        "holdout_mse_gain_ci": [
+          -0.1783,
+          0.3319
+        ]
+      },
+      "context": {
+        "settings": {
+          "ridge": 0.1,
+          "adjustment_weight": 1.0,
+          "features": [
+            "context_rest_diff",
+            "context_neutral"
+          ]
+        },
+        "validation": {
+          "n": 805,
+          "rmse": 15.7718,
+          "mae": 12.732,
+          "bias": 0.2998
+        },
+        "holdout": {
+          "n": 799,
+          "rmse": 15.7234,
+          "mae": 12.6553,
+          "bias": 0.5741
+        },
+        "holdout_mse_gain_ci": [
+          -0.6522,
+          0.6314
+        ]
+      },
+      "all": {
+        "settings": {
+          "ridge": 1.0,
+          "adjustment_weight": 0.25,
+          "features": [
+            "context_rest_diff",
+            "context_neutral",
+            "efficiency_epa_offdiff",
+            "efficiency_epa_defdiff",
+            "efficiency_epa_offsum",
+            "efficiency_epa_defsum",
+            "efficiency_explosive_offdiff",
+            "efficiency_explosive_defdiff",
+            "efficiency_explosive_offsum",
+            "efficiency_explosive_defsum",
+            "pace_pace_offdiff",
+            "pace_pace_defdiff",
+            "pace_pace_offsum",
+            "pace_pace_defsum"
+          ]
+        },
+        "validation": {
+          "n": 805,
+          "rmse": 15.7751,
+          "mae": 12.7441,
+          "bias": 0.349
+        },
+        "holdout": {
+          "n": 799,
+          "rmse": 15.7101,
+          "mae": 12.6472,
+          "bias": 0.5852
+        },
+        "holdout_mse_gain_ci": [
+          -0.0536,
+          0.8277
+        ]
+      }
+    },
+    "reference_comparisons": {
+      "ot": {
+        "model_weight": 0.35000000000000003,
+        "validation_n": 696,
+        "holdout_n": 701,
+        "reference": {
+          "n": 701,
+          "rmse": 15.6753,
+          "mae": 12.6177,
+          "bias": -0.3894
+        },
+        "score_only": {
+          "n": 701,
+          "rmse": 15.6936,
+          "mae": 12.6051,
+          "bias": 0.38
+        },
+        "challenger": {
+          "n": 701,
+          "rmse": 15.6957,
+          "mae": 12.6075,
+          "bias": 0.3321
+        },
+        "blend": {
+          "n": 701,
+          "rmse": 15.6001,
+          "mae": 12.5529,
+          "bias": -0.1369
+        },
+        "blend_mse_gain_vs_reference_ci": [
+          -0.4926,
+          5.1246
+        ],
+        "close_comparison": {
+          "opening": {
+            "n": 701,
+            "rmse": 15.6753,
+            "mae": 12.6177,
+            "bias": -0.3894
+          },
+          "closing": {
+            "n": 701,
+            "rmse": 15.187,
+            "mae": 12.1369,
+            "bias": -1.0542
+          },
+          "challenger": {
+            "n": 701,
+            "rmse": 15.6957,
+            "mae": 12.6075,
+            "bias": 0.3321
+          },
+          "blend": {
+            "n": 701,
+            "rmse": 15.6001,
+            "mae": 12.5529,
+            "bias": -0.1369
+          }
+        }
+      }
+    }
+  }
+}

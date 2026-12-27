@@ -1,0 +1,265 @@
+{
+  "sport": "soccer_xg",
+  "through": "2026-12-26",
+  "research_only": true,
+  "live_weight_changed": false,
+  "scope": "Historical shot-based xG from FiveThirtyEight, not a current feed. Complete-xG matches only; compares actual-goals opponent adjustment with xG update and archived SPI forecasts; no closing-line comparison.",
+  "source": "https://raw.githubusercontent.com/Nick-Climaco/Rdataset/main/spi_matches.csv",
+  "by_league": {
+    "EPL": {
+      "n": 1856,
+      "baseline": {
+        "brier": 0.586694,
+        "log_loss": 0.98612,
+        "accuracy": 0.522091
+      },
+      "challenger": {
+        "brier": 0.577908,
+        "log_loss": 0.973321,
+        "accuracy": 0.53556
+      },
+      "xg_challenger": {
+        "brier": 0.576875,
+        "log_loss": 0.97162,
+        "accuracy": 0.530172
+      },
+      "spi": {
+        "brier": 0.568065,
+        "log_loss": 0.95962,
+        "accuracy": 0.547414
+      }
+    },
+    "La Liga": {
+      "n": 1831,
+      "baseline": {
+        "brier": 0.602686,
+        "log_loss": 1.006324,
+        "accuracy": 0.503004
+      },
+      "challenger": {
+        "brier": 0.59947,
+        "log_loss": 1.002347,
+        "accuracy": 0.507919
+      },
+      "xg_challenger": {
+        "brier": 0.599731,
+        "log_loss": 1.003305,
+        "accuracy": 0.507919
+      },
+      "spi": {
+        "brier": 0.591515,
+        "log_loss": 0.991834,
+        "accuracy": 0.521027
+      }
+    },
+    "Serie A": {
+      "n": 1849,
+      "baseline": {
+        "brier": 0.585035,
+        "log_loss": 0.984227,
+        "accuracy": 0.53218
+      },
+      "challenger": {
+        "brier": 0.582984,
+        "log_loss": 0.98081,
+        "accuracy": 0.540292
+      },
+      "xg_challenger": {
+        "brier": 0.583487,
+        "log_loss": 0.981576,
+        "accuracy": 0.535965
+      },
+      "spi": {
+        "brier": 0.568654,
+        "log_loss": 0.960106,
+        "accuracy": 0.547323
+      }
+    },
+    "Bundesliga": {
+      "n": 1473,
+      "baseline": {
+        "brier": 0.602901,
+        "log_loss": 1.009671,
+        "accuracy": 0.514596
+      },
+      "challenger": {
+        "brier": 0.598172,
+        "log_loss": 1.001736,
+        "accuracy": 0.511881
+      },
+      "xg_challenger": {
+        "brier": 0.595732,
+        "log_loss": 0.99782,
+        "accuracy": 0.512559
+      },
+      "spi": {
+        "brier": 0.589594,
+        "log_loss": 0.98976,
+        "accuracy": 0.509844
+      }
+    },
+    "Ligue 1": {
+      "n": 1748,
+      "baseline": {
+        "brier": 0.607003,
+        "log_loss": 1.015549,
+        "accuracy": 0.5
+      },
+      "challenger": {
+        "brier": 0.602205,
+        "log_loss": 1.007698,
+        "accuracy": 0.506293
+      },
+      "xg_challenger": {
+        "brier": 0.603704,
+        "log_loss": 1.009191,
+        "accuracy": 0.490847
+      },
+      "spi": {
+        "brier": 0.594628,
+        "log_loss": 0.996476,
+        "accuracy": 0.505721
+      }
+    }
+  },
+  "by_season": {
+    "2017": {
+      "n": 1629,
+      "baseline": {
+        "brier": 0.584192,
+        "log_loss": 0.981481,
+        "accuracy": 0.530387
+      },
+      "challenger": {
+        "brier": 0.582739,
+        "log_loss": 0.978541,
+        "accuracy": 0.529773
+      },
+      "xg_challenger": {
+        "brier": 0.589299,
+        "log_loss": 0.98827,
+        "accuracy": 0.518723
+      },
+      "spi": {
+        "brier": 0.576814,
+        "log_loss": 0.969472,
+        "accuracy": 0.537139
+      }
+    },
+    "2018": {
+      "n": 1628,
+      "baseline": {
+        "brier": 0.592046,
+        "log_loss": 0.992906,
+        "accuracy": 0.517813
+      },
+      "challenger": {
+        "brier": 0.586532,
+        "log_loss": 0.984786,
+        "accuracy": 0.527641
+      },
+      "xg_challenger": {
+        "brier": 0.588275,
+        "log_loss": 0.987659,
+        "accuracy": 0.517199
+      },
+      "spi": {
+        "brier": 0.576681,
+        "log_loss": 0.97155,
+        "accuracy": 0.528256
+      }
+    },
+    "2019": {
+      "n": 1526,
+      "baseline": {
+        "brier": 0.596012,
+        "log_loss": 0.998981,
+        "accuracy": 0.513106
+      },
+      "challenger": {
+        "brier": 0.593845,
+        "log_loss": 0.995032,
+        "accuracy": 0.51114
+      },
+      "xg_challenger": {
+        "brier": 0.591556,
+        "log_loss": 0.991715,
+        "accuracy": 0.515727
+      },
+      "spi": {
+        "brier": 0.584582,
+        "log_loss": 0.981958,
+        "accuracy": 0.528178
+      }
+    },
+    "2020": {
+      "n": 1620,
+      "baseline": {
+        "brier": 0.608053,
+        "log_loss": 1.017996,
+        "accuracy": 0.5
+      },
+      "challenger": {
+        "brier": 0.603581,
+        "log_loss": 1.010797,
+        "accuracy": 0.514815
+      },
+      "xg_challenger": {
+        "brier": 0.598299,
+        "log_loss": 1.00275,
+        "accuracy": 0.516049
+      },
+      "spi": {
+        "brier": 0.588605,
+        "log_loss": 0.990822,
+        "accuracy": 0.520988
+      }
+    },
+    "2021": {
+      "n": 1626,
+      "baseline": {
+        "brier": 0.604032,
+        "log_loss": 1.011435,
+        "accuracy": 0.50738
+      },
+      "challenger": {
+        "brier": 0.596758,
+        "log_loss": 1.000791,
+        "accuracy": 0.51845
+      },
+      "xg_challenger": {
+        "brier": 0.59268,
+        "log_loss": 0.994355,
+        "accuracy": 0.51107
+      },
+      "spi": {
+        "brier": 0.585739,
+        "log_loss": 0.984357,
+        "accuracy": 0.523985
+      }
+    },
+    "2022": {
+      "n": 728,
+      "baseline": {
+        "brier": 0.592102,
+        "log_loss": 0.991214,
+        "accuracy": 0.523352
+      },
+      "challenger": {
+        "brier": 0.581636,
+        "log_loss": 0.977803,
+        "accuracy": 0.526099
+      },
+      "xg_challenger": {
+        "brier": 0.586688,
+        "log_loss": 0.984528,
+        "accuracy": 0.517857
+      },
+      "spi": {
+        "brier": 0.577233,
+        "log_loss": 0.971126,
+        "accuracy": 0.521978
+      }
+    }
+  }
+}
