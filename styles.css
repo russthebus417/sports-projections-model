@@ -1258,3 +1258,4 @@ p > .league-logo, p > .league-soccer { margin-right: 5px; }
 .how-bar { grid-column: 1 / -1; position: relative; height: 5px; margin-top: 6px; border-radius: 9px; background: var(--line); } .how-bar::after { content: ""; position: absolute; left: 50%; top: -3px; width: 1px; height: 11px; background: var(--muted); }
 .how-bar em { position: absolute; top: 0; bottom: 0; border-radius: 9px; background: #4da3ff; } .how-bar.to-home em { left: 50%; } .how-bar.to-away em { right: 50%; background: #a78bfa; }
 .how-total, .how-books { display: flex; justify-content: space-between; margin: 0; padding: 10px 0 0; } .how-total { margin-top: 4px; border-top: 1px solid var(--line2); font-size: 1.05rem; font-weight: 650; } .how-books { padding-top: 4px; }
+.forecast-mini.two { grid-template-columns: 1fr 1fr; } table.data th[scope="row"] small { display: block; } .how-weather { margin: 12px 0 0; }

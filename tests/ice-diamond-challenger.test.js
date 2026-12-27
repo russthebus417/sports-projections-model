@@ -3,13 +3,9 @@ const assert=require("node:assert/strict"),vm=require("node:vm"),fs=require("nod
 let s=fs.readFileSync(path.join(__dirname,"../app.js"),"utf8");
 const entry='  if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", boot);';
 assert(s.includes(entry));
-s=s.replace(entry,'  globalThis.qc={iceDiamondChallengerBlock,iceDiamondChallengerResults,state};\n'+entry);
+s=s.replace(entry,'  globalThis.qc={iceDiamondChallengerResults,state};\n'+entry);
 const ctx={document:{readyState:"loading",addEventListener(){}},console,Date,Intl};vm.createContext(ctx);vm.runInContext(s,ctx);
-const {iceDiamondChallengerBlock,iceDiamondChallengerResults,state}=ctx.qc;
-const g={sport:"nhl",home:{abbr:"H"},away:{abbr:"A"},ice_diamond_challenger:{inputs:{home_goalie:{name:"H goalie"},away_goalie:{name:"A goalie"}},variants:{nhl_goalies:{total:{baseline:6,challenger:5.8}}}}};
-assert(iceDiamondChallengerBlock(g).includes("5.80"));
-assert(iceDiamondChallengerBlock(g).includes("confirmed"));
-assert(iceDiamondChallengerBlock(g).includes("posted projections and plays are unchanged"));
+const {iceDiamondChallengerResults,state}=ctx.qc;
 state.data={ice_diamond_challenger_results:{variants:{nhl_goalies:{total:{graded:2,pending:3,active:2,baseline:1,challenger:.8,market:.9}},mlb_lineups:{total:{graded:2,pending:0,active:2,baseline:2,challenger:1,market:1}}}}};
 assert(iceDiamondChallengerResults("nhl").includes("0.80"));
 assert(!iceDiamondChallengerResults("nhl").includes("Batting order"));
