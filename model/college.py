@@ -475,6 +475,34 @@ def look_ahead(r, today: date, now: datetime, saved: dict) -> dict | None:
     return {"checked_at": now.isoformat(timespec="seconds"), "games": out}
 
 
+PREVIEW_DAYS = {"ncaaf": 7, "ncaab": 3}
+
+
+def preview(sport: str, r, today: date, now: datetime, saved: dict, state: dict, raw, season: int, dates: dict) -> dict | None:
+    """Full cards for the coming days, for the site only: never recorded, graded or offered as plays. None if it was done under AHEAD_MINUTES ago."""
+    at = (saved.get("checked") or {}).get(sport)
+    if at and saved.get("date") == today.isoformat() and now - when(at) < timedelta(minutes=AHEAD_MINUTES): return None
+    out, kept = [], [c for c in saved.get("games") or [] if c["sport"] == sport]
+    for n in range(1, PREVIEW_DAYS[sport] + 1):
+        day = today + timedelta(days=n)
+        try:
+            games = [g for g in scoreboard(sport, day) if g["start"].astimezone(ET).date() == day and g["start"] > now and not any(x in g["status"].upper() for x in DEAD)]
+            events = odds(sport, day) if games else []; then = r.on(day.isoformat()) if hasattr(r, "on") else r; news, use = {}, {}
+            if sport == "ncaaf" and games:
+                try:
+                    news = bowl_news(state, sport, games, day, raw, now)
+                    if any(news.values()): use = absences.usage(absences.read_box(season), dates)
+                except Exception as e: print(f"WARNING: no player news for {day}: {e!r}")
+            for g in games:
+                lines, oid = match(g, events)
+                if not lines and sport == "ncaab" and not (g["home"]["rank"] or g["away"]["rank"]): continue
+                c = build(sport, g, lines, oid, then, None, now, news.get(g["id"]), None, use); out.append({**c, "total_probability_order": "over_under", "line_history": [], "ahead": True})
+        except Exception as e:      # that day keeps its last forecast, with its own time on it
+            print(f"WARNING: no {sport} look-ahead for {day}: {e!r}"); out += [c for c in kept if when(c["start_utc"]).astimezone(ET).date() == day]
+    same = [c for c in saved.get("games") or [] if c["sport"] != sport and when(c["start_utc"]).astimezone(ET).date() > today]
+    return {"date": today.isoformat(), "checked": {**(saved.get("checked") or {}), sport: now.isoformat(timespec="seconds")}, "games": sorted({(c["sport"], c["event_id"]): c for c in same + out}.values(), key=lambda c: c["start_utc"])}
+
+
 def main(argv=None) -> None:
     ap = argparse.ArgumentParser()
     ap.add_argument("--dashboard", type=Path, required=True); ap.add_argument("--data-dir", type=Path, required=True)
@@ -529,6 +557,11 @@ def main(argv=None) -> None:
                     f = a.data_dir / "college_ahead.json"; ahead = look_ahead(r, today, now, json.loads(f.read_text()) if f.exists() else {})
                     if ahead is not None: write(f, ahead, indent=None); print(f"College look-ahead: {len(ahead['games'])} games with totals in the next {AHEAD_DAYS} days")
                 except Exception as e: print(f"WARNING: no college look-ahead: {e!r}")      # today's games come first
+            if r is not None:
+                try:
+                    f = a.data_dir / "college_preview.json"; nxt = preview(sport, r, today, now, json.loads(f.read_text()) if f.exists() else {}, state, raw, season, dict(zip(g["gid"], g["day"])))
+                    if nxt is not None: write(f, nxt, indent=None); print(f"College {sport} coming days: {sum(c['sport'] == sport for c in nxt['games'])} games")
+                except Exception as e: print(f"WARNING: no {sport} coming days: {e!r}")      # today's games come first
             waiting = {when(c["start_utc"]).astimezone(ET).date() for c in state[sport]["recent"] if not c.get("result")}
             for day in sorted(waiting):
                 done = {x["id"]: x for x in scoreboard(sport, day)}

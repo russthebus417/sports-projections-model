@@ -119,6 +119,14 @@ class NBAEngine(ProjectionEngine):
             self._lineup_data = {"hist": hist, "names": names, "rating": {int(p): float(v) for p, v in imp["current_impact"].items()},
                                  "latest": max(players["game_date"].astype(str).str[:10]), "before": before}
             try:
+                from models.nba_pace import games_from_logs
+                pace_games = games_from_logs(teams, sy)
+                for side in ("home", "away"):
+                    pace_games[side] = pace_games[side].map(config.norm_nba)
+                self._lineup_data["pace_games"] = pace_games[pace_games.date < before]
+            except Exception:
+                pass
+            try:
                 self._lineup_data["split_rating"] = nba_split_ratings(imp_raw, before)
             except Exception:
                 self._lineup_data["split_rating"] = {}
@@ -577,6 +585,13 @@ class NBAEngine(ProjectionEngine):
                     player_split_research = {"home": hs, "away": aas}
         except Exception:
             pass
+        adjusted_pace_research = None
+        try:
+            from models.nba_pace import snapshot
+            if self._lineup_data and self._lineup_data.get("before") == gdate.isoformat() and "pace_games" in self._lineup_data:
+                adjusted_pace_research = snapshot(self._lineup_data["pace_games"], gdate.isoformat(), h_ab, a_ab)
+        except Exception:
+            pass
         travel_research = None
         try:
             th = nba_context.travel_context(recent.get(h_ab, []), h_ab, ref_dt, game.neutral_site)
@@ -614,6 +629,7 @@ class NBAEngine(ProjectionEngine):
                 "how": how_lineup,
                 "matchup": self._matchup(h_ab, a_ab),
                 "nba_research": {"rotation": rotation_research, "travel": travel_research, "baseline_pace": game_pace,
+                                 "adjusted_pace": adjusted_pace_research,
                                  "player_split": player_split_research, "injury_split": injury_split_research,
                                  "baseline_injury_total": research_old_injury_total, "points_per_possession": (h_ortg_exp + a_ortg_exp)/100},
                 "home_injury_details": h_det, "away_injury_details": a_det,   # both methods price these players

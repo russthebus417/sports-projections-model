@@ -1,0 +1,420 @@
+{
+  "method": "Fixed ridge logistic feature sets; training 2012-2022, chronological evaluation 2023 onward. Opponent skill inputs frozen before each earlier fight, no same-day result updates. UFC-only records and archived closing prices, not full ESPN live profile. No market input to fit.",
+  "features": [
+    "record",
+    "elo",
+    "defense",
+    "layoff",
+    "opponent_quality",
+    "result_vs_opponent",
+    "strike_attack",
+    "strike_defense",
+    "td_attack",
+    "td_defense",
+    "grappling_matchup"
+  ],
+  "coefficients": {
+    "calibrated_record_defense": [
+      0.9027573625183772,
+      0.0,
+      1.3791872469339657,
+      0.6499594365129651,
+      0.0,
+      0.0,
+      0.0,
+      0.0,
+      0.0,
+      0.0,
+      0.0
+    ],
+    "elo_defense": [
+      0.9761350660687861,
+      -0.1705760831365701,
+      1.398728172772262,
+      0.6500370881608938,
+      0.0,
+      0.0,
+      0.0,
+      0.0,
+      0.0,
+      0.0,
+      0.0
+    ],
+    "opposition": [
+      0.42165039633078816,
+      -0.43255985740813285,
+      0.4621682926118108,
+      0.31298194198859036,
+      3.055774883512551,
+      3.1681345635984424,
+      0.35045597330000977,
+      0.4221488922345785,
+      1.3697041809913975,
+      1.0532322634779672,
+      -0.3119402607457488
+    ]
+  },
+  "holdout": {
+    "all": {
+      "n": 1272,
+      "old": {
+        "brier": 0.470308,
+        "log_loss": 0.662736,
+        "accuracy": 0.610063
+      },
+      "calibrated_record_defense": {
+        "brier": 0.470367,
+        "log_loss": 0.662831,
+        "accuracy": 0.600629
+      },
+      "elo_defense": {
+        "brier": 0.469672,
+        "log_loss": 0.662136,
+        "accuracy": 0.607704
+      },
+      "opposition": {
+        "brier": 0.454953,
+        "log_loss": 0.646424,
+        "accuracy": 0.622642
+      }
+    },
+    "paired": {
+      "n": 877,
+      "old": {
+        "brier": 0.464828,
+        "log_loss": 0.657175,
+        "accuracy": 0.607754
+      },
+      "calibrated_record_defense": {
+        "brier": 0.464032,
+        "log_loss": 0.656347,
+        "accuracy": 0.604333
+      },
+      "elo_defense": {
+        "brier": 0.463025,
+        "log_loss": 0.65534,
+        "accuracy": 0.612315
+      },
+      "opposition": {
+        "brier": 0.447538,
+        "log_loss": 0.63846,
+        "accuracy": 0.632839
+      },
+      "closing": {
+        "brier": 0.398527,
+        "log_loss": 0.584696,
+        "accuracy": 0.708096
+      },
+      "closing_15pct": {
+        "brier": 0.399858,
+        "log_loss": 0.586632,
+        "accuracy": 0.710376
+      }
+    },
+    "opposition_gain_vs_old": {
+      "gain": 0.0153553782733521,
+      "ci95": [
+        0.006439434150816215,
+        0.024019825398889645
+      ]
+    },
+    "closing_blend_gain_vs_closing": {
+      "gain": -0.001331784425066147,
+      "ci95": [
+        -0.003751175855556349,
+        0.001292205299325165
+      ]
+    }
+  },
+  "by_year": {
+    "2023": {
+      "all": {
+        "n": 297,
+        "old": {
+          "brier": 0.485661,
+          "log_loss": 0.679005,
+          "accuracy": 0.565657
+        },
+        "calibrated_record_defense": {
+          "brier": 0.48726,
+          "log_loss": 0.680558,
+          "accuracy": 0.569024
+        },
+        "elo_defense": {
+          "brier": 0.48666,
+          "log_loss": 0.679939,
+          "accuracy": 0.579125
+        },
+        "opposition": {
+          "brier": 0.467015,
+          "log_loss": 0.659397,
+          "accuracy": 0.59596
+        }
+      },
+      "paired": {
+        "n": 243,
+        "old": {
+          "brier": 0.483457,
+          "log_loss": 0.676866,
+          "accuracy": 0.563786
+        },
+        "calibrated_record_defense": {
+          "brier": 0.48369,
+          "log_loss": 0.677024,
+          "accuracy": 0.572016
+        },
+        "elo_defense": {
+          "brier": 0.482796,
+          "log_loss": 0.676104,
+          "accuracy": 0.576132
+        },
+        "opposition": {
+          "brier": 0.462502,
+          "log_loss": 0.654583,
+          "accuracy": 0.613169
+        },
+        "closing": {
+          "brier": 0.406546,
+          "log_loss": 0.593893,
+          "accuracy": 0.699588
+        },
+        "closing_15pct": {
+          "brier": 0.409262,
+          "log_loss": 0.597325,
+          "accuracy": 0.699588
+        }
+      },
+      "opposition_gain_vs_old": {
+        "gain": 0.01864532947161491,
+        "ci95": [
+          0.0014906538167913212,
+          0.036036947589385686
+        ]
+      },
+      "closing_blend_gain_vs_closing": {
+        "gain": -0.002716383368123402,
+        "ci95": [
+          -0.006674395498679685,
+          0.0012974634023820994
+        ]
+      }
+    },
+    "2024": {
+      "all": {
+        "n": 331,
+        "old": {
+          "brier": 0.458641,
+          "log_loss": 0.65037,
+          "accuracy": 0.628399
+        },
+        "calibrated_record_defense": {
+          "brier": 0.454773,
+          "log_loss": 0.646476,
+          "accuracy": 0.634441
+        },
+        "elo_defense": {
+          "brier": 0.453385,
+          "log_loss": 0.645096,
+          "accuracy": 0.643505
+        },
+        "opposition": {
+          "brier": 0.447943,
+          "log_loss": 0.638605,
+          "accuracy": 0.634441
+        }
+      },
+      "paired": {
+        "n": 253,
+        "old": {
+          "brier": 0.455519,
+          "log_loss": 0.647069,
+          "accuracy": 0.624506
+        },
+        "calibrated_record_defense": {
+          "brier": 0.452068,
+          "log_loss": 0.643656,
+          "accuracy": 0.636364
+        },
+        "elo_defense": {
+          "brier": 0.450374,
+          "log_loss": 0.64198,
+          "accuracy": 0.648221
+        },
+        "opposition": {
+          "brier": 0.449088,
+          "log_loss": 0.63979,
+          "accuracy": 0.628458
+        },
+        "closing": {
+          "brier": 0.395795,
+          "log_loss": 0.582467,
+          "accuracy": 0.72332
+        },
+        "closing_15pct": {
+          "brier": 0.397982,
+          "log_loss": 0.585202,
+          "accuracy": 0.731225
+        }
+      },
+      "opposition_gain_vs_old": {
+        "gain": 0.01069834364260265,
+        "ci95": [
+          -0.006343501384542314,
+          0.02707041224218442
+        ]
+      },
+      "closing_blend_gain_vs_closing": {
+        "gain": -0.002186975751763711,
+        "ci95": [
+          -0.007015151709859611,
+          0.0028815268528553976
+        ]
+      }
+    },
+    "2025": {
+      "all": {
+        "n": 327,
+        "old": {
+          "brier": 0.461723,
+          "log_loss": 0.653849,
+          "accuracy": 0.614679
+        },
+        "calibrated_record_defense": {
+          "brier": 0.462926,
+          "log_loss": 0.655071,
+          "accuracy": 0.59633
+        },
+        "elo_defense": {
+          "brier": 0.462412,
+          "log_loss": 0.654551,
+          "accuracy": 0.605505
+        },
+        "opposition": {
+          "brier": 0.441411,
+          "log_loss": 0.632205,
+          "accuracy": 0.642202
+        }
+      },
+      "paired": {
+        "n": 320,
+        "old": {
+          "brier": 0.461279,
+          "log_loss": 0.653388,
+          "accuracy": 0.6125
+        },
+        "calibrated_record_defense": {
+          "brier": 0.462489,
+          "log_loss": 0.654608,
+          "accuracy": 0.59375
+        },
+        "elo_defense": {
+          "brier": 0.461952,
+          "log_loss": 0.654063,
+          "accuracy": 0.603125
+        },
+        "opposition": {
+          "brier": 0.440419,
+          "log_loss": 0.63117,
+          "accuracy": 0.64375
+        },
+        "closing": {
+          "brier": 0.405643,
+          "log_loss": 0.592006,
+          "accuracy": 0.6875
+        },
+        "closing_15pct": {
+          "brier": 0.404488,
+          "log_loss": 0.591271,
+          "accuracy": 0.6875
+        }
+      },
+      "opposition_gain_vs_old": {
+        "gain": 0.02031148652782027,
+        "ci95": [
+          0.002470288225594179,
+          0.037776694678220396
+        ]
+      },
+      "closing_blend_gain_vs_closing": {
+        "gain": 0.0011551860763238677,
+        "ci95": [
+          -0.0029068425847274017,
+          0.005785660783246825
+        ]
+      }
+    },
+    "2026": {
+      "all": {
+        "n": 317,
+        "old": {
+          "brier": 0.476962,
+          "log_loss": 0.669573,
+          "accuracy": 0.62776
+        },
+        "calibrated_record_defense": {
+          "brier": 0.4785,
+          "log_loss": 0.671303,
+          "accuracy": 0.599369
+        },
+        "elo_defense": {
+          "brier": 0.478251,
+          "log_loss": 0.671073,
+          "accuracy": 0.599369
+        },
+        "opposition": {
+          "brier": 0.464939,
+          "log_loss": 0.6571,
+          "accuracy": 0.615142
+        }
+      },
+      "paired": {
+        "n": 61,
+        "old": {
+          "brier": 0.447841,
+          "log_loss": 0.640509,
+          "accuracy": 0.688525
+        },
+        "calibrated_record_defense": {
+          "brier": 0.443439,
+          "log_loss": 0.635735,
+          "accuracy": 0.655738
+        },
+        "elo_defense": {
+          "brier": 0.442364,
+          "log_loss": 0.634732,
+          "accuracy": 0.655738
+        },
+        "opposition": {
+          "brier": 0.418836,
+          "log_loss": 0.606955,
+          "accuracy": 0.672131
+        },
+        "closing": {
+          "brier": 0.340579,
+          "log_loss": 0.518964,
+          "accuracy": 0.786885
+        },
+        "closing_15pct": {
+          "brier": 0.345894,
+          "log_loss": 0.525629,
+          "accuracy": 0.786885
+        }
+      },
+      "opposition_gain_vs_old": {
+        "gain": 0.012023250695064791,
+        "ci95": [
+          -0.00479143024342868,
+          0.02772117038608
+        ]
+      },
+      "closing_blend_gain_vs_closing": {
+        "gain": -0.005315548550105626,
+        "ci95": [
+          -0.014331215729452602,
+          0.005964047086865953
+        ]
+      }
+    }
+  },
+  "latest_matched": "2026-03-28"
+}

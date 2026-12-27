@@ -1299,6 +1299,20 @@ def build_club_pages(
                 seen_g.add(gk)
                 dedup_g.append(g)
         e["games"] = dedup_g[-10:]
+        # Keep every competition's standings; the club page opens on its domestic league.
+        competitions = {}
+        for lg in LEAGUES:
+            st = (standings_by_league.get(lg["slug"]) or {}).get(str(e.get("team_id") or ""))
+            league_games = [g for g in dedup_g if g[5] == lg["code"]]
+            if st is None and not league_games:
+                continue
+            comp = {"league": lg["slug"], "league_code": lg["code"], "league_name": lg["name"],
+                    "games": league_games[-10:]}
+            if st is not None:
+                for field in ("record", "rank", "gp", "wins", "draws", "losses", "gf", "ga", "gd", "points", "ppg"):
+                    comp[field] = st.get(field)
+            competitions[lg["code"]] = comp
+        e["competitions"] = competitions
         if dedup_g:
             e["form"] = "".join("W" if g[3] > g[4] else "D" if g[3] == g[4] else "L" for g in dedup_g[-5:])
         else:
@@ -1323,6 +1337,15 @@ def build_club_pages(
             "pts": e["points"],
             "ppg": e["ppg"],
         })
+        domestic = next((c for code, c in competitions.items() if code != "UCL" and "gp" in c), None)
+        if domestic and e["league_code"] == "UCL":
+            summary_list[-1].update({
+                "league_code": domestic["league_code"], "league_name": domestic["league_name"],
+                "record": domestic["record"], "rank": domestic["rank"], "gp": domestic["gp"],
+                "w": domestic["wins"], "d": domestic["draws"], "l": domestic["losses"],
+                "gf": domestic["gf"], "ga": domestic["ga"], "gd": domestic["gd"],
+                "pts": domestic["points"], "ppg": domestic["ppg"],
+            })
         pages_by_abbr[key] = e
 
     return summary_list, {

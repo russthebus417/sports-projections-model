@@ -153,6 +153,13 @@ def candidates(game, w):
         effects["matchup"] = {k: matchup[k] for k in ("margin", "total")}
     if "weather" in effects and "matchup" in effects:
         effects["combined"] = {k: effects["weather"][k] + effects["matchup"][k] for k in ("margin", "total") if k in effects["weather"]}
+    # Distinct variants; preserve all existing held forecasts and college logic.
+    if sport == "nfl":
+        pressure = inp.get("pressure") or {}
+        if all(finite(pressure.get("pressure_"+k)) for k in ("margin","total")):
+            effects["pressure_matchup_v1"] = {k: pressure["pressure_"+k] for k in ("margin","total")}
+            if all(finite(pressure.get("ol_"+k)) for k in ("margin","total")) and any(abs(pressure["ol_"+k]) > 1e-9 for k in ("margin","total")):
+                effects["pressure_with_ol_v1"] = {k: pressure["pressure_"+k]+pressure["ol_"+k] for k in ("margin","total")}
     for variant, delta in effects.items():
         effects[variant] = {k: {"baseline": round(m if k == "margin" else t, 4), "challenger": round((m if k == "margin" else t)+v, 4), "delta": round(v, 4)} for k,v in delta.items()}
     return effects
