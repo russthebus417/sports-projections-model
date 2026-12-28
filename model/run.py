@@ -142,7 +142,7 @@ def _get_live_elo(sport: str, as_of_day: date):
 
 
 def _live_elo_pred(sport: str, g: Game, as_of_day: date, margin_delta: float = 0.0, shared: dict | None = None) -> tuple[dict | None, int, int]:
-    """shared: a change to the total that final scores can't know about (weather, referees), so Elo gets it in full too."""
+    """shared: a change to the total that final scores can't know about (weather, referees, a new quarterback), so Elo gets it in full too."""
     elo = _get_live_elo(sport, as_of_day)
     norm_fn = {"nfl": config.norm_nfl, "nba": config.norm_nba, "nhl": config.norm_nhl, "mlb": config.norm_mlb}[sport]
     h_ab, a_ab = norm_fn(g.home.abbr), norm_fn(g.away.abbr)
@@ -151,7 +151,7 @@ def _live_elo_pred(sport: str, g: Game, as_of_day: date, margin_delta: float = 0
     pf = config.MLB_PARK_FACTORS.get(h_ab, (1.0, 0.0))[0] if sport == "mlb" else 1.0
     prediction = elo.predict(h_ab, a_ab, neutral=g.neutral_site, park_factor=pf, player_margin_delta=margin_delta, player_total_delta=float((shared or {}).get("delta") or 0.0))
     if shared and prediction.get("total_parts"):
-        prediction["total_parts"]["pieces"].append((shared["key"], float(shared["delta"])))
+        prediction["total_parts"]["pieces"] += [(k, float(v)) for k, v in shared.get("pieces") or [(shared["key"], shared["delta"])]]
     if sport == "mlb" and not g.neutral_site:
         try:
             from models.park_research import park_forecast

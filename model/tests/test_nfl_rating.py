@@ -88,6 +88,21 @@ class RatingTest(unittest.TestCase):
         d = N.dropbacks(pd.DataFrame([throw("QB")] * 10 + [throw("WR"), play(), play(qb_scramble=1), play(qb_kneel=1, play_type="qb_kneel"), play(rusher_player_id="RB"), play(rusher_player_id="WR")]))
         self.assertEqual(dict(zip(d["qb"], d["n"])), {"QB": 12.0, "WR": 1.0})
 
+    def test_a_new_quarterback_moves_both_halves_of_the_total(self):
+        import inspect, run
+        from types import SimpleNamespace as O
+        from datetime import date
+        from models import nfl
+        self.assertAlmostEqual(N.total_change(N.USUAL), 0.0); self.assertAlmostEqual(N.total_change(-5.15), -4.0)
+        self.assertIn('"delta": wx["delta_total"] + sum(qb_total.values())', inspect.getsource(nfl.NFLEngine.project_raw))
+        from models.elo import EloRatingEngine
+        elo = EloRatingEngine("nfl"); old = run._get_live_elo; run._get_live_elo = lambda *a: elo
+        try:
+            game = O(home=O(abbr="NE"), away=O(abbr="DEN"), neutral_site=False); go = lambda s: run._live_elo_pred("nfl", game, date(2027, 1, 3), 0.0, s)[0]
+            a, b = go(None), go({"pieces": [("weather", 1.0), ("qb_home", -4.0)], "delta": -3.0})
+        finally: run._get_live_elo = old
+        self.assertAlmostEqual(b["proj_total"] - a["proj_total"], -3.0, 1); self.assertEqual(b["total_parts"]["pieces"][-2:], [("weather", 1.0), ("qb_home", -4.0)])
+
     def test_state_file(self):
         s = N._state(); self.assertEqual(s["season"], 2025); self.assertGreater(len(s["qb"]), 60)
 
