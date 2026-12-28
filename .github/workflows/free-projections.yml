@@ -154,6 +154,7 @@ jobs:
         id: site_tests
         continue-on-error: true
         run: |
+          node tests/repo-safety.test.js
           node tests/publication-qc.test.js
           node tests/results-monitor.test.js
           node tests/results-cleanup.test.js
@@ -270,7 +271,7 @@ jobs:
             timeout 15 python model/pregame_archive.py --dashboard "$dest/dashboard.json" --previous "$RUNNER_TEMP/previous-dashboard.json" --out-dir "$dest/pregame_analysis" || echo "::warning::Pregame analysis did not update"
           fi
           git rev-parse HEAD > "$dest/code_version.txt"
-          git -C "$dest" add -A -- dashboard.json $(cd "$dest" && ls -d code_version.txt college.json college_ahead.json college_preview.json ahead.json ufc.json soccer.json soccer_xg.json soccer_challenger.json line_insights.json line_insights_state.json news_review_state.json college_availability_results.json forecast_tracker.json timing_review.json football_challenger.json nba_challenger.json ice_diamond_challenger.json weight_challenger.json price_watch.json prices props.json prop_results.json pregame_analysis teams.json teams 2>/dev/null || true)
+          git -C "$dest" add -A -- dashboard.json $(cd "$dest" && ls -d $(cat "$GITHUB_WORKSPACE/.github/published-files.txt") 2>/dev/null || true)
           if ! git -C "$dest" diff --cached --quiet; then
             git -C "$dest" commit -m "Update automated projection snapshot"
             git -C "$dest" push origin HEAD:refs/heads/model-data
