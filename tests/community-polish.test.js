@@ -10,10 +10,10 @@ function setup() {
   s.client={rpc:async(n,a)=>{calls.push([n,a]);return {data:null};}};
   return {ctx,t,s,root,on,calls,route};
 }
-const row=(p={})=>Object.assign({id:"1",user_id:"other",username:"Fan",sport:"nba",market:"moneyline",side:"BOS",price:100,book:"DraftKings",units:1,status:"pending",game_id:"nba:1",home_abbr:"BOS",away_abbr:"NYK",start_utc:new Date(Date.now()+3600000).toISOString(),created_at:"2026-12-28T14:00:00Z",tails:0,fades:0},p);
+const row=(p={})=>Object.assign({id:"1",user_id:"other",username:"Fan",sport:"nba",market:"moneyline",side:"BOS",price:100,book:"DraftKings",units:1,status:"pending",game_id:"nba:1",home_abbr:"BOS",away_abbr:"NYK",start_utc:new Date(Date.now()+3600000).toISOString(),created_at:"2026-12-28T14:00:00Z",tails:0,fades:0,source_kind:null},p);
 test("Play today uses existing game data, safe loading fallbacks, and real navigation",async()=>{
   const {t,s,root,on,route}=setup();
-  assert.match(t.clubhouseHtml(),/Play today/);assert.doesNotMatch(t.clubhouseHtml(),/0\/0/);
+  assert.match(t.clubhouseHtml(),/Community games/);assert.match(t.clubhouseHtml(),/<details class="comm-clubhouse">/);assert.doesNotMatch(t.clubhouseHtml(),/0\/0/);
   s.client.rpc=async(n)=>({data:n==="get_games"?{games:[{open:true,mine:"BUF"},{open:true,mine:null}],streak:{me:{cur:4},live:false},board:[{user_id:"one",points:42}],groups:[{}]}:[{id:"streak",value:4,goals:[3,5,10]}]});
   await t.loadClubhouse();t.renderCommunityRoot();assert.match(root.innerHTML,/1\/2/);assert.match(root.innerHTML,/42/);assert.match(root.innerHTML,/Closest badge tier/);assert.match(root.innerHTML,/4\/5/);
   on.click({target:{closest:()=>({getAttribute:k=>({"data-comm-act":"club-go","data-k":"games/streak"})[k]})}});assert.deepEqual(route,["games/streak"]);

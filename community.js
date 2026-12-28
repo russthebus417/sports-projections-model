@@ -57,7 +57,16 @@
     postGameId: null,        // open post-to-community modal for gameId
     postQuotes: [],
     postSelectedKey: "",
-    postUnits: 1,
+    postUnits: "1",
+    postDecimal: false,
+    postPicker: false,
+    postGames: [],
+    postSearch: "",
+    postSport: "all",
+    postGameMeta: null,
+    postSource: null,
+    postNoteOpen: false,
+    clubOpen: false, filtersOpen: false,
     postNote: "",
     postOwn: null,           // the line someone typed in: { sign, line, psign, price, book }
     people: null,            // open followers or following list: { kind, name, rows, error }
@@ -140,9 +149,29 @@
 
   function chosenQuote() { return cstate.postQuotes.filter(function (x) { return quoteKey(x) === cstate.postSelectedKey; })[0] || null; }
 
+  function validUnits() {
+    var raw = String(cstate.postUnits).trim().replace(",", ".");
+    if (!/^(?:\d+(?:\.\d{1,2})?|\.\d{1,2})$/.test(raw)) return null;
+    var n = Number(raw);
+    return n >= (cstate.postDecimal ? 0.01 : 0.5) && n <= 5 && (cstate.postDecimal || n * 2 === Math.trunc(n * 2)) ? n : null;
+  }
+
+  function unitsHint() { return cstate.postDecimal ? "0.01–5 units · up to 2 decimals" : "0.5–5 units · half-unit increments until the database update"; }
   function riskText() {
-    var q = chosenQuote(), o = q && (ownLine(q) || q);
-    return !q ? "" : o.error ? o.error : "Risk " + fmtSize(cstate.postUnits) + " to win " + toWin(o.price, cstate.postUnits).toFixed(2) + ". 1 is a normal play.";
+    var q = chosenQuote(), o = q && (ownLine(q) || q), units = validUnits();
+    return !q ? "Choose a line to preview the pick." : o.error ? o.error : units === null ? unitsHint() : "Risk " + fmtSize(units) + " to win " + toWin(o.price, units).toFixed(2) + "u";
+  }
+
+  function postDisabled() {
+    var q = chosenQuote(), o = q && ownLine(q);
+    return cstate.postSubmitting || !q || validUnits() === null || !!(o && o.error) || !!(cstate.postSource && !cstate.postDecimal) || !!cstate.demoData;
+  }
+
+  function updatePostPreview() {
+    var risk = document.getElementById("commRisk"), units = document.getElementById("commUnits"), button = document.getElementById("commSubmitPick");
+    if (risk) risk.textContent = riskText();
+    if (units && units.setAttribute) units.setAttribute("aria-invalid", String(validUnits() === null));
+    if (button) { button.disabled = postDisabled(); button.textContent = cstate.postSubmitting ? "Posting…" : "Post pick" + (validUnits() === null ? "" : " · " + validUnits() + "u"); }
   }
 
   function canDelete(p) {
@@ -185,40 +214,39 @@
   }
 
   function tailsHtml() {
-    var t = cstate.tails, any = t && [t.tail, t.fade].some(function (x) { return Number(x.w) + Number(x.l) + Number(x.open); });
+    var t = cstate.tails, any = t && t.basis === "posted_picks" && [t.tail, t.fade].some(function (x) { return Number(x.w) + Number(x.l) + Number(x.open); });
     if (!any) return "";
     var row = function (name, x) { return '<tr><th scope="row">' + name + "</th><td>" + x.w + "–" + x.l + "</td><td>" + x.open + "</td></tr>"; };
-    return '<section class="card comm-prof-card"><h2>Your tails and fades</h2><table class="data comm-split"><thead><tr><th></th><th>Record</th><th>Waiting</th></tr></thead><tbody>' + row("Tailed", t.tail) + row("Faded", t.fade) + '</tbody></table><p class="muted small">A tail wins when the pick wins. A fade wins when it loses. Only you can see this.</p></section>';
+    return '<section class="card comm-prof-card"><h2>Your tails and fades</h2><table class="data comm-split"><thead><tr><th></th><th>Record</th><th>Waiting</th></tr></thead><tbody>' + row("Tailed", t.tail) + row("Faded", t.fade) + '</tbody></table><p class="muted small">Only actual picks you posted through Tail or Fade count. Results use your own posted line.</p></section>';
   }
 
-  var reacting = {};
+  // Tail/Fade are a draft, never a reaction or submission on tap.
   function react(id, kind) {
-    if (!cstate.session || !cstate.profile) { notify("Sign in and pick a username to tail or fade."); return; }
-    if (reacting[id] || !cstate.client) return;
-    var was = null;
-    eachCopy(id, function (p) { was = { tails: p.tails, fades: p.fades, mine: p.my_reaction || null }; });
-    if (!was) return;
-    var next = was.mine === kind ? null : kind;
-    var show = function (r) { eachCopy(id, function (p) { p.tails = r.tails; p.fades = r.fades; p.my_reaction = r.mine; }); renderAll(); };
-    reacting[id] = true;
-    show({ tails: was.tails + (next === "tail" ? 1 : 0) - (was.mine === "tail" ? 1 : 0), fades: was.fades + (next === "fade" ? 1 : 0) - (was.mine === "fade" ? 1 : 0), mine: next });
-    cstate.client.rpc("react_to_pick", { p_pick_id: id, p_kind: next }).then(function (res) {
-      delete reacting[id];
-      if (res.error) { show(was); notify(humanizeError(res.error.message)); } else { show(res.data); notify(next === "tail" ? "Tailed. You're with this pick." : next === "fade" ? "Faded. You're against this pick." : "Taken back"); }
-    }).catch(function (e) { delete reacting[id]; show(was); notify(humanizeError(e && e.message)); });
+    if (kind !== "tail" && kind !== "fade") return;
+    var source = null;
+    eachCopy(id, function (p) { source = p; });
+    if (!source || source.status !== "pending" || Date.parse(source.start_utc) <= Date.now() || (cstate.session && source.user_id === cstate.session.user.id)) return;
+    openPostModal(source.game_id, {source: Object.assign({}, source, {kind: kind}), game: source});
   }
 
-  // Buttons before the game, plain totals after it starts or on your own pick.
   function reactionsHtml(p, isOwn) {
-    if (p.tails == null) return "";
+    // Older databases count reactions rather than published picks; don't label
+    // those historical clicks as actual tails or fades.
+    var linked = Object.prototype.hasOwnProperty.call(p, "source_kind");
+    var tails = linked ? Number(p.tails) || 0 : 0, fades = linked ? Number(p.fades) || 0 : 0, mine = linked ? p.my_reaction : null;
     var open = p.status === "pending" && p.game_status !== "live" && p.game_status !== "final" && Date.parse(p.start_utc) > Date.now();
     if (isOwn || !open) {
-      return p.tails + p.fades ? '<p class="comm-react-sum muted small">' + p.tails + (open ? " tailing, " : " tailed, ") + p.fades + (open ? " fading" : " faded") + (p.my_reaction ? ". You " + (p.my_reaction === "tail" ? "tailed" : "faded") + " it" : "") + "</p>" : "";
+      return tails + fades ? '<p class="comm-react-sum muted small">' + tails + " tailed, " + fades + " faded" + (mine ? ". You " + (mine === "tail" ? "tailed" : "faded") + " it" : "") + "</p>" : "";
     }
-    return '<div class="comm-react" role="group" aria-label="Are you with this pick or against it?">' + [["tail", "Tail", p.tails], ["fade", "Fade", p.fades]].map(function (x) {
-      var on = p.my_reaction === x[0];
-      return '<button type="button" class="' + x[0] + (on ? " on" : "") + '" data-comm-act="react" data-pid="' + esc(p.id) + '" data-kind="' + x[0] + '" aria-pressed="' + on + '">' + x[1] + (x[2] ? " <b>" + x[2] + "</b>" : "") + "</button>";
+    return '<div class="comm-react" role="group" aria-label="Create a pick based on this one">' + [["tail", "Tail", tails], ["fade", "Fade", fades]].map(function (x) {
+      var on = mine === x[0];
+      return '<button type="button" class="' + x[0] + (on ? " on" : "") + '" data-comm-act="react" data-pid="' + esc(p.id) + '" data-kind="' + x[0] + '">' + (on ? (x[0] === "tail" ? "Tailed" : "Faded") : x[1]) + (x[2] ? " <b>" + x[2] + "</b>" : "") + "</button>";
     }).join("") + "</div>";
+  }
+
+  function attributionHtml(p) {
+    if (!p.source_username || ["tail","fade"].indexOf(p.source_kind) < 0) return "";
+    return '<div class="comm-attribution"><span aria-hidden="true">↪</span> ' + (p.source_kind === "tail" ? "Tailed " : "Faded ") + '<button type="button" class="text-link" data-comm-act="filter-user" data-u="' + esc(p.source_username) + '">@' + esc(p.source_username) + '</button></div>';
   }
 
   function deletePick() {
@@ -711,50 +739,114 @@
     });
   }
 
-  function openPostModal(gameId) {
-    cstate.postGameId = gameId;
+  var postSeq = 0;
+  function resetPostDraft() {
     cstate.postQuotes = [];
     cstate.postSelectedKey = "";
-    cstate.postUnits = 1;
+    cstate.postUnits = "1";
+    cstate.postDecimal = false;
     cstate.postNote = "";
+    cstate.postNoteOpen = false;
     cstate.postOwn = null;
     cstate.postError = "";
     cstate.postMessage = "";
     cstate.postLoading = true;
+    cstate.postResetScroll = true;
+  }
+
+  function openPostPicker() {
+    if (cstate.postSubmitting) return;
+    var seq = ++postSeq;
+    resetPostDraft();
+    cstate.postGameId = null;
+    cstate.postPicker = true;
+    cstate.postGameMeta = cstate.postSource = null;
+    cstate.postGames = [];
+    cstate.postSearch = "";
+    cstate.postSport = "all";
+    renderPostModal();
+    function done(rows, error) {
+      if (seq !== postSeq) return;
+      cstate.postLoading = false;
+      cstate.postError = error || "";
+      cstate.postGames = rows || [];
+      renderPostModal();
+    }
+    if (cstate.demoData) { done(cstate.demoData.postGames || []); return; }
+    init().then(function () {
+      var now = Date.now();
+      return cstate.client.from("games").select("game_id,sport,away_abbr,home_abbr,away_name,home_name,start_utc,quotes!inner(market,updated_at)")
+        .eq("status", "scheduled").gt("start_utc", new Date(now).toISOString())
+        .eq("quotes.is_stale", false).gte("quotes.updated_at", new Date(now - 90 * 60000).toISOString())
+        .order("start_utc").limit(300);
+    }).then(function (res) {
+      if (res.error) { done([], humanizeError(res.error.message)); return; }
+      var now = Date.now();
+      done((res.data || []).filter(function(g) {
+        var start = Date.parse(g.start_utc), maxAge = start - now < 3 * 3600000 ? 45 : 90;
+        return start > now && (g.quotes || []).some(function(q) { return Date.parse(q.updated_at) >= now - maxAge * 60000; });
+      }));
+    }).catch(function(e) { done([], humanizeError(e && e.message)); });
+  }
+
+  function pickerRowsHtml() {
+    var term = cstate.postSearch.toLowerCase().trim();
+    var rows = cstate.postGames.filter(function(g) {
+      return (cstate.postSport === "all" || g.sport === cstate.postSport) &&
+        (!term || [g.away_name, g.home_name, g.away_abbr, g.home_abbr, sportName(g.sport)].join(" ").toLowerCase().indexOf(term) >= 0);
+    });
+    if (!rows.length) return '<p class="muted small">No matchups with current lines match your search.</p>';
+    return rows.map(function(g) {
+      return '<button type="button" class="comm-pick-game" data-comm-act="choose-post-game" data-gid="' + esc(g.game_id) + '"><span><b>' + esc((g.away_name || g.away_abbr) + " vs " + (g.home_name || g.home_abbr)) + '</b><small>' + esc(sportName(g.sport) + " · " + startLabel(g.start_utc)) + '</small></span><span aria-hidden="true">›</span></button>';
+    }).join("");
+  }
+
+  function startLabel(value) {
+    var d = new Date(value);
+    if (!isFinite(d.getTime())) return "";
+    return d.toLocaleString("en-US", {timeZone:"America/New_York", weekday:"short", month:"short", day:"numeric", hour:"numeric", minute:"2-digit"}) + " ET";
+  }
+
+  function openPostModal(gameId, opts) {
+    if (cstate.postSubmitting) return;
+    opts = opts || {};
+    var seq = ++postSeq;
+    resetPostDraft();
+    cstate.postGameId = gameId;
+    cstate.postPicker = false;
+    cstate.postGameMeta = opts.game || (host().gameInfo ? host().gameInfo(gameId) : null);
+    cstate.postSource = opts.source || null;
     renderPostModal();
 
-    if (cstate.demoData) {
+    function done(rows, decimal, error) {
+      if (seq !== postSeq) return;
       cstate.postLoading = false;
-      cstate.postQuotes = (cstate.demoData.postQuotes && cstate.demoData.postQuotes[gameId]) || [];
-      if (cstate.postQuotes[0]) cstate.postSelectedKey = quoteKey(cstate.postQuotes[0]);
+      cstate.postError = error || "";
+      cstate.postDecimal = decimal;
+      var now = Date.now(), start = Date.parse((cstate.postGameMeta || {}).start_utc), age = isFinite(start) && start-now < 3*3600000 ? 45 : 90;
+      cstate.postQuotes = (rows || []).filter(function (q) {
+        var t = Date.parse(q.updated_at);
+        return !q.is_stale && (cstate.demoData || (isFinite(t) && t >= now - age * 60000));
+      });
+      var source = cstate.postSource;
+      if (source) {
+        cstate.postQuotes = cstate.postQuotes.filter(function(q) {
+          return q.market === source.market && (source.kind === "tail" ? q.side === source.side : q.side !== source.side);
+        });
+      }
+      // Two alternatives on a three-way moneyline require an explicit choice.
+      if (cstate.postQuotes.length === 1 || (!source && cstate.postQuotes.length)) cstate.postSelectedKey = quoteKey(cstate.postQuotes[0]);
       renderPostModal();
-      return;
     }
 
+    if (cstate.demoData) { done((cstate.demoData.postQuotes || {})[gameId] || [], true); return; }
     init().then(function () {
-      return cstate.client
-        .from("quotes")
-        .select("game_id,market,side,line,price,book,is_stale,updated_at")
-        .eq("game_id", gameId)
-        .eq("is_stale", false)
-        .order("market", { ascending: true });
+      var q = cstate.client.from("quotes").select("game_id,market,side,line,price,book,is_stale,updated_at").eq("game_id", gameId).eq("is_stale", false).order("market", {ascending:true});
+      var rules = Promise.resolve().then(function () { return cstate.client.rpc("community_decimal_units"); }).catch(function(){return null;});
+      return Promise.all([q, rules]);
     }).then(function (res) {
-      cstate.postLoading = false;
-      if (res.error) {
-        cstate.postError = humanizeError(res.error.message);
-      } else {
-        cstate.postQuotes = (res.data || []).filter(function (q) {
-          var t = Date.parse(q.updated_at);
-          return !q.is_stale && isFinite(t) && t >= Date.now() - 90 * 60 * 1000;
-        });
-        if (cstate.postQuotes.length) cstate.postSelectedKey = quoteKey(cstate.postQuotes[0]);
-      }
-      renderPostModal();
-    }).catch(function (e) {
-      cstate.postLoading = false;
-      cstate.postError = humanizeError(e && e.message);
-      renderPostModal();
-    });
+      done(res[0].data, !!(res[1] && !res[1].error && res[1].data === true), res[0].error ? humanizeError(res[0].error.message) : "");
+    }).catch(function (e) { done([], false, humanizeError(e && e.message)); });
   }
 
   function quoteKey(q) {
@@ -766,7 +858,10 @@
     for (var i = 0; i < cstate.postQuotes.length; i++) {
       if (quoteKey(cstate.postQuotes[i]) === cstate.postSelectedKey) { q = cstate.postQuotes[i]; break; }
     }
-    if (!q) return;
+    if (!q || cstate.postSubmitting || cstate.postMessage || cstate.demoData || !cstate.session || !cstate.profile || !cstate.client) return;
+    var units = validUnits();
+    if (units === null) { cstate.postError = unitsHint(); renderPostModal(); return; }
+    if (cstate.postSource && !cstate.postDecimal) { cstate.postError = "Tail/Fade posting requires the database update. No pick was posted."; renderPostModal(); return; }
     var mine = ownLine(q);
     if (mine && mine.error) { cstate.postMessage = ""; cstate.postError = mine.error; renderPostModal(); return; }
     cstate.postSubmitting = true;
@@ -774,16 +869,18 @@
     cstate.postMessage = "";
     renderPostModal();
 
-    var units = cstate.postUnits, note = cstate.postNote.trim(), got = mine || q, args = {
+    var note = cstate.postNote.trim(), got = mine || q, args = {
       p_game_id: q.game_id,
       p_market: q.market,
       p_side: q.side,
       p_displayed_price: got.price,
       p_displayed_line: q.market === "moneyline" ? null : got.line
     };
-    cstate.client.rpc("post_pick", Object.assign({ p_units: units, p_note: note }, mine ? { p_custom: true, p_book: got.book } : {}, args)).then(function (res) {
-      // Before the picks database update is run, a plain 1-unit pick can still post the old way.
-      if (!res.error || res.error.code !== "PGRST202") return res;
+    var source = cstate.postSource, postArgs = Object.assign({ p_units: units, p_note: note }, mine ? { p_custom: true, p_book: got.book } : {}, args);
+    if (source) { delete postArgs.p_game_id; delete postArgs.p_market; postArgs.p_source_pick_id = source.id; postArgs.p_kind = source.kind; }
+    cstate.client.rpc(source ? "post_derived_pick" : "post_pick", postArgs).then(function (res) {
+      // Never silently turn an attributed pick into an unrelated pick.
+      if (source || !res.error || res.error.code !== "PGRST202") return res;
       if (units !== 1 || note || mine) return { error: { message: "Units, reasons and your own line need a site database update. For now, post a plain 1-unit pick." } };
       return cstate.client.rpc("post_pick", args);
     }).then(function (res) {
@@ -798,9 +895,11 @@
           q.book = parts[3] || q.book;
         }
       } else {
-        cstate.postMessage = "Posted: " + fmtLine(q.market, q.side, got.line) + " (" + fmtPrice(got.price) + ", " + got.book + ") for " + fmtSize(units) + ". You can delete it until the game starts.";
+        cstate.postMessage = (source ? (source.kind === "tail" ? "Tailed @" : "Faded @") + source.username + ": " : "Posted: ") + fmtLine(q.market, q.side, got.line) + " (" + fmtPrice(got.price) + ", " + got.book + ") for " + fmtSize(units) + ". You can delete it until the game starts.";
         notify("Posted to community");
         cstate.postNote = ""; cstate.postOwn = null;
+        if (typeof document !== "undefined" && document.getElementById("communityRoot") && !cstate.route && onFeed()) loadFeed(true);
+        if (cstate.route) { loadProfile(cstate.route); loadFeed(true); }
         if (cstate.gameFeeds[q.game_id] && cstate.gameFeeds[q.game_id].loaded) {
           loadGameFeed(q.game_id);
         }
@@ -882,7 +981,7 @@
       : '<span class="comm-rx">Russdex: ' + esc(fmtLine(p.market, p.rx_side, p.rx_line)) + "</span>";
     var stateClass = ["won","lost","push","void"].indexOf(p.status) >= 0 ? p.status : "pending";
     return '<article class="comm-pick-card pick-' + stateClass + (cstate.newIds[p.id] ? " is-new" : "") + '" data-pick-id="' + esc(p.id) + '">' +
-      '<div class="comm-pick-top">' +
+      attributionHtml(p) + '<div class="comm-pick-top">' +
         '<button type="button" class="comm-user-btn" data-comm-act="filter-user" data-u="' + esc(p.username) + '">' + avatar(p) + "<span><b>" + esc(p.username) + (p.badge ? badgeIcon(p.badge, 3, 1, "sm") : "") + "</b><small>" + esc(sportName(p.sport) + " · " + fmtRelTime(p.created_at)) + "</small></span></button>" +
         '<div class="comm-pick-top-right">' +
           (!isOwn && cstate.session && cstate.profile && !cstate.route
@@ -946,7 +1045,7 @@
     } else {
       html += '<div class="comm-signed-in">' +
         '<button type="button" class="comm-me" data-comm-act="filter-user" data-u="' + esc(cstate.profile.username) + '">' + avatar(cstate.profile) + "<span><b>" + esc(cstate.profile.username) + "</b><small>View your profile and stats</small></span></button>" +
-        '<button type="button" class="btn primary comm-sm-btn" data-comm-act="find-game">Post a pick</button>' +
+
       "</div>";
     }
     if (!cstate.profile) html += '<p class="comm-privacy-note muted small">Privacy: <b>My Picks</b> stays private on this device. Community picks are public under your username only, keep the line they were posted at, and can be deleted only until the game starts. <a class="comm-privacy-link" href="./privacy.html">Privacy policy</a></p>';
@@ -1257,12 +1356,12 @@
     var mine = h && signed && (h.board || []).filter(function (r) { return r.user_id === clubhouseKey() && !r.rx; })[0];
     function tile(k, name, val, detail, cls) { return '<button type="button" class="comm-club-tile ' + cls + '" data-comm-act="club-go" data-k="games/' + k + '"><span>' + name + '</span><b>' + esc(val) + '</b><small>' + esc(detail) + '</small></button>'; }
     var badge = signed && cached && cached.key === clubhouseKey() && badgeStats(cached.badges);
-    return '<section class="comm-clubhouse"><div class="comm-section-head"><h2>Play today</h2><button type="button" class="text-link small" data-comm-act="tab" data-k="games">All games</button></div><div class="comm-club-grid">' +
+    return '<details class="comm-clubhouse"' + (cstate.clubOpen ? " open" : "") + '><summary data-comm-act="toggle-club"><b>Community games</b><small>' + (h && signed && open ? open + " open picks" : "Pick’em · Streak · Groups") + '</small><span aria-hidden="true">⌄</span></summary><div class="comm-club-grid">' +
       tile("pickem","Pick'em",h ? (signed && games.length ? made + "/" + games.length : String(games.filter(function (x) { return x.open; }).length)) : "Open",h ? (signed ? (open ? open + " still to pick" : "See today's board") : "Open games") : "Today's matchups","pickem") +
       tile("streak","Streak",h && signed ? String(st.me ? st.me.cur : 0) : h && st.open != null ? String(st.open) : "Open",h && signed ? (st.live ? "Pick awaiting result" : "Current run") : h && st.open != null ? "Open questions" : "One pick at a time","streak") +
       tile("leaders","Standings",mine ? String(mine.points) : "View",mine ? "Your weekly points" : "Community & Russdex","leaders") +
       tile("groups","Groups",h && signed ? String((h.groups || []).length) : "Open",h && signed ? "Your groups" : "Play with friends","groups") + '</div>' +
-      (badge && badge.next ? '<div class="comm-club-badge"><div class="comm-section-head"><small class="muted">Closest badge tier</small><button type="button" class="text-link small" data-comm-act="filter-user" data-u="' + esc(cstate.profile.username) + '">Your badges</button></div>' + badgeMilestone(badge.next) + '</div>' : '') + '</section>';
+      (badge && badge.next ? '<div class="comm-club-badge"><div class="comm-section-head"><small class="muted">Closest badge tier</small><button type="button" class="text-link small" data-comm-act="filter-user" data-u="' + esc(cstate.profile.username) + '">Your badges</button></div>' + badgeMilestone(badge.next) + '</div>' : '') + '</details>';
   }
   var SPORT_NAMES = {nfl:"NFL",nba:"NBA",nhl:"NHL",mlb:"MLB",ncaaf:"NCAAF",ncaab:"NCAAB",soccer:"Soccer",ufc:"UFC"};
   function sportName(s) { return SPORT_NAMES[s] || String(s || "Sport").toUpperCase(); }
@@ -1270,15 +1369,16 @@
     var list = cstate.feed.filter(function (p) {
       return (cstate.feedSport === "all" || p.sport === cstate.feedSport) && (cstate.feedResult === "all" || p.status === cstate.feedResult);
     });
-    if (cstate.feedOrder === "reactions") list.sort(function(a,b) { return ((Number(b.tails)||0)+(Number(b.fades)||0))-((Number(a.tails)||0)+(Number(a.fades)||0)) || String(b.created_at).localeCompare(String(a.created_at)); });
+    function linkedCount(p) { return Object.prototype.hasOwnProperty.call(p, "source_kind") ? (Number(p.tails)||0)+(Number(p.fades)||0) : 0; }
+    if (cstate.feedOrder === "reactions") list.sort(function(a,b) { return linkedCount(b)-linkedCount(a) || String(b.created_at).localeCompare(String(a.created_at)); });
     return list;
   }
   function feedFilters() {
     var sports = Object.keys(SPORT_NAMES).concat(cstate.feed.map(function (p) { return p.sport; }).filter(function(k) { return k && !SPORT_NAMES[k]; })).filter(function(k,i,a) { return a.indexOf(k)===i; });
     function select(id,label,list,value) { return '<label><span>' + label + '</span><select id="' + id + '">' + list.map(function (x) { return '<option value="' + esc(x[0]) + '"' + (value === x[0] ? " selected" : "") + '>' + esc(x[1]) + '</option>'; }).join("") + '</select></label>'; }
-    return '<div class="comm-feed-filters">' + select("commFeedSport","Sport",[["all","All sports"]].concat(sports.map(function(k) { return [k,sportName(k)]; })),cstate.feedSport) +
+    return '<details class="comm-filter-fold"' + (cstate.filtersOpen || cstate.feedSport !== "all" || cstate.feedResult !== "all" || cstate.feedOrder !== "latest" ? " open" : "") + '><summary data-comm-act="toggle-filters">Filter &amp; sort <span aria-hidden="true">⌄</span></summary><div class="comm-feed-filters">' + select("commFeedSport","Sport",[["all","All sports"]].concat(sports.map(function(k) { return [k,sportName(k)]; })),cstate.feedSport) +
       select("commFeedResult","Result",[["all","All results"],["pending","Pending"],["won","Won"],["lost","Lost"],["push","Push"],["void","Void"]],cstate.feedResult) +
-      select("commFeedOrder","Sort",[["latest","Latest"],["reactions","Most reactions"]],cstate.feedOrder) + '</div>' +
+      select("commFeedOrder","Sort",[["latest","Latest"],["reactions","Most tailed/faded"]],cstate.feedOrder) + '</div></details>' +
       (cstate.feedOrder === "reactions" || cstate.feedSport !== "all" || cstate.feedResult !== "all" ? '<p class="muted small comm-filter-note">Showing ' + feedView().length + ' of ' + cstate.feed.length + ' loaded posts. <button type="button" class="text-link small" data-comm-act="clear-feed-filters">Clear filters</button></p>' : '');
   }
   function renderCommunityRoot() {
@@ -1356,9 +1456,9 @@
       } else if (!cstate.feed.length) {
         bodyHtml += '<section class="card comm-empty"><p>' +
           (cstate.tab === "following" ? "No picks from people you follow yet." : "No community picks posted yet.") +
-          '</p><p class="muted small">Open any upcoming matchup and tap <b>Post to community</b> to lock in a pregame pick.</p></section>';
+          '</p><p class="muted small">Tap <b>Add pick</b> to choose a matchup and post.</p></section>';
       } else {
-        if (cstate.feed.some(function (p) { return p.tails != null; })) bodyHtml += '<p class="muted small comm-tail-help"><b>Tail</b> means you\'re with a pick. <b>Fade</b> means you\'re against it. Your record on both is on your profile.</p>';
+        
         var shown = feedView();
         bodyHtml += feedFilters() + (shown.length ? '<div class="comm-feed-list">' + shown.map(renderPickCard).join("") + '</div>' : '<section class="card comm-empty"><p>No loaded picks match these filters.</p></section>');
         if (cstate.feedHasMore) {
@@ -1368,7 +1468,7 @@
     }
 
     var live = cstate.tab === "latest" && !cstate.userFilter;
-    root.innerHTML = '<div class="comm-title"><h1>Community</h1>' + (live ? '<span class="comm-live"><i class="live-dot" aria-hidden="true"></i>Live</span>' : "") + "</div>" + renderAccountBar() + tabsHtml + (cstate.tab === "latest" && !cstate.userFilter ? clubhouseHtml() : "") +
+    root.innerHTML = '<div class="comm-title"><div><h1>Community</h1>' + (live ? '<span class="comm-live"><i class="live-dot" aria-hidden="true"></i>Live</span>' : "") + '</div><button type="button" class="btn primary comm-add-pick" data-comm-act="find-game">+ Add pick</button></div>'  + renderAccountBar() + tabsHtml + (cstate.tab === "latest" && !cstate.userFilter ? clubhouseHtml() : "") +
       (cstate.fresh.length && (cstate.tab === "latest" || cstate.tab === "following") ? '<button type="button" class="comm-fresh" data-comm-act="show-fresh">' + cstate.fresh.length + " new pick" + (cstate.fresh.length === 1 ? "" : "s") + "</button>" : "") + bodyHtml;
   }
 
@@ -1407,77 +1507,87 @@
 
   function renderPostModal() {
     var el = document.getElementById("commPostOverlay");
-    if (!cstate.postGameId) {
+    if (!cstate.postGameId && !cstate.postPicker) {
       if (el) el.hidden = true;
       return;
     }
     el = ensureOverlay("commPostOverlay");
     el.hidden = false;
+    if (el.setAttribute) el.setAttribute("aria-labelledby", "commPostTitle");
 
-    var inner = '<div class="comm-modal">' +
-      '<div class="comm-modal-head"><h3>Post to community</h3><button type="button" class="comm-close-btn" data-comm-act="close-post" aria-label="Close">✕</button></div>';
+    var source = cstate.postSource, game = cstate.postGameMeta;
+    var title = cstate.postPicker ? "Add pick" : source ? (source.kind === "tail" ? "Tail pick" : "Fade pick") : "Add pick";
+    var inner = '<div class="comm-modal comm-composer"><div class="comm-modal-head"><h3 id="commPostTitle">' + title + '</h3><button type="button" class="comm-close-btn" data-comm-act="close-post" aria-label="Close"' + (cstate.postSubmitting ? " disabled" : "") + '>✕</button></div>';
 
-    if (cstate.demoData) {
-      inner += '<div class="comm-demo-banner">Example data for preview</div>';
-    }
+    if (cstate.demoData) inner += '<div class="comm-demo-banner">Example data for preview</div>';
     inner += authErrorHtml();
 
-    if (!cstate.session && !cstate.demoData) {
-      inner += '<p class="muted small">Sign in with Google and choose a username to post locked pregame picks.</p>' +
-        '<button type="button" class="btn primary comm-google-btn" data-comm-act="google-signin">Continue with Google</button>';
-    } else if (!cstate.profile && !cstate.demoData) {
-      inner += '<p class="muted small">Choose a public username first (3–20 letters, numbers, or underscores).</p>' +
-        '<form class="comm-username-form" data-comm-form="username">' +
-          '<input type="text" name="username" maxlength="20" minlength="3" pattern="[A-Za-z0-9_]{3,20}" placeholder="Username" value="' + esc(cstate.usernameInput) + '" required autocomplete="off">' +
-          '<button type="submit" class="btn primary"' + (cstate.usernameBusy ? " disabled" : "") + '>Save</button>' +
-        "</form>" +
-        (cstate.usernameError ? '<p class="comm-err">' + esc(cstate.usernameError) + "</p>" : "");
-    } else if (cstate.postLoading) {
-      inner += '<p class="loading">Loading synced lines…</p>';
-    } else if (!cstate.postQuotes.length) {
-      inner += '<p class="muted small">No active synced lines are available for this game yet. Lines refresh every 10 minutes before game time.</p>';
+    if (cstate.postPicker) {
+      if (cstate.postLoading) inner += '<p class="loading">Finding matchups with current lines…</p>';
+      else if (cstate.postError) inner += '<p class="comm-err" role="alert">' + esc(cstate.postError) + '</p><button type="button" class="btn" data-comm-act="find-game">Retry</button>';
+      else if (!cstate.postGames.length) inner += '<p class="muted small">No upcoming matchups have current community lines yet.</p><button type="button" class="btn" data-comm-act="find-game">Refresh matchups</button>';
+      else {
+        var sports = [...new Set(cstate.postGames.map(function(g){return g.sport;}))];
+        inner += '<div class="comm-picker-controls"><label for="commGameSearch" class="offscreen">Search by team or fighter</label><input id="commGameSearch" type="search" placeholder="Search teams or fighters" autocomplete="off" value="' + esc(cstate.postSearch) + '"><label for="commGameSport" class="offscreen">Sport</label><select id="commGameSport">' + [["all","All sports"]].concat(sports.map(function(k){return [k,sportName(k)];})).map(function(x){return '<option value="' + esc(x[0]) + '"' + (x[0] === cstate.postSport ? " selected" : "") + '>' + esc(x[1]) + '</option>';}).join("") + '</select></div><div id="commGameList" class="comm-game-list">' + pickerRowsHtml() + '</div>';
+      }
+    } else if (cstate.postMessage) {
+      inner += '<div class="comm-post-success" role="status"><b>✓ Pick posted</b><p>' + esc(cstate.postMessage) + '</p></div><div class="comm-modal-actions"><button type="button" class="btn primary" data-comm-act="find-game">Add another pick</button><button type="button" class="btn" data-comm-act="close-post">Done</button></div>';
     } else {
-      inner += '<p class="muted small">You can delete a pick until the game starts.</p>';
-      inner += '<div class="comm-quote-grid">';
-      for (var i = 0; i < cstate.postQuotes.length; i++) {
-        var q = cstate.postQuotes[i];
-        var k = quoteKey(q);
-        var sel = k === cstate.postSelectedKey;
-        inner += '<button type="button" class="comm-quote-opt' + (sel ? " selected" : "") + '" data-comm-act="select-quote" data-qk="' + esc(k) + '" aria-pressed="' + sel + '">' +
-          '<b>' + esc(fmtLine(q.market, q.side, q.line)) + '</b>' +
-          '<span>' + esc(fmtPrice(q.price)) + ' · ' + esc(q.book) + '</span>' +
-        "</button>";
+      if (game) inner += '<div class="comm-compose-game"><div><b>' + esc((game.away_name || game.away_abbr || "") + " vs " + (game.home_name || game.home_abbr || "")) + '</b><small>' + esc(sportName(game.sport) + " · " + startLabel(game.start_utc)) + '</small></div>' + (source ? "" : '<button type="button" class="text-link small" data-comm-act="find-game">Change</button>') + '</div>';
+      if (source) inner += '<div class="comm-source-preview"><b>' + (source.kind === "tail" ? "Tailing " : "Fading ") + '@' + esc(source.username) + '</b><span>Original: ' + esc(fmtLine(source.market, source.side, source.line) + " (" + fmtPrice(source.price) + ")") + '</span><small>Choose the current ' + (source.kind === "tail" ? "matching" : "opposing") + ' line below. Your pick is graded at your posted line.</small></div>';
+      if (!cstate.session && !cstate.demoData) {
+        inner += '<p class="muted small">Sign in with Google to post your pick publicly.</p><button type="button" class="btn primary comm-google-btn" data-comm-act="google-signin">Continue with Google</button>';
+      } else if (!cstate.profile && !cstate.demoData) {
+        inner += '<p class="muted small">Choose a public username first (3–20 letters, numbers, or underscores).</p><form class="comm-username-form" data-comm-form="username"><input type="text" name="username" maxlength="20" minlength="3" pattern="[A-Za-z0-9_]{3,20}" placeholder="Username" value="' + esc(cstate.usernameInput) + '" required autocomplete="off"><button type="submit" class="btn primary"' + (cstate.usernameBusy ? " disabled" : "") + '>Save</button></form>' + (cstate.usernameError ? '<p class="comm-err">' + esc(cstate.usernameError) + '</p>' : "");
+      } else if (cstate.postLoading) {
+        inner += '<p class="loading">Loading synced lines…</p>';
+      } else if (!cstate.postQuotes.length) {
+        inner += '<p class="muted small">' + (cstate.postError ? esc(cstate.postError) : source ? "No current matching line is available for this pick." : "No active synced lines are available for this game yet.") + '</p><button type="button" class="btn" data-comm-act="find-game">Choose another matchup</button>';
+      } else {
+        var groups = [["moneyline","Moneyline"],["spread","Spread"],["total","Total"]];
+        inner += '<div class="comm-market-groups">';
+        groups.forEach(function(g) {
+          var quotes = cstate.postQuotes.filter(function(q){return q.market === g[0];});
+          if (!quotes.length) return;
+          inner += '<section><h4>' + g[1] + '</h4><div class="comm-quote-grid">';
+          quotes.forEach(function(q) {
+            var k = quoteKey(q), sel = k === cstate.postSelectedKey;
+            inner += '<button type="button" class="comm-quote-opt' + (sel ? " selected" : "") + '" data-comm-act="select-quote" data-qk="' + esc(k) + '" aria-pressed="' + sel + '"><b>' + esc(fmtLine(q.market,q.side,q.line)) + '</b><span>' + esc(fmtPrice(q.price) + " · " + q.book) + '</span></button>';
+          });
+          inner += '</div></section>';
+        });
+        inner += '</div>';
+        var chosen = chosenQuote(), own = cstate.postOwn;
+        if (chosen && !own) inner += '<button type="button" class="text-link small comm-own-link" data-comm-act="own-line">Edit line or odds</button>';
+        if (chosen && own) {
+          var signed = function (id, label, act, sign, value) {
+            return '<label for="' + id + '">' + label + '</label><div class="comm-signed">' + (act ? '<button type="button" class="btn" data-comm-act="' + act + '" aria-label="' + (sign < 0 ? "Minus, tap for plus" : "Plus, tap for minus") + '">' + (sign < 0 ? "−" : "+") + '</button>' : "") + '<input id="' + id + '" type="text" inputmode="decimal" maxlength="6" autocomplete="off" value="' + esc(value) + '"></div>';
+          };
+          inner += '<div class="comm-own"><div class="comm-own-row">' + (chosen.market === "moneyline" ? "" : "<div>" + signed("commOwnLine", "Your line", chosen.market === "spread" ? "own-sign" : "", own.sign, own.line) + "</div>") + "<div>" + signed("commOwnPrice", "Your odds", "own-psign", own.psign, own.price) + "</div></div>" +
+            '<label for="commOwnBook">Sportsbook</label><select id="commOwnBook">' + BOOKS.map(function (b) { return "<option" + (b === own.book ? " selected" : "") + ">" + esc(b) + "</option>"; }).join("") + '</select><p class="muted small">Own lines don’t count on the leaderboard. <button type="button" class="text-link small" data-comm-act="own-off">Use current line</button></p></div>';
+        }
+        inner += '<div class="comm-unit-row"><div><label for="commUnits">Units</label><small>' + esc(unitsHint()) + '</small></div><div class="comm-unit-input"><input id="commUnits" type="text" inputmode="decimal" maxlength="5" autocomplete="off" value="' + esc(cstate.postUnits) + '" aria-describedby="commRisk" aria-invalid="' + (validUnits() === null) + '"><span>u</span></div></div><p class="comm-risk" id="commRisk" aria-live="polite">' + esc(riskText()) + '</p>' +
+          '<details class="comm-note-fold"' + (cstate.postNoteOpen || cstate.postNote ? " open" : "") + '><summary data-comm-act="toggle-note">Add a reason <span class="muted small">Optional</span></summary><label class="offscreen" for="commNote">Why this pick?</label><textarea id="commNote" maxlength="280" rows="2" placeholder="Matchup, injury, price…">' + esc(cstate.postNote) + '</textarea><small class="muted"><span id="commNoteLeft">' + (280-cstate.postNote.length) + '</span> characters left</small></details>';
+        if (source && !cstate.postDecimal) inner += '<p class="comm-err">Attributed picks require the database update. You can still review this line.</p>';
+        if (cstate.postError) inner += '<p class="comm-err" role="alert">' + esc(cstate.postError) + '</p>';
+        inner += '<div class="comm-modal-actions comm-composer-footer"><button type="button" id="commSubmitPick" class="btn primary" data-comm-act="submit-post"' + (postDisabled() ? " disabled" : "") + '>' + (cstate.postSubmitting ? "Posting…" : "Post pick" + (validUnits() === null ? "" : " · " + validUnits() + "u")) + '</button><small class="muted">Public pick · Locks at game time</small></div>';
       }
-      inner += "</div>";
-      var chosen = chosenQuote(), own = cstate.postOwn;
-      if (chosen && !own) inner += '<button type="button" class="text-link small comm-own-link" data-comm-act="own-line">Got a different line or odds? Change it</button>';
-      if (chosen && own) {
-        var signed = function (id, label, act, sign, value) {
-          return '<label for="' + id + '">' + label + '</label><div class="comm-signed">' + (act ? '<button type="button" class="btn" data-comm-act="' + act + '" aria-label="' + (sign < 0 ? "Minus, tap for plus" : "Plus, tap for minus") + '">' + (sign < 0 ? "−" : "+") + "</button>" : "") +
-            '<input id="' + id + '" type="text" inputmode="decimal" maxlength="6" autocomplete="off" value="' + esc(value) + '"></div>';
-        };
-        inner += '<div class="comm-own"><div class="comm-own-row">' +
-          (chosen.market === "moneyline" ? "" : "<div>" + signed("commOwnLine", "Your line", chosen.market === "spread" ? "own-sign" : "", own.sign, own.line) + "</div>") +
-          "<div>" + signed("commOwnPrice", "Your odds", "own-psign", own.psign, own.price) + "</div></div>" +
-          '<label for="commOwnBook">Sportsbook</label><select id="commOwnBook">' + BOOKS.map(function (b) { return "<option" + (b === own.book ? " selected" : "") + ">" + esc(b) + "</option>"; }).join("") + "</select>" +
-          '<p class="muted small">Shows as "Own line" and doesn\'t count on the leaderboard. <button type="button" class="text-link small" data-comm-act="own-off">Use the line shown</button></p></div>';
-      }
-      inner += '<h4 class="comm-units-h" id="commUnitsH">How many units?</h4><div class="comm-units" role="group" aria-labelledby="commUnitsH">' + [0.5, 1, 2, 3, 4, 5].map(function (n) {
-        return '<button type="button" class="comm-quote-opt' + (n === cstate.postUnits ? " selected" : "") + '" data-comm-act="set-units" data-n="' + n + '" aria-pressed="' + (n === cstate.postUnits) + '">' + n + "</button>";
-      }).join("") + "</div>" + (chosen ? '<p class="muted small" id="commRisk">' + esc(riskText()) + "</p>" : "") +
-        '<label class="comm-units-h" for="commNote">Why this pick? <span class="muted small">Optional, <span id="commNoteLeft">' + (280 - cstate.postNote.length) + '</span> left</span></label><textarea id="commNote" maxlength="280" rows="3" placeholder="Matchup, injury, price…">' + esc(cstate.postNote) + "</textarea>";
-      if (cstate.postError) inner += '<p class="comm-err">' + esc(cstate.postError) + "</p>";
-      if (cstate.postMessage) inner += '<p class="comm-ok">' + esc(cstate.postMessage) + "</p>";
-      inner += '<div class="comm-modal-actions">' +
-        '<button type="button" class="btn primary" data-comm-act="submit-post"' + (cstate.postSubmitting || !cstate.postSelectedKey || cstate.demoData ? " disabled" : "") + '>' + (cstate.postSubmitting ? "Posting…" : "Post " + fmtSize(cstate.postUnits)) + "</button>" +
-        '<button type="button" class="btn" data-comm-act="close-post">Close</button>' +
-      "</div>";
     }
     inner += "</div>";
-    var was = el.querySelector && el.querySelector(".comm-modal"), top = was ? was.scrollTop : 0;
+    var was = el.querySelector && el.querySelector(".comm-modal"), top = was && !cstate.postResetScroll ? was.scrollTop : 0;
+    var active = document.activeElement, aid = active && active.id, selection = active && [active.selectionStart, active.selectionEnd];
+    var keepFocus = !cstate.postResetScroll && ["commGameSearch","commGameSport","commUnits","commOwnPrice","commOwnLine","commOwnBook","commNote"].indexOf(aid) >= 0;
+    cstate.postResetScroll = false;
     el.innerHTML = inner;
     was = el.querySelector && el.querySelector(".comm-modal");
-    if (was) was.scrollTop = top;      // stay put when a choice redraws the form
+    if (was) was.scrollTop = top;
+    if (keepFocus) {
+      var field = document.getElementById(aid);
+      if (field && field.focus) {
+        field.focus({preventScroll:true});
+        if (field.setSelectionRange && selection && selection[0] != null) try { field.setSelectionRange(selection[0],selection[1]); } catch(e) {}
+      }
+    }
   }
 
   function renderReportModal() {
@@ -1553,10 +1663,14 @@
       openUser(t.getAttribute("data-u"));
     }
     else if (act === "open-game") { if (host().openGame) host().openGame(t.getAttribute("data-gid")); }
-    else if (act === "find-game") {
-      notify("Open a game, then tap Post to community.");
-      if (global.location) global.location.hash = "#slate";
+    else if (act === "find-game") openPostPicker();
+    else if (act === "choose-post-game") {
+      var gid = t.getAttribute("data-gid"), game = cstate.postGames.filter(function(g){return g.game_id === gid;})[0];
+      if (game) openPostModal(gid, {game:game});
     }
+    else if (act === "toggle-club") cstate.clubOpen = !cstate.clubOpen;
+    else if (act === "toggle-filters") cstate.filtersOpen = !cstate.filtersOpen;
+    else if (act === "toggle-note") cstate.postNoteOpen = !cstate.postNoteOpen;
     else if (act === "back-feed") openUser(null);
     else if (act === "show-fresh") { takeFresh(); renderAll(); if (global.scrollTo) global.scrollTo(0, 0); }
     else if (act === "edit-profile") openEditor();
@@ -1570,7 +1684,6 @@
     }
     else if (act === "toggle-follow") toggleFollow(t.getAttribute("data-uid"));
     else if (act === "select-quote") { cstate.postSelectedKey = t.getAttribute("data-qk") || ""; cstate.postOwn = null; cstate.postMessage = ""; cstate.postError = ""; renderPostModal(); }
-    else if (act === "set-units") { cstate.postUnits = Number(t.getAttribute("data-n")) || 1; cstate.postMessage = ""; renderPostModal(); }
     else if (act === "own-line") {
       var oq = chosenQuote();
       if (oq) cstate.postOwn = { sign: Number(oq.line) < 0 ? -1 : 1, line: oq.line == null ? "" : String(Math.abs(oq.line)), psign: oq.price < 0 ? -1 : 1, price: String(Math.abs(oq.price)), book: BOOKS.indexOf(oq.book) >= 0 ? oq.book : "Other" };
@@ -1597,7 +1710,7 @@
     else if (act === "keep-pick") { cstate.delPick = null; renderAll(); }
     else if (act === "del-pick") deletePick();
     else if (act === "submit-post") submitPostPick();
-    else if (act === "close-post") { cstate.postGameId = null; renderPostModal(); }
+    else if (act === "close-post" && !cstate.postSubmitting) { ++postSeq; cstate.postGameId = null; cstate.postPicker = false; renderPostModal(); }
     else if (act === "open-report") {
       cstate.reportTarget = {
         type: t.getAttribute("data-rtype") || "pick",
@@ -1615,6 +1728,12 @@
   // The page redraws itself now and then; keep what someone is typing.
   function handleInput(e) {
     if (e.target && e.target.name === "username" && e.target.closest && e.target.closest('[data-comm-form="username"]')) cstate.usernameInput = e.target.value;
+    if (e.target && e.target.id === "commUnits") { cstate.postUnits = e.target.value; updatePostPreview(); }
+    if (e.target && e.target.id === "commGameSearch") {
+      cstate.postSearch = e.target.value;
+      var list = document.getElementById("commGameList");
+      if (list) list.innerHTML = pickerRowsHtml();
+    }
     if (e.target && e.target.id === "commNote") {
       cstate.postNote = e.target.value;
       var room = document.getElementById("commNoteLeft");
@@ -1622,8 +1741,7 @@
     }
     if (e.target && cstate.postOwn && (e.target.id === "commOwnLine" || e.target.id === "commOwnPrice")) {
       cstate.postOwn[e.target.id === "commOwnLine" ? "line" : "price"] = e.target.value.trim();
-      var risk = document.getElementById("commRisk");
-      if (risk) risk.textContent = riskText();
+      updatePostPreview();
     }
     if (e.target && cstate.edit && e.target.id === "commBio") {
       cstate.edit.bio = e.target.value;
@@ -1634,6 +1752,12 @@
 
   function handleChange(e) {
     var id = e.target && e.target.id;
+    if (id === "commGameSport") {
+      cstate.postSport = e.target.value;
+      var list = document.getElementById("commGameList");
+      if (list) list.innerHTML = pickerRowsHtml();
+      return;
+    }
     if (id === "commFeedSport" || id === "commFeedResult" || id === "commFeedOrder") {
       var val = e.target.value;
       if (id === "commFeedSport") cstate.feedSport = val;
@@ -1666,6 +1790,7 @@
     document.addEventListener("change", handleChange);
     document.addEventListener("input", handleInput);
     document.addEventListener("submit", handleSubmit);
+    document.addEventListener("keydown", function(e) { if (e.key === "Escape" && (cstate.postGameId || cstate.postPicker) && !cstate.postSubmitting) { ++postSeq; cstate.postGameId = null; cstate.postPicker = false; renderPostModal(); } });
   }
 
   // ----- Live feed -----
@@ -2011,9 +2136,8 @@
     openChat: function (id) { withGames(function (m) { m.openChat(id); }); },
     // Shared with games.js
     _kit: { state: cstate, esc: esc, notify: notify, humanizeError: humanizeError, host: host, avatar: avatar, badgeIcon: badgeIcon, overlay: ensureOverlay, canModerate: canModerate, init: init, fmtRelTime: fmtRelTime, fmtLine: fmtLine, fmtPrice: fmtPrice, fmtUnits: fmtUnits, render: function () { if (!cstate.route && cstate.tab === "games") renderCommunityRoot(); } },
-    openPost: function (gameId) {
-      openPostModal(gameId);
-    },
+    openPost: function (gameId) { openPostModal(gameId); },
+    openPicker: openPostPicker,
     loadMatchup: function (gameId) {
       loadGameFeed(gameId);
     },

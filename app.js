@@ -2029,7 +2029,7 @@
     return '<div class="row-detail"><div class="detail-matchup">' +
       '<span>' + matchLogo(g, g.away, "detail-logo") + '<b>' + esc(matchName(g, g.away)) + '</b></span>' +
       '<small>' + (isUfc(g.sport) ? "VS" : "@") + '</small>' +
-      '<span>' + matchLogo(g, g.home, "detail-logo") + '<b>' + esc(matchName(g, g.home)) + '</b></span></div>' + (tabs.length > 1 ? '<div class="subtabs" role="group" aria-label="Game detail">' + tabs.map(function (t) { return '<button type="button" data-act="game-tab" data-id="' + esc(id) + '" data-k="' + t[0] + '" aria-pressed="' + (t[0] === cur) + '">' + t[1] + "</button>"; }).join("") +
+      '<span>' + matchLogo(g, g.home, "detail-logo") + '<b>' + esc(matchName(g, g.home)) + '</b></span></div>' + (before && !past && !g.ahead && (g.markets || []).some(function(m) { return ["moneyline","spread","total"].indexOf(m.market) >= 0 && (m.books || []).some(function(b){return !b.stale;}); }) ? '<div class="comm-matchup-actions"><button type="button" class="btn primary comm-add-pick" data-act="comm-open-post" data-gid="' + esc(id) + '" aria-label="Add community pick">+ Add pick</button><button type="button" class="text-link" data-act="comm-chat" data-gid="' + esc(id) + '">Game chat</button></div>' : "") + (tabs.length > 1 ? '<div class="subtabs" role="group" aria-label="Game detail">' + tabs.map(function (t) { return '<button type="button" data-act="game-tab" data-id="' + esc(id) + '" data-k="' + t[0] + '" aria-pressed="' + (t[0] === cur) + '">' + t[1] + "</button>"; }).join("") +
       '<button class="share-game" data-act="share-game" data-id="' + esc(id) + '" aria-label="Share ' + esc(matchupName(g)) + ' link" title="Share matchup" type="button">' + SHARE_ICON + "</button>" +
       (past ? "" : '<button class="save-game" data-act="save" data-id="' + esc(id) + '" aria-pressed="' + saved + '" aria-label="' + (saved ? "Unsave " : "Save ") + esc(g.away.abbr + " at " + g.home.abbr) + '" type="button">' + (saved ? "★" : "☆") + "</button>") + "</div>" : '<div class="subtabs subtabs-actions"><button class="share-game" data-act="share-game" data-id="' + esc(id) + '" aria-label="Share ' + esc(matchupName(g)) + ' link" title="Share matchup" type="button">' + SHARE_ICON + " Share</button></div>") + html + "</div>";
   }
@@ -5217,7 +5217,7 @@
     else if (act === "comm-games") { state.commUser = null; state.commTab = "games"; setView("community"); }
     else if (act === "comm-chat") { var chatId = t.getAttribute("data-gid"); if (chatId) ensureCommunityLoaded(function (c) { c.openChat(chatId); }); }
     else if (act === "comm-game") goGame(t.getAttribute("data-gid"));
-    else if (act === "comm-open-post") { var cgid = t.getAttribute("data-gid"); if (cgid) ensureCommunityLoaded(function (c) { c.openPost(cgid); }); }
+    else if (act === "comm-open-post") { var cgid = t.getAttribute("data-gid"); ensureCommunityLoaded(function (c) { if (cgid) c.openPost(cgid); else c.openPicker(); }); }
     else if (act === "view-my-picks") { state.resultsTab = "picks"; setView("results"); }
     else if (act === "picks-filter") { var pf = t.getAttribute("data-k"); state.picksFilter = pf === "pending" || pf === "graded" ? pf : "all"; render(); }
     else if (act === "toggle-pick") { handleTogglePickBtn(t); }
@@ -7979,11 +7979,7 @@
     if (!opts.length) return "";
     var gid = gameKey(g);
     var savedCount = opts.filter(function (o) { return hasMyPick(makePickId(gid, o.m, o.s, o.ln)); }).length;
-    return '<section class="pick-bar-card" aria-label="Save your pick"><div class="pick-bar-head"><h3>Track your pick</h3>' +
-      '<div class="pick-bar-head-acts">' +
-      (savedCount ? '<button type="button" class="text-link small" data-act="view-my-picks">View My Picks</button>' : '<span class="muted small">Saved on this device</span>') +
-      (g.ahead ? "" : '<button type="button" class="comm-post-trigger" data-act="comm-open-post" data-gid="' + esc(gid) + '">Post to community</button><button type="button" class="comm-post-trigger" data-act="comm-chat" data-gid="' + esc(gid) + '">Game chat</button>') +      // only today's games have lines to lock
-      '</div></div><div class="pick-chips">' + opts.map(function (o) {
+    return '<details class="pick-bar-card private-pick-fold"' + (savedCount ? " open" : "") + '><summary><b>Save privately to My Picks</b><small>' + (savedCount ? savedCount + " saved" : "On this device") + '</small></summary><div class="pick-chips">'  + opts.map(function (o) {
         var id = makePickId(gid, o.m, o.s, o.ln), saved = hasMyPick(id);
         return '<button type="button" class="pick-chip' + (saved ? " saved" : "") + '" data-act="toggle-pick"' +
           ' data-id="' + esc(id) + '" data-gid="' + esc(gid) + '" data-sport="' + esc(g.sport) + '"' +
@@ -7993,7 +7989,7 @@
           ' data-line="' + (num(o.ln) ? esc(String(o.ln)) : "") + '"' +
           ' data-label="' + esc(o.lbl) + '" data-source="custom" aria-pressed="' + saved + '">' +
           (saved ? "✓ " : "") + esc(o.lbl) + "</button>";
-      }).join("") + "</div></section>";
+      }).join("") + "</div>" + (savedCount ? '<button type="button" class="text-link small" data-act="view-my-picks">View My Picks</button>' : "") + "</details>";
   }
 
   function renderMyPicks() {
@@ -9070,13 +9066,12 @@
   function commAgo(iso) { var s = Math.max(0, (Date.now() - Date.parse(iso)) / 1000); return s < 60 ? "now" : s < 3600 ? Math.floor(s / 60) + "m" : s < 86400 ? Math.floor(s / 3600) + "h" : Math.floor(s / 86400) + "d"; }
   function commPick(p) { var n = Number(p.line); return p.market === "moneyline" ? (p.side === "DRAW" ? "Draw" : p.side + " ML") : p.market === "total" ? (p.side === "under" ? "Under " : "Over ") + n : p.side + " " + (n > 0 ? "+" : "") + n; }
   function liveStrip() {
-    if (!liveFeed.items) return "";
-    var list = liveFeed.items.filter(function (p) { return Date.now() - Date.parse(p.created_at) < 1728e5; });
-    var head = '<div class="live-strip-head"><h2><i class="live-dot" aria-hidden="true"></i>Live picks</h2><button type="button" class="text-link small" data-act="comm-feed">' + (list.length ? "See all" : "Open community") + '</button></div><button type="button" class="live-games" data-act="comm-games"><span><b>Free games</b><small>Pick\'em, streak and groups. Beat Russdex.</small></span><em>Play</em></button>';
-    if (!list.length) return '<section class="live-strip empty" aria-label="Live community picks">' + head + '<p class="muted small">No one has posted in the last two days. Open a game and tap <b>Post to community</b> to go first.</p></section>';
+    var list = (liveFeed.items || []).filter(function (p) { return Date.now() - Date.parse(p.created_at) < 1728e5; });
+    var head = '<div class="live-strip-head"><h2><i class="live-dot" aria-hidden="true"></i>Community picks</h2><div class="comm-live-actions"><button type="button" class="text-link small" data-act="comm-feed">See all</button><button type="button" class="btn primary comm-add-pick" data-act="comm-open-post">+ Add pick</button></div></div>';
+    if (!list.length) return '<section class="live-strip empty" aria-label="Community picks">' + head + '</section>';
     return '<section class="live-strip" aria-label="Live community picks">' + head + '<div class="live-strip-row">' + list.map(function (p) {
       return '<article class="live-pick"><button type="button" class="live-pick-who" data-act="comm-user" data-u="' + esc(p.username) + '">' + commAvatar(p, "sm") + "<b>" + esc(p.username) + "</b><small>" + commAgo(p.created_at) + "</small></button>" +
-        '<button type="button" class="live-pick-what" data-act="comm-game" data-gid="' + esc(p.game_id) + '"><b>' + esc(commPick(p)) + "</b><span>" + american(p.price) + "</span><small>" + (p.units != null ? Number(p.units) + "u · " : "") + esc(p.away_abbr + " @ " + p.home_abbr) + (p.status === "won" ? ' · <i class="up">Won</i>' : p.status === "lost" ? ' · <i class="down">Lost</i>' : "") + "</small>" + (p.note ? '<em>' + esc(p.note) + "</em>" : "") + "</button></article>";
+        '<button type="button" class="live-pick-what" data-act="comm-game" data-gid="' + esc(p.game_id) + '"><b>' + esc(commPick(p)) + "</b><span>" + american(p.price) + "</span><small>" + (p.units != null ? Number(p.units) + "u · " : "") + esc(p.away_abbr + " @ " + p.home_abbr) + (p.status === "won" ? ' · <i class="up">Won</i>' : p.status === "lost" ? ' · <i class="down">Lost</i>' : "") + "</small>" + (p.source_username && (p.source_kind === "tail" || p.source_kind === "fade") ? '<small class="live-attribution">' + (p.source_kind === "tail" ? "Tailed @" : "Faded @") + esc(p.source_username) + '</small>' : "") + (p.note ? '<em>' + esc(p.note) + "</em>" : "") + "</button></article>";
     }).join("") + "</div></section>";
   }
   function loadLiveFeed() {
@@ -9094,7 +9089,7 @@
   var communityLoadPromise = null;
   function ensureCommunityLoaded(cb) {
     window.RussdexCommunityHost = { toast: showToast, openUser: openCommunityUser, openTeam: goTeam, tabChanged: communityTabChanged, colors: function (sport, abbr) { return (TEAM_COLORS[sport] || {})[mediaTeam(sport, abbr)] || null; }, logo: function (sport, abbr) { try { return matchLogo({ sport: sport }, { abbr: abbr }, "gp-logo"); } catch (e) { return ""; } },
-      go: function (tab) { state.commUser = null; state.commTab = tab; setView("community"); }, openGame: goGame, teams: communityTeams,
+      go: function (tab) { state.commUser = null; state.commTab = tab; setView("community"); }, openGame: goGame, teams: communityTeams, gameInfo: function(id) { var g = gameFor(id); return g ? {game_id:id, sport:g.sport, away_name:g.away.name || g.away.abbr, home_name:g.home.name || g.home.abbr, away_abbr:g.away.abbr, home_abbr:g.home.abbr, start_utc:g.start_utc} : null; },
       mark: function (sport, abbr) { try { return matchLogo({ sport: sport }, { abbr: abbr }, "comm-logo"); } catch (e) { return ""; } } };
     if (window.RussdexCommunity) {
       if (cb) cb(window.RussdexCommunity);

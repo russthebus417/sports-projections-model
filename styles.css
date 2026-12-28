@@ -2288,3 +2288,77 @@ label.comm-units-h { display: block; font-weight: 700; }
   .comm-career-metrics > div, .comm-lb-personal > div, .gp-game-stats > div { padding: 8px 5px; }
   .gp-lobby .gp-tile strong { font-size: 3.3rem; }
 }
+
+/* Pick composer: one visible entry point, compact matchups and editable units. */
+.comm-title > div { display: flex; align-items: center; gap: 9px; min-width: 0; }
+.comm-title > div h1 { font-size: clamp(1.35rem, 5.5vw, 1.9rem); }
+.comm-add-pick.btn { min-height: 42px; padding: 8px 14px; white-space: nowrap; font-weight: 800; flex: none; border-radius: 10px; }
+.comm-live-actions { display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: 8px; }
+.comm-live-actions .comm-add-pick { min-height: 36px; font-size: .85rem; padding: 7px 10px; }
+.live-strip-head { gap: 8px; }
+.live-strip-head h2 { font-size: 1rem; }
+.comm-matchup-actions { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin: 4px 0 12px; }
+.comm-matchup-actions .comm-add-pick { flex: 1; justify-content: center; }
+.private-pick-fold { padding: 10px 12px; margin: 10px 0; }
+.private-pick-fold summary, .comm-clubhouse summary, .comm-filter-fold summary, .comm-note-fold summary { display: flex; align-items: center; justify-content: space-between; gap: 8px; list-style: none; cursor: pointer; min-height: 32px; }
+.private-pick-fold summary::-webkit-details-marker, .comm-clubhouse summary::-webkit-details-marker, .comm-filter-fold summary::-webkit-details-marker, .comm-note-fold summary::-webkit-details-marker { display: none; }
+.private-pick-fold summary small { color: var(--muted); font-size: .78rem; }
+.private-pick-fold summary::after { content: "⌄"; color: var(--muted); }
+.private-pick-fold[open] .pick-chips { margin-top: 9px; }
+.comm-clubhouse { padding: 8px 12px; background: var(--paper); }
+.comm-clubhouse summary small { color: var(--muted); font-size: .76rem; margin-left: auto; text-align: right; }
+.comm-clubhouse[open] .comm-club-grid { margin-top: 10px; }
+.comm-filter-fold { padding: 3px 10px; border: 1px solid var(--line); border-radius: 10px; background: var(--paper); }
+.comm-filter-fold summary { font-size: .85rem; font-weight: 650; }
+.comm-filter-fold[open] .comm-feed-filters { padding: 6px 0 8px; }
+.comm-composer { max-width: 460px; max-height: 88dvh; gap: 10px; padding: 14px; overscroll-behavior: contain; }
+.comm-composer .comm-close-btn { flex: none; min-width: 40px; min-height: 40px; }
+.comm-compose-game, .comm-source-preview { border: 1px solid var(--line); background: var(--sunk); border-radius: 10px; padding: 10px; }
+.comm-compose-game { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
+.comm-compose-game > div, .comm-source-preview { display: grid; gap: 4px; min-width: 0; overflow-wrap: anywhere; }
+.comm-compose-game small, .comm-source-preview small { font-size: .78rem; color: var(--muted); }
+.comm-source-preview { border-left: 3px solid var(--blue); }
+.comm-source-preview span { font-size: .86rem; }
+.comm-picker-controls { display: grid; grid-template-columns: minmax(0,1fr) auto; gap: 8px; }
+.comm-picker-controls input, .comm-picker-controls select, .comm-unit-input input { min-width: 0; min-height: 44px; padding: 9px 11px; border: 1px solid var(--line2); border-radius: 9px; color: var(--ink); background: var(--sunk); font: inherit; font-size: 16px; }
+.comm-picker-controls select { max-width: 125px; font-size: .86rem; }
+.comm-game-list { display: grid; gap: 6px; }
+.comm-pick-game { display: flex; align-items: center; justify-content: space-between; text-align: left; gap: 8px; min-height: 54px; padding: 10px 12px; border: 1px solid var(--line); border-radius: 9px; background: var(--sunk); }
+.comm-pick-game > span:first-child { display: grid; gap: 4px; min-width: 0; }
+.comm-pick-game small { color: var(--muted); font-size: .77rem; }
+.comm-market-groups { display: grid; gap: 9px; }
+.comm-market-groups h4 { margin: 0 0 5px; font-size: .8rem; color: var(--muted); }
+.comm-composer .comm-quote-grid { grid-template-columns: repeat(2,minmax(0,1fr)); gap: 6px; }
+.comm-composer .comm-quote-opt { padding: 9px 8px; min-height: 50px; overflow-wrap: anywhere; }
+.comm-composer .comm-quote-opt b { font-size: .94rem; }
+.comm-composer .comm-quote-opt span { font-size: .75rem; }
+.comm-composer .comm-own-link { margin: 0; justify-self: start; }
+.comm-composer .comm-own { margin-top: 0; }
+.comm-unit-row { display: grid; grid-template-columns: minmax(0,1fr) minmax(92px,112px); align-items: center; gap: 10px; border-top: 1px solid var(--line); padding-top: 10px; }
+.comm-unit-row label { display: block; font-weight: 700; }
+.comm-unit-row small { color: var(--muted); display: block; font-size: .77rem; margin-top: 3px; }
+.comm-unit-input { position: relative; }
+.comm-unit-input input { width: 100%; padding-right: 26px; font-size: 18px; font-weight: 700; }
+.comm-unit-input span { position: absolute; right: 12px; top: 50%; transform: translateY(-50%); color: var(--muted); pointer-events: none; }
+.comm-unit-input input[aria-invalid="true"] { border-color: var(--bad); }
+.comm-risk { margin: 0; color: var(--muted); font-size: .85rem; }
+.comm-note-fold summary { font-size: .9rem; }
+.comm-note-fold textarea { margin-top: 6px; }
+.comm-composer-footer { position: sticky; bottom: -14px; display: grid; background: var(--paper); padding: 10px 0 4px; gap: 5px; border-top: 1px solid var(--line); }
+.comm-composer-footer .btn { min-height: 46px; width: 100%; justify-content: center; }
+.comm-composer-footer small { text-align: center; font-size: .72rem; }
+.comm-post-success { border: 1px solid var(--good); border-radius: 10px; padding: 14px; }
+.comm-post-success b { color: var(--good); }
+.comm-post-success p { margin: 6px 0 0; }
+.comm-attribution { display: flex; align-items: center; gap: 5px; color: var(--muted); font-size: .79rem; padding-bottom: 4px; }
+.comm-attribution .text-link { color: var(--blue); font-weight: 650; }
+.live-attribution { color: var(--blue) !important; }
+@media(max-width: 420px) {
+  .comm-overlay:has(.comm-composer) { padding: 10px; }
+  .comm-composer { padding: 12px; max-height: 92dvh; }
+  .comm-title > div { gap: 6px; }
+  .comm-title .comm-live { font-size: .72rem; }
+  .comm-title .comm-add-pick { padding: 8px 11px; }
+  .comm-clubhouse summary small { font-size: .7rem; }
+  .comm-picker-controls select { max-width: 108px; }
+}

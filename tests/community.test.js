@@ -28,11 +28,11 @@ test("community.js pins supabase-js version, uses publishable key only, and avoi
   assert.doesNotMatch(communityJs, /window\.alert|window\.confirm/);
 });
 
-test("Community has its own tab and matchup has Post to community + collapsed fold", () => {
+test("Community has its own tab and matchup has Add pick + collapsed fold", () => {
   assert.match(indexHtml, /data-view="community"/);
   assert.doesNotMatch(appJs, /data-act="results-tab" data-k="community"/);
   assert.match(appJs, /data-act="comm-open-post"/);
-  assert.match(appJs, /Post to community/);
+  assert.match(appJs, /Add community pick/);
   assert.match(appJs, /<details class="comm-matchup-fold" data-comm-game="/);
   assert.doesNotMatch(appJs, /<details class="comm-matchup-fold" open/);
 });
@@ -217,13 +217,16 @@ test("Profiles: pictures, stats and comparison draw safely, and one address open
 
 test("Units and deleting: size is asked, a pick can go only before its game, and the old database still works", async () => {
   const el = { innerHTML: "" }, box = { innerHTML: "", hidden: true }, uid = "00000000-0000-0000-0000-000000000001", calls = [], on = {}, soon = new Date(Date.now() + 36e5).toISOString(), past = new Date(Date.now() - 6e4).toISOString();
-  const pick = (id, o) => Object.assign({ id, user_id: uid, username: "Tester", game_id: "nhl:1", sport: "nhl", away_abbr: "DET", home_abbr: "BUF", start_utc: soon, game_status: "scheduled", market: "moneyline", side: "DET", line: null, price: -200, book: "FanDuel", status: "pending", created_at: past, units: 2 }, o);
+  const pick = (id, o) => Object.assign({ id, user_id: uid, username: "Tester", game_id: "nhl:1", sport: "nhl", away_abbr: "DET", home_abbr: "BUF", start_utc: soon, game_status: "scheduled", market: "moneyline", side: "DET", line: null, price: -200, book: "FanDuel", status: "pending", created_at: past, units: 2, source_kind: null }, o);
   let feed = [pick("a"), pick("b", { start_utc: past }), pick("c", { status: "won", net_units: 1 }), pick("d", { user_id: "00000000-0000-0000-0000-000000000002", username: "Other" })], oldDb = false;
-  const quotes = [{ game_id: "nhl:1", market: "moneyline", side: "DET", line: null, price: -200, book: "FanDuel", is_stale: false, updated_at: new Date().toISOString() }];
-  const table = (t) => { const o = { select: () => o, eq: () => o, order: () => o, limit: () => o, maybeSingle: async () => ({ data: { user_id: uid, username: "Tester" } }), then: (a, b) => Promise.resolve({ data: t === "quotes" ? quotes : [] }).then(a, b) }; return o; };
+  const quotes = [{ game_id: "nhl:1", market: "moneyline", side: "DET", line: null, price: -200, book: "FanDuel", is_stale: false, updated_at: new Date().toISOString() }, {game_id:"nhl:1",market:"moneyline",side:"BUF",line:null,price:170,book:"DraftKings",is_stale:false,updated_at:new Date().toISOString()}];
+  const games = [{game_id:"nhl:1",sport:"nhl",away_name:"Detroit Red Wings",home_name:"Buffalo Sabres",start_utc:soon,quotes:[{market:"moneyline",updated_at:new Date().toISOString()}]}];
+  const table = (t) => { const o = { select: () => o, eq: () => o, gt: () => o, gte: () => o, order: () => o, limit: () => o, maybeSingle: async () => ({ data: { user_id: uid, username: "Tester" } }), then: (a, b) => Promise.resolve({ data: t === "quotes" ? quotes : t === "games" ? games : [] }).then(a, b) }; return o; };
   const client = { auth: { onAuthStateChange() {}, async getSession() { return { data: { session: { user: { id: uid } } } }; } }, from: table, async rpc(n, a) {
     calls.push([n, a]);
     if (n === "get_community_feed") return { data: feed };
+    if (n === "community_decimal_units") return {data: !oldDb};
+    if (n === "post_derived_pick") { const src = feed.find(p=>p.id===a.p_source_pick_id); feed = [pick("derived", {source_username:src.username,source_kind:a.p_kind,side:a.p_side,units:a.p_units}),...feed]; return {data:{id:"derived"}}; }
     if (n === "delete_pick") { feed = feed.filter((p) => p.id !== a.p_pick_id); return { data: true }; }
     if (n === "post_pick" && oldDb && "p_units" in a) return { error: { code: "PGRST202", message: "x" } };
     return { data: {} };
@@ -237,31 +240,41 @@ test("Units and deleting: size is asked, a pick can go only before its game, and
   assert.equal((el.innerHTML.match(/ask-del-pick/g) || []).length, 1, "only my own pick on a game that hasn't started");
   await tap("ask-del-pick", { "data-pid": "a" }); assert.match(el.innerHTML, /Delete this pick\?/); assert.equal(calls.filter((c) => c[0] === "delete_pick").length, 0);
   await tap("del-pick"); assert.equal(calls.filter((c) => c[0] === "delete_pick")[0][1].p_pick_id, "a"); assert.doesNotMatch(el.innerHTML, /data-pick-id="a"/);
-  ctx.RussdexCommunity.openPost("nhl:1"); await tick(); await tick();
-  assert.match(box.innerHTML, /How many units\?/); assert.match(box.innerHTML, /data-n="5"/); assert.doesNotMatch(box.innerHTML, /data-n="6"/);
-  assert.match(box.innerHTML, /Risk 1 unit to win 0\.50/);
-  await tap("set-units", { "data-n": "3" }); assert.match(box.innerHTML, /Risk 3 units to win 1\.50/);
-  await tap("submit-post"); assert.equal(calls.filter((c) => c[0] === "post_pick").pop()[1].p_units, 3);
   const type = async (id, value) => { on.input({ target: { id, value } }); await tick(); };
-  await tap("own-line"); await type("commOwnPrice", "185"); await type("commNote", "Goalie <b>out</b>"); await tap("submit-post");
-  let sent = calls.filter((c) => c[0] === "post_pick").pop()[1]; assert.equal(sent.p_custom, true); assert.equal(sent.p_displayed_price, -185); assert.equal(sent.p_note, "Goalie <b>out</b>"); assert.equal(sent.p_book, "FanDuel");
-  assert.doesNotMatch(box.innerHTML, /Goalie/, "the form clears after posting");
-  await tap("own-line"); await type("commOwnPrice", "abc"); const n = calls.length; await tap("submit-post"); assert.equal(calls.length, n); assert.match(box.innerHTML, /Enter your odds/); await tap("own-off");
+  await tap("find-game"); assert.match(box.innerHTML, /Search teams or fighters/); assert.match(box.innerHTML,/Detroit Red Wings/);
+  await tap("choose-post-game", {"data-gid":"nhl:1"});
+  assert.match(box.innerHTML,/inputmode="decimal"/); assert.match(box.innerHTML,/0.01–5 units/);
+  assert.match(box.innerHTML, /Risk 1 unit to win 0\.50/);
+  await type("commUnits","1.25"); await tap("submit-post"); assert.equal(calls.filter((c)=>c[0]==="post_pick").pop()[1].p_units,1.25); assert.match(box.innerHTML,/1.25 units/);
+  ctx.RussdexCommunity.openPost("nhl:1"); await tick();
+  await type("commUnits","0.25"); await tap("own-line"); await type("commOwnPrice","185"); await type("commNote","Goalie <b>out</b>"); await tap("submit-post");
+  let sent=calls.filter(c=>c[0]==="post_pick").pop()[1]; assert.equal(sent.p_custom,true); assert.equal(sent.p_displayed_price,-185); assert.equal(sent.p_note,"Goalie <b>out</b>"); assert.equal(sent.p_book,"FanDuel"); assert.equal(sent.p_units,0.25);
+  assert.doesNotMatch(box.innerHTML,/Goalie/);
+  ctx.RussdexCommunity.openPost("nhl:1"); await tick();
+  const count=()=>calls.filter(c=>c[0]==="post_pick").length;
+  for (const invalid of ["", "0", "-1", "5.01", "1.234", "NaN", "1e0"]) { await type("commUnits",invalid);let n=count();await tap("submit-post");assert.equal(count(),n,invalid); }
+  await type("commUnits","1");await tap("own-line");await type("commOwnPrice","abc");let n=count();await tap("submit-post");assert.equal(count(),n);assert.match(box.innerHTML,/Enter your odds/);await tap("own-off");
   feed = [pick("e", { note: "<script>x</script>", custom: true })]; await ctx.RussdexCommunity.mount(null); await tick(); assert.match(el.innerHTML, /&lt;script&gt;/); assert.match(el.innerHTML, /Own line/);
-  oldDb = true;
-  await tap("submit-post"); assert.match(box.innerHTML, /plain 1-unit pick/);
-  await tap("set-units", { "data-n": "1" }); await tap("submit-post"); assert.equal("p_units" in calls.filter((c) => c[0] === "post_pick").pop()[1], false); assert.match(box.innerHTML, /for 1 unit/);
-  oldDb = false;
+  oldDb = true;ctx.RussdexCommunity.openPost("nhl:1");await tick();
+  await type("commUnits","1.25");n=count();await tap("submit-post");assert.equal(count(),n);assert.match(box.innerHTML,/half-unit increments/);
+  await type("commUnits","2");await tap("submit-post");assert.match(box.innerHTML,/plain 1-unit pick/);
+  await type("commUnits","1");await tap("submit-post");assert.equal("p_units" in calls.filter(c=>c[0]==="post_pick").pop()[1],false);assert.match(box.innerHTML,/for 1 unit/);
+  oldDb = false; await tap("close-post");
   const other = { user_id: "00000000-0000-0000-0000-000000000002", username: "Other", tails: 2, fades: 1, my_reaction: null };
   feed = [pick("f", other), pick("g", { tails: 3, fades: 0 }), pick("h", Object.assign({}, other, { start_utc: past, my_reaction: "fade" }))];
   await ctx.RussdexCommunity.mount(null); await tick();
   assert.equal((el.innerHTML.match(/data-comm-act="react"/g) || []).length, 2, "buttons only on someone else's pick before its game");
-  assert.match(el.innerHTML, /3 tailing, 0 fading/); assert.match(el.innerHTML, /2 tailed, 1 faded\. You faded it/);
-  const real = client.rpc; let answer = { data: { tails: 3, fades: 1, mine: "tail" } };
-  client.rpc = async (name, a) => (name === "react_to_pick" ? (calls.push([name, a]), answer) : real(name, a));
-  await tap("react", { "data-pid": "f", "data-kind": "tail" }); assert.match(el.innerHTML, /class="tail on"[^>]*>Tail <b>3</);
-  answer = { error: { message: "GAME_STARTED: This game has started, so tails and fades are locked." } };
-  await tap("react", { "data-pid": "f", "data-kind": "tail" }); assert.equal(calls.pop()[1].p_kind, null); assert.match(el.innerHTML, /class="tail on"[^>]*>Tail <b>3</, "goes back when refused");
+  assert.match(el.innerHTML, /3 tailed, 0 faded/); assert.match(el.innerHTML, /2 tailed, 1 faded\. You faded it/);
+  const before=calls.filter(c=>/^(post_derived_pick|react_to_pick|post_pick)$/.test(c[0])).length;
+  await tap("react",{"data-pid":"f","data-kind":"tail"});
+  assert.match(box.innerHTML,/Tailing @Other/);assert.match(box.innerHTML,/Original: DET ML/);assert.match(box.innerHTML,/moneyline\|DET/);assert.doesNotMatch(box.innerHTML,/moneyline\|BUF/);
+  assert.equal(calls.filter(c=>/^(post_derived_pick|react_to_pick|post_pick)$/.test(c[0])).length,before);
+  await tap("close-post");await tap("react",{"data-pid":"f","data-kind":"fade"});
+  assert.match(box.innerHTML,/Fading @Other/);assert.match(box.innerHTML,/moneyline\|BUF/);assert.doesNotMatch(box.innerHTML,/moneyline\|DET/);
+  await type("commUnits","0.75");await tap("submit-post");
+  let derived=calls.filter(c=>c[0]==="post_derived_pick").pop()[1];assert.equal(derived.p_source_pick_id,"f");assert.equal(derived.p_kind,"fade");assert.equal(derived.p_side,"BUF");assert.equal(derived.p_units,0.75);assert.equal("p_game_id" in derived,false);assert.equal("p_market" in derived,false);
+  assert.match(el.innerHTML,/Faded <button[^>]*>@Other/);assert.equal(calls.filter(c=>c[0]==="react_to_pick").length,0);
+
 });
 
 test("Teams, badges and follower lists: several teams save in order, only earned badges can be worn, lists open", async () => {
@@ -272,7 +285,7 @@ test("Teams, badges and follower lists: several teams save in order, only earned
   const table = () => { const o = { select: () => o, eq: () => o, order: () => o, maybeSingle: async () => ({ data: user }), then: (a, b) => Promise.resolve({ data: [] }).then(a, b) }; return o; };
   const client = { auth: { onAuthStateChange() {}, async getSession() { return { data: { session: { user: { id: uid } } } }; } }, from: table, storage: { from: () => ({}) }, async rpc(n, a) {
     calls.push([n, a]);
-    return { data: n === "get_profile" ? prof : n === "get_community_feed" ? [] : n === "get_my_tails" ? { tail: { w: 4, l: 2, open: 1 }, fade: { w: 1, l: 0, open: 0 } } : n === "get_follow_list" ? [{ user_id: "00000000-0000-0000-0000-000000000002", username: "Fan_1", avatar_version: null, badge: "", wins: 3, losses: 1 }] : {} };
+    return { data: n === "get_profile" ? prof : n === "get_community_feed" ? [] : n === "get_my_tails" ? { basis: "posted_picks", tail: { w: 4, l: 2, open: 1 }, fade: { w: 1, l: 0, open: 0 } } : n === "get_follow_list" ? [{ user_id: "00000000-0000-0000-0000-000000000002", username: "Fan_1", avatar_version: null, badge: "", wins: 3, losses: 1 }] : {} };
   } };
   const ctx = { console, URLSearchParams, setInterval() {}, document: { hidden: false, addEventListener(k, f) { on[k] = f; }, getElementById: (id) => (id === "communityRoot" ? el : /Overlay$/.test(id) ? (boxes[id] = boxes[id] || { innerHTML: "", hidden: true }) : null), querySelector: () => null, createElement: () => ({ setAttribute() {}, addEventListener() {} }), body: { appendChild() {} }, head: { appendChild() {} } } };
   ctx.window = ctx; ctx.supabase = { createClient: () => client }; ctx.RussdexCommunityHost = { teams: () => T, toast() {} };
@@ -286,4 +299,25 @@ test("Teams, badges and follower lists: several teams save in order, only earned
   await tap("people", { "data-k": "followers" }); assert.match(boxes.commPeopleOverlay.innerHTML, /Fan_1/); assert.match(boxes.commPeopleOverlay.innerHTML, /3–1/); await tap("close-people");
   await tap("edit-profile"); on.change({ target: { id: "commTeam", value: "nba/BOS" } }); await tap("main-team", { "data-k": "nhl/BUF" }); await tap("drop-team", { "data-k": "nfl/DET" }); await tap("save-edit"); await tick();
   assert.deepEqual([...calls.filter((c) => c[0] === "update_profile").pop()[1].p_favorite_teams], ["nhl/BUF", "nba/BOS"]);
+});
+
+test("Composer migration preserves validation and makes attribution atomic", () => {
+  const sql = fs.readFileSync(path.join(root,"supabase/migrations/20261228_9d_pick_composer.sql"),"utf8");
+  assert.match(sql,/check \(units between 0\.01 and 5 and units = trunc\(units, 2\)\)/);
+  assert.match(sql,/p_units <> trunc\(p_units, 2\)/);
+  assert.match(sql,/v_today_count >= 20/);
+  assert.match(sql,/v_game\.start_utc <= now\(\)/);
+  assert.match(sql,/create policy pick_attributions_read/);
+  assert.match(sql,/foreign|references public\.picks\(id\) on delete cascade/i);
+  assert.match(sql,/p_kind='tail' and p_side is distinct from v_source\.side/);
+  assert.match(sql,/p_kind='fade' and p_side is not distinct from v_source\.side/);
+  assert.match(sql,/v_post := public\.post_pick[\s\S]*insert into public\.pick_attributions/);
+  assert.match(sql,/grant execute on function public\.post_derived_pick\([^)]*\) to authenticated/);
+  assert.match(sql,/'basis', 'posted_picks'/);
+  assert.doesNotMatch(communityJs,/\.rpc\("react_to_pick"/);
+  // The existing post function body is intentionally unchanged except validation.
+  const old=fs.readFileSync(path.join(root,"supabase/migrations/20261228_5_units_and_delete.sql"),"utf8");
+  const prior=old.slice(old.indexOf("create or replace function public.post_pick("),old.indexOf("create or replace function private.finish_pick()")).trim();
+  const current=sql.slice(sql.indexOf("create or replace function public.post_pick("),sql.indexOf("-- A derived pick")).trim();
+  assert.equal(current,prior.replace("p_units < 0.5 or p_units > 5 or p_units * 2 <> trunc(p_units * 2)","p_units < 0.01 or p_units > 5 or p_units <> trunc(p_units, 2)").replace("Choose between 0.5 and 5 units.","Enter 0.01 to 5 units, with up to two decimal places."));
 });
