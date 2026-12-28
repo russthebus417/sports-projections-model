@@ -5771,7 +5771,7 @@
       (before ? foldIn("whatif:" + id, "Try your own line", safely("What-if", function () { return whatIf(g); })) : "");
   }
   // Said before anything else: the line ran past our number, so something is missing from ours.
-  // Our college football total leaves weather out (it didn't help in testing, model/research/cfb_wind.py), so say so when the forecast is rough.
+  // Our college football total takes a little off for wind and rain (sky_delta in model/college.py). Say so when the forecast is rough.
   function roughWeather(g) {
     var w = (g.football_challenger || {}).weather || {}, wind = num(w.wind_speed_10m) ? w.wind_speed_10m : 0, gust = num(w.wind_gusts_10m) ? w.wind_gusts_10m : 0, dry = w.roof === "canopy";
     if (g.sport !== "ncaaf" || w.status !== "outdoor" || started(g) || isFinal(g)) return "";
@@ -5781,7 +5781,8 @@
   }
   function headsUp(g) {
     var sky = roughWeather(g);
-    return (sky ? '<p class="heads-up"><b>Bad weather: ' + esc(sky) + ".</b> Our college total doesn't count weather, so don't rely on it for this game.</p>" : "") + lineAhead(g);
+    var off = (g.football_inputs || {}).baseline_weather_delta;
+    return (sky ? '<p class="heads-up"><b>Bad weather: ' + esc(sky) + ".</b> " + (num(off) && off <= -0.1 ? "We took " + fixed(-off, 1) + " points off our total for it. That's a small, careful adjustment, and books often move further." : "Our college total doesn't count weather for this game, so don't rely on it.") + "</p>" : "") + lineAhead(g);
   }
   function lineAhead(g) {
     var pulled=((g.proj||{}).line_pull||{}), research=g.market_follow_research;
