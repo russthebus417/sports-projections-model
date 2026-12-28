@@ -86,4 +86,4 @@ def main():
         for F in ("wind", "wind+rain"):
             X = lambda q: np.c_[(q.forecast.fillna(0) - w0).clip(lower=0), q.r] if "+" in F else np.c_[(q.forecast.fillna(0) - w0).clip(lower=0)]
             b, t = ols(X(old), old.left.values); b2, t2 = ols(X(new), new.left.values); mid = (X(old) @ b[1:]).mean(); y = new.left.values - old.left.mean(); mv = X(new) @ b[1:] - mid; g_ = y ** 2 - (y - mv) ** 2; lo, hi = boot(g_, new.day.values); say(f"OWN from {w0} mph {F}: old {np.round(b[1:], 2)} t {np.round(t[1:], 1)} | new {np.round(b2[1:], 2)} t {np.round(t2[1:], 1)} | center {-mid:+.2f} | unseen gain {g_.mean():+.2f} of {np.mean(y ** 2):.0f} (90% {lo:+.2f} to {hi:+.2f}) n {len(old)}/{len(new)}")
-main()
+if __name__ == "__main__": main()
