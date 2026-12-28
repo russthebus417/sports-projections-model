@@ -627,14 +627,19 @@ class NFLEngine(ProjectionEngine):
         newer = self._new_margin(game, ctx, h_nf, a_nf, now_utc, {game.home.abbr: h_det, game.away.abbr: a_det}, research=weight_research, starters=starters, parts=how_parts)
         if newer:
             proj_margin = newer[0]
+        qb_total, sides = {}, weight_research.get("qb_elo_sides") if newer else None
+        if sides:      # tonight's starters against the recent ones, however long the usual one has been out. Replaces the injury list's quarterback penalty.
+            qb_total = {s: round(nfl_rating.total_change(x / nfl_rating.ELO_QB), 3) for s, x in zip(("home", "away"), sides)}
+            h_tot_pen, a_tot_pen = (self._injury_delta(side.abbr, nf, [x for x in ctx.injuries.get(side.abbr, []) if (x.get("position") or "").upper() != "QB"], set(), now_utc)[1] for side, nf in ((game.home, h_nf), (game.away, a_nf)))
+            total_inj_delta = h_tot_pen + a_tot_pen + sum(qb_total.values())
         proj_total = (h_pts + a_pts) + total_inj_delta
         if how_parts:
             import how
             try:      # what moves the total: each side's plays, by how many points they usually add or give up
                 c = lambda k: {t: r[k] for t, r in teams.items()}
                 for s, t, det in (("home", h_nf, h_det), ("away", a_nf, a_det)):
-                    how_parts["notes"].update({f"attack_{s}": how.said("points added per play", how.place(c("off_comp"), t)), f"defense_{s}": how.said("points allowed per play", how.place(c("def_comp"), t, False)), f"missing_{s}": how.said(*[x["player"] for x in det if x["position"] == "QB" and x["applied_pts"] >= 1][:1], *how.names(det))})
-                how_parts["total"] = {"start": 2 * lg_pts, "pieces": [("attack_home", hr["off_comp"] * h_plays * .85), ("attack_away", ar["off_comp"] * a_plays * .85), ("defense_home", hr["def_comp"] * a_plays * .85), ("defense_away", ar["def_comp"] * h_plays * .85), ("missing_home", h_tot_pen), ("missing_away", a_tot_pen)]}
+                    how_parts["notes"].update({f"attack_{s}": how.said("points added per play", how.place(c("off_comp"), t)), f"defense_{s}": how.said("points allowed per play", how.place(c("def_comp"), t, False)), f"missing_{s}": how.said(*[x["player"] for x in det if not qb_total and x["position"] == "QB" and x["applied_pts"] >= 1][:1], *how.names(det))})
+                how_parts["total"] = {"start": 2 * lg_pts, "pieces": [("attack_home", hr["off_comp"] * h_plays * .85), ("attack_away", ar["off_comp"] * a_plays * .85), ("defense_home", hr["def_comp"] * a_plays * .85), ("defense_away", ar["def_comp"] * h_plays * .85), ("missing_home", h_tot_pen), ("missing_away", a_tot_pen)] + [(f"qb_{s}", v) for s, v in qb_total.items()]}
             except Exception as e:
                 print(f"NFL total breakdown skipped: {type(e).__name__}")
 
@@ -700,7 +705,7 @@ class NFLEngine(ProjectionEngine):
                     "net_home_margin_delta": round(margin_inj_delta, 2),
                 },
                 "weather": wx,
-                "shared_total": {"key": "weather", "delta": wx["delta_total"]},
+                "shared_total": {"pieces": [("weather", wx["delta_total"])] + [(f"qb_{s}", v) for s, v in qb_total.items()], "delta": wx["delta_total"] + sum(qb_total.values())},
                 "football_research": {"pre_weather_total": pre_weather_total, "baseline_weather_delta": wx["delta_total"],
                                       "home": hr.get("style"), "away": ar.get("style"), "home_plays": h_plays, "away_plays": a_plays,
                                       "home_games": hr["games"], "away_games": ar["games"], "pressure": pressure_research},
