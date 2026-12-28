@@ -1,7 +1,7 @@
 "use strict";
 const test = require("node:test"), assert = require("node:assert/strict"), fs = require("node:fs"), path = require("node:path"), vm = require("node:vm");
 const read = f => fs.readFileSync(path.join(__dirname,"..",f),"utf8");
-const src = read("community.js").replace("  var localHost = \"\";", "  global.__test = {cstate,clubhouseHtml,loadClubhouse,feedView,renderCommunityRoot,renderPickCard,badgeStats,badgesHtml,profileBadgeStrip,profileBadgePanel,renderProfile,careerHtml,profileTint,loadLeaderboard};\n  var localHost = \"\";");
+const src = read("community.js").replace("  var localHost = \"\";", "  global.__test = {cstate,clubhouseHtml,loadClubhouse,feedView,renderCommunityRoot,renderPickCard,canDelete,badgeStats,badgesHtml,profileBadgeStrip,profileBadgePanel,renderProfile,careerHtml,profileTint,loadLeaderboard};\n  var localHost = \"\";");
 function setup() {
   const root = {innerHTML:""}, on={}, calls=[], route=[];
   const ctx={console, setInterval(){}, document:{hidden:false,activeElement:null,addEventListener(k,f){on[k]=f;},getElementById:id=>id==="communityRoot"?root:null,querySelector:()=>null}, RussdexCommunityHost:{go(k){route.push(k);},colors:()=>["004C54","FFFFFF"]}};
@@ -74,4 +74,18 @@ test("Profile puts real earned badges beside the name at their actual tiers and 
  assert.equal(t.profileBadgeStrip({},[{id:"first",value:0,goals:[1]}],false),"");
  assert.doesNotMatch(t.profileBadgeStrip({},[{id:"first",value:0,goals:[1]}],true),/comm-badge-icon/);
  s.prof.data.user.username="<script>";assert.doesNotMatch(t.renderProfile(),/<script>/);
+});
+
+test("Community tickets preserve picks and remove deletion after market movement",()=>{
+ const {t,s,root}=setup();
+ const open=row({user_id:"one",username:"Long_User_Name_12345",units:1.25,price:114});
+ assert.equal(t.canDelete(open),true);
+ let html=t.renderPickCard(open);
+ assert.match(html,/comm-pick-ticket/);assert.match(html,/Long_User_Name_12345/);
+ assert.match(html,/\+114/);assert.match(html,/1.25 units/);assert.match(html,/ask-del-pick/);
+ const locked={...open,line_locked_at:"2026-12-28T15:00:00Z"};
+ assert.equal(t.canDelete(locked),false);
+ html=t.renderPickCard(locked);assert.match(html,/Locked · line moved/);assert.doesNotMatch(html,/ask-del-pick/);
+ assert.match(t.renderPickCard({...locked,user_id:"other"}),/data-kind="tail"/);
+ t.renderCommunityRoot();assert.doesNotMatch(root.innerHTML,/class="comm-live"/);
 });

@@ -2409,3 +2409,49 @@ label.comm-units-h { display: block; font-weight: 700; }
   .comm-profile-actions { gap: 6px; }
   .comm-profile-actions > .btn { padding: 0 9px; }
 }
+
+/* Community pick tickets: less chrome, stronger hierarchy, no overlapping live indicator. */
+.comm-feed-heading { display: block; }
+.comm-feed-heading .comm-add-pick { width: 100%; margin: 0; min-height: 42px; }
+.comm-pick-card { --pick-accent: var(--blue); padding: 12px; gap: 10px; border: 1px solid var(--line2); border-top: 2px solid color-mix(in srgb,var(--pick-accent) 70%,var(--line)); border-radius: 14px; background: linear-gradient(145deg,color-mix(in srgb,var(--pick-accent) 5%,var(--paper)),var(--paper) 65%); box-shadow: 0 8px 24px -18px #000c; }
+.comm-pick-card.pick-won { --pick-accent: var(--good); border-inline-start-color: var(--line2); }
+.comm-pick-card.pick-lost { --pick-accent: var(--bad); border-inline-start-color: var(--line2); }
+.comm-pick-card.pick-pending, .comm-pick-card.pick-push, .comm-pick-card.pick-void { border-inline-start-color: var(--line2); }
+.comm-pick-card.pick-push, .comm-pick-card.pick-void { --pick-accent: var(--muted); }
+.comm-pick-top { align-items: flex-start; gap: 8px; }
+.comm-pick-top .comm-user-btn { flex: 1; min-width: 0; align-items: center; gap: 9px; }
+.comm-pick-top .comm-user-btn > span:not(.comm-avatar) { flex: 1; }
+.comm-pick-top .comm-user-btn b { display: flex; flex-wrap: wrap; align-items: center; gap: 2px 4px; overflow: visible; font-size: .9rem; line-height: 1.3; min-width: 0; }
+.comm-pick-top .comm-user-btn .comm-pick-name { display: block; overflow-wrap: anywhere; min-width: 0; max-width: 100%; }
+.comm-pick-top .comm-user-btn .comm-badge-icon.sm { margin-left: 0; width: 17px; height: 17px; }
+.comm-pick-top .comm-user-btn small { font-size: .72rem; white-space: nowrap; }
+.comm-pick-top-right { flex: none; flex-direction: column; align-items: flex-end; gap: 3px; }
+.comm-pick-top-right .comm-badge { font-size: .72rem; padding: 3px 8px; }
+.comm-pick-top-right .comm-follow-btn { border: none; min-height: 22px; padding: 1px 4px; font-size: .72rem; font-weight: 650; color: var(--blue); background: none; }
+.comm-pick-top-right .comm-follow-btn.on { color: var(--muted); }
+.comm-pick-ticket { position: relative; border: 1px solid var(--line); border-radius: 11px; padding: 10px 11px; background: linear-gradient(120deg,color-mix(in srgb,var(--pick-accent) 8%,var(--sunk)),var(--sunk) 65%); display: grid; gap: 9px; min-width: 0; }
+.comm-ticket-matchup { min-width: 0; padding-bottom: 7px; border-bottom: 1px solid var(--line); }
+.comm-ticket-matchup .comm-game-btn { font-size: .77rem; min-height: 24px; max-width: 100%; flex-wrap: wrap; gap: 5px; }
+.comm-ticket-matchup .comm-logo, .comm-ticket-matchup .comm-logo > * { width: 19px; height: 19px; }
+.comm-pick-ticket .comm-pick-main { display: grid; grid-template-columns: minmax(0,1fr) auto; align-items: center; gap: 8px; }
+.comm-pick-ticket .comm-pick-sel { display: grid; gap: 3px; min-width: 0; }
+.comm-pick-ticket .comm-pick-sel b { font-size: clamp(1.04rem,4.5vw,1.3rem); line-height: 1.2; letter-spacing: -.015em; overflow-wrap: anywhere; }
+.comm-pick-ticket .comm-pick-sel small { font-size: .75rem; color: var(--muted); }
+.comm-ticket-price { display: grid; justify-items: end; gap: 3px; text-align: right; }
+.comm-ticket-price strong { font-size: 1.28rem; color: var(--ink); line-height: 1.2; font-variant-numeric: tabular-nums; }
+.comm-ticket-price small { font-size: .75rem; color: var(--muted); white-space: nowrap; }
+.comm-ticket-tags { display: flex; flex-wrap: wrap; gap: 5px; align-items: center; }
+.comm-ticket-tags .comm-rx, .comm-ticket-tags .comm-size { font-size: .7rem; padding: 3px 7px; }
+.comm-ticket-tags .comm-rx.yes { background: color-mix(in srgb,var(--violet) 9%,transparent); border-color: color-mix(in srgb,var(--violet) 35%,var(--line)); }
+.comm-lock-label { display: inline-flex; align-items: center; gap: 4px; font-size: .7rem; font-weight: 650; color: var(--warn); padding: 3px 7px; border: 1px solid color-mix(in srgb,var(--warn) 40%,var(--line)); border-radius: 999px; }
+.comm-lock-label svg { width: 13px; height: 13px; fill: none; stroke: currentColor; stroke-width: 1.4; }
+.comm-pick-card .comm-react { margin: 0; gap: 7px; }
+.comm-pick-card .comm-react button { min-height: 36px; border-radius: 8px; font-size: .85rem; background: color-mix(in srgb,var(--blue) 7%,var(--paper)); }
+.comm-pick-card .comm-react .fade { background: color-mix(in srgb,var(--violet) 7%,var(--paper)); }
+.comm-pick-card .comm-react .tail.on { background: color-mix(in srgb,var(--good) 18%,var(--paper)); }
+.comm-pick-card .comm-react .fade.on { background: color-mix(in srgb,var(--bad) 18%,var(--paper)); }
+.comm-pick-card .comm-pick-meta { gap: 10px; font-size: .75rem; }
+.comm-pick-card .comm-chat-link { border: 0; padding: 0; background: none; min-height: 28px; }
+.comm-pick-card .comm-pick-meta .comm-report-link { min-height: 28px; }
+.comm-pick-card .comm-attribution { padding: 0; font-size: .72rem; }
+.comm-pick-card .comm-react-sum { margin: 0; }

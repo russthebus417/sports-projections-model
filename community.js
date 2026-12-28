@@ -177,7 +177,7 @@
 
   function canDelete(p) {
     return !!cstate.session && !!cstate.session.user && cstate.session.user.id === p.user_id && p.status === "pending" &&
-      p.game_status !== "live" && p.game_status !== "final" && Date.parse(p.start_utc) > Date.now();
+      !p.line_locked_at && p.game_status !== "live" && p.game_status !== "final" && Date.parse(p.start_utc) > Date.now();
   }
 
   // Every copy of a pick on screen: the feed, waiting picks, and matchup lists.
@@ -258,6 +258,13 @@
       if (cstate.delPick !== d) return;
       if (res.error) {
         d.busy = false;
+        if (String(res.error.message || "").indexOf("PICK_LOCKED:") === 0) {
+          eachCopy(d.id, function(p) { p.line_locked_at = p.line_locked_at || new Date().toISOString(); });
+          cstate.delPick = null;
+          notify(humanizeError(res.error.message));
+          renderAll();
+          return;
+        }
         d.error = res.error.code === "PGRST202" ? "Deleting picks isn't on yet. It needs a site database update." : humanizeError(res.error.message);
         renderAll();
         return;
@@ -600,7 +607,7 @@
   function humanizeError(msg) {
     var s = String(msg || "Something went wrong.");
     var idx = s.indexOf(": ");
-    if (/^(INVALID_USERNAME|USERNAME_RESERVED|USERNAME_TAKEN|ACCOUNT_BANNED|USERNAME_LOCKED|PROFILE_REQUIRED|INVALID_MARKET|DAILY_CAP_REACHED|GAME_NOT_FOUND|GAME_NOT_SCHEDULED|GAME_STARTED|INVALID_BIO|INVALID_TEAM|AVATAR_LOCKED|AVATAR_MISSING|INVALID_UNITS|INVALID_NOTE|INVALID_LINE|PICK_NOT_FOUND|INVALID_REACTION|INVALID_BADGE|INVALID_TEXT|INVALID_GROUP|INVALID_PICK|GROUP_NOT_FOUND|CHAT_CLOSED|SLOW_DOWN|PROTECTED_USER|QUOTE_NOT_FOUND|QUOTE_STALE|ALREADY_PICKED|FORBIDDEN):/.test(s)) {
+    if (/^(INVALID_USERNAME|USERNAME_RESERVED|USERNAME_TAKEN|ACCOUNT_BANNED|USERNAME_LOCKED|PROFILE_REQUIRED|INVALID_MARKET|DAILY_CAP_REACHED|GAME_NOT_FOUND|GAME_NOT_SCHEDULED|GAME_STARTED|INVALID_BIO|INVALID_TEAM|AVATAR_LOCKED|AVATAR_MISSING|INVALID_UNITS|INVALID_NOTE|INVALID_LINE|PICK_NOT_FOUND|PICK_LOCKED|INVALID_REACTION|INVALID_BADGE|INVALID_TEXT|INVALID_GROUP|INVALID_PICK|GROUP_NOT_FOUND|CHAT_CLOSED|SLOW_DOWN|PROTECTED_USER|QUOTE_NOT_FOUND|QUOTE_STALE|ALREADY_PICKED|FORBIDDEN):/.test(s)) {
       return s.slice(idx + 2);
     }
     if (s.indexOf("PRICE_CHANGED|") === 0) {
@@ -914,7 +921,7 @@
           q.book = parts[3] || q.book;
         }
       } else {
-        cstate.postMessage = (source ? (source.kind === "tail" ? "Tailed @" : "Faded @") + source.username + ": " : "Posted: ") + fmtLine(q.market, q.side, got.line) + " (" + fmtPrice(got.price) + ", " + got.book + ") for " + fmtSize(units) + ". You can delete it until the game starts.";
+        cstate.postMessage = (source ? (source.kind === "tail" ? "Tailed @" : "Faded @") + source.username + ": " : "Posted: ") + fmtLine(q.market, q.side, got.line) + " (" + fmtPrice(got.price) + ", " + got.book + ") for " + fmtSize(units) + ". You can delete it only before its odds or line move and before the game starts.";
         notify("Posted to community");
         cstate.postNote = ""; cstate.postOwn = null;
         if (typeof document !== "undefined" && document.getElementById("communityRoot") && !cstate.route && onFeed()) loadFeed(true);
@@ -999,28 +1006,30 @@
       ? '<span class="comm-rx yes">Russdex agrees</span>'
       : '<span class="comm-rx">Russdex: ' + esc(fmtLine(p.market, p.rx_side, p.rx_line)) + "</span>";
     var stateClass = ["won","lost","push","void"].indexOf(p.status) >= 0 ? p.status : "pending";
+    var matchup = '<button type="button" class="comm-game-btn" data-comm-act="open-game" data-gid="' + esc(p.game_id) + '">' +
+      mark(p.sport, p.away_abbr) + "<span>" + esc(p.away_abbr) + (hasScore ? " " + esc(p.away_score) : "") + "</span><i>@</i>" + mark(p.sport, p.home_abbr) + "<span>" + esc(p.home_abbr) + (hasScore ? " " + esc(p.home_score) : "") + "</span></button>";
+    var locked = !!p.line_locked_at && p.status === "pending";
     return '<article class="comm-pick-card pick-' + stateClass + (cstate.newIds[p.id] ? " is-new" : "") + '" data-pick-id="' + esc(p.id) + '">' +
       attributionHtml(p) + '<div class="comm-pick-top">' +
-        '<button type="button" class="comm-user-btn" data-comm-act="filter-user" data-u="' + esc(p.username) + '">' + avatar(p) + "<span><b>" + esc(p.username) + (p.badge ? badgeIcon(p.badge, 3, 1, "sm") : "") + "</b><small>" + esc(sportName(p.sport) + " · " + fmtRelTime(p.created_at)) + "</small></span></button>" +
-        '<div class="comm-pick-top-right">' +
+        '<button type="button" class="comm-user-btn" data-comm-act="filter-user" data-u="' + esc(p.username) + '">' + avatar(p) + '<span><b><span class="comm-pick-name">' + esc(p.username) + '</span>' + (p.badge ? badgeIcon(p.badge, 3, 1, "sm") : "") + "</b><small>" + esc(sportName(p.sport) + " · " + fmtRelTime(p.created_at)) + "</small></span></button>" +
+        '<div class="comm-pick-top-right">' + fmtStatusBadge(p.status, p.net_units) +
           (!isOwn && cstate.session && cstate.profile && !cstate.route
-            ? '<button type="button" class="comm-follow-btn' + (isFollowing ? " on" : "") + '" data-comm-act="toggle-follow" data-uid="' + esc(p.user_id) + '">' + (isFollowing ? "Following" : "Follow") + "</button>"
-            : "") +
-          fmtStatusBadge(p.status, p.net_units) +
+            ? '<button type="button" class="comm-follow-btn' + (isFollowing ? " on" : "") + '" data-comm-act="toggle-follow" data-uid="' + esc(p.user_id) + '">' + (isFollowing ? "Following" : "Follow") + "</button>" : "") +
         "</div>" +
       "</div>" +
-      '<div class="comm-pick-main">' +
-        '<div class="comm-pick-sel"><b>' + esc(pickTxt) + '</b> <span class="comm-price">' + esc(fmtPrice(p.price)) + '</span> <span class="muted small">' + esc(p.book) + "</span></div>" + (p.units != null ? '<span class="comm-size">' + esc(fmtSize(p.units)) + "</span>" : "") + (p.custom ? '<span class="comm-size own">Own line</span>' : "") + rx +
-      "</div>" + (p.note ? '<p class="comm-note">' + esc(p.note) + "</p>" : "") + reactionsHtml(p, isOwn) +
+      '<div class="comm-pick-ticket"><div class="comm-ticket-matchup">' + matchup + '</div><div class="comm-pick-main">' +
+        '<div class="comm-pick-sel"><b>' + esc(pickTxt) + '</b><small class="muted">' + esc(p.book) + '</small></div><div class="comm-ticket-price"><strong class="comm-price">' + esc(fmtPrice(p.price)) + '</strong>' +
+        (p.units != null ? '<small>' + esc(fmtSize(p.units)) + '</small>' : "") + "</div></div>" +
+        (p.custom || rx || locked ? '<div class="comm-ticket-tags">' + (p.custom ? '<span class="comm-size own">Own line</span>' : "") + rx +
+          (locked ? '<span class="comm-lock-label" title="The posted line or odds moved. This pick can no longer be deleted."><svg viewBox="0 0 16 16" aria-hidden="true"><rect x="3" y="7" width="10" height="7" rx="2"/><path d="M5 7V5a3 3 0 0 1 6 0v2"/></svg>Locked · line moved</span>' : "") + '</div>' : "") + "</div>" +
+      (p.note ? '<p class="comm-note">' + esc(p.note) + "</p>" : "") + reactionsHtml(p, isOwn) +
       '<div class="comm-pick-meta">' +
-        '<button type="button" class="comm-game-btn" data-comm-act="open-game" data-gid="' + esc(p.game_id) + '">' +
-          mark(p.sport, p.away_abbr) + "<span>" + esc(p.away_abbr) + (hasScore ? " " + esc(p.away_score) : "") + "</span><i>@</i>" + mark(p.sport, p.home_abbr) + "<span>" + esc(p.home_abbr) + (hasScore ? " " + esc(p.home_score) : "") + "</span></button>" +
         '<button type="button" class="comm-chat-link" data-comm-act="pick-chat" data-gid="' + esc(p.game_id) + '">Game chat</button>' +
         (p.note && !isOwn && canModerate() ? '<button type="button" class="comm-report-link" data-comm-act="clear-note" data-pid="' + esc(p.id) + '">Remove text</button>' : "") +
         (!isOwn && cstate.session && cstate.profile
           ? '<button type="button" class="comm-report-link" data-comm-act="open-report" data-rtype="pick" data-rid="' + esc(p.id) + '" data-rlabel="@' + esc(p.username) + " — " + esc(pickTxt) + '">Report</button>'
           : canDelete(p) ? '<button type="button" class="comm-report-link" data-comm-act="ask-del-pick" data-pid="' + esc(p.id) + '">Delete</button>' : "") +
-      "</div>" + (cstate.delPick && cstate.delPick.id === p.id && isOwn ? '<div class="comm-delete-confirm"><p class="small">Delete this pick? It comes off your page and the feed.</p>' +
+      "</div>" + (cstate.delPick && cstate.delPick.id === p.id && isOwn && canDelete(p) ? '<div class="comm-delete-confirm"><p class="small">Delete this pick? It comes off your page and the feed.</p>' +
         (cstate.delPick.error ? '<p class="comm-err">' + esc(cstate.delPick.error) + "</p>" : "") +
         '<div class="comm-acct-btns"><button type="button" class="btn comm-sm-btn comm-danger-btn" data-comm-act="del-pick"' + (cstate.delPick.busy ? " disabled" : "") + ">" + (cstate.delPick.busy ? "Deleting…" : "Yes, delete") + '</button><button type="button" class="btn comm-sm-btn" data-comm-act="keep-pick">Keep it</button></div></div>' : "") +
     "</article>";
@@ -1067,7 +1076,7 @@
 
       "</div>";
     }
-    if (!cstate.profile) html += '<p class="comm-privacy-note muted small">Privacy: <b>My Picks</b> stays private on this device. Community picks are public under your username only, keep the line they were posted at, and can be deleted only until the game starts. <a class="comm-privacy-link" href="./privacy.html">Privacy policy</a></p>';
+    if (!cstate.profile) html += '<p class="comm-privacy-note muted small">Privacy: <b>My Picks</b> stays private on this device. Community picks are public under your username only, keep the line they were posted at, and can be deleted only before the line or odds move and before the game starts. <a class="comm-privacy-link" href="./privacy.html">Privacy policy</a></p>';
     html += "</section>";
     return html;
   }
@@ -1486,8 +1495,7 @@
       }
     }
 
-    var live = cstate.tab === "latest" && !cstate.userFilter;
-    root.innerHTML = '<div class="comm-title"><div><h1>Community</h1>' + (live ? '<span class="comm-live"><i class="live-dot" aria-hidden="true"></i>Live</span>' : "") + '</div><button type="button" class="btn primary comm-add-pick" data-comm-act="find-game">+ Add pick</button></div>'  + renderAccountBar() + tabsHtml + (cstate.tab === "latest" && !cstate.userFilter ? clubhouseHtml() : "") +
+    root.innerHTML = '<div class="comm-title comm-feed-heading"><button type="button" class="btn primary comm-add-pick" data-comm-act="find-game">+ Add pick</button></div>'  + renderAccountBar() + tabsHtml + (cstate.tab === "latest" && !cstate.userFilter ? clubhouseHtml() : "") +
       (cstate.fresh.length && (cstate.tab === "latest" || cstate.tab === "following") ? '<button type="button" class="comm-fresh" data-comm-act="show-fresh">' + cstate.fresh.length + " new pick" + (cstate.fresh.length === 1 ? "" : "s") + "</button>" : "") + bodyHtml;
   }
 
@@ -1589,7 +1597,7 @@
           '<details class="comm-note-fold"' + (cstate.postNoteOpen || cstate.postNote ? " open" : "") + '><summary data-comm-act="toggle-note">Add a reason <span class="muted small">Optional</span></summary><label class="offscreen" for="commNote">Why this pick?</label><textarea id="commNote" maxlength="280" rows="2" placeholder="Matchup, injury, price…">' + esc(cstate.postNote) + '</textarea><small class="muted"><span id="commNoteLeft">' + (280-cstate.postNote.length) + '</span> characters left</small></details>';
         if (source && !cstate.postDecimal) inner += '<p class="comm-err">Attributed picks require the database update. You can still review this line.</p>';
         if (cstate.postError) inner += '<p class="comm-err" role="alert">' + esc(cstate.postError) + '</p>';
-        inner += '<div class="comm-modal-actions comm-composer-footer"><button type="button" id="commSubmitPick" class="btn primary" data-comm-act="submit-post"' + (postDisabled() ? " disabled" : "") + '>' + (cstate.postSubmitting ? "Posting…" : "Post pick" + (validUnits() === null ? "" : " · " + validUnits() + "u")) + '</button><small class="muted">Public pick · Locks at game time</small></div>';
+        inner += '<div class="comm-modal-actions comm-composer-footer"><button type="button" id="commSubmitPick" class="btn primary" data-comm-act="submit-post"' + (postDisabled() ? " disabled" : "") + '>' + (cstate.postSubmitting ? "Posting…" : "Post pick" + (validUnits() === null ? "" : " · " + validUnits() + "u")) + '</button><small class="muted">Public pick · Deletion locks when line or odds move</small></div>';
       }
     }
     inner += "</div>";
@@ -1829,7 +1837,24 @@
 
   function pollFeed() {
     if (typeof document === "undefined" || document.hidden || !document.getElementById("communityRoot") || !cstate.client) return;
-    if (cstate.route || cstate.userFilter || cstate.demoData || cstate.feedLoading || (cstate.tab !== "latest" && cstate.tab !== "following")) return;
+    if (cstate.demoData || cstate.feedLoading) return;
+    if (cstate.route) {
+      var route = cstate.route, profileSeq = feedSeq;
+      cstate.client.rpc("get_community_feed", { p_mode: "user", p_username: route, p_limit: PAGE_SIZE }).then(function(res) {
+        if (route !== cstate.route || profileSeq !== feedSeq || res.error || !Array.isArray(res.data)) return;
+        var changed = false;
+        res.data.forEach(function(row) {
+          eachCopy(row.id, function(p) {
+            if (row.line_locked_at !== p.line_locked_at || row.game_status !== p.game_status) {
+              p.line_locked_at = row.line_locked_at; p.game_status = row.game_status; changed = true;
+            }
+          });
+        });
+        if (changed) renderCommunityRoot();
+      }).catch(function(){});
+      return;
+    }
+    if (cstate.userFilter || (cstate.tab !== "latest" && cstate.tab !== "following")) return;
     if (cstate.tab === "following" && !cstate.session) return;
     loadClubhouse(false);
     var seq = feedSeq;
@@ -1841,7 +1866,7 @@
         var old = known[p.id];
         if (!old) return !top || p.created_at >= top.created_at;
         if (reacting[p.id]) return false;
-        if (old.status !== p.status || old.away_score !== p.away_score || old.home_score !== p.home_score || old.avatar_version !== p.avatar_version || old.note !== p.note || old.tails !== p.tails || old.fades !== p.fades || old.badge !== p.badge) { Object.assign(old, p); changed = true; }
+        if (old.status !== p.status || old.away_score !== p.away_score || old.home_score !== p.home_score || old.avatar_version !== p.avatar_version || old.note !== p.note || old.tails !== p.tails || old.fades !== p.fades || old.badge !== p.badge || old.line_locked_at !== p.line_locked_at || old.game_status !== p.game_status) { Object.assign(old, p); changed = true; }
         return false;
       });
       // A pick missing from the newest page was deleted by its owner.
