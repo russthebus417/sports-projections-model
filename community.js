@@ -3,7 +3,9 @@
 
   var SUPABASE_URL = "https://fvzbvcfklwkafnlwfqdz.supabase.co";
   var SUPABASE_PUBLISHABLE_KEY = "sb_publishable_WZO1jGY6pzk2EHVQwxs-fQ_BaZzk2aK";
-  var SUPABASE_CDN_URL = "https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.49.4/dist/umd/supabase.min.js";
+  var SUPABASE_CDN_URL = "https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.49.4/dist/umd/supabase.js";
+  // The browser refuses the file if it ever differs from the official release. Changing the version means changing this too.
+  var SUPABASE_CDN_SRI = "sha384-rwykjmWNwVxboyFmvK9OXN0wj9hnMHA2aAHtits54DuACyCq0M2PrSNxhRb+hvXT";
   var PAGE_SIZE = 20;
 
   var REPORT_REASONS = [
@@ -145,6 +147,7 @@
       s.src = SUPABASE_CDN_URL;
       s.async = true;
       s.crossOrigin = "anonymous";
+      s.integrity = SUPABASE_CDN_SRI;
       s.onload = initClient;
       s.onerror = function () { reject(new Error("Could not load Supabase client")); };
       document.head.appendChild(s);
@@ -621,6 +624,17 @@
     "</article>";
   }
 
+  function deleteConfirmHtml(who) {
+    if (!cstate.confirmDelete) return "";
+    return '<div class="comm-delete-confirm">' +
+      '<p class="small">Delete <b>' + esc(who) + '</b> and all posted community picks permanently? Your local My Picks stay untouched.</p>' +
+      '<div class="comm-acct-btns">' +
+        '<button type="button" class="btn comm-sm-btn comm-danger-btn" data-comm-act="confirm-delete"' + (cstate.deleteBusy ? " disabled" : "") + '>' + (cstate.deleteBusy ? "Deleting…" : "Yes, delete account") + "</button>" +
+        '<button type="button" class="btn comm-sm-btn" data-comm-act="cancel-delete">Cancel</button>' +
+      "</div>" +
+    "</div>";
+  }
+
   function renderAccountBar() {
     var html = '<section class="card comm-account-card">' + authErrorHtml();
     if (cstate.demoData) {
@@ -640,7 +654,11 @@
           '<button type="submit" class="btn primary"' + (cstate.usernameBusy ? " disabled" : "") + '>' + (cstate.usernameBusy ? "Saving…" : "Save username") + "</button>" +
         "</form>" +
         (cstate.usernameError ? '<p class="comm-err">' + esc(cstate.usernameError) + "</p>" : "") +
-      "</div>";
+        '<div class="comm-acct-btns">' +
+          '<button type="button" class="btn comm-sm-btn" data-comm-act="sign-out">Sign out</button>' +
+          '<button type="button" class="btn comm-sm-btn comm-danger-btn" data-comm-act="ask-delete">Delete account</button>' +
+        "</div>" +
+      "</div>" + deleteConfirmHtml("this account");
     } else {
       html += '<div class="comm-signed-in">' +
         '<div><span class="muted small">Signed in as</span> <strong>@' + esc(cstate.profile.username) + "</strong></div>" +
@@ -649,15 +667,7 @@
           '<button type="button" class="btn comm-sm-btn comm-danger-btn" data-comm-act="ask-delete">Delete account</button>' +
         "</div>" +
       "</div>";
-      if (cstate.confirmDelete) {
-        html += '<div class="comm-delete-confirm">' +
-          '<p class="small">Delete <b>@' + esc(cstate.profile.username) + '</b> and all posted community picks permanently? Your local My Picks stay untouched.</p>' +
-          '<div class="comm-acct-btns">' +
-            '<button type="button" class="btn comm-sm-btn comm-danger-btn" data-comm-act="confirm-delete"' + (cstate.deleteBusy ? " disabled" : "") + '>' + (cstate.deleteBusy ? "Deleting…" : "Yes, delete account") + "</button>" +
-            '<button type="button" class="btn comm-sm-btn" data-comm-act="cancel-delete">Cancel</button>' +
-          "</div>" +
-        "</div>";
-      }
+      html += deleteConfirmHtml("@" + cstate.profile.username);
     }
     html += '<p class="comm-privacy-note muted small">Privacy: <b>My Picks</b> stays private on this device. Community picks are public under your username only, lock at the displayed line before game time, and cannot be edited or deleted after posting. <a class="comm-privacy-link" href="./privacy.html">Privacy policy</a></p>';
     html += "</section>";
@@ -900,6 +910,11 @@
     else if (act === "submit-report") submitReport();
   }
 
+  // The page redraws itself now and then; keep what someone is typing.
+  function handleInput(e) {
+    if (e.target && e.target.name === "username" && e.target.closest && e.target.closest('[data-comm-form="username"]')) cstate.usernameInput = e.target.value;
+  }
+
   function handleChange(e) {
     if (e.target && e.target.name === "comm_reason") {
       cstate.reportReason = e.target.value;
@@ -918,6 +933,7 @@
   if (typeof document !== "undefined") {
     document.addEventListener("click", handleClick);
     document.addEventListener("change", handleChange);
+    document.addEventListener("input", handleInput);
     document.addEventListener("submit", handleSubmit);
   }
 

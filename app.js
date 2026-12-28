@@ -7971,7 +7971,7 @@
     return '<section class="pick-bar-card" aria-label="Save your pick"><div class="pick-bar-head"><h3>Track your pick</h3>' +
       '<div class="pick-bar-head-acts">' +
       (savedCount ? '<button type="button" class="text-link small" data-act="view-my-picks">View My Picks</button>' : '<span class="muted small">Saved on this device</span>') +
-      '<button type="button" class="comm-post-trigger" data-act="comm-open-post" data-gid="' + esc(gid) + '">Post to community</button>' +
+      (g.ahead ? "" : '<button type="button" class="comm-post-trigger" data-act="comm-open-post" data-gid="' + esc(gid) + '">Post to community</button>') +      // only today's games have lines to lock
       '</div></div><div class="pick-chips">' + opts.map(function (o) {
         var id = makePickId(gid, o.m, o.s, o.ln), saved = hasMyPick(id);
         return '<button type="button" class="pick-chip' + (saved ? " saved" : "") + '" data-act="toggle-pick"' +
