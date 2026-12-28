@@ -127,6 +127,7 @@ def test_outs():
     lost = {t: [sum(x[k] for x in audit["players"] if x["team"] == t) for k in ("offense_loss", "defense_loss")] for t in ("A101", "A104")}; assert abs(-lost["A101"][0] + lost["A104"][1] + lost["A104"][0] - lost["A101"][1] - audit["margin_delta"]) < .05      # the parts add up
     assert next(x for x in a["injury_report"] if x["position"] == "QB")["starting_qb"] and "quarterback Al Quinn" in a["drivers"][0] and "Covers" in a["drivers"][-1] and b["injury_report"] == [] and "couldn't check" in plain[0]["drivers"][2] and json.dumps([a, b], allow_nan=False)
     assert plain[0]["data_quality_badge"] == "missing_odds" and "starting_qb" not in rows[0]
+    assert "no verified player availability report" in plain[0]["data_quality_reasons"]
     # a player who is cleared stops counting, and results are graded against the version that made them
     saved = {"date": TODAY.isoformat(), "cards": [a]}; assert C.update("ncaaf", saved, games[:1], [], r, TODAY, NOW, {"1": []}, None, use)["cards"][0]["availability_adjustment"]["margin_delta"] == 0
     from models import college_availability as V
@@ -134,6 +135,45 @@ def test_outs():
     # the feeds spell some schools differently
     ev = lambda h, w: [{"id": 5, "home_team": h, "away_team": w, "commence_time": soon, "lines": ["x"]}]; g = {"start": soon, "home": {"name": "UConn Huskies", "short": "UConn", "abbr": "CONN"}, "away": {"name": "Duke Blue Devils", "short": "Duke", "abbr": "DUKE"}}
     assert C.match(g, ev("Connecticut Huskies", "Duke Blue Devils")) == (["x"], 5) and C.match(g, ev("Kansas Jayhawks", "Duke Blue Devils")) == ([], None)
+
+
+def test_coach_news():
+    import college_outs as A
+    from unittest.mock import patch
+    g={"id":"401915453","start":NOW+timedelta(hours=3),"note":"The Onion Holiday Bowl","away":{"id":"150","abbr":"DUKE"},"home":{"id":"12","abbr":"ARIZ"}}
+    row={"team":"DUKE","name":"Walker Eget","pos":"QB","kind":"out","why":"Injured"}
+    pages={"Covers":{"at":NOW.timestamp()-3600,"rows":[row]}}
+    article={"description":"Duke quarterback Walker Eget will miss the Holiday Bowl, coach Manny Diaz confirmed.",
+             "published":(NOW-timedelta(hours=2)).isoformat(),
+             "links":{"web":{"href":"https://www.espn.com/college-football/story/_/id/50892953/sources-duke-qb-walker-eget-finger-holiday-bowl"}},
+             "categories":[{"type":"team","sportId":23,"teamId":150},{"type":"athlete","sportId":23,"description":"Walker Eget"}]}
+    checked=A.coach_news(pages,[g],[article],NOW)
+    assert checked[g["id"]][0]["kind"]=="out" and not A.agree(pages)
+    record=A.merge_coach_news({},checked,[g],NOW)
+    report=A.game_reports(pages,record,[g],2026)[g["id"]]
+    player=next(x for x in report if x["player"]=="Walker Eget")
+    assert player["status"]=="Out" and len(player["source_checks"])==2 and player["source_checks"][1]["url"].startswith("https://www.espn.com/")
+    margin,total,audit=A.apply(g,2.27,51.99,report,{"150":[("Walker Eget",.8276,0),("Dan Mahan",.1492,0)]})
+    assert round(margin,2)==5.46 and round(total,2)==50.25 and audit["players"][0]["status"]=="estimated"
+    # Incorrect athlete, team, game, timing, uncertainty, or no named tracker do not establish an adjustment.
+    bad=[{**article,"description":"Duke quarterback Walker Eget might miss the Holiday Bowl, coach Manny Diaz said."},
+         {**article,"description":"Duke quarterback Walker Eget will miss the Military Bowl, coach Manny Diaz said."},
+         {**article,"description":"Duke quarterback Walker Eget will miss the Holiday Bowl, per an unnamed tip."},
+         {**article,"categories":article["categories"][:1]},
+         {**article,"categories":[{"type":"team","sportId":23,"teamId":12},article["categories"][1]]},
+         {**article,"published":(NOW+timedelta(minutes=1)).isoformat()}]
+    assert all(not A.coach_news(pages,[g],[a],NOW) for a in bad)
+    assert not A.coach_news({},[g],[article],NOW)
+    # Rotation out of the feed does not erase a verified event; a later coach clearance is a conflict.
+    assert A.merge_coach_news(record,{},[g],NOW)==record
+    cleared={**article,"description":"Duke quarterback Walker Eget will play in the Holiday Bowl, coach Manny Diaz confirmed.","published":(NOW-timedelta(minutes=1)).isoformat()}
+    new=A.merge_coach_news(record,A.coach_news(pages,[g],[cleared],NOW),[g],NOW)
+    assert A.game_reports(pages,new,[g],2026)[g["id"]][0]["status"]=="Questionable"
+    assert not A.merge_coach_news(record,{},[{**g,"start":NOW+timedelta(hours=4)}],NOW)
+    # ESPN group ids are valid team identifiers even when athlete.team is absent.
+    payload={"injuries":[{"id":"150","injuries":[{"athlete":{"displayName":"Walker Eget","position":{"abbreviation":"QB"}},"status":"Out","date":NOW.isoformat()}]}]}
+    with patch.object(C.http,"get",return_value=payload):
+        assert C.league_reports("ncaaf",[g],NOW)["DUKE"][0]["player"]=="Walker Eget"
 
 
 def test_rosters():
@@ -149,4 +189,4 @@ def test_rosters():
 
 
 if __name__ == "__main__":
-    test_teams(); test_outs(); test_rosters(); print("college tests passed")
+    test_teams(); test_outs(); test_coach_news(); test_rosters(); print("college tests passed")

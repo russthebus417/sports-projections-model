@@ -22,7 +22,10 @@ on:
       - 'model/news_review.py'
       - 'model/college.py'
       - 'model/college_outs.py'
+      - 'model/soccer.py'
+      - 'model/tests/test_soccer.py'
       - 'model/tests/test_college.py'
+      - 'model/tests/test_college_hoops.py'
       - 'model/tests/test_news_review.py'
       - 'tests/news-review.test.js'
       - 'model/tests/test_football_challenger.py'
@@ -128,7 +131,7 @@ jobs:
           python -m tests.test_weight_research
           python -m tests.test_player_factors
           python -m tests.test_ufc
-          python -m tests.test_soccer
+          python -m unittest tests.test_soccer
           python -m tests.test_pregame
           python -m tests.test_clv_gate
           python -m tests.test_how

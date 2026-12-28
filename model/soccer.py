@@ -982,7 +982,7 @@ def build_card(match: dict, quotes: list[dict], now: datetime, ratings: soccer_x
         proj["how"]["notes"] = goal_notes(versus)
     mkts = build_markets(quotes, away["abbr"], home["abbr"], proj)
     has_odds = any(bool(m.get("books")) for m in mkts)
-    dq = "good" if has_odds else "missing_odds"
+    dq = "missing_odds" if not has_odds else "degraded" if not rated else "good"
 
     def _side_obj(t: dict) -> dict:
         return {
@@ -1016,8 +1016,11 @@ def build_card(match: dict, quotes: list[dict], now: datetime, ratings: soccer_x
         "start_time_et": dashboard._fmt_start(match["start"].isoformat()),
         "start_utc": match["start"].isoformat(timespec="seconds"),
         "status": match["status"],
+        "game_state": match.get("state"),
         "result": match["result"],
         "data_quality_badge": dq,
+        "data_quality_reasons": ["soccer_xg_rating_unavailable"] if not rated else [],
+        "availability_coverage": {"status": "not_modeled", "detail": "Individual injuries, suspensions and confirmed lineups are not included in the soccer rating."},
         "top_tier": "none",
         "model_weight": {"spread": SOCCER_WEIGHT, "total": SOCCER_WEIGHT, "moneyline": SOCCER_WEIGHT},
         "proj": {
@@ -1040,6 +1043,7 @@ def build_card(match: dict, quotes: list[dict], now: datetime, ratings: soccer_x
         "drivers": proj["drivers"],
         "context_chips": [
             {"kind": "info", "text": f"{league['code']} · {league['name']}"},
+            {"kind": "availability", "tone": "warn", "text": "Lineups and injuries not modeled"},
             *([{"kind": "info", "text": match["venue"]}] if match.get("venue") else []),
         ],
         "alerts": [],

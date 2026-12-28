@@ -33,6 +33,17 @@ class NewsTest(unittest.TestCase):
         self.assertFalse(gaps(clean))
         clean["markets"][0]["consensus"]["stale"]=True
         self.assertFalse(gaps(clean))
+    def test_soccer_scheduled_and_explicit_pre_state(self):
+        g=game(sport="soccer")
+        g["status"]="Scheduled"
+        self.assertTrue(eligible(g,NOW))
+        g.update(status="2:00 PM ET",game_state="pre")
+        self.assertTrue(eligible(g,NOW))
+        g["status"]="Postponed"
+        self.assertFalse(eligible(g,NOW))
+        g.update(status="Scheduled",game_state="post")
+        self.assertFalse(eligible(g,NOW))
+
     def test_headlines_are_recent_relevant_safe_and_unique(self):
         rows=parse_rss(feed(item("Virginia Tech ready for wind, rain vs. Army"),
             item("Virginia Tech ready for wind, rain vs. Army","Other"),

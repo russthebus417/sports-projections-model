@@ -2188,7 +2188,8 @@
     stadium_weather: "stadium weather is missing",
     mlb_schedule_match_missing: "the pitching matchup couldn't be confirmed",
     elo_insufficient_history_fallback: "not enough team rating history yet",
-    equal_ensemble_weights_fallback: "using default Russdex weights"
+    equal_ensemble_weights_fallback: "using default Russdex weights",
+    soccer_xg_rating_unavailable: "expected-goals ratings unavailable; using standings and scores"
   };
   function dqText(g) {
     var r = (g && g.data_quality_reasons || []).map(function (x) { return DQ_TEXT[x] || brandText(String(x).replace(/_/g, " ")); });

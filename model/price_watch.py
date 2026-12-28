@@ -325,10 +325,17 @@ def earned(kinds: dict | None, kind: str) -> bool:
     return kind in EARN and k.get("status") == "on" and (k.get("avg") or 0) >= EARN[kind]
 
 
+def unverified_early_hoops(game):
+    # Preserve the observational college-total sample, without allowing a
+    # forecast with unverified availability to become a play or alert.
+    return (game.get("sport") == "ncaab" and game.get("data_quality_badge") == "degraded"
+            and game.get("data_quality_reasons") == ["no verified player availability report"])
+
+
 def find_early(game):
     """At most one early total for a basketball game. Same rule as earlyTotal() in app.js, which only shows the NBA's."""
     opened, ours = (game.get("movement") or {}).get("total_open"), (game.get("proj") or {}).get("total")
-    if game["sport"] not in EARLY_GAPS or not finite(opened) or not finite(ours) or abs(ours - opened) < EARLY_GAPS[game["sport"]] or game.get("data_quality_badge") != "good":
+    if game["sport"] not in EARLY_GAPS or not finite(opened) or not finite(ours) or abs(ours - opened) < EARLY_GAPS[game["sport"]] or (game.get("data_quality_badge") != "good" and not unverified_early_hoops(game)):
         return None
     k, sign = ("a", -1) if ours > opened else ("b", 1)
     m = next((x for x in game.get("markets") or [] if x["market"] == "total"), None)
@@ -578,7 +585,7 @@ def update(ledger, dash, now, props_board=None, prop_results=None, ahead=None):
         f = find_early(g) if pregame(g, now) and key(g) not in taken else None
         if f:
             early.append({"game": key(g), "sport": g["sport"], "matchup": f"{g['away']['abbr']} @ {g['home']['abbr']}", "start_utc": g["start_utc"],
-                          "flagged_at": now.isoformat(timespec="seconds"), **f, "status": "open", "close": None, **held(f"early:{g['sport']}")})
+                          "flagged_at": now.isoformat(timespec="seconds"), **f, "status": "open", "close": None, **({"held": True, "why": "untested", "coverage_warning": "no verified player availability report"} if unverified_early_hoops(g) else held(f"early:{g['sport']}"))})
     windy = ledger.setdefault("wind", []); blown = {b["game"] for b in windy}; stop = {"held": True, "why": "paused"} if wind_stopped(windy) else {}
     for g in slate:
         f = find_wind(g, now) if pregame(g, now) and key(g) not in blown else None

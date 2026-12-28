@@ -174,3 +174,19 @@ Stadium location and state-validated city geocoding. Weather-adjusted test
 totals are visible beside the market gap, but remain research-only until
 validated. The optional news step cannot block the ordinary data publication
 and never changes posted sportsbook lines, official plays or prior results.
+
+**Availability coverage audit (Dec 28, 2026).** ESPN's direct, coach-attributed
+college football reports can corroborate a named bowl-tracker entry when both
+the athlete and team tags match, the report explicitly names the bowl and
+availability status, and the report is current and predates kickoff. Retain
+only event-specific reports for up to seven days; an updated explicit clearance
+can supersede an earlier absence. Existing historical player-usage adjustments
+and two-source agreement still determine the numerical impact. Missing college
+availability reports now degrade the displayed data quality rather than imply
+healthy lineups. Soccer's pregame state now participates in the news checks;
+xG fallbacks explicitly degrade data quality and soccer availability is labeled
+as not modeled (lineups and suspensions are not automatically assigned a
+numerical impact).
+Early college basketball totals with missing availability alone continue to be
+recorded as held research observations, never as plays or alerts, even if a
+future general college-total rule earns promotion.

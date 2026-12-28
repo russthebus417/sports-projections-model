@@ -60,7 +60,7 @@ def norm(s):
 
 def team_terms(team):
     # No abbreviations: e.g. 'VT' or 'LA' do not identify a team reliably.
-    options = [str(team.get(k) or "").strip() for k in ("short","name","display_name")]
+    options = [str(team.get(k) or "").strip() for k in ("short","short_name","name","display_name")]
     return list(dict.fromkeys(s for s in options if len(norm(s)) >= 3))
 
 
@@ -79,10 +79,16 @@ def identity(g):
 
 def eligible(g, now):
     start, stamp = parse_time(g.get("start_utc")), parse_time(g.get("snapshot_captured_at"))
+    status=str(g.get("status") or "").upper()
+    pre = status in ("","PRE","STATUS_PRE","SCHEDULED","PREGAME","PRE-GAME","PRE GAME","STATUS_SCHEDULED","STATUS_PRE_GAME","STATUS_PREGAME")
+    if g.get("sport")=="soccer" and g.get("game_state")=="pre":
+        pre = not any(x in status for x in ("CANCEL","POSTPON","FINAL","SUSPEND","HALFTIME","IN_PROGRESS","ABANDON"))
+    elif g.get("game_state") not in (None,"pre"):
+        pre = False
     return (g.get("sport") in THRESHOLDS and g.get("event_id") is not None and start and stamp
             and stamp <= now < start and start-now <= timedelta(hours=48)
             and not g.get("result") and not g.get("carried_snapshot")
-            and str(g.get("status") or "").upper() in ("","STATUS_SCHEDULED","STATUS_PRE_GAME","STATUS_PREGAME")
+            and pre
             and team_terms(g.get("away") or {}) and team_terms(g.get("home") or {}))
 
 
@@ -236,8 +242,11 @@ def evidence(g):
         weather["source"]="Open-Meteo forecast at event venue"
         weather["captured_at"]=wx.get("captured_at")
         weather["test"]={k:v for k,v in test.items() if isinstance(v,dict) and all(finite(v.get(f)) for f in ("baseline","challenger","delta"))}
+    limits=list(audit.get("limitations") or [])
+    coverage=g.get("availability_coverage") or {}
+    if coverage.get("detail"): limits.append(coverage["detail"])
     return {"availability":{"reports":players, "changes":changes,
-                             "limitations":(audit.get("limitations") or [])[:5],
+                             "limitations":limits[:5],
                              "tested":audit.get("tested"),"source":"Existing availability model"},
             "weather":weather}
 

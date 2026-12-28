@@ -12,7 +12,7 @@ import io
 import re
 import time
 from collections import defaultdict
-from datetime import datetime, timezone
+from datetime import datetime, timezone, timedelta
 from urllib import robotparser
 from urllib.parse import urlparse
 
@@ -146,12 +146,122 @@ def agree(pages: dict, season: int | None = None) -> dict[str, list[dict]]:
         r = max(seen.values(), key=lambda r: len(r["name"])); reasons = [x["why"] for x in seen.values() if x["why"]]
         if reasons.count("Suspended") < 2: reasons = [x for x in reasons if x != "Suspended"]      # never on one site's word
         out[team].append({"team": team, "player": r["name"], "position": r["pos"], "status": status, "detail": (max(reasons, key=reasons.count) if reasons else "Reason not given") + (", not confirmed for this game" if status == "In portal" else ""),
-                          "date": datetime.fromtimestamp(max(pages[s].get("at", 0) for s in seen), timezone.utc).isoformat(timespec="seconds"), "source": ", ".join(sorted(seen)),
-                          "source_checks": [{"name": s, "checked_at": datetime.fromtimestamp(pages[s].get("at",0), timezone.utc).isoformat(timespec="seconds"),
-                                             "reported": seen[s]["kind"], "url": SITES[s](season) if season and s in SITES else None}
+                          "date": datetime.fromtimestamp(max(seen[s].get("at", pages[s].get("at", 0)) for s in seen), timezone.utc).isoformat(timespec="seconds"), "source": ", ".join(sorted(seen)),
+                          "source_checks": [{"name": s, "checked_at": datetime.fromtimestamp(seen[s].get("at",pages[s].get("at",0)), timezone.utc).isoformat(timespec="seconds"),
+                                             "reported": seen[s]["kind"], "url": seen[s].get("url") or (SITES[s](season) if season and s in SITES else None)}
                                             for s in sorted(seen)]})
     rank = {"Out": 0, "Doubtful": 1, "In portal": 2, "Questionable": 3}
     return {t: sorted(v, key=lambda x: (x["position"] != "QB", rank[x["status"]], x["player"])) for t, v in out.items()}
+
+
+def _words(s):
+    return re.sub(r"[^a-z0-9]+", " ", str(s or "").lower()).strip()
+
+
+def _stamp(s):
+    try:
+        t = datetime.fromisoformat(str(s).replace("Z", "+00:00"))
+        return t.astimezone(timezone.utc) if t.tzinfo else None
+    except (ValueError, TypeError):
+        return None
+
+
+def coach_news(pages, games, articles, now):
+    """Second-source evidence, not headline-based inference.
+
+    Require a named athlete already in a bowl tracker's structured list, ESPN
+    team and athlete tags, an explicit game-specific availability statement in
+    the article description, and attribution to a coach. No odds or estimates
+    are derived here. Only exact pregame events can receive these rows.
+    """
+    candidates = defaultdict(dict)
+    for page in pages.values():
+        for row in page.get("rows") or []:
+            if not isinstance(row,dict) or row.get("kind") not in ("out","portal","maybe","absent","in"):
+                continue
+            candidates[row.get("team")].setdefault(_words(row.get("name")),row)
+    out = {}
+    for g in games:
+        note = _words(g.get("note"))
+        if not note or not g.get("start") or g["start"] <= now:
+            continue
+        # Sponsor prefixes can differ by outlet. The named bowl is still required.
+        tokens=note.split()
+        bowl=" ".join(tokens[-2:])
+        if len(bowl)<7 or "bowl" not in bowl: continue
+        found={}
+        for article in articles or []:
+            pub=_stamp(article.get("published"))
+            modified=_stamp(article.get("lastModified"))
+            if not pub or not now-timedelta(days=7)<=pub<=now or (modified and modified>now):
+                continue
+            description=_words(article.get("description"))
+            if bowl not in description or not re.search(r"\bcoach(?: [a-z]+){1,5} (?:told|said|confirmed|announced)\b",description):
+                continue
+            if re.search(r"\b(?:could|might|may|expected|uncertain|questionable|if|denied|false|incorrect|rumou?r|unconfirmed)\b",description):
+                continue
+            # Link must come from the actual ESPN article.
+            url=(((article.get("links") or {}).get("web") or {}).get("href"))
+            try: parsed=urlparse(url or "")
+            except ValueError: continue
+            if parsed.scheme!="https" or parsed.hostname not in ("www.espn.com","espn.com"): continue
+            tags=article.get("categories") or []
+            team_ids={str(tag.get("teamId") or (tag.get("team") or {}).get("id")) for tag in tags if tag.get("type")=="team" and str(tag.get("sportId"))=="23"}
+            athlete_names={_words((tag.get("athlete") or {}).get("description") or tag.get("description")) for tag in tags if tag.get("type")=="athlete" and str(tag.get("sportId"))=="23"}
+            for side in ("home","away"):
+                t=g[side]; team=t["abbr"]
+                if str(t["id"]) not in team_ids: continue
+                for name,row in candidates[team].items():
+                    if not name or name not in athlete_names: continue
+                    if name in candidates[g["away" if side=="home" else "home"]["abbr"]]: continue
+                    # Strict adjacent named-player predicate, with the game in the same sentence clause.
+                    event = r"(?:the )?(?:"+re.escape(note)+"|"+re.escape(bowl)+")"
+                    prefix=r"\b"+re.escape(name)+r" (?:has been |was |is )?"
+                    excluded = re.search(prefix+r"(?:will miss|will not play in|won t play in|ruled out for|ruled out of|out for) "+event+r"\b",description)
+                    included = re.search(prefix+r"(?:will play in|will start in|cleared to play in) "+event+r"\b",description)
+                    # Do not accept a vague article with both conflicting assertions.
+                    if bool(excluded)==bool(included): continue
+                    k=(team,name); old=found.get(k)
+                    stamp=max(pub,modified or pub).timestamp()
+                    if not old or stamp>old["at"]:
+                        found[k]={**row,"kind":"out" if excluded else "in","at":stamp,"url":url,
+                                  "why":"Injured" if excluded and re.search(r"\b(?:injur|surgery|fractur)",description) else row.get("why")}
+        if found: out[str(g["id"])]=list(found.values())
+    return out
+
+
+def merge_coach_news(saved, latest, games, now):
+    """Retain a specific verified pregame report if a rotating news feed drops it."""
+    out={}
+    for g in games:
+        k=str(g["id"]); start=g.get("start")
+        if not start or start<=now: continue
+        identity=[start.isoformat(),g["home"]["abbr"],g["away"]["abbr"]]
+        old=saved.get(k) or {}
+        prior=(old.get("rows") or []) if old.get("identity")==identity else []
+        rows={}
+        for row in prior+(latest.get(k) or []):
+            at=row.get("at",0)
+            if not now.timestamp()-7*86400<=at<=now.timestamp(): continue
+            key=(row["team"],_words(row["name"]))
+            if key not in rows or at>=rows[key]["at"]: rows[key]=row
+        if rows: out[k]={"identity":identity,"rows":list(rows.values())}
+    return out
+
+
+def game_reports(pages, confirmed, games, season):
+    """Use the existing two-source agreement and sizing rules, scoped to this bowl."""
+    out={}
+    for g in games:
+        if not g.get("note"): continue
+        k=str(g["id"]); rows=(confirmed.get(k) or {}).get("rows") or []
+        sources=dict(pages)
+        if rows:
+            sources["ESPN coach report"]={"at":max(r["at"] for r in rows),"rows":rows}
+        if len(sources)<2: continue
+        named=agree(sources,season)
+        out[k]=named.get(g["away"]["abbr"],[])+named.get(g["home"]["abbr"],[])
+    return out
 
 
 # ---------- What they were worth ----------
