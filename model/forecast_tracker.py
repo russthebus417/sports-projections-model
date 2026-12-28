@@ -6,6 +6,7 @@ import argparse
 from datetime import datetime,timezone
 import json, math
 from pathlib import Path
+import soccer_outcomes as sx
 
 METRICS={"margin":"spread","total":"total","win":"moneyline"}
 TRIAL_WEIGHTS=(0,5,10,15,25,50,100)
@@ -46,6 +47,10 @@ def comparison(game):
         value=blend(raw,market,weight,metric=="win")
         out[metric]={"model":raw,"market":market,"calibrated":value,"model_weight":weight,
                      "experimental":blend(raw,market,EXPERIMENTAL_WEIGHT/100,metric=="win"),"experimental_weight":EXPERIMENTAL_WEIGHT/100}
+    if game.get("sport") == "soccer":
+        model3, market3 = sx.game_triplets(game)
+        out["win"].update(model3=model3, market3=market3,
+                          calibrated3=sx.blend_triplets(model3,market3,out["win"]["model_weight"]))
     return out
 
 def key(g):
@@ -66,7 +71,8 @@ def update(dashboard,ledger,now):
         r=records.get(k)
         if r is not None and g["sport"]=="soccer" and sum(a==b for a,b in zip(r["teams"],teams(g)))==1: r["teams"]=list(teams(g))   # one club's code changed
         if r is not None and tuple(r["teams"])!=teams(g): continue
-        complete={m:v for m,v in c.items() if all(finite(v[x]) for x in ("model","market","calibrated"))}
+        complete={m:v for m,v in c.items() if all(finite(v[x]) for x in ("model","market","calibrated"))
+                  and (g["sport"]!="soccer" or m!="win" or v.get("calibrated3") is not None)}
         if not complete: continue
         if r is None:
             r={"sport":g["sport"],"teams":list(teams(g)),"start_utc":g["start_utc"],"metrics":{}}
@@ -84,8 +90,15 @@ def update(dashboard,ledger,now):
                 res_entry["total_rounds"]=actual["total_rounds"]
             r["result"]=res_entry
     acc={}; pending={}; studies={}; versions={}
-    for r in records.values():
+    for record_key,r in records.items():
         sport=r["sport"]; result=r.get("result")
+        if sport=="soccer" and "win" in r["metrics"]:
+            v=r["metrics"]["win"]
+            if not v.get("model3") or not v.get("market3"):
+                recovered=sx.recover(record_key,v.get("captured_at"),v["model"],v["market"])
+                if recovered:
+                    v["model3"],v["market3"]=recovered
+                    v["calibrated3"]=sx.blend_triplets(*recovered,v.get("model_weight"))
         if not result:
             pending[sport]=pending.get(sport,0)+1; continue
         h,a=result["home"],result["away"]
@@ -93,33 +106,40 @@ def update(dashboard,ledger,now):
             tr_val=result.get("total_rounds")
             actual={"margin":None,"total":tr_val if finite(tr_val) else None,"win":float(h>a) if h!=a else None}
         elif sport=="soccer":
-            actual={"margin":h-a,"total":h+a,"win":float(h>a)}
+            actual={"margin":h-a,"total":h+a,"win":sx.outcome(h,a)}
         else:
             actual={"margin":h-a,"total":h+a,"win":float(h>a) if h!=a else None}
         for metric,v in r["metrics"].items():
             y=actual[metric]
             if y is None: continue
+            three_way=sport=="soccer" and metric=="win"
+            if three_way and not all(v.get(k+"3") is not None for k in ("model","market","calibrated")): continue
+            def prediction(name):
+                return v[name+"3"] if three_way else v[name]
+            def trial(weight):
+                return sx.blend_triplets(v["model3"],v["market3"],weight) if three_way else blend(v["model"],v["market"],weight,metric=="win")
+            def loss(pred):
+                if three_way: return 100*sx.loss(pred,y)
+                err=abs(pred-y); return 100*err**2 if metric=="win" else err
             z=acc.setdefault(sport,{}).setdefault(metric,{"n":0,"model":0.,"market":0.,"calibrated":0.})
             z["n"]+=1
             for k in ("model","market","calibrated"):
-                err=abs(v[k]-y); z[k]+=100*err**2 if metric=="win" else err
+                z[k]+=loss(prediction(k))
             # Version is captured with the original metric; older ledger rows
             # are deliberately not assigned a version retrospectively.
             ver=v.get("model_version") or "unrecorded"
             vz=versions.setdefault(sport,{}).setdefault(ver,{}).setdefault(metric,{"n":0,"model":0.,"market":0.,"experimental":0.,"calibrated":0.})
             vz["n"]+=1
-            for name,pred in (("model",v["model"]),("market",v["market"]),("experimental",blend(v["model"],v["market"],EXPERIMENTAL_WEIGHT/100,metric=="win")),("calibrated",v["calibrated"])):
-                err=abs(pred-y); vz[name]+=100*err**2 if metric=="win" else err
+            for name,pred in (("model",prediction("model")),("market",prediction("market")),("experimental",trial(EXPERIMENTAL_WEIGHT/100)),("calibrated",prediction("calibrated"))):
+                vz[name]+=loss(pred)
             # The trial grid is fixed. Derive counterfactual forecasts solely from
             # the immutable pregame model/market pair, never from changed weights.
             t=studies.setdefault(sport,{}).setdefault(metric,{"n":0,"errors":{str(w):0. for w in TRIAL_WEIGHTS},
                                                            "closer_than_market":{str(w):0 for w in TRIAL_WEIGHTS}})
             t["n"]+=1
-            def loss(pred):
-                err=abs(pred-y); return 100*err**2 if metric=="win" else err
-            market_error=loss(v["market"])
+            market_error=loss(prediction("market"))
             for w in TRIAL_WEIGHTS:
-                e=loss(blend(v["model"],v["market"],w/100,metric=="win"))
+                e=loss(trial(w/100))
                 t["errors"][str(w)]+=e
                 t["closer_than_market"][str(w)]+=int(e<market_error-1e-10)
 
@@ -136,7 +156,7 @@ def update(dashboard,ledger,now):
             t["gain_vs_market"]={w:round(base-e/t["n"],4) for w,e in t["errors"].items()}
             t["errors"]={w:round(e/t["n"],4) for w,e in t["errors"].items()}
     ledger["updated_at"]=now.isoformat()
-    dashboard["forecast_tracker"]={"version":1,"updated_at":now.isoformat(),"sports":acc,"by_model_version":versions,"pending":pending,
+    dashboard["forecast_tracker"]={"version":1,"soccer_winner_scoring":"three_way_brier_half","updated_at":now.isoformat(),"sports":acc,"by_model_version":versions,"pending":pending,
                                     "recorded_games":len(records),"weight_study":{"weights":list(TRIAL_WEIGHTS),"display_weight":EXPERIMENTAL_WEIGHT,
                                     "sports":studies,"method":"fixed counterfactual blends of immutable first pregame model and market forecasts; no play selection or automatic promotion"},
                                     "method":"first complete published pregame comparison per metric; no retrospective reconstruction"}

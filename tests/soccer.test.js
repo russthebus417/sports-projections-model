@@ -15,7 +15,7 @@ function loadApp() {
   vm.runInNewContext(
     src.replace(
       /\}\)\(\)\;\s*$/,
-      "globalThis.test={state,windyUnder,SPORTS,sportStyle,unitOf,matchupName,renderSlate,board,analyzer,renderStats,renderSoccerClub,rcData,gradeGame,behindNews,howBlock,headsUp,matchupDiscrepancies,earlyCollege,earlyTotal,scoreHero,versusBlock,gameDetail,gameSetting,asideRecord,ledger,playLog,strengthRecord,newStarters,laterCard,slateUpcoming,soccerLeagueStrip};})();"
+      "globalThis.test={state,windyUnder,SPORTS,sportStyle,unitOf,matchupName,renderSlate,board,analyzer,renderStats,renderSoccerClub,rcData,rcStats,rcBins,rcWeightData,resultsDashboard,gradeGame,behindNews,howBlock,headsUp,matchupDiscrepancies,earlyCollege,earlyTotal,scoreHero,versusBlock,gameDetail,gameSetting,asideRecord,ledger,playLog,strengthRecord,newStarters,laterCard,slateUpcoming,soccerLeagueStrip};})();"
     ),
     sandbox
   );
@@ -219,7 +219,16 @@ test("Soccer Results grades draws cleanly in win, total, and margin", () => {
   const markets = d.rows.map((r) => r.m).sort();
   assert.deepEqual(Array.from(markets), ["margin", "total", "win"]);
   const winRow = d.rows.find((r) => r.m === "win");
-  assert.equal(winRow.actual, 0);
+  assert.equal(winRow.actual, 1);
+  assert.ok(Math.abs(winRow.em - 50*(.562**2 + (.244-1)**2 + .194**2)) < 1e-9);
+  assert.ok(Math.abs(winRow.eb - 50*(.52**2 + (.26-1)**2 + .22**2)) < 1e-9);
+  const stats = t.rcStats([winRow]);
+  assert.equal(stats.modelHits, 0); assert.equal(stats.marketHits, 0);
+  assert.match(t.resultsDashboard("soccer"), /<b>Draw<\/b>/);
+  assert.doesNotMatch(t.resultsDashboard("soccer"), /MUN won|ARS won/);
+  const bins = t.rcBins([winRow], "model", 1);
+  assert.equal(bins[1].y, 1);
+  assert.ok(Math.abs(winRow.blend.reduce((a,b)=>a+b,0)-1)<1e-9);
   const totRow = d.rows.find((r) => r.m === "total");
   assert.equal(totRow.actual, 2);
   assert.equal(errors.length, 0);
@@ -341,4 +350,24 @@ test("a windy NFL game close to kickoff gets one under", () => {
   t.state.data = { price_watch: {}, slate: [], meta: {} }; const w = t.windyUnder(g(13, 3)); assert.equal(w.line, 41.5); assert.equal(w.book, "B");
   for (const x of [g(9, 3), g(13, 8), g(13, 3, "retractable"), g(13, -1)]) assert.equal(t.windyUnder(x), null);
   t.state.data.price_watch = { wind: { stopped: true } }; assert.equal(t.windyUnder(g(13, 3)), null);
+});
+
+test("three-way results count draw favorites and distinguish all outcomes, including missing prices", () => {
+  const {t} = loadApp();
+  const g = sampleSoccerMatch(true, "EPL", "700199", true);
+  const ml = g.markets[0];
+  ml.model = {prob_b:.3,prob_draw:.4,prob_a:.3};
+  ml.consensus = {fair_prob_b:.3,fair_prob_draw:.25,fair_prob_a:.45};
+  t.state.data = {meta:{},slate:[],recent:[g]};
+  let row = () => t.rcData("soccer").rows.find(r=>r.m==="win");
+  assert.equal(t.rcStats([row()]).modelHits, 1);
+  assert.equal(t.rcStats([row()]).marketHits, 0);
+  g.result.home_score=0; assert.equal(row().actual,2);
+  assert.equal(t.rcStats([row()]).marketHits,1);
+  g.result.home_score=2; assert.equal(row().actual,0);
+  g.result.home_score=1;
+  delete ml.consensus.fair_prob_draw;
+  assert.equal(row(),undefined);
+  assert.match(t.resultsDashboard("soccer"), /Draw/);
+  assert.doesNotMatch(t.resultsDashboard("soccer"), /MUN won|ARS won|NaN/);
 });

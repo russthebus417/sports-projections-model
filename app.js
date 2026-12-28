@@ -605,6 +605,31 @@
     return { margin: num(p.margin_home) ? p.margin_home : null, total: num(p.total) ? p.total : null, win: num(mod) ? mod : num(p.home_win_prob) ? p.home_win_prob : null,
       line: num((sp.consensus || {}).line) ? sp.consensus.line : null, tline: num((tot.consensus || {}).line) ? tot.consensus.line : null, mwin: num((ml.consensus || {}).fair_prob_b) ? ml.consensus.fair_prob_b : null };
   }
+  // Soccer 1X2 vectors are always home, draw, away. Never treat the complement of home as away.
+  function soccerTriplet(h, d, a) {
+    if (!rcProb(h) || !rcProb(d)) return null;
+    if (a == null) a = Number((1 - h - d).toFixed(10));
+    if (!rcProb(a) || Math.abs(h + d + a - 1) > .001) return null;
+    var z = h + d + a; return [h / z, d / z, a / z];
+  }
+  function soccerWinnerProbs(g) {
+    var p = g.proj || {}, ml = marketOf(g, "moneyline"), m = ml.model || {}, c = ml.consensus || {};
+    function val(x, y) { return rcProb(x) ? x : y; }
+    return [soccerTriplet(val(m.prob_b, p.home_win_prob), val(m.prob_draw, p.draw_prob), val(m.prob_a, p.away_win_prob)),
+            soccerTriplet(c.fair_prob_b, c.fair_prob_draw, c.fair_prob_a)];
+  }
+  function soccerOutcome(h, a) { return h > a ? 0 : h === a ? 1 : 2; }
+  function soccerPick(p) {
+    if (!p) return null;
+    var best = Math.max.apply(null, p), picks = p.map(function (v, i) { return Math.abs(v-best)<1e-9 ? i : null; }).filter(function (i) { return i != null; });
+    return picks.length === 1 ? picks[0] : null;
+  }
+  function soccerOutcomeLabel(g, i) { return i === 0 ? g.home.abbr : i === 1 ? "Draw" : g.away.abbr; }
+  function soccerBlend(model, market, w) {
+    if (w === 0) return market; if (w === 1) return model;
+    var v = model.map(function (p, i) { return Math.pow(Math.max(p, 1e-6), w) * Math.pow(Math.max(market[i], 1e-6), 1-w); });
+    var z = v.reduce(function (a,b) { return a+b; }, 0); return v.map(function (p) { return p/z; });
+  }
   var DISPLAY_BLEND_WEIGHT=0.15, TRIAL_WEIGHTS=[0,5,10,15,25,50,100];
   function forecastBlend(raw,market,weight,prob) {
     if(!num(raw)||!num(market)||!num(weight)||weight<0||weight>1) return null;
@@ -738,11 +763,11 @@
       var t = total - n.tline, ou = t > 0 ? "Over" : t < 0 ? "Under" : null, tg = num(n.total) ? n.total - n.tline : 0;
       row("total", isUfc(g.sport) ? "Rounds" : "Total", projTotalFmt(g.sport, n.total), lineFmt(n.tline), (isUfc(g.sport) ? fixed(total, 2) + " rds " : total + " ") + (ou || "Push"), Math.abs(tg) < 0.15 ? null : tg > 0 ? "Over" : "Under", ou);
     }
-    var pd = (marketOf(g, "moneyline").model || {}).prob_draw;
-    if (isSoccer(g.sport) && num(n.win) && num(pd)) {      // three-way: our pick is the likeliest of home, draw and away
-      var ways = [["h", n.win, g.home.abbr], ["d", pd, "Draw"], ["a", 1 - n.win - pd, g.away.abbr]].sort(function (x, y) { return y[1] - x[1]; })[0];
-      var mc = marketOf(g, "moneyline").consensus || {}, mk = num(mc.fair_prob_b) && num(mc.fair_prob_draw) && num(mc.fair_prob_a) ? [[g.home.abbr, mc.fair_prob_b], ["Draw", mc.fair_prob_draw], [g.away.abbr, mc.fair_prob_a]].sort(function (x, y) { return y[1] - x[1]; })[0] : null;
-      row("win", "Winner", ways[2] + " " + pct(ways[1], 0), mk ? mk[0] + " " + pct(mk[1], 0) : "—", margin ? (margin > 0 ? g.home : g.away).abbr : "Draw", ways[0], margin > 0 ? "h" : margin < 0 ? "a" : "d");
+    if (isSoccer(g.sport)) {
+      var probs = soccerWinnerProbs(g), pick = soccerPick(probs[0]), mk = soccerPick(probs[1]), actual = soccerOutcome(h,a);
+      function chance(p, i) { return i == null ? "—" : soccerOutcomeLabel(g,i) + " " + pct(p[i],0); }
+      row("win", "Winner", chance(probs[0],pick), chance(probs[1],mk), soccerOutcomeLabel(g,actual),
+          pick == null ? null : String(pick), String(actual));
     } else row("win", "Winner", favChance(g, n.win), favChance(g, n.mwin), margin ? (margin > 0 ? g.home : g.away).abbr : "Tie", !num(n.win) || n.win === 0.5 ? null : n.win > 0.5 ? "h" : "a", margin > 0 ? "h" : margin < 0 ? "a" : null);
     return out;
   }
@@ -3344,7 +3369,7 @@
   }
   function forecastTrackerBlock(sport) {
     var tr=state.data.forecast_tracker||{}, sports=tr.sports||{}, pending=tr.pending||{}, selected=sport==="all"?SPORTS:[sport], rows=[];
-    selected.forEach(function(s){var block=sports[s]||{}; [["margin","Margin miss"],["total","Total miss"],["win","Win chance error"]].forEach(function(item){var r=block[item[0]];if(r&&r.n) rows.push([s,item[1],r]);});});
+    selected.forEach(function(s){var block=sports[s]||{}; [["margin","Margin miss"],["total","Total miss"],["win","Win chance error"]].forEach(function(item){var r=block[item[0]];if(s==="soccer"&&item[0]==="win"&&tr.soccer_winner_scoring!=="three_way_brier_half")return;if(r&&r.n) rows.push([s,item[1],r]);});});
     var wait=selected.reduce(function(n,s){return n+(pending[s]||0);},0);
     return '<section class="card forecast-tracker"><h2>Russdex tracker</h2><p class="section-note">First saved pregame forecasts, compared on the same finished games. Lower error is better.</p>'+
       (rows.length?'<div class="table-scroll"><table class="data tracker-table"><thead><tr><th>Prediction</th><th>Games</th><th>Russdex</th><th>Market</th></tr></thead><tbody>'+rows.map(function(x){
@@ -3357,7 +3382,7 @@
   function modelVersionBlock(sport) {
     var versions=(state.data.forecast_tracker||{}).by_model_version||{}, selected=sport==="all"?SPORTS:[sport], rows=[];
     selected.forEach(function(s){Object.keys(versions[s]||{}).sort().forEach(function(v){
-      [["margin","Spread"],["total","Total"],["win","Winner"]].forEach(function(m){var r=versions[s][v][m[0]];if(r&&r.n) rows.push([s,v,m[1],r]);});
+      [["margin","Spread"],["total","Total"],["win","Winner"]].forEach(function(m){var r=versions[s][v][m[0]];if(s==="soccer"&&m[0]==="win"&&(state.data.forecast_tracker||{}).soccer_winner_scoring!=="three_way_brier_half")return;if(r&&r.n) rows.push([s,v,m[1],r]);});
     });});
     if (!rows.length) return "";
     return '<section class="card"><details class="more"><summary>Accuracy by Russdex version</summary><p class="section-note">Version recorded with the first pregame forecast for each market. Older records without a saved version remain unrecorded. Lower error is better.</p><div class="table-scroll"><table class="data"><thead><tr><th>Sport / version / market</th><th>Games</th><th>Russdex</th><th>Test mix</th><th>Market</th></tr></thead><tbody>'+rows.map(function(x){
@@ -3368,7 +3393,8 @@
     var tr=state.data.forecast_tracker||{}, study=tr.weight_study||{}, sports=study.sports||{}, weights=study.weights||TRIAL_WEIGHTS, selected=(sport==="all"?SPORTS:[sport]).filter(function(s){return sports[s]&&Object.keys(sports[s]).length;});
     var metrics=[["margin","Margin"],["total","Total"],["win","Win %"]];
     function table(s){
-      var stats=sports[s]; 
+      var stats=Object.assign({},sports[s]);
+      if(s==="soccer"&&tr.soccer_winner_scoring!=="three_way_brier_half")delete stats.win;
       function cell(m,w){var r=stats[m], values=r&&r.errors;if(!values||!num(values[w]))return '<td>—</td>';var min=Math.min.apply(null,weights.map(function(k){return values[k];}).filter(num));return '<td class="'+(values[w]===min?'best':'')+'">'+fixed(values[w],2)+'</td>';}
       return '<div class="table-scroll"><table class="data weight-table"><thead><tr><th>Russdex weight</th>'+metrics.map(function(m){return '<th>'+m[1]+'<small>'+((stats[m[0]]||{}).n||0)+' games</small></th>';}).join("")+'</tr></thead><tbody>'+weights.map(function(w){return '<tr class="'+(w===15?'experimental-emphasis':'')+'"><th scope="row">'+w+'%'+(w===15?' <small>test</small>':w===0?' <small>market</small>':w===100?' <small>Russdex</small>':'')+'</th>'+metrics.map(function(m){return cell(m[0],w);}).join("")+'</tr>';}).join("")+'</tbody></table></div>';
     }
@@ -3383,7 +3409,13 @@
     return RC_MARKETS[m] ? [m] : ["margin", "total", "win"];
   }
   function rcProb(v) { return num(v) && v >= 0 && v <= 1; }
-  function rcLoss(m, p, y) { return m === "win" ? 100 * (p - y) * (p - y) : Math.abs(p - y); }
+  function rcLoss(m, p, y) {
+    if (Array.isArray(p)) return 50 * p.reduce(function (sum, v, i) { return sum + Math.pow(v - (i === y ? 1 : 0), 2); }, 0);
+    return m === "win" ? 100 * (p - y) * (p - y) : Math.abs(p - y);
+  }
+  function rcBlend(m, model, market, w) {
+    return Array.isArray(model) ? soccerBlend(model, market, w) : forecastBlend(model, market, w, m === "win");
+  }
   function rcWho(a, b) { return !num(a) || !num(b) ? "none" : Math.abs(a - b) < 1e-9 ? "tie" : a < b ? "model" : "books"; }
   function rcFmt(m, v) { return num(v) ? fixed(v, m === "win" ? 2 : 1) : "—"; }
   function rcCount(n, one, many) { return n + " " + (n === 1 ? one : (many || one + "s")); }
@@ -3395,14 +3427,15 @@
       if (g.carried_snapshot || (cap && (!isFinite(Date.parse(cap)) || !isFinite(start) || Date.parse(cap) >= start)) ||
           (g.pricedAt && (!isFinite(start) || g.pricedAt >= start))) { excluded++; return; }
       var n = numbers(g), h = g.result.home_score, a = g.result.away_score;
+      var soccer = isSoccer(g.sport), probs = soccer ? soccerWinnerProbs(g) : null;
       var pairs = isUfc(g.sport) ? {
         margin: [null, null, null],
         total: [n.total, n.tline, num(g.result.total_rounds) ? g.result.total_rounds : null],
         win: [n.win, n.mwin, h === a ? null : h > a ? 1 : 0]
-      } : isSoccer(g.sport) ? {
+      } : soccer ? {
         margin: [n.margin, num(n.line) ? -n.line : null, h - a],
         total: [n.total, n.tline, h + a],
-        win: [n.win, n.mwin, h > a ? 1 : 0]
+        win: [probs[0], probs[1], soccerOutcome(h,a)]
       } : {
         margin: [n.margin, num(n.line) ? -n.line : null, h - a],
         total: [n.total, n.tline, h + a],
@@ -3410,9 +3443,12 @@
       };
       Object.keys(pairs).forEach(function (m) {
         var p = pairs[m];
-        if (!p.every(num)) return;
-        if (m === "win" && (!rcProb(p[0]) || !rcProb(p[1]))) return;
-        var blend = forecastBlend(p[0], p[1], DISPLAY_BLEND_WEIGHT, m === "win");
+        if (soccer && m === "win") { if (!p[0] || !p[1]) return; }
+        else {
+          if (!p.every(num)) return;
+          if (m === "win" && (!rcProb(p[0]) || !rcProb(p[1]))) return;
+        }
+        var blend = rcBlend(m, p[0], p[1], DISPLAY_BLEND_WEIGHT);
         rows.push({ g: g, key: gameKey(g), m: m, model: p[0], market: p[1], blend: blend, actual: p[2],
           em: rcLoss(m, p[0], p[2]), eb: rcLoss(m, p[1], p[2]), ex: rcLoss(m, blend, p[2]), start: start });
       });
@@ -3435,9 +3471,14 @@
       if (w === "model") s.closer++; else if (w === "books") s.books++; else s.ties++;
       if (rcWho(r.ex, r.eb) === "model") s.blendCloser++;
       if (r.m === "win") {
-        nl++; lm += ll(r.model, r.actual); lb += ll(r.market, r.actual);
-        if (r.model !== .5) { s.modelPicks++; if ((r.model > .5 ? 1 : 0) === r.actual) s.modelHits++; }
-        if (r.market !== .5) { s.marketPicks++; if ((r.market > .5 ? 1 : 0) === r.actual) s.marketHits++; }
+        nl++;
+        var three = Array.isArray(r.model);
+        lm += three ? ll(r.model[r.actual],1) : ll(r.model,r.actual);
+        lb += three ? ll(r.market[r.actual],1) : ll(r.market,r.actual);
+        var mp = three ? soccerPick(r.model) : r.model === .5 ? null : r.model > .5 ? 1 : 0;
+        var bp = three ? soccerPick(r.market) : r.market === .5 ? null : r.market > .5 ? 1 : 0;
+        if (mp != null) { s.modelPicks++; if (mp === r.actual) s.modelHits++; }
+        if (bp != null) { s.marketPicks++; if (bp === r.actual) s.marketHits++; }
       }
     });
     s.model = sm / s.n; s.market = sb / s.n; s.blend = sx / s.n;
@@ -3515,7 +3556,7 @@
       var list = rows.filter(function (r) { return r.m === m; }), x = rcStats(list);
       html += '<article class="card rc-kpi" data-rc-kpi="' + m + '"><h3>' + about[m][0] + "</h3>";
       if (!x.n) { html += "<p>No finished games to compare yet.</p></article>"; return; }
-      if (m === "win") html += "<p>We picked <b>" + x.modelHits + " of " + x.modelPicks + "</b> winners. The sportsbooks' favorites won <b>" + x.marketHits + " of " + x.marketPicks + "</b>.</p>";
+      if (m === "win") html += "<p>We picked <b>" + x.modelHits + " of " + x.modelPicks + "</b> outcomes correctly. The sportsbooks picked <b>" + x.marketHits + " of " + x.marketPicks + "</b> correctly.</p>";
       else html += "<p>We were closer in <b>" + x.closer + "</b> of " + rcCount(x.n, "game") + ". The sportsbooks were closer in <b>" + x.books + "</b>" + (x.ties ? ", and " + x.ties + " tied" : "") + ".</p>";
       html += '<table class="data"><thead><tr><th scope="col">' + about[m][1] + '</th><th scope="col">Us</th><th scope="col">Books</th></tr></thead><tbody>' + rcSports(list).sort(function (p, q) { return SPORTS.indexOf(p) - SPORTS.indexOf(q); }).map(function (sp) {
         var s = rcStats(list.filter(function (r) { return r.g.sport === sp; })), win = m === "win", us = win ? s.modelHits / (s.modelPicks || 1) : -s.model, them = win ? s.marketHits / (s.marketPicks || 1) : -s.market;
@@ -3523,7 +3564,7 @@
         return '<tr><th scope="row">' + esc(sportLabel(sp)) + "<small>" + rcCount(s.n, "game") + (win ? "" : ", in " + esc(unitOf(sp))) + "</small></th>" +
           cell(win ? s.modelHits + " of " + s.modelPicks : rcFmt(m, s.model), us - them > 1e-9) + cell(win ? s.marketHits + " of " + s.marketPicks : rcFmt(m, s.market), them - us > 1e-9) + "</tr>";
       }).join("") + "</tbody></table>";
-      if (m === "win") { var w = rcWho(x.model, x.market); html += '<p class="rc-hint">Being right about how likely each team was to win matters too. ' + (w === "tie" ? "We and the books were equally accurate on that." : (w === "model" ? "Our" : "The books'") + " win chances were more accurate so far.") + "</p>"; }
+      if (m === "win") { var w = rcWho(x.model, x.market); html += '<p class="rc-hint">Soccer counts a draw as an outcome and scores all three probabilities (half-sum Brier × 100). Being right about how likely each outcome was matters too. ' + (w === "tie" ? "We and the books were equally accurate on that." : (w === "model" ? "Our" : "The books'") + " win chances were more accurate so far.") + "</p>"; }
       html += "</article>";
     });
     html += '</div><p class="rc-note">The better number is highlighted. The books\' number is their last line before the game. ' + (n < 100 ? "Only " + rcCount(n, "game") + " so far, which is too few to tell skill from luck." : rcCount(n, "game") + " so far.") +
@@ -3696,11 +3737,12 @@
     (sport === "all" ? SPORTS : [sport]).forEach(function (sp) {
       if (source === "tracker") {
         var r = study.sports && study.sports[sp] && study.sports[sp][m];
+        if (sp === "soccer" && m === "win" && tr.soccer_winner_scoring !== "three_way_brier_half") return;
         if (r && num(r.n) && r.n > 0 && r.errors) groups.push({ sport: sp, n: r.n, values: weights.map(function (w) { return num(r.errors[w]) ? r.errors[w] : null; }) });
       } else {
         var list = rows.filter(function (r) { return r.g.sport === sp && r.m === m; });
         if (list.length) groups.push({ sport: sp, n: list.length, values: weights.map(function (w) {
-          return list.reduce(function (sum, r) { return sum + rcLoss(m, forecastBlend(r.model, r.market, w / 100, m === "win"), r.actual); }, 0) / list.length;
+          return list.reduce(function (sum, r) { return sum + rcLoss(m, rcBlend(m, r.model, r.market, w / 100), r.actual); }, 0) / list.length;
         }) });
       }
     });
@@ -3764,10 +3806,15 @@
     return html + "</section>";
   }
 
-  function rcBins(rows, key) {
+  function rcBins(rows, key, outcome) {
     var bins = [];
     for (var i = 0; i < 5; i++) bins.push({ n: 0, p: 0, y: 0 });
-    rows.forEach(function (r) { var p = r[key], b = bins[Math.min(4, Math.floor(p * 5))]; b.n++; b.p += p; b.y += r.actual; });
+    rows.forEach(function (r) {
+      var three = Array.isArray(r[key]), i = outcome == null ? 0 : outcome;
+      if (!three && i !== 0) return;
+      var p = three ? r[key][i] : r[key], y = three ? Number(r.actual === i) : r.actual;
+      var b = bins[Math.min(4, Math.floor(p * 5))]; b.n++; b.p += p; b.y += y;
+    });
     return bins.map(function (b, i) { return { n: b.n, lo: i / 5, hi: (i + 1) / 5, p: b.n ? b.p / b.n : null, y: b.n ? b.y / b.n : null }; });
   }
   function rcCalibration(rows, markets) {
@@ -3797,17 +3844,32 @@
     });
     html += '<p class="rc-note">Vertical axis: how often the home team actually won. The dashed diagonal is perfect calibration. Above it, home wins happened more often than predicted; below it, less often.</p>' +
       rcLegend([["primary", "Russdex"], ["book", "Sportsbooks"], ["diagonal", "Perfect calibration"]]) + rcSvg(W, H, "Calibration chart: predicted versus actual home win probability for Russdex and sportsbooks", body);
-    if (list.length < 100) html += '<p class="rc-note rc-pending">Early sample: ' + rcCount(list.length, "game") + ". Bins are calculated from these finished games; with so few games, each result moves the chart a lot. Tied games are excluded.</p>";
+    if (list.length < 100) html += '<p class="rc-note rc-pending">Early sample: ' + rcCount(list.length, "game") + ". Bins are calculated from these finished games; with so few games, each result moves the chart a lot. Soccer draws count as no home win; ties in other sports are excluded.</p>";
     html += '<details class="rc-details"' + (state.open["m:rc-cal"] ? " open" : "") + '><summary data-act="more" data-id="rc-cal">See calibration groups</summary><table class="rc-table"><thead><tr><th>Home win chance</th><th>Russdex: predicted → actual</th><th>Books: predicted → actual</th></tr></thead><tbody>' +
       model.map(function (b, i) {
         var c = books[i];
         function cell(x) { return x.n ? pct(x.p, 0) + " → " + pct(x.y, 0) + "<small>" + rcCount(x.n, "game") + "</small>" : "—"; }
         return "<tr><th>" + Math.round(b.lo * 100) + "–" + Math.round(b.hi * 100) + "%</th><td>" + cell(b) + "</td><td>" + cell(c) + "</td></tr>";
       }).join("") + "</tbody></table></details>";
+    if (list.some(function(r) { return Array.isArray(r.model); })) {
+      [[1,"Draw"],[2,"Away win"]].forEach(function (pair) {
+        var a = rcBins(list,"model",pair[0]), b = rcBins(list,"market",pair[0]);
+        html += '<details class="rc-details"><summary>Soccer: ' + pair[1] + ' calibration</summary><table class="rc-table"><thead><tr><th>Probability</th><th>Russdex: predicted → actual</th><th>Books: predicted → actual</th></tr></thead><tbody>' +
+          a.map(function (v,i) {
+            function cell(x) { return x.n ? pct(x.p,0) + " → " + pct(x.y,0) + "<small>" + rcCount(x.n,"game") + "</small>" : "—"; }
+            return "<tr><th>" + Math.round(v.lo*100) + "–" + Math.round(v.hi*100) + "%</th><td>" + cell(v) + "</td><td>" + cell(b[i]) + "</td></tr>";
+          }).join("") + "</tbody></table></details>";
+      });
+    }
     return html + "</section>";
   }
 
   function rcValue(g, m, v, actual) {
+    if (m === "win" && isSoccer(g.sport)) {
+      if (actual) return v == null ? "—" : esc(soccerOutcomeLabel(g,v)) + (v === 1 ? "" : " won");
+      if (!Array.isArray(v)) return "—";
+      return esc(soccerOutcomeLabel(g,0)) + " " + pct(v[0],1) + [1,2].map(function(i) { return "<small>" + esc(soccerOutcomeLabel(g,i)) + " " + pct(v[i],1) + "</small>"; }).join("");
+    }
     if (!num(v)) return "—";
     if (m === "total") return actual ? String(v) : fixed(v, 1);
     if (m === "win") {
@@ -3819,7 +3881,7 @@
     return esc((v > 0 ? g.home : g.away).abbr) + "<small>by " + fixed(Math.abs(v), digits) + "</small>";
   }
   function rcGameList(sport, data, rows, markets) {
-    var html = '<section class="rc-section" id="rc-games"><h2>Game-by-game comparison</h2><p class="rc-note">Russdex projection, last saved pregame sportsbook line, and actual final. Tap a team to open its page. Winner probabilities refer to the home team.</p>';
+    var html = '<section class="rc-section" id="rc-games"><h2>Game-by-game comparison</h2><p class="rc-note">Russdex projection, last saved pregame sportsbook line, and actual final. Tap a team to open its page. Soccer winner probabilities show home, draw and away; other sports show home win chance.</p>';
     if (!data.finals.length) return html + rcEmpty("No finished games for this selection yet.") + "</section>";
     var limit = state.resultGameLimit || 6, list = data.finals.slice(0, limit);
     html += '<div class="rc-game-grid">';
@@ -3833,14 +3895,14 @@
       markets.forEach(function (m) {
         var r = rows.filter(function (x) { return x.key === gameKey(g) && x.m === m; })[0];
         if (!r) {
-          var actual = m === "margin" ? h - a : m === "total" ? h + a : h === a ? null : h > a ? 1 : 0;
+          var actual = m === "margin" ? h - a : m === "total" ? h + a : isSoccer(g.sport) ? soccerOutcome(h,a) : h === a ? null : h > a ? 1 : 0;
           html += '<tr><th scope="row">' + RC_MARKETS[m] + '</th><td>—</td><td>—</td><td>' + (m === "win" && actual == null ? "Tie" : rcValue(g, m, actual, true)) + '</td></tr><tr class="rc-verdict-row"><td colspan="4"><span class="rc-badge rc-tie">No paired pregame comparison</span></td></tr>';
           return;
         }
         var unit = unitOf(g.sport);
         html += '<tr><th scope="row">' + RC_MARKETS[m] + "</th><td>" + rcValue(g, m, r.model, false) + "</td><td>" + rcValue(g, m, r.market, false) + "</td><td><b>" + rcValue(g, m, r.actual, true) + "</b></td></tr>" +
           '<tr class="rc-verdict-row"><td colspan="4"><div class="rc-game-verdict">' + rcVerdict(r.em, r.eb, m, unit) + '<span>Miss: Russdex ' + fixed(r.em, 2) + " · books " + fixed(r.eb, 2) + (m === "win" ? " (×100)" : "") + "</span></div>" +
-          '<div class="rc-blend-note">Test mix: ' + esc(m === "margin" ? marginLabel(g, r.blend, 1) : m === "win" ? g.home.abbr + " " + pct(r.blend, 1) : fixed(r.blend, 1)) + "</div></td></tr>";
+          '<div class="rc-blend-note">Test mix: ' + (m === "win" && isSoccer(g.sport) ? r.blend.map(function(p,i) { return esc(soccerOutcomeLabel(g,i)) + " " + pct(p,1); }).join(" · ") : esc(m === "margin" ? marginLabel(g, r.blend, 1) : m === "win" ? g.home.abbr + " " + pct(r.blend, 1) : fixed(r.blend, 1))) + "</div></td></tr>";
       });
       html += "</tbody></table>";
       if (g.snapshot_captured_at) html += '<p class="rc-captured">Saved ' + esc(formatET(g.snapshot_captured_at)) + "</p>";
@@ -3872,6 +3934,7 @@
     (sport === "all" ? SPORTS : [sport]).forEach(function (sp) {
       markets.forEach(function (m) {
         var key = m === "margin" ? "spread" : m === "win" ? "winner" : "total";
+        if (sp === "soccer" && m === "win" && p.soccer_winner_scoring !== "three_way_brier_half") return;
         var first = ps[sp] && ps[sp].first && ps[sp].first[key], last = ps[sp] && ps[sp].last && ps[sp].last[key];
         function cell(x) {
           if (!x || !num(x.n) || !x.n || !num(x.model_error) || !num(x.market_error)) return "<td>—</td>";
@@ -3995,7 +4058,7 @@
     var p = state.data.performance || {}, S = p.sports || {}, rows = (sport === "all" ? SPORTS : [sport]).filter(function (s) { return S[s] && S[s].last && S[s].last.graded; });
     if (!rows.length) return "";
     return '<section class="card"><p class="section-note">Our side on every graded game since ' + esc(shortDay(etDay(p.since))) + '. Nothing drops off this one.</p><table class="data"><thead><tr><th></th><th>Games</th><th>Spread</th><th>Total</th><th>Winner</th></tr></thead><tbody>' + rows.map(function (s) {
-      var x = S[s].last; return "<tr><td><b>" + sportLabel(s) + "</b></td><td>" + x.graded + "</td>" + ["spread", "total", "winner"].map(function (m) { return "<td>" + x[m].w + "-" + x[m].l + "</td>"; }).join("") + "</tr>";
+      var x = S[s].last; return "<tr><td><b>" + sportLabel(s) + "</b></td><td>" + x.graded + "</td>" + ["spread", "total", "winner"].map(function (m) { return "<td>" + (s==="soccer"&&m==="winner"&&p.soccer_winner_scoring!=="three_way_brier_half"?"—":x[m].w + "-" + x[m].l) + "</td>"; }).join("") + "</tr>";
     }).join("") + "</tbody></table></section>";
   }
   function renderResults() {

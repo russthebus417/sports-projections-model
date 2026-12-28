@@ -44,6 +44,7 @@ except Exception:  # pragma: no cover - standalone fallback
 from functools import lru_cache
 
 import clv_gate
+import soccer_outcomes as sx
 
 try:
     from models.distributions import conditional_win_prob, game_pmfs, settle_spread, settle_total
@@ -521,6 +522,9 @@ def grade(bet, game):
     h, a = r.get("home_score"), r.get("away_score")
     if h is None or a is None:
         return None
+    if bet["market"] == "moneyline" and game.get("sport", bet.get("sport")) == "soccer":
+        actual = "b" if h > a else "a" if h < a else "d"
+        return "W" if bet["k"] == actual else "L"
     if bet["market"] == "total":
         diff = (h + a - bet["line"]) * (1 if bet["k"] == "a" else -1)
     else:
@@ -626,9 +630,12 @@ def capture_game(g, now):
     m = {x["market"]: x for x in g.get("markets") or []}
     consensus = lambda k: (m.get(k, {}).get("consensus") or {})
     win = (m.get("moneyline", {}).get("model") or {}).get("prob_b", p.get("home_win_prob"))
-    return {"captured_at": captured.isoformat(), "margin": p["margin_home"], "total": p["total"],
+    snap = {"captured_at": captured.isoformat(), "margin": p["margin_home"], "total": p["total"],
             "win": win, "draw": (m.get("moneyline", {}).get("model") or {}).get("prob_draw"), "spread": consensus("spread").get("line"),
             "total_line": consensus("total").get("line"), "market_win": consensus("moneyline").get("fair_prob_b")}
+    if g["sport"] == "soccer":
+        snap["model3"], snap["market3"] = sx.game_triplets(g)
+    return snap
 
 
 def update_games(ledger, dash, now):
@@ -648,6 +655,15 @@ def update_games(ledger, dash, now):
         result = g.get("result") or {}
         if finite(result.get("home_score")) and finite(result.get("away_score")):
             item["result"] = {"home": result["home_score"], "away": result["away_score"]}
+    for key, item in games.items():
+        if item["sport"] != "soccer":
+            continue
+        for phase in ("first", "last"):
+            p = item[phase]
+            if not p.get("model3") or not p.get("market3"):
+                recovered = sx.recover(key, p.get("captured_at"), p.get("win"), p.get("market_win"))
+                if recovered:
+                    p["model3"], p["market3"] = recovered
     return games
 
 
@@ -661,10 +677,20 @@ def game_metrics(games, phase):
         out["graded"] += 1
         h, a, p = g["result"]["home"], g["result"]["away"], g[phase]
         margin, total = h-a, h+a
+        soccer = g["sport"] == "soccer"
+        if soccer and p.get("model3") and p.get("market3"):
+            r = out["winner"]
+            y = sx.outcome(h, a)
+            r["n"] += 1
+            r["model_error"] += sx.loss(p["model3"], y)
+            r["market_error"] += sx.loss(p["market3"], y)
+            pick = sx.pick(p["model3"])
+            if pick is not None:
+                r["w" if pick == y else "l"] += 1
         for metric, model, market, actual in (("spread", p["margin"], -p["spread"] if finite(p["spread"]) else None, margin),
                                                ("total", p["total"], p["total_line"], total),
-                                               ("winner", p["win"], p["market_win"], int(margin > 0) if margin or finite(p.get("draw")) else None)):
-            if not all(finite(x) for x in (model, market, actual)):
+                                               ("winner", p["win"], p["market_win"], int(margin > 0) if margin else None)):
+            if (soccer and metric == "winner") or not all(finite(x) for x in (model, market, actual)):
                 continue
             r = out[metric]
             r["n"] += 1
@@ -672,9 +698,6 @@ def game_metrics(games, phase):
                 r["model_error"] += (model-actual)**2
                 r["market_error"] += (market-actual)**2
                 gap, truth = model-.5, actual-.5
-                if finite(p.get("draw")):     # three-way: our pick is the likeliest of home, draw and away
-                    pick = max((model, 1), (p["draw"], 0), (1-model-p["draw"], -1))[1]
-                    gap, truth = 1, 1 if pick == (margin > 0) - (margin < 0) else -1
             else:
                 r["model_error"] += abs(model-actual)
                 r["market_error"] += abs(market-actual)
@@ -712,7 +735,7 @@ def closing_metrics(bets):
 def performance(ledger):
     games, bets = list(ledger.get("games", {}).values()), ledger["bets"]
     sports = sorted({g["sport"] for g in games} | {b["sport"] for b in bets})
-    return {"since": ledger.get("performance_since"), "updated_at": ledger["updated_at"],
+    return {"since": ledger.get("performance_since"), "updated_at": ledger["updated_at"], "soccer_winner_scoring": "three_way_brier_half",
             "sports": {s: {phase: game_metrics([g for g in games if g["sport"] == s], phase)
                             for phase in ("first", "last")} for s in sports},
             "clv": {s: closing_metrics([b for b in bets if s == "all" or b["sport"] == s])

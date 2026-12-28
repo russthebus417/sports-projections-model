@@ -130,3 +130,10 @@ Closing-line value for price flags and first-observed player prop flags uses a s
 start and distinguishes same-line price advantage from line movement. It is not an official
 closing-price feed. The dashboard shows separate publication and grading timestamps; GitHub
 Actions history remains the authoritative job monitor. No new paid service is required.
+
+
+### Soccer Results (1X2)
+
+The Results view and prospective winner trackers grade soccer as home win, draw, or away win. A pick is the most probable of the three outcomes, not the complement of the home-win probability. Exact probability ties do not count as picks. Probability error is half the sum of squared errors for the three outcomes (Brier loss on the same 0–1 scale as binary Brier); the Results UI multiplies it by 100. The calibration chart shows home wins, with separate draw and away-win calibration groups. The test-weight curve geometrically pools all three probabilities and renormalizes them; this is for evaluation only, not a change to model forecasts or play selection.
+
+The small `model/soccer_1x2_archive.json` migration contains original pregame probabilities from published `model-data/soccer.json` commits, with their source commit SHAs. Recovery requires the exact original event, capture timestamp and both saved home-win probabilities; incomplete records are excluded from three-way winner comparisons, not re-created from later odds. Spread and total history is preserved.

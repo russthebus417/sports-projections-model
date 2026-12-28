@@ -61,6 +61,37 @@ class TrackerTest(unittest.TestCase):
         self.assertEqual(versions["first"]["margin"]["experimental"],2.61)
         self.assertEqual(versions["unrecorded"]["total"]["n"],1)
         self.assertNotIn("second",versions)
+    def test_soccer_three_way_brier_and_frozen_weights(self):
+        g=self.g(); g["sport"]="soccer"
+        g["markets"][-1]["model"]={"prob_b":.3,"prob_draw":.4,"prob_a":.3}
+        g["markets"][-1]["consensus"]={"fair_prob_b":.3,"fair_prob_draw":.25,"fair_prob_a":.45}
+        _,l=update({"slate":[g]}, {}, self.time(17))
+        v=l["games"]["soccer:1"]["metrics"]["win"]
+        self.assertEqual(v["model3"],[.3,.4,.3])
+        g["markets"][-1]["model"]={"prob_b":.8,"prob_draw":.1,"prob_a":.1}
+        g["result"]={"home_score":1,"away_score":1}
+        d,l=update({"recent":[g]},l,self.time(23))
+        r=d["forecast_tracker"]["sports"]["soccer"]["win"]
+        self.assertAlmostEqual(r["model"],27.)
+        self.assertAlmostEqual(r["market"],42.75)
+        self.assertEqual(r["calibrated"],r["market"])
+        study=d["forecast_tracker"]["weight_study"]["sports"]["soccer"]["win"]
+        self.assertEqual(study["errors"]["100"],27.)
+        self.assertEqual(study["errors"]["0"],42.75)
+        # Missing historic draw probabilities must not be fabricated from the final card.
+        for k in ("model3","market3","calibrated3"): v.pop(k)
+        d,_=update({"recent":[g]},l,self.time(23))
+        self.assertNotIn("win",d["forecast_tracker"]["sports"]["soccer"])
+        self.assertIn("total",d["forecast_tracker"]["sports"]["soccer"])
+
+    def test_archive_recovery_requires_matching_timestamp_and_probabilities(self):
+        import soccer_outcomes as sx
+        k, snapshots = next(iter(sx.archive().items()))
+        ts, r = next(iter(snapshots.items()))
+        self.assertIsNotNone(sx.recover(k,ts,r["model"][0],r["market"][0]))
+        self.assertIsNone(sx.recover(k,ts,r["model"][0]+.01,r["market"][0]))
+        self.assertIsNone(sx.recover(k,"2000-01-01T00:00:00Z",r["model"][0],r["market"][0]))
+
     def test_missing_and_blend(self):
         g=self.g();g["model_weight"].pop("moneyline")
         self.assertIsNone(comparison(g)["win"]["calibrated"])
