@@ -154,6 +154,22 @@ class NewsTest(unittest.TestCase):
         self.assertIn('"Virginia Tech"',q[2]); self.assertIn("transfer portal",q[2])
         self.assertIn("depth chart",q[2])
 
+    def test_investigation_matches_current_book_quote_and_never_adjusts(self):
+        g=game(); g["markets"][0]["books"]=[{"book":"DraftKings","b":{"line":43.5}},{"book":"FanDuel","b":{"line":43.5}}]
+        g["availability_adjustment"]={"baseline":{"total":54}}
+        before=copy.deepcopy(g["proj"])
+        board={"updated_at":NOW.isoformat(),"games":{"ncaaf:1":{"start_utc":g["start_utc"],"explanations":{"total":{"to":43.5,"market_notes":["Both books moved."],"reasons":[{"kind":"injury","text":"Player out near move."},{"kind":"steam","text":"Both moved together."}]}}}}}
+        run({"slate":[g]}, {}, NOW,fetch=lambda *_:[],line_insights=board)
+        row=g["news_review"]["investigation"]["total"]
+        self.assertEqual(row["book_count"],2);self.assertEqual(row["agree_count"],2)
+        self.assertEqual(row["remaining_gap"],8.73);self.assertEqual(row["before_gap"],10.5)
+        self.assertEqual(row["timing_clues"],["Player out near move."])
+        self.assertEqual(row["cause"],"unconfirmed");self.assertEqual(g["proj"],before)
+        board["updated_at"]=(NOW-timedelta(hours=1)).isoformat()
+        run({"slate":[g]}, {}, NOW,fetch=lambda *_:[],line_insights=board)
+        self.assertEqual(g["news_review"]["investigation"]["total"]["timing_clues"],[])
+        self.assertEqual(g["proj"],before)
+
     def test_verified_evidence_and_weather_are_separate(self):
         g=game()
         g["availability_adjustment"]={"baseline":{"margin_home":-.12,"total":52.23,"home_win_prob":.497},"tested":True}

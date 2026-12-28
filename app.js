@@ -1512,7 +1512,7 @@
   // The review is a separate evidence layer. Search results are never player-status facts.
   function mdNewsReview(g, r) {
     var n=g.news_review;
-    if(!n||[1,2,3].indexOf(n.version)<0||!Array.isArray(n.markets)||n.markets.indexOf(r.market)<0)return "";
+    if(!n||[1,2,3,4].indexOf(n.version)<0||!Array.isArray(n.markets)||n.markets.indexOf(r.market)<0)return "";
     var at=Date.parse(n.checked_at), age=(Date.now()-at)/6e4,
         fresh=n.fresh&&isFinite(age)&&age>=-1&&age<=90;
     var reports=Array.isArray(n.reports)?n.reports:[], ev=n.evidence||{}, a=ev.availability||{},
@@ -1535,6 +1535,16 @@
       top="Availability adjustment already included";
       if(a.forecast_captured_at) facts+='<p class="md-news-note">Forecast recalculated: '+esc(formatET(a.forecast_captured_at))+'</p>';
     }
+    var investigation=(n.investigation||{})[r.market];
+    if(investigation){
+      var ib=investigation, ml=r.market==="moneyline", fmtBook=function(v){return ml?fixed(v,1)+"%":r.market==="spread"?spreadFmt(v):fixed(v,1);};
+      if(num(ib.remaining_gap))facts+='<div class="md-news-estimate"><span>Remaining model–market gap</span><b>'+fixed(ib.remaining_gap,1)+' '+esc(ib.gap_units||"")+'</b>'+(num(ib.before_gap)?'<small>Before availability inputs: '+fixed(ib.before_gap,1)+' '+esc(ib.gap_units||"")+' from the current market</small>':"")+'</div>';
+      if(ib.book_count>0)facts+='<details class="md-news"><summary><span><b>Book-by-book movement</b><small>'+esc(ib.book_count)+' current book'+(ib.book_count===1?"":"s")+(num(ib.range)&&ib.range===0?" agree":"")+'</small></span></summary><div class="md-news-body"><ul class="md-news-items">'+(ib.books||[]).map(function(b){return '<li>'+esc(b.name)+' · '+esc(fmtBook(b.value))+'</li>';}).join("")+(ib.market_notes||[]).map(function(x){return '<li>'+esc(x)+'</li>';}).join("")+'</ul>'+((ib.timing_clues||[]).length?'<b>Possible related reports</b><ul class="md-news-items">'+ib.timing_clues.map(function(x){return '<li>'+esc(x)+'</li>';}).join("")+'</ul>':"")+'<p class="md-news-note">Book order and report timing are clues, not proof of why traders moved the line.</p></div></details>';
+    }
+    (a.replacement_qbs||[]).forEach(function(q){
+      var link=typeof q.url==="string"&&/^https:\/\//i.test(q.url)?'<a href="'+esc(q.url)+'" target="_blank" rel="noopener noreferrer">Coach report</a>':'Coach report';
+      facts+='<p><b>Confirmed replacement · '+esc(q.name)+'</b> · '+esc(q.team)+' replaces '+esc(q.replaces)+'. '+link+' · '+fixed(q.weighted_attempts,1)+' weighted prior pass attempts. Included in the live forecast: '+fixed(q.margin_home_delta,2)+' home margin, '+fixed(q.total_delta,2)+' total points. Provisional, not yet validated in live use.</p>';
+    });
     if(test&&num(test.challenger)&&num(test.baseline)&&num(test.delta)&&Math.abs(test.delta)>=.05){
       var testLabel=metric==="total"?"Weather-adjusted test total":"Weather-adjusted test home margin";
       var line=metric==="total"?r.line:((marketOf(g,"spread").consensus||{}).line);
@@ -1573,8 +1583,8 @@
         var detail=p.coverage==="recorded_history"?(fixed(p.recorded_last5,0)+" of "+fixed(p.team_games,0)+" recent team games with a box-score entry"+(p.last_recorded?" · last recorded "+p.last_recorded:"")+(recordedStats(p)?" · "+recordedStats(p):"")):"No unique match in earlier box scores; impact unknown";
         return '<li><b>'+esc((p.team||"")+" · "+p.player)+'</b><small>'+esc(detail)+'</small></li>';
       }).join("")+'</ul>'+qrows.map(function(q){
-        return '<p><b>'+esc(q.team||"")+' other prior passers</b> · starter not confirmed</p>'+((q.candidates||[]).length?'<ul class="md-news-items">'+q.candidates.map(function(p){return '<li>'+esc(p.name)+'<small>'+fixed(p.season_pass_attempts,0)+' season pass attempts · '+fixed(p.season_pass_yards,0)+' pass yards · '+fixed(p.season_pass_td,0)+' TD · '+fixed(p.season_pass_int,0)+' INT</small></li>';}).join("")+'</ul>':'<p>No other recorded passer found.</p>');
-      }).join("")+'<p class="md-news-note">A missing box-score entry is not a confirmed missed game. These stats do not change our forecast or confirm a replacement starter.</p></div></details>';
+        return '<p><b>'+esc(q.team||"")+' other prior passers</b> · '+((a.replacement_qbs||[]).some(function(x){return x.team===q.team;})?"confirmed replacement shown above":"starter not confirmed")+'</p>'+((q.candidates||[]).length?'<ul class="md-news-items">'+q.candidates.map(function(p){return '<li>'+esc(p.name)+'<small>'+fixed(p.season_pass_attempts,0)+' season pass attempts · '+fixed(p.season_pass_yards,0)+' pass yards · '+fixed(p.season_pass_td,0)+' TD · '+fixed(p.season_pass_int,0)+' INT</small></li>';}).join("")+'</ul>':'<p>No other recorded passer found.</p>');
+      }).join("")+'<p class="md-news-note">A missing box-score entry is not a confirmed missed game. These history rows alone do not change our forecast or confirm a replacement starter.</p></div></details>';
     }
     if(!facts)facts='<p class="md-news-note">No quantified new input is available for this market.</p>';
     if((a.limitations||[]).length)facts+='<p class="md-news-note">'+esc(a.limitations.join("; "))+'</p>';

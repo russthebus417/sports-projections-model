@@ -198,7 +198,7 @@ def coach_news(pages, games, articles, now):
             description=_words(article.get("description"))
             if bowl not in description or not re.search(r"\bcoach(?: [a-z]+){1,5} (?:told|said|confirmed|announced)\b",description):
                 continue
-            if re.search(r"\b(?:could|might|may|expected|uncertain|questionable|if|denied|false|incorrect|rumou?r|unconfirmed)\b",description):
+            if re.search(r"\b(?:could|might|may|expected|uncertain|questionable|if|denied|false|incorrect|rumou?r|unconfirmed|unclear|whether|not clear|not sure|speculat\w*)\b",description):
                 continue
             # Link must come from the actual ESPN article.
             url=(((article.get("links") or {}).get("web") or {}).get("href"))
@@ -224,8 +224,28 @@ def coach_news(pages, games, articles, now):
                     k=(team,name); old=found.get(k)
                     stamp=max(pub,modified or pub).timestamp()
                     if not old or stamp>old["at"]:
+                        # A named replacement is a second fact, not an inference from
+                        # depth-chart order. Require explicit starter wording in this
+                        # same coach-attributed, game-specific, team-tagged report.
+                        starters=[]
+                        if excluded and row.get("pos")=="QB" and team_ids=={str(t["id"])}:
+                            raw_desc=str(article.get("description") or "")
+                            # Names can be missing from athlete tags for newly
+                            # promoted backups. Permit explicit named QB statements
+                            # in the same single-team report, but never use them
+                            # without a unique prior box-score match on that team.
+                            named=set(athlete_names)-{name,""}
+                            for hit in re.finditer(r"\b([A-Z][a-zA-Z'’.-]+ [A-Z][a-zA-Z'’.-]+) (?:will make (?:his|the) first (?:career )?start|will start at quarterback|will start under center)",raw_desc):
+                                named.add(_words(hit[1]))
+                            for candidate in named-{name,""}:
+                                if re.search(r"\b"+re.escape(candidate)+r" (?:will start (?:at quarterback|under center|in (?:the )?"+re.escape(bowl)+r"|against)|will make (?:his|the) first (?:career )?start|is (?:the|our) starting quarterback)\b",description) or re.search(r"\b"+r"\W+".join(map(re.escape,candidate.split()))+r" will start[.!?,;]|\b"+re.escape(candidate)+r" will start$",raw_desc,re.I):
+                                    starters.append(candidate)
+                        replacement=({"name":starters[0],"source":"ESPN coach report","url":url,
+                                      "published_at":pub.isoformat(),"event_id":str(g["id"]),"team_id":str(t["id"])}
+                                     if len(starters)==1 else None)
                         found[k]={**row,"kind":"out" if excluded else "in","at":stamp,"url":url,
-                                  "why":"Injured" if excluded and re.search(r"\b(?:injur|surgery|fractur)",description) else row.get("why")}
+                                  "why":"Injured" if excluded and re.search(r"\b(?:injur|surgery|fractur)",description) else row.get("why"),
+                                  "replacement":replacement,"published_at":pub.isoformat()}
         if found: out[str(g["id"])]=list(found.values())
     return out
 
@@ -261,6 +281,10 @@ def game_reports(pages, confirmed, games, season):
         if len(sources)<2: continue
         named=agree(sources,season)
         out[k]=named.get(g["away"]["abbr"],[])+named.get(g["home"]["abbr"],[])
+        for player in out[k]:
+            matches=[r for r in rows if r.get("team")==player["team"] and _words(r["name"])==_words(player["player"])]
+            if len(matches)==1 and player["status"]=="Out" and matches[0].get("replacement"):
+                player["replacement"]=matches[0]["replacement"]
     return out
 
 

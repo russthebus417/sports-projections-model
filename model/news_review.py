@@ -18,7 +18,7 @@ from threading import Event
 from urllib.parse import urlparse, parse_qs
 from xml.etree import ElementTree as ET
 
-VERSION = 3
+VERSION = 4
 MAX_SEARCHES = 10
 MAX_REPORTS = 6
 FAIL_RETRY = timedelta(minutes=15)
@@ -182,8 +182,18 @@ def targeted_queries(g):
         "soccer":'injury OR suspension OR "team news" OR lineup',
         "ufc":'injury OR replacement OR withdrawal OR "weight cut" OR weigh-in',
     }[sport]
-    return [query(g)] + [f'"{team_terms(g[side])[0].replace(chr(34),"")}" {SPORT_TERMS[sport]} ({terms}) when:7d'
+    return [query(g)] + [f'"{team_terms(g[side])[0].replace(chr(34),"")}" {SPORT_TERMS[sport]} ({terms}{known_qbs(g,side)}) when:7d'
                          for side in ("away","home")]
+
+
+def known_qbs(g, side):
+    # Search named players as well as generic injury terms; the results
+    # remain discovery only. No model number is assigned to a headline.
+    if g["sport"] not in ("nfl","ncaaf"): return ""
+    qbs=[str(p.get("player") or "").replace(chr(34),"")[:80] for p in g.get("injury_report") or []
+         if p.get("team")==g[side].get("abbr") and (p.get("starting_qb") or p.get("position")=="QB")]
+    return "".join(f' OR "{name}"' for name in list(dict.fromkeys(qbs))[:2] if name)
+
 
 
 def query(g):
@@ -300,7 +310,7 @@ def search(g, now):
                     # Bing's RSS search uses simpler phrases. Do not turn
                     # a football total discrepancy into a weather-only query.
                     bq=(query(g).replace(" when:7d","")+" news" if i==0 else
-                        f'"{team_terms(g[("away","home")[i-1]])[0]}" {SPORT_TERMS[g["sport"]]} injury lineup availability')
+                        f'"{team_terms(g[("away","home")[i-1]])[0]}" {SPORT_TERMS[g["sport"]]} injury lineup availability'+known_qbs(g,("away","home")[i-1]))
                     params={"q":bq,"format":"rss"}
                 r=requests.get(url,params=params,timeout=(2,4),headers=headers)
                 if r.status_code==429: limited.set()
@@ -335,7 +345,7 @@ def evidence(g):
     players=[]
     for row in g.get("injury_report") or []:
         if not isinstance(row,dict) or not row.get("player"): continue
-        players.append({k:row.get(k) for k in ("team","player","position","status","detail","source","date","source_checks")})
+        players.append({k:row.get(k) for k in ("team","player","position","status","detail","source","date","source_checks","replacement")})
         if len(players)>=12: break
     changes={}
     for key in ("margin_home","total","home_win_prob"):
@@ -353,11 +363,57 @@ def evidence(g):
     if coverage.get("detail"): limits.append(coverage["detail"])
     return {"availability":{"reports":players, "changes":changes,
                              "limitations":limits[:5],
-                             "forecast_captured_at":g.get("snapshot_captured_at"),"tested":audit.get("tested"),"player_context":audit.get("player_context"),"player_impact":(audit.get("players") or [])[:20],"source":"Existing availability model"},
+                             "forecast_captured_at":g.get("snapshot_captured_at"),"tested":audit.get("tested"),"player_context":audit.get("player_context"),"replacement_qbs":audit.get("replacement_qbs") or [],"player_impact":(audit.get("players") or [])[:20],"source":"Existing availability model"},
             "weather":weather}
 
 
-def run(dash, state, now, fetch=search, budget=MAX_SEARCHES):
+def investigate(g, line_insights, now):
+    """Separate book consensus, timing clues and the *actual* remaining forecast gap.
+    The line-insights history is observation, never an input to the prediction.
+    """
+    from line_insights import quotes, current_value
+    board=line_insights or {}
+    stamp=parse_time(board.get("updated_at"))
+    record=(board.get("games") or {}).get(game_id(g)) or {}
+    valid=(stamp and now-timedelta(minutes=30)<=stamp<=now and
+            parse_time(record.get("start_utc"))==parse_time(g.get("start_utc")))
+    result={}; proj=g.get("proj") or {}; baseline=(g.get("availability_adjustment") or {}).get("baseline") or {}
+    for m in g.get("markets") or []:
+        k=m.get("market"); c=m.get("consensus") or {}
+        if k not in ("spread","total","moneyline") or m.get("stale") or c.get("stale"): continue
+        q=quotes(g,k); v=current_value(g,k,q)
+        row={"book_count":len(q),"books":[{"name":n,"value":x["v"]} for n,x in q.items()],
+             "market_notes":[],"timing_clues":[],"cause":"unconfirmed"}
+        if finite(v) and q:
+            row["current"]=v; row["range"]=round(max(x["v"] for x in q.values())-min(x["v"] for x in q.values()),3)
+            row["agree_count"]=sum(abs(x["v"]-v)<.001 for x in q.values())
+        e=(record.get("explanations") or {}).get(k) or {}
+        if valid and finite(v) and finite(e.get("to")) and abs(e["to"]-v)<.001:
+            row["market_notes"]=[str(x) for x in (e.get("market_notes") or [])[:5]]
+            for reason in (e.get("reasons") or [])[:8]:
+                if reason.get("kind") in ("injury","suspension","starter","weather","venue","team_news"):
+                    row["timing_clues"].append(str(reason.get("text") or ""))
+                elif reason.get("kind") in ("steam","betting_splits"):
+                    row["market_notes"].append(str(reason.get("text") or ""))
+            row["history_updated_at"]=stamp.isoformat()
+        metric="margin_home" if k=="spread" else "total" if k=="total" else "home_win_prob"
+        market=c.get("fair_prob_b") if k=="moneyline" else c.get("line")
+        if k=="spread" and finite(market): market=-market
+        if k=="spread" and g["sport"] in ("nhl","mlb"): market=None
+        # A pre-news baseline isn't an opening-time forecast. Compare both to
+        # today's quote, never claim the delta explains the size of the move.
+        if finite(market) and finite(proj.get(metric)):
+            factor=100 if k=="moneyline" else 1
+            row["remaining_gap"]=round(abs(proj[metric]-market)*factor,2)
+            row["gap_units"]="percentage points" if k=="moneyline" else "points"
+            if finite(baseline.get(metric)):
+                row["before_gap"]=round(abs(baseline[metric]-market)*factor,2)
+                row["forecast_before"]=baseline[metric]; row["forecast_after"]=proj[metric]
+        result[k]=row
+    return result
+
+
+def run(dash, state, now, fetch=search, budget=MAX_SEARCHES, line_insights=None):
     records=state.get("records") or {}
     # Do not accumulate indefinitely or accidentally attach an old opponent's reports.
     records={k:v for k,v in records.items() if (parse_time(v.get("attempted_at")) or now-timedelta(days=9))>=now-timedelta(days=3)}
@@ -405,7 +461,7 @@ def run(dash, state, now, fetch=search, budget=MAX_SEARCHES):
         g["news_review"]={"version":VERSION,"status":r.get("status") if r else "queued",
                           "checked_at":r.get("checked_at"),"attempted_at":r.get("attempted_at"),
                           "fresh":bool(fresh),"markets":list(dict.fromkeys([*gap,*moves])), "gap_markets":list(gap), "movement":moves,
-                          "movement_cause":"unconfirmed" if moves else None,
+                          "movement_cause":"unconfirmed" if moves else None, "investigation":investigate(g,line_insights,now),
                           "reports":(r.get("reports") or []) if checked and now-checked<=timedelta(hours=6) else [],"evidence":evidence(g),
                           "source":r.get("source") or "News RSS","headlines_only":True}
     return dash,{"version":VERSION,"records":records,"market_baselines":baselines}
@@ -417,11 +473,13 @@ def write(path,data):
 
 def main():
     p=argparse.ArgumentParser()
-    p.add_argument("--dashboard",required=True,type=Path); p.add_argument("--state",required=True,type=Path)
+    p.add_argument("--dashboard",required=True,type=Path); p.add_argument("--state",required=True,type=Path); p.add_argument("--line-insights",type=Path)
     a=p.parse_args(); d=json.loads(a.dashboard.read_text())
     try: state=json.loads(a.state.read_text()) if a.state.exists() else {}
     except (OSError,ValueError): state={}
-    d,state=run(d,state,datetime.now(timezone.utc))
+    try: line_insights=json.loads(a.line_insights.read_text()) if a.line_insights else {}
+    except (OSError,ValueError): line_insights={}
+    d,state=run(d,state,datetime.now(timezone.utc),line_insights=line_insights)
     completed=datetime.now(timezone.utc)
     for g in d.get("slate") or []:
         if not eligible(g,completed): g.pop("news_review",None)

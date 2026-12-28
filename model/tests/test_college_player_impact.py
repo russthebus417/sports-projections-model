@@ -29,6 +29,32 @@ class ContextTest(unittest.TestCase):
         self.assertEqual(d["quarterbacks"][0]["candidates"][0]["name"],"Backup QB")
         self.assertTrue(d["research_only"])
 
+    def test_confirmed_replacement_changes_forecast_only_with_prior_data(self):
+        from datetime import datetime, timedelta, timezone
+        from college_player_context import apply_replacement
+        from college_outs import apply
+        now=datetime(2026,9,6,12,tzinfo=timezone.utc)
+        b=pd.DataFrame([raw(i,y=180) for i in range(1,7)]+[raw(i,2,"Backup QB",y=5,att="1/6") for i in range(1,6)])
+        p=profiles(b,schedule(),"2026-09-06")
+        g={"id":"900","start":now+timedelta(hours=2),"home":{"id":"10","abbr":"H"},"away":{"id":"20","abbr":"A"}}
+        starter={"name":"backup qb","team_id":"10","event_id":"900","source":"ESPN coach report","published_at":(now-timedelta(hours=1)).isoformat()}
+        r=[{"team":"H","player":"Regular QB","position":"QB","status":"Out","replacement":starter}]
+        def forecast(reports, prof=p):
+            m,t,a=apply(g,4,50,reports,{"10":[("Regular QB",.8,0),("Backup QB",.2,0)]})
+            return (m,t,a),apply_replacement(g,reports,prof,m,t,a,now)
+        before,after=forecast(r)
+        self.assertLess(after[0],before[0]); self.assertLess(after[1],before[1])
+        self.assertLessEqual(abs(after[0]-before[0]),1.5)
+        self.assertTrue(after[2]["replacement_qbs"][0]["provisional"])
+        self.assertAlmostEqual(after[2]["adjusted"]["home_score"]-after[2]["adjusted"]["away_score"],after[0],places=1)
+        for candidate in ({"name":"Unknown QB"},{"team_id":"20"},{"event_id":"901"},{"published_at":(now+timedelta(minutes=1)).isoformat()}):
+            before,after=forecast([{**r[0],"replacement":{**starter,**candidate}}])
+            self.assertEqual(before[:2],after[:2]); self.assertNotIn("replacement_qbs",after[2])
+        before,after=forecast(r,{})
+        self.assertEqual(before[:2],after[:2])
+        before,after=forecast(r+[{"team":"H","player":"Backup QB","position":"QB","status":"Questionable"}])
+        self.assertEqual(before[:2],after[:2])
+
     def test_interceptions_and_duplicate_rows(self):
         b=pd.DataFrame([raw(1),raw(1),
                        raw(1,cat="interceptions")|{"interceptions":2}])

@@ -1,4 +1,4 @@
-"""Prior-game CFB player evidence. No point adjustment is made here.
+"""Prior-game CFB player evidence and strictly gated replacement-QB pilot.
 
 Stats are evidence of recorded involvement, not snap counts or proof of absence.
 IDs and matching names stay team-scoped; only finished earlier-day games count.
@@ -79,7 +79,20 @@ def profiles(box, games, before, team_ids=None):
                         "recorded_season":int(y.gid.nunique()),"recent":stats,
                         "season_pass_attempts":int(y.att.sum()),"season_pass_yards":int(y.pass_yds.sum()),
                         "season_pass_td":int(y.pass_td.sum()),"season_pass_int":int(y.pass_int.sum())}
-        out[t]={"team_games":len(ids),"box_games":len(covered),"players":players}
+        # Same prior-five feature used in the independently held-out QB study.
+        weights={gid:.85**(len(ids)-1-i) for i,gid in enumerate(ids)}
+        keys=["att","pass_yds","pass_td","pass_int"]
+        passing_games=set(recent.loc[recent.att>0,"gid"])
+        weighted=recent[keys].mul(recent.gid.map(weights),axis=0).groupby(recent.player).sum()
+        quality={}
+        if len(ids)>=3 and passing_games==set(ids) and weighted.att.sum()>=40:
+            rate=(weighted.pass_yds+20*weighted.pass_td-45*weighted.pass_int+6.5*60)/(weighted.att+60)
+            avg=float((rate*weighted.att).sum()/weighted.att.sum())
+            lead=str(weighted.att.idxmax())
+            for player in weighted.index:
+                if weighted.loc[player,"att"]>=5 and player!=lead:
+                    quality[player]={"rate_delta":float(rate.loc[player]-avg),"weighted_attempts":float(weighted.loc[player,"att"]),"lead_id":lead}
+        out[t]={"team_games":len(ids),"box_games":len(covered),"players":players,"qb_quality":quality}
     return out
 
 
@@ -106,3 +119,51 @@ def describe(game, reports, prof):
                               key=lambda v:(-v["recent"]["att"],-v["season_pass_attempts"],v["name"]))[:4]
             out["quarterbacks"].append({"team":t["abbr"],"candidates":candidates,"confirmed_starter":False})
     return out if out["players"] else None
+
+
+def apply_replacement(game, reports, prof, margin, total, audit, now):
+    """Pilot: half the fitted 2019–24 coefficient, capped at 1.5 points,
+    for an explicitly confirmed replacement with prior data. No market input.
+    Retrospective study used realized passer identity, so this is provisional.
+    """
+    from datetime import datetime, timedelta
+    updates=[]
+    for side,sign in (("home",1),("away",-1)):
+        team=game[side]; d=prof.get(str(team["id"]),{})
+        mine=[p for p in reports or [] if p.get("team")==team["abbr"]]
+        outs=[p for p in mine if p.get("starting_qb") and p.get("status")=="Out" and p.get("replacement")]
+        if len(outs)!=1: continue
+        out=outs[0]; starter=out["replacement"]
+        if starter.get("event_id")!=str(game["id"]) or starter.get("team_id")!=str(team["id"]) or starter.get("source")!="ESPN coach report": continue
+        try: published=datetime.fromisoformat(starter["published_at"])
+        except (KeyError,ValueError,TypeError): continue
+        if not published.tzinfo or not game["start"]-timedelta(days=7)<=published<=now<game["start"]: continue
+        same=[(p,v) for p,v in d.get("players",{}).items() if name_key(v["name"])==name_key(starter["name"])]
+        if len(same)!=1: continue
+        pid,player=same[0]; q=d.get("qb_quality",{}).get(pid)
+        if not q or name_key((d["players"].get(q["lead_id"]) or {}).get("name"))!=name_key(out["player"]): continue
+        if any(name_key(p["player"])==name_key(player["name"]) and p.get("status") in ("Out","Doubtful","In portal","Questionable") for p in mine): continue
+        rows=[p for p in audit["players"] if p["team"]==team["abbr"] and p["player"]==out["player"] and p["status"]=="estimated"]
+        if len(rows)!=1: continue
+        # These magnitudes are intentionally smaller than the fitted study,
+        # which did not have prospectively confirmed lineups.
+        clip=lambda v: max(-1.5,min(1.5,v))
+        dm=clip(.5*1.027765*q["rate_delta"]); dt=clip(.5*1.052402*q["rate_delta"])
+        if abs(dm)<.005 and abs(dt)<.005: continue
+        row=rows[0]; row["offense_loss"]=round(row["offense_loss"]-(dm+dt)/2,2)
+        row["defense_loss"]=round(row["defense_loss"]-(dm-dt)/2,2)
+        row["reason"]="regular quarterback; provisional adjustment for confirmed replacement "+player["name"]
+        row["coverage"]="usage_and_replacement_pilot"
+        margin+=sign*dm; total+=dt
+        updates.append({**starter,"name":player["name"],"team":team["abbr"],"replaces":out["player"],
+                        "weighted_attempts":round(q["weighted_attempts"],1),"margin_home_delta":round(sign*dm,3),
+                        "total_delta":round(dt,3),"rate_delta":round(q["rate_delta"],3),"provisional":True})
+    if updates:
+        audit["replacement_qbs"]=updates
+        audit["adjusted"]={"home_score":round((total+margin)/2,2),"away_score":round((total-margin)/2,2)}
+        audit["margin_delta"]=round(margin-audit["baseline"]["margin_home"],2)
+        audit["total_delta"]=round(total-audit["baseline"]["total"],2)
+        if not any("regular quarterback; replacement-specific ability not estimated" in p.get("reason","") for p in audit["players"]):
+            audit["limitations"]=[x for x in audit["limitations"] if x!="QB absence estimate does not measure the replacement's individual ability."]
+        audit["limitations"].append("Replacement-QB pilot uses prior passing data and verified starter news; retrospective gains were small and the live adjustment is not yet prospectively validated.")
+    return margin,total,audit

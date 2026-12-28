@@ -51,3 +51,11 @@ test("player history gives actual production but does not call prior passer the 
  assert.doesNotMatch(h,/<b>Player<\/b>/);
  assert.match(h,/not a confirmed missed game/);
 });
+
+test("book investigation distinguishes actual forecast gap from causal clues",()=>{
+ const g=setup();g.news_review.version=4;
+ g.news_review.investigation={total:{remaining_gap:6.0,before_gap:8.7,gap_units:"points",book_count:2,range:0,books:[{name:"DraftKings",value:43.5},{name:"<book>",value:43.5}],market_notes:["Books moved together."],timing_clues:["Report before move."]}};
+ const h=t.mdNewsReview(g,{market:"total",line:43.5});
+ assert.match(h,/Remaining model–market gap/);assert.match(h,/6\.0 points/);assert.match(h,/2 current books agree/);
+ assert.match(h,/clues, not proof/);assert.match(h,/&lt;book&gt;/);assert.doesNotMatch(h,/<book>/);
+});

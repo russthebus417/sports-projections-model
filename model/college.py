@@ -225,6 +225,7 @@ def drivers(sport: str, g: dict, r: ratings.CollegeRating, missing: list[dict] |
         if names: out.append(f"{' and '.join(names[:2])} sat out {g[s]['short']}'s last game, so we take a little off for {g[s]['short']}.")
         if g[s]["id"] in getattr(r, "tired", ()): out.append(f"{g[s]['short']} played yesterday.")
     sites = sorted({n for x in missing or [] for n in str(x.get("source") or "").split(", ") if n in absences.SITES})
+    if audit.get("replacement_qbs"): out.append("Confirmed replacement-QB passing data is included as a provisional adjustment; no market line is used.")
     if sites: out.append(f"Player news: {', '.join(sites)}. At least two of them named each player.")
     return out
 
@@ -327,7 +328,8 @@ def build(sport: str, g: dict, lines: list[MarketLine], odds_id, r: ratings.Coll
         missing = None if missing is None else [dict(x) for x in missing]; pm, pt, audit = absences.apply(g, pm, pt, missing, use or {})
         if player_profiles:
             try:
-                from college_player_context import describe
+                from college_player_context import describe, apply_replacement
+                pm, pt, audit = apply_replacement(g, missing, player_profiles, pm, pt, audit, now)
                 audit["player_context"] = describe(g, missing, player_profiles)
             except Exception as e: print(f"WARNING: no player context: {e!r}")
     else: pm,pt,audit=availability.apply(sport,g,pm,pt,missing,histories or {},now)
@@ -370,7 +372,7 @@ def trim(card: dict) -> dict:
 
 
 def same_people(a, b) -> bool:
-    who = lambda x: None if x is None else sorted((p["team"], p["player"], p["status"]) for p in x)
+    who = lambda x: None if x is None else sorted((p["team"], p["player"], p["status"], (p.get("replacement") or {}).get("name","")) for p in x)
     return who(a) == who(b)
 
 
@@ -402,8 +404,20 @@ def bowl_news(state: dict, sport: str, games: list[dict], today: date, raw: pd.D
     if not state["news"]: return {}
     verified={}
     try:
-        payload=http.get(f"{espn.SITE}/football/college-football/news",params={"limit":80},timeout=4,cache_seconds=900)
-        verified=absences.coach_news(state["news"],games,payload.get("articles") or [],now)
+        endpoint=f"{espn.SITE}/football/college-football/news"
+        payload=http.get(endpoint,params={"limit":80},timeout=4,cache_seconds=900)
+        articles=list(payload.get("articles") or [])
+        # On a large move, also look for team-scoped reports that may not
+        # reach the rotating national feed. Exact game/team/athlete evidence
+        # is still required, even if a provider ignores the team filter.
+        targets=list(dict.fromkeys(str(g[s]["id"]) for g in moved for s in ("away","home")))[:4]
+        def extra(t):
+            try: return http.get(endpoint,params={"limit":40,"team":t},timeout=4,cache_seconds=900).get("articles") or []
+            except Exception: return []
+        with ThreadPoolExecutor(max_workers=4) as pool:
+            for group in pool.map(extra,targets):
+                articles.extend(group)
+        verified=absences.coach_news(state["news"],games,articles,now)
     except Exception as e:
         print(f"WARNING: bowl coach news unavailable: {e!r}")
     # Preview calls can cover other dates, so preserve other events' verified inputs.

@@ -182,6 +182,14 @@ def test_coach_news():
     assert player["status"]=="Out" and len(player["source_checks"])==2 and player["source_checks"][1]["url"].startswith("https://www.espn.com/")
     margin,total,audit=A.apply(g,2.27,51.99,report,{"150":[("Walker Eget",.8276,0),("Dan Mahan",.1492,0)]})
     assert round(margin,2)==5.46 and round(total,2)==50.25 and audit["players"][0]["status"]=="estimated"
+    backup={**article,"description":"Duke quarterback Walker Eget will miss the Holiday Bowl, coach Manny Diaz confirmed. Dan Mahan will make his first career start."}
+    repl=A.coach_news(pages,[g],[backup],NOW)
+    assert repl[g["id"]][0]["replacement"]["name"]=="dan mahan"
+    assert A.game_reports(pages,A.merge_coach_news({},repl,[g],NOW),[g],2026)[g["id"]][0]["replacement"]["team_id"]=="150"
+    for text in ("Dan Mahan might start.", "Dan Mahan will start practice.", "It is unclear whether Dan Mahan will start.", "Dan Mahan will make his first career start if healthy."):
+        uncertain={**backup,"description":article["description"]+" "+text}
+        candidate=A.coach_news(pages,[g],[uncertain],NOW)
+        assert not candidate or not candidate[g["id"]][0].get("replacement")
     # Incorrect athlete, team, game, timing, uncertainty, or no named tracker do not establish an adjustment.
     bad=[{**article,"description":"Duke quarterback Walker Eget might miss the Holiday Bowl, coach Manny Diaz said."},
          {**article,"description":"Duke quarterback Walker Eget will miss the Military Bowl, coach Manny Diaz said."},
