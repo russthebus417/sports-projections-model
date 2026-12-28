@@ -505,7 +505,7 @@ def starters(g, props=None, now=None):
     if sport == "nhl":
         for d in drivers:
             m = re.match(r"G:\s*(\S+)\s+(.+?)\s*\(([^,)]*)", d)
-            if m and m.group(1) in teams:
+            if m and m.group(1) in teams and m.group(1) not in out:
                 out[m.group(1)] = {"role": "goalie", "name": m.group(2).strip(), "status": m.group(3).strip().lower()}
     elif sport == "mlb":
         for d in drivers:
@@ -925,11 +925,16 @@ def observe(rec, g, now, props=None):
     st = starters(g, props, now)
     for tm, s in st.items():
         before = rec["starters"].get(tm)
+        source = str(s.get("source") or "")
+        confirmed = s.get("status") == "confirmed" and source.startswith("Daily Faceoff")
+        probable = s.get("status") == "probable" and source == "MLB Stats API probable pitcher"
+        # Projected lineup assumptions and sportsbook prop listings are not independent news.
         if before and before.get("name") and s.get("name") and before["name"] != s["name"]:
-            add_event(rec, {"t": t, "kind": "starter", "team": tm, "role": s.get("role"),
-                            "from": before["name"], "to": s["name"]})
-        elif before and before.get("status") != s.get("status") and s.get("status") == "confirmed":
-            add_event(rec, {"t": t, "kind": "starter_confirmed", "team": tm, "role": s.get("role"), "to": s.get("name")})
+            if confirmed or probable:
+                add_event(rec, {"t": t, "kind": "starter", "team": tm, "role": s.get("role"),
+                                "from": before["name"], "to": s["name"], "evidence": "confirmed" if confirmed else "probable", "source": source})
+        elif before and before.get("status") != s.get("status") and confirmed:
+            add_event(rec, {"t": t, "kind": "starter_confirmed", "team": tm, "role": s.get("role"), "to": s.get("name"), "evidence": "confirmed", "source": source})
         if s.get("name") or not before:
             rec["starters"][tm] = s
 
@@ -1193,13 +1198,13 @@ def explain(rec, g, market, now, team_stats=None, props=None):
                 "kind": e["kind"], "timed": not match[3], "timing": match[1],
                 "match_prio": match[0], "is_early": match[3], **imp,
             })
-        elif e["kind"] == "starter":
+        elif e["kind"] == "starter" and e.get("evidence") in ("confirmed", "probable"):
             match = timing_match(et, moves, early, sport)
             if match:
                 timing_bit = f" ({match[1]})" if not match[3] else ""
-                non_inj.append({"priority": 8.0 + match[0], "kind": "starter", "major": True, "is_early": match[3],
-                                "text": f"{e['team']} starting {e.get('role') or 'player'} changed from {e['from']} to {e['to']}{timing_bit}."})
-        elif e["kind"] == "starter_confirmed":
+                non_inj.append({"priority": 8.0 + match[0], "kind": "starter", "major": e["evidence"] == "confirmed", "is_early": match[3],
+                                "text": f"{e['team']} listed {e['evidence']} {e.get('role') or 'starter'} changed from {e['from']} to {e['to']}{timing_bit}."})
+        elif e["kind"] == "starter_confirmed" and e.get("evidence") == "confirmed":
             match = timing_match(et, moves, early, sport)
             if match:
                 timing_bit = f" ({match[1]})" if not match[3] else ""
@@ -1789,6 +1794,8 @@ def forecast(rec, g, market, now, team_stats=None, props=None):
         if et and 0 <= hours(now, et) <= 3 and e.get("kind") in ("injury", "suspension", "starter", "weather", "venue"):
             if e["kind"] == "weather" and market != "total":
                 continue
+            if e["kind"] == "starter" and e.get("evidence") not in ("confirmed", "probable"):
+                continue
             recent.append(e)
     if recent:
         e = recent[-1]
@@ -1800,8 +1807,8 @@ def forecast(rec, g, market, now, team_stats=None, props=None):
             desc = f"{player_label(e)} {'suspended' if e['kind'] == 'suspension' else 'listed ' + str(e.get('to') or '')}"
             d = injury_direction(g, market, e, e["effect"], team_stats, imp)
         elif e["kind"] == "starter":
-            desc = f"{e['team']} starting {e.get('role')} changed to {e['to']}"
-            pts = 16
+            desc = f"{e['team']} listed {e['evidence']} {e.get('role')} changed to {e['to']}"
+            pts = 16 if e["evidence"] == "confirmed" else 7
         elif e["kind"] == "venue":
             desc = e["text"]
             pts = WEIGHTS["venue"]

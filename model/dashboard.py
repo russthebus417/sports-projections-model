@@ -245,6 +245,33 @@ def _alert_row(a: dict, downgrade: bool, lines_by_book: dict, ref: datetime, max
     }
 
 
+def _live_player_inputs(sport, adj, home, away):
+    """Only inputs from the production component, not speculative point estimates."""
+    if sport == "nhl" and adj.get("goalies"):
+        return {"kind": "goalies", "teams": adj["goalies"]}
+    if sport == "mlb" and adj.get("pitching"):
+        return {"kind": "pitchers", "teams": adj["pitching"]}
+    if sport not in ("nfl", "nba"):
+        return None
+    teams = {}
+    for side, tm in (("home", home), ("away", away)):
+        rows = adj.get(f"{side}_injury_details") or []
+        q = ((adj.get("internal_weight_research") or {}).get("qb_inputs") or {}).get(tm)
+        inputs = []
+        for r in rows:
+            if not r.get("player"):
+                continue
+            # QB effects are handled jointly in the updated NFL rating, not summed per injury.
+            pts = r.get("applied_pts")
+            separate = not (sport == "nfl" and q and r.get("position") == "QB")
+            inputs.append({"player": r["player"], "position": r.get("position"), "status": r.get("status"),
+                           "source": r.get("source") or ("Position and snap-use estimate" if sport == "nfl" else None),
+                           "component_points": pts if separate and isinstance(pts, (int, float)) and pts > 0 else None})
+        if inputs or q:
+            teams[tm] = {"players": inputs, "qb": q}
+    return {"kind": "availability", "teams": teams} if teams else None
+
+
 def _injury_report(ctx: dict) -> list[dict] | None:
     """Publish the actual injury entries from the projection snapshot, not inferred statuses.
 
@@ -491,6 +518,18 @@ def build_card(con, g: dict, snap: dict | None, downgrade: bool, results: dict) 
     card["context_chips"] = _chips(sport, ctx, lines_raw, proj)
     card["drivers"] = [str(n) for n in (proj.get("notes") or [])][:8]
     adj = proj.get("adjustments") or {}
+    live_inputs = _live_player_inputs(sport, adj, home, away)
+    if live_inputs:
+        card["player_inputs"] = live_inputs
+        if sport == "nhl":
+            card.setdefault("line_context", {})["starters"] = {
+                t: {"role": "goalie", "name": v["name"] if v["name"] != "league_avg" else None,
+                    "status": v["status"], "source": v.get("source"), "source_url": v.get("source_url"),
+                    "reported_at": v.get("reported_at")}
+                for t, v in live_inputs["teams"].items()}
+        elif sport == "mlb":
+            for v in (card.get("line_context") or {}).get("starters", {}).values():
+                v["source"] = "MLB Stats API probable pitcher"
     if adj.get("model_A") and adj.get("model_B_elo") and adj.get("ensemble"):
         ensemble = adj["ensemble"]
         card["ensemble_inputs"] = {k: adj.get(k) for k in ("model_A", "model_B_elo", "mlb_park_research", "internal_weight_research")}

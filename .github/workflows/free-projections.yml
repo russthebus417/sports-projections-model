@@ -56,6 +56,12 @@ on:
       - 'model/models/ice_diamond_context.py'
       - 'model/models/mlb_context.py'
       - 'model/models/nhl.py'
+      - 'model/data/nhl.py'
+      - 'model/models/nfl.py'
+      - 'model/dashboard.py'
+      - 'model/line_insights.py'
+      - 'model/tests/test_line_insights.py'
+      - 'model/tests/test_lineup_evidence.py'
       - 'model/models/mlb.py'
       - 'model/tests/test_ice_diamond_challenger.py'
       - 'model/models/nba_context.py'
@@ -148,6 +154,7 @@ jobs:
           python -m tests.test_ice_diamond_challenger
           python -m tests.test_weight_research
           python -m tests.test_player_factors
+          python -m tests.test_lineup_evidence
           python -m tests.test_ufc
           python -m unittest tests.test_soccer
           python -m tests.test_pregame
@@ -209,7 +216,7 @@ jobs:
       - name: Generate fresh pregame projections with free feeds
         working-directory: model
         env:
-          POSTED_PROPS: ${{ runner.temp }}/previous-props.json     # tells the NFL model which quarterback the books expect
+          POSTED_PROPS: ${{ runner.temp }}/previous-props.json     # discovery leads only; never changes QB ratings
         run: python automation_cycle.py --out "$RUNNER_TEMP/dashboard.json" --previous "$RUNNER_TEMP/previous-dashboard.json"
       - name: Go faster from three hours before a game until it ends
         id: pace

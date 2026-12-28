@@ -68,3 +68,13 @@ test("unit and pace context displays known vs unknown and no untested points",()
  assert.match(h,/Missing starters by position group/);assert.match(h,/5 of 5 recent games started/);assert.match(h,/Starting history incomplete/);
  assert.match(h,/60\.0 → 70\.0 offensive plays\/game/);assert.match(h,/not yet included in the forecast/);
 });
+
+test("live goalie and availability evidence is not a second adjustment",()=>{
+ const g=setup();g.news_review.version=6;
+ g.news_review.evidence.live_player_inputs={kind:"goalies",teams:{PHI:{name:"Backup",status:"confirmed",source:"Daily Faceoff",prior_name:"Usual",gsax60:-.3,opponent_raw_goals_delta:.51},BOS:{name:"<unknown>",status:"expected"}}};
+ const h=t.mdNewsReview(g,{market:"total",line:43.5});
+ assert.match(h,/Player inputs already used/);assert.match(h,/Reported confirmed starter — used in forecast/);assert.match(h,/Usual → Backup/);assert.match(h,/not additive changes/);assert.doesNotMatch(h,/<unknown>/);
+ g.news_review.evidence.live_player_inputs={kind:"availability",teams:{PHI:{players:[{player:"Unmatched",source:"unmatched_lineup_history",component_points:null}],qb:{market_listing_lead:"New QB",reference_qb:"Old QB"}}}};
+ const h2=t.mdNewsReview(g,{market:"total",line:43.5});
+ assert.match(h2,/no starter switch based on this alone/);assert.match(h2,/No separate quantified effect/);assert.match(h2,/Player not matched to lineup history/);
+});

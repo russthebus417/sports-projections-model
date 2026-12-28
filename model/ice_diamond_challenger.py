@@ -25,10 +25,13 @@ def candidates(game):
     def delta(k):
         return (x.get(k) or {}).get("delta")
     if game.get("sport")=="nhl":
-        add("nhl_goalies",delta("away_goalie"),delta("home_goalie"))
+        if not x.get("goalie_confirmation_in_live"):
+            add("nhl_goalies",delta("away_goalie"),delta("home_goalie"))
         st=x.get("special_teams") or {}
         add("nhl_special_teams",st.get("home"),st.get("away"))
-        for name,k in (("nhl_skaters","skaters"),("nhl_recent_form","recent_form")):
+        # Reverse comparator: live confirmed identity vs previous expected starter assumption.
+        # Stored separately so prior shadow trials never mix with this prospective cohort.
+        for name,k in (("nhl_expected_goalies","expected_goalie_baseline"),("nhl_skaters","skaters"),("nhl_recent_form","recent_form")):
             info=x.get(k) or {}
             effects={}
             for metric in ("margin","total"):

@@ -18,7 +18,7 @@ from threading import Event
 from urllib.parse import urlparse, parse_qs
 from xml.etree import ElementTree as ET
 
-VERSION = 5
+VERSION = 6
 MAX_SEARCHES = 10
 MAX_REPORTS = 6
 FAIL_RETRY = timedelta(minutes=15)
@@ -369,7 +369,7 @@ def evidence(g):
     return {"availability":{"reports":players, "changes":changes,
                              "limitations":limits[:5],
                              "forecast_captured_at":g.get("snapshot_captured_at"),"tested":audit.get("tested"),"player_context":audit.get("player_context"),"replacement_qbs":audit.get("replacement_qbs") or [],"unit_exposure":audit.get("unit_exposure"),"pace_context":audit.get("pace_context"),"coaching_context":audit.get("coaching_context") or [],"player_impact":(audit.get("players") or [])[:20],"source":"Existing availability model"},
-            "weather":weather}
+            "weather":weather, "live_player_inputs":g.get("player_inputs")}
 
 
 def investigate(g, line_insights, now):

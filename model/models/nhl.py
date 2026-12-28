@@ -20,7 +20,7 @@ import config
 from data import advanced, nhl as nhl_api
 from data.types import Game
 from models.adjustments import injury_miss_prob
-from models.ice_diamond_context import confirmed_goalie, special_teams
+from models.ice_diamond_context import name_key, valid, special_teams
 from models.player_factor_context import hockey_skater_rows, hockey_skater_losses, cap
 from models.nhl_form import recent_form, recent_score_deltas
 from models.base import GameContext, Projection, ProjectionEngine
@@ -194,23 +194,53 @@ class NHLEngine(ProjectionEngine):
         level = 0.5 * (2 * lg * .86 + 2 * pp * .11); shift = total_shift("nhl", nhl_game_distribution(level, level)["mean_total"])
         return {"pieces": margin, "notes": notes, "total": {"start": nhl_game_distribution(level + shift, level + shift)["mean_total"], "pieces": [(k, v * total_slope("nhl")) for k, v in total]}}
 
+    @staticmethod
+    def _game_goalie(info, opponent, side, date_str, kickoff, now):
+        """A dated, matchup-specific pregame report; never use a past game's starter."""
+        if not info or not kickoff or not kickoff.tzinfo or not now < kickoff or info.get("source") != "Daily Faceoff":
+            return None
+        if (info.get("game_date"), info.get("opponent"), info.get("side")) != (date_str, opponent, side):
+            return None
+        stamp = info.get("reported_at")
+        if stamp:
+            try:
+                t = datetime.fromisoformat(str(stamp).replace("Z", "+00:00"))
+                # The feed must provide a timezone for a timestamp to be usable.
+                if not t.tzinfo or not now - timedelta(days=7) <= t <= now:
+                    return None
+            except (ValueError, TypeError):
+                return None
+        return info
+
     def _select_goalie(self, team_mp: str, inj_list: list[dict], is_b2b: bool,
                        df_info: dict | None = None) -> dict:
         glist = self._load_goalies().get(team_mp, [])
         out_names = {
-            (i.get("player") or "").lower()
+            name_key(i.get("player") or "")
             for i in inj_list
             if injury_miss_prob(i.get("status")) >= 0.75
         }
-        healthy = [g for g in glist if g["name"].lower() not in out_names]
+        healthy = [g for g in glist if name_key(g["name"]) not in out_names and valid(g.get("gsax60"))]
         if not healthy:
-            return {"name": "league_avg", "gsax60": 0.0, "status": "unconfirmed"}
-        if is_b2b and len(healthy) >= 2:
-            # On B2B, starter vs backup is uncertain; blend 50/50 and mark unconfirmed
+            baseline = {"name": "league_avg", "gsax60": 0.0, "status": "unconfirmed"}
+        elif is_b2b and len(healthy) >= 2:
             avg_gsax = 0.5 * healthy[0]["gsax60"] + 0.5 * healthy[1]["gsax60"]
-            return {"name": f"{healthy[0]['name']}/{healthy[1]['name']}", "gsax60": round(avg_gsax, 4),
-                    "status": "unconfirmed"}
-        return {"name": healthy[0]["name"], "gsax60": healthy[0]["gsax60"], "status": "expected"}
+            baseline = {"name": f"{healthy[0]['name']}/{healthy[1]['name']}", "gsax60": round(avg_gsax, 4), "status": "unconfirmed"}
+        else:
+            baseline = {"name": healthy[0]["name"], "gsax60": healthy[0]["gsax60"], "status": "expected"}
+        baseline["source"] = "MoneyPuck goalie usage and reported availability"
+        if not df_info or df_info.get("status") != "confirmed":
+            return baseline
+        matches = [g for g in healthy if name_key(g["name"]) == name_key(df_info.get("name") or "") and g.get("shots", 0) >= 100]
+        if len(matches) != 1:
+            return {**baseline, "confirmation_issue": "Reported starter not uniquely matched to a rated, available goalie (minimum 100 shots).", "reported_name": df_info.get("name"), "source_url": df_info.get("source_url")}
+        g = matches[0]
+        return {"name": g["name"], "gsax60": g["gsax60"], "status": "confirmed",
+                "source": "Daily Faceoff reported confirmation + MoneyPuck rating",
+                "source_url": df_info.get("source_url"), "reported_at": df_info.get("reported_at"),
+                "game_date": df_info.get("game_date"), "opponent": df_info.get("opponent"),
+                "prior_name": baseline["name"], "prior_gsax60": baseline["gsax60"],
+                "opponent_raw_goals_delta": round(-.85 * (g["gsax60"] - baseline["gsax60"]), 4)}
 
     def _research_skater_rows(self):
         if self._skater_research is None:
@@ -266,8 +296,11 @@ class NHLEngine(ProjectionEngine):
 
         # Goalie GSAx/60 with Daily Faceoff live starter confirmation
         df_map = self._get_dailyfaceoff(gdate_str)
-        hg = self._select_goalie(h_mp, ctx.injuries.get(game.home.abbr, []), h_b2b, df_map.get(config.norm_nhl(game.home.abbr)))
-        ag = self._select_goalie(a_mp, ctx.injuries.get(game.away.abbr, []), a_b2b, df_map.get(config.norm_nhl(game.away.abbr)))
+        now = datetime.now(timezone.utc)
+        h_report = self._game_goalie(df_map.get(h_mp), a_mp, "home", gdate_str, game.start_utc, now)
+        a_report = self._game_goalie(df_map.get(a_mp), h_mp, "away", gdate_str, game.start_utc, now)
+        hg = self._select_goalie(h_mp, ctx.injuries.get(game.home.abbr, []), h_b2b, h_report)
+        ag = self._select_goalie(a_mp, ctx.injuries.get(game.away.abbr, []), a_b2b, a_report)
         if hg["status"] == "unconfirmed":
             ctx.data_quality.mark_fallback("nhl_home_goalie_unconfirmed", 0.94)
         if ag["status"] == "unconfirmed":
@@ -280,19 +313,28 @@ class NHLEngine(ProjectionEngine):
         mu_h += 0.5 * hfa
         mu_a -= 0.5 * hfa
 
-        mu_h = max(1.4, min(4.8, mu_h))
-        mu_a = max(1.4, min(4.8, mu_a))
+        def score_distribution(h, a):
+            h = max(1.4, min(4.8, h))
+            a = max(1.4, min(4.8, a))
+            shift = total_shift("nhl", nhl_game_distribution(h, a)["mean_total"])
+            h, a = max(1., h + shift), max(1., a + shift)
+            return h, a, nhl_game_distribution(h, a)
 
-        shift = total_shift("nhl", nhl_game_distribution(mu_h, mu_a)["mean_total"])
-        mu_h = max(1.0, mu_h + shift)
-        mu_a = max(1.0, mu_a + shift)
-        dist = nhl_game_distribution(mu_h, mu_a)
+        raw_h, raw_a = mu_h, mu_a
+        mu_h, mu_a, dist = score_distribution(raw_h, raw_a)
         research = {}
         try:
             if game.start_utc and datetime.now(timezone.utc) < game.start_utc:
-                h_conf = confirmed_goalie(df_map.get(h_mp), self._load_goalies().get(h_mp, []), hg)
-                a_conf = confirmed_goalie(df_map.get(a_mp), self._load_goalies().get(a_mp, []), ag)
-                research = {"home_goalie": h_conf, "away_goalie": a_conf, "special_teams": special_teams(hr, ar, lg_5, lg_pp, lg_pk)}
+                # Confirmed starter is now part of the live model; do not price it twice.
+                research = {"goalie_confirmation_in_live": True, "special_teams": special_teams(hr, ar, lg_5, lg_pp, lg_pk)}
+                if any(g.get("status") == "confirmed" for g in (hg, ag)):
+                    _, _, old = score_distribution(
+                        raw_h + .85 * (ag["gsax60"] - ag.get("prior_gsax60", ag["gsax60"])),
+                        raw_a + .85 * (hg["gsax60"] - hg.get("prior_gsax60", hg["gsax60"])))
+                    research["expected_goalie_baseline"] = {
+                        "margin_delta": round(old["mean_margin"] - dist["mean_margin"], 5),
+                        "total_delta": round(old["mean_total"] - dist["mean_total"], 5)}
+
         except Exception:
             research = {}
         # Separate research blocks: a failure in one must not block the other or today's forecast.

@@ -1360,7 +1360,7 @@
     return '<section class="card"><h2>NBA challenger results</h2><p class="section-note">Each challenger is compared with our first saved pregame forecast and the market on the same games. Lower error is better.</p>'+(rows.length?'<div class="table-scroll"><table class="data"><thead><tr><th>Test</th><th>Graded / pending</th><th>Model</th><th>Test</th><th>Books</th></tr></thead><tbody>'+rows.map(function(x){var r=x[2];return '<tr><th scope="row">'+esc(nbaResearchName(x[0]))+'<small>'+(x[1]==="margin"?"Spread":"Total")+' · '+r.active+' changed</small></th><td>'+r.graded+' / '+r.pending+'</td><td>'+fixed(r.baseline,2)+'</td><td>'+fixed(r.challenger,2)+'</td><td>'+fixed(r.market,2)+'</td></tr>';}).join("")+'</tbody></table></div>':'<p class="muted small">Waiting for first eligible games.</p>')+'<p class="muted small">No automatic promotion. Small samples can mislead.</p></section>';
   }
   function iceDiamondName(k) {
-    return ({nhl_goalies:"NHL · Confirmed goalies",nhl_special_teams:"NHL · Power-play opportunities",nhl_skaters:"NHL · Skater availability",nhl_recent_form:"NHL · Recent 5-on-5 form",mlb_lineups:"MLB · Batting order",mlb_bullpen:"MLB · Bullpen workload"})[k]||k;
+    return ({nhl_goalies:"NHL · Confirmed goalies (older test)",nhl_expected_goalies:"NHL · Without starter confirmations",nhl_special_teams:"NHL · Power-play opportunities",nhl_skaters:"NHL · Skater availability",nhl_recent_form:"NHL · Recent 5-on-5 form",mlb_lineups:"MLB · Batting order",mlb_bullpen:"MLB · Bullpen workload"})[k]||k;
   }
   function iceDiamondChallengerResults(sport) {
     var f=state.data.ice_diamond_challenger_results;if(!f||["all","nhl","mlb"].indexOf(sport)<0)return "";
@@ -1512,7 +1512,7 @@
   // The review is a separate evidence layer. Search results are never player-status facts.
   function mdNewsReview(g, r) {
     var n=g.news_review;
-    if(!n||[1,2,3,4,5].indexOf(n.version)<0||!Array.isArray(n.markets)||n.markets.indexOf(r.market)<0)return "";
+    if(!n||[1,2,3,4,5,6].indexOf(n.version)<0||!Array.isArray(n.markets)||n.markets.indexOf(r.market)<0)return "";
     var at=Date.parse(n.checked_at), age=(Date.now()-at)/6e4,
         fresh=n.fresh&&isFinite(age)&&age>=-1&&age<=90;
     var reports=Array.isArray(n.reports)?n.reports:[], ev=n.evidence||{}, a=ev.availability||{},
@@ -1540,6 +1540,27 @@
       var ib=investigation, ml=r.market==="moneyline", fmtBook=function(v){return ml?fixed(v,1)+"%":r.market==="spread"?spreadFmt(v):fixed(v,1);};
       if(num(ib.remaining_gap))facts+='<div class="md-news-estimate"><span>Remaining model–market gap</span><b>'+fixed(ib.remaining_gap,1)+' '+esc(ib.gap_units||"")+'</b>'+(num(ib.before_gap)?'<small>Before availability inputs: '+fixed(ib.before_gap,1)+' '+esc(ib.gap_units||"")+' from the current market</small>':"")+'</div>';
       if(ib.book_count>0)facts+='<details class="md-news"><summary><span><b>Book-by-book movement</b><small>'+esc(ib.book_count)+' current book'+(ib.book_count===1?"":"s")+(num(ib.range)&&ib.range===0?" agree":"")+'</small></span></summary><div class="md-news-body"><ul class="md-news-items">'+(ib.books||[]).map(function(b){return '<li>'+esc(b.name)+' · '+esc(fmtBook(b.value))+'</li>';}).join("")+(ib.market_notes||[]).map(function(x){return '<li>'+esc(x)+'</li>';}).join("")+'</ul>'+((ib.timing_clues||[]).length?'<b>Possible related reports</b><ul class="md-news-items">'+ib.timing_clues.map(function(x){return '<li>'+esc(x)+'</li>';}).join("")+'</ul>':"")+'<p class="md-news-note">Book order and report timing are clues, not proof of why traders moved the line.</p></div></details>';
+    }
+    var live=ev.live_player_inputs||{}, lteams=live.teams||{};
+    if(Object.keys(lteams).length){
+      var rows=Object.keys(lteams).map(function(team){
+        var x=lteams[team], link=typeof x.source_url==="string"&&/^https:\/\//i.test(x.source_url)?' · <a href="'+esc(x.source_url)+'" target="_blank" rel="noopener noreferrer">Report</a>':"";
+        if(live.kind==="goalies"){
+          var title=x.name==="league_avg"?"League-average fallback":x.name;
+          return '<li><b>'+esc(team+" · "+title)+'</b><small>'+esc(x.status==="confirmed"?"Reported confirmed starter — used in forecast":x.status==="expected"?"Expected from past usage; not confirmed":"Starter uncertain")+' · '+esc(x.source||"MoneyPuck")+link+'</small>'+
+            (num(x.gsax60)?'<small>'+fixed(x.gsax60,2)+' goals saved above expected per 60 minutes</small>':"")+
+            (x.prior_name&&x.prior_name!==x.name?'<small>Prior assumption: '+esc(x.prior_name)+' → '+esc(x.name)+(num(x.opponent_raw_goals_delta)?' · opposing raw scoring input changes by '+fixed(x.opponent_raw_goals_delta,2)+' goals':"")+'</small>':"")+
+            (x.reported_at?'<small>Report time: '+esc(formatET(x.reported_at))+'</small>':"")+
+            (x.confirmation_issue?'<small>'+esc((x.reported_name||"")+" · "+x.confirmation_issue)+'</small>':"")+'</li>';
+        }
+        if(live.kind==="pitchers")return '<li><b>'+esc(team+" · "+(x.pitcher==="TBD"?"Starter unavailable":x.pitcher||"Starter unavailable"))+'</b><small>MLB probable starter / model pitching input, not a confirmed batting lineup'+(num(x.fip)?' · '+fixed(x.fip,2)+' FIP input (may use league-average fallback)':"")+'</small></li>';
+        var q=x.qb, playerRows=(x.players||[]).map(function(p){
+          var method=p.source==="lineup_model"?"Lineup history":p.source==="unmatched_lineup_history"?"Player not matched to lineup history":p.source==="fallback_flat"?"Generic fallback, not individual skill":p.source||"";
+          return '<small>'+esc(p.player+(p.position?" ("+p.position+")":"")+" · "+(p.status||"Reported"))+' · '+(num(p.component_points)?fixed(p.component_points,2)+' points in player component':'No separate quantified effect')+(method?' · '+esc(method):"")+'</small>';
+        }).join("");
+        return '<li><b>'+esc(team)+'</b>'+(q?'<small>Reference QB: '+esc(q.reference_qb||"Unidentified")+' · '+esc(q.source||"Prior play and injury reports")+'</small>'+(num(q.expected_rating_points)?'<small>Availability-weighted QB rating: '+fixed(q.expected_rating_points,2)+' points vs average QB</small>':"")+(q.market_listing_lead?'<small>Sportsbook lists '+esc(q.market_listing_lead)+'; no starter switch based on this alone.</small>':""):"")+playerRows+'</li>';
+      }).join("");
+      facts+='<details class="md-news"><summary><span><b>Player inputs already used</b><small>Live model · '+(live.kind==="goalies"?"Goalie assumptions":live.kind==="pitchers"?"Starting pitcher inputs":"Reported availability and player ratings")+'</small></span></summary><div class="md-news-body"><ul class="md-news-items">'+rows+'</ul><p class="md-news-note">Component inputs are not additive changes to the final blended number. No separate effect does not mean zero impact; prior absences can already be reflected in ratings. Market listings are leads, not confirmations.</p></div></details>';
     }
     (a.replacement_qbs||[]).forEach(function(q){
       var link=typeof q.url==="string"&&/^https:\/\//i.test(q.url)?'<a href="'+esc(q.url)+'" target="_blank" rel="noopener noreferrer">Coach report</a>':'Coach report';

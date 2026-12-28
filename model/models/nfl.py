@@ -62,7 +62,7 @@ def posted_starters(path: str | None = None, now: datetime | None = None) -> dic
     path = path or os.environ.get("POSTED_PROPS")
     try:
         board = json.loads(Path(path).read_text()); now = now or datetime.now(timezone.utc)
-        if (now - datetime.fromisoformat(board["generated_at"])).total_seconds() > 12 * 3600:
+        if not 0 <= (now - datetime.fromisoformat(board["generated_at"])).total_seconds() <= 12 * 3600:
             return {}
         found: dict[str, set[str]] = {}
         for key, players in board["games"].items():
@@ -340,17 +340,25 @@ class NFLEngine(ProjectionEngine):
                     if q: miss[q] = max(miss.get(q, 0.0), p); listed[q] = x.get("player") or "?"
             value[nf], who[side.abbr] = m["rating"].tonight(nf, miss, m["hurt"])
             name = m.get("posted", {}).get(nf); pid = m["names"].get((nf, _last(name))) if name else None
-            if name and who[side.abbr] and pid != who[side.abbr]:      # the books know the starter before the injury report says so
-                change = m["rating"].value(pid) - value[nf]
-                value[nf], who[side.abbr] = m["rating"].value(pid), pid or name
-                if starters is not None: starters.append(f"{side.abbr} QB {name} expected to start, going by sportsbooks' player lines ({change * (nfl_rating.BLEND + (1 - nfl_rating.BLEND) * nfl_rating.ELO_QB):+.1f} points)")
-            elif research is not None and any(p > 0 for p in miss.values()) and who[side.abbr]:
+            if name and who[side.abbr] and pid != who[side.abbr]:
+                # A market listing is a search lead, not independent evidence of a starter.
+                if starters is not None:
+                    starters.append(f"{side.abbr} QB {name} listed by sportsbooks; starter not independently verified from this listing, no adjustment from props")
+            if research is not None and any(p > 0 for p in miss.values()) and who[side.abbr]:
                 try:
                     healthy, _ = m["rating"].tonight(nf, {}, m["hurt"])
                     availability_deltas[nf] = value[nf] - healthy
                 except Exception:
                     pass
             q = who[side.abbr]
+            if research is not None:
+                research.setdefault("qb_inputs", {})[side.abbr] = {
+                    "reference_qb_id": q, "reference_qb": next((n for (t, n), pid in m["names"].items() if t == nf and pid == q), None),
+                    "reference_miss_prob": miss.get(q, 0.0) if q else None,
+                    "expected_rating_points": round(value[nf], 3),
+                    "source": "Prior quarterback play-by-play and team injury reports",
+                    "market_listing_lead": name if name and pid != q else None,
+                }
             for row in (details or {}).get(side.abbr, []):      # this rating's own price for the quarterback
                 if row["position"] == "QB":
                     worth = 0.0
@@ -377,8 +385,6 @@ class NFLEngine(ProjectionEngine):
             try:      # an explanation must never cost us the projection
                 rt, rest = m["rating"], nfl_rating.REST * max(-4, min(4, days[h_nf] - days[a_nf]))
                 full = {q: n for a, b in (("home_qb_id", "home_qb_name"), ("away_qb_id", "away_qb_name")) if b in g for q, n in zip(g[a], g[b])}
-                for nf, name in (m.get("posted") or {}).items():      # someone who hasn't started a game yet
-                    full.setdefault(m["names"].get((nf, _last(name))) or name, name)
                 for (_, short), q in m["names"].items():
                     full.setdefault(q, short.title())
                 import how
