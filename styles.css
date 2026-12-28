@@ -2063,3 +2063,24 @@ p > .league-logo, p > .league-soccer { margin-right: 5px; }
 .site-footer { text-align: center; padding: 18px 16px 6px; font-size: .8rem; }
 .site-footer a, .comm-privacy-link { color: var(--muted); text-decoration: underline; text-underline-offset: 2px; }
 .site-footer a { display: inline-block; padding: 8px 12px; }
+
+/* Moderator report review */
+.comm-moderation { display: grid; gap: 12px; min-width: 0; }
+.comm-mod-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; }
+.comm-mod-head h3 { margin: 0 0 4px; }
+.comm-mod-head p, .comm-moderation p { margin: 0; }
+.comm-mod-card { min-width: 0; overflow-wrap: anywhere; }
+.comm-mod-tags, .comm-mod-actions { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; }
+.comm-badge.comm-mod-badge { color: var(--blue); background: rgba(98, 200, 255, .12); white-space: normal; }
+.comm-mod-pick { display: block; }
+.comm-mod-pick .comm-pick-meta { margin-top: 4px; }
+.comm-mod-head > div { flex: 1; min-width: 0; }
+.comm-mod-head > .btn { flex: 0 0 auto; width: auto; }
+.comm-mod-actions { margin-top: 4px; }
+.comm-mod-actions .btn { min-height: 40px; }
+.comm-mod-message { padding: 8px 12px; border: 1px solid var(--line); border-radius: 8px; background: var(--sunk); color: var(--ink); }
+@media (max-width: 480px) {
+  .comm-subtabs { flex-wrap: wrap; border-radius: 16px; }
+  .comm-mod-actions { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .comm-mod-actions .btn { width: 100%; min-height: 44px; padding: 6px 8px; white-space: normal; }
+}
