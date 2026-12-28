@@ -9065,7 +9065,7 @@
     if (!list.length) return '<section class="live-strip empty" aria-label="Live community picks">' + head + '<p class="muted small">No one has posted in the last two days. Open a game and tap <b>Post to community</b> to go first.</p></section>';
     return '<section class="live-strip" aria-label="Live community picks">' + head + '<div class="live-strip-row">' + list.map(function (p) {
       return '<article class="live-pick"><button type="button" class="live-pick-who" data-act="comm-user" data-u="' + esc(p.username) + '">' + commAvatar(p, "sm") + "<b>" + esc(p.username) + "</b><small>" + commAgo(p.created_at) + "</small></button>" +
-        '<button type="button" class="live-pick-what" data-act="comm-game" data-gid="' + esc(p.game_id) + '"><b>' + esc(commPick(p)) + "</b><span>" + american(p.price) + "</span><small>" + (p.units != null ? Number(p.units) + "u · " : "") + esc(p.away_abbr + " @ " + p.home_abbr) + (p.status === "won" ? ' · <i class="up">Won</i>' : p.status === "lost" ? ' · <i class="down">Lost</i>' : "") + "</small></button></article>";
+        '<button type="button" class="live-pick-what" data-act="comm-game" data-gid="' + esc(p.game_id) + '"><b>' + esc(commPick(p)) + "</b><span>" + american(p.price) + "</span><small>" + (p.units != null ? Number(p.units) + "u · " : "") + esc(p.away_abbr + " @ " + p.home_abbr) + (p.status === "won" ? ' · <i class="up">Won</i>' : p.status === "lost" ? ' · <i class="down">Lost</i>' : "") + "</small>" + (p.note ? '<em>' + esc(p.note) + "</em>" : "") + "</button></article>";
     }).join("") + "</div></section>";
   }
   function loadLiveFeed() {

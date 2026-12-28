@@ -242,7 +242,13 @@ test("Units and deleting: size is asked, a pick can go only before its game, and
   assert.match(box.innerHTML, /Risk 1 unit to win 0\.50/);
   await tap("set-units", { "data-n": "3" }); assert.match(box.innerHTML, /Risk 3 units to win 1\.50/);
   await tap("submit-post"); assert.equal(calls.filter((c) => c[0] === "post_pick").pop()[1].p_units, 3);
+  const type = async (id, value) => { on.input({ target: { id, value } }); await tick(); };
+  await tap("own-line"); await type("commOwnPrice", "185"); await type("commNote", "Goalie <b>out</b>"); await tap("submit-post");
+  let sent = calls.filter((c) => c[0] === "post_pick").pop()[1]; assert.equal(sent.p_custom, true); assert.equal(sent.p_displayed_price, -185); assert.equal(sent.p_note, "Goalie <b>out</b>"); assert.equal(sent.p_book, "FanDuel");
+  assert.doesNotMatch(box.innerHTML, /Goalie/, "the form clears after posting");
+  await tap("own-line"); await type("commOwnPrice", "abc"); const n = calls.length; await tap("submit-post"); assert.equal(calls.length, n); assert.match(box.innerHTML, /Enter your odds/); await tap("own-off");
+  feed = [pick("e", { note: "<script>x</script>", custom: true })]; await ctx.RussdexCommunity.mount(null); await tick(); assert.match(el.innerHTML, /&lt;script&gt;/); assert.match(el.innerHTML, /Own line/);
   oldDb = true;
-  await tap("submit-post"); assert.match(box.innerHTML, /Only 1-unit picks/);
+  await tap("submit-post"); assert.match(box.innerHTML, /plain 1-unit pick/);
   await tap("set-units", { "data-n": "1" }); await tap("submit-post"); assert.equal("p_units" in calls.filter((c) => c[0] === "post_pick").pop()[1], false); assert.match(box.innerHTML, /for 1 unit/);
 });

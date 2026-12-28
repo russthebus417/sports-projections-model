@@ -2127,3 +2127,10 @@ p > .league-logo, p > .league-soccer { margin-right: 5px; }
 .comm-size { font-size: .78rem; font-weight: 700; padding: 3px 9px; border-radius: 999px; background: var(--sunk); border: 1px solid var(--line2); white-space: nowrap; } .comm-pick-card .comm-delete-confirm { margin-top: 10px; }
 .comm-tiles { row-gap: 14px; }
 .comm-quote-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.comm-note { margin: 10px 0 0; line-height: 1.45; overflow-wrap: anywhere; } .comm-size.own { font-weight: 600; color: var(--muted); }
+.comm-own-link { display: inline-block; margin-top: 10px; padding: 6px 0; } .comm-own { margin-top: 12px; display: grid; gap: 6px; } .comm-own-row { display: grid; grid-template-columns: repeat(auto-fit, minmax(120px, 1fr)); gap: 10px; } .comm-own label { font-weight: 600; font-size: .9rem; }
+.comm-signed { display: flex; gap: 6px; margin-top: 4px; } .comm-signed .btn { flex: none; width: 44px; min-height: 44px; padding: 0; justify-content: center; font-size: 1.2rem; }
+.comm-signed input, .comm-own select, #commNote { width: 100%; min-width: 0; min-height: 44px; padding: 9px 11px; border-radius: 9px; border: 1px solid var(--line2); background: var(--sunk); color: inherit; font: inherit; font-size: 16px; } #commNote { resize: vertical; }
+label.comm-units-h { display: block; font-weight: 700; }
+.live-pick-what em { grid-column: 1 / -1; font-style: normal; font-size: .8rem; color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
+.comm-signed .btn { margin: 0; align-self: stretch; } .comm-signed input { margin: 0; }
