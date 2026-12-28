@@ -39,7 +39,16 @@ def candidates(game):
                 if finite(d) and finite(w):effects[metric]=w*cap(d,.8)
             if len(effects)==2:out[name]=effects
     elif game.get("sport")=="mlb":
-        add("mlb_lineups",delta("home_lineup"),delta("away_lineup"))
+        # New cohort: correct detailed-model score distribution and blend share;
+        # preserve earlier approximation results as a separate test.
+        trial=x.get("confirmed_order_test") or {}
+        effects={}
+        for metric in ("margin","total"):
+            d=trial.get(metric+"_delta"); w=internal_weight(game,metric)
+            if finite(d) and finite(w):effects[metric]=w*d
+        if len(effects)==2:out["mlb_confirmed_order"]=effects
+        elif "batting_orders" not in x:
+            add("mlb_lineups",delta("home_lineup"),delta("away_lineup"))
         add("mlb_bullpen",delta("away_bullpen"),delta("home_bullpen"))
     return {name:{metric:{"baseline":round(m if metric=="margin" else t,4),
                          "challenger":round((m if metric=="margin" else t)+d,4),"delta":round(d,4)}

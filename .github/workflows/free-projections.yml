@@ -63,6 +63,8 @@ on:
       - 'model/tests/test_line_insights.py'
       - 'model/tests/test_lineup_evidence.py'
       - 'model/models/mlb.py'
+      - 'model/run.py'
+      - 'model/tests/test_roster_expansion.py'
       - 'model/tests/test_ice_diamond_challenger.py'
       - 'model/models/nba_context.py'
       - 'model/models/nba_lineup.py'
@@ -155,6 +157,7 @@ jobs:
           python -m tests.test_weight_research
           python -m tests.test_player_factors
           python -m tests.test_lineup_evidence
+          python -m tests.test_roster_expansion
           python -m tests.test_ufc
           python -m unittest tests.test_soccer
           python -m tests.test_pregame

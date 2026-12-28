@@ -95,41 +95,57 @@ def hockey_position_group(position):
     return None
 
 
-def hockey_skater_losses(roster,injuries,team_games,miss_prob):
-    """Expected impact relative to team's current on/off baseline; no goalie or PP correction."""
-    if not finite(team_games) or team_games<10:return None
+def hockey_skater_losses(roster,injuries,team_games,miss_prob,coverage=None):
+    """Expected impact relative to team's current on/off baseline; no goalie or PP correction.
+    Publish match/usage coverage separately even if the numerical experiment is withheld."""
+    rows=[]
+    if coverage is not None:
+        coverage.update(source="MoneyPuck team-season 5-on-5 on/off and reported injuries",players=rows,
+                        detail="Reported skaters only; absence of a report does not establish availability.")
+    enough=finite(team_games) and team_games>=10
     matched=[];seen=set();off=defense=0.
     for i in injuries:
         nm=key(i.get("player"))
-        if not nm:continue
+        if not nm or not i.get("player"):continue
         mp=miss_prob(i.get("status"))
         if not finite(mp) or mp<.5 or mp>1:continue
-        entries=roster.get(nm) or []
         group=hockey_position_group(i.get("position"))
         if group=="G":continue
+        row={"name":i["player"],"position":i.get("position"),"status":i.get("status"),"miss_prob":mp,
+             "source":i.get("source") or "Reported injury","reported_at":i.get("date")}
+        row["coverage"]="unmatched_or_ambiguous"
+        rows.append(row)
+        entries=roster.get(nm) or []
         if group:
-            # NHL teams can have a forward and defenseman with the exact same
-            # name. Use the reported position; never guess between two forwards.
             entries=[r for r in entries if hockey_position_group(r.get("position"))==group]
         if len(entries)!=1:continue
         r=entries[0]
         ident=(nm,hockey_position_group(r.get("position")),str(r.get("playerId") or ""))
-        if ident in seen:continue
+        if ident in seen:
+            rows.pop();continue
+        seen.add(ident)
+        row["coverage"]="insufficient_history"
+        row["position"]=r["position"]
         try:
             gp,on,bench,gf,ga,bf,ba=[float(r[k]) for k in ("games_played","icetime","timeOnBench","OnIce_F_xGoals","OnIce_A_xGoals","OffIce_F_xGoals","OffIce_A_xGoals")]
         except (TypeError,ValueError,KeyError):continue
-        if not all(finite(v) and v>=0 for v in (gp,on,bench,gf,ga,bf,ba)) or gp<5 or gp>team_games+2 or on<7200 or bench<7200 or not 180<=on/gp<=1800:continue
+        if not all(finite(v) and v>=0 for v in (gp,on,bench,gf,ga,bf,ba)):continue
+        row.update(games_played=int(gp),five_on_five_minutes=round(on/60,1),minutes_per_game=round(on/(60*gp),1) if gp else None)
+        if not enough or gp<5 or gp>team_games+2 or on<7200 or bench<7200 or not 180<=on/gp<=1800:continue
         onh,offh=on/3600,bench/3600
         if max(gf/onh,ga/onh,bf/offh,ba/offh)>12:continue
-        # Team-season participation discounts long absences already in the rating.
-        # On/off is observational and noisy; strongly regress toward zero.
         usage=onh/gp
         reliability=min(1.,on/18000,bench/18000)
         scale=.35*reliability*usage*min(1.,gp/team_games)*mp
         o=cap((gf/onh-bf/offh)*scale,.15)
         d=cap((ba/offh-ga/onh)*scale,.15)
-        off+=o;defense+=d;seen.add(ident)
+        off+=o;defense+=d
+        row.update(coverage="rated",participation_pct=round(100*min(1.,gp/team_games),1),
+                   on_xgf60=round(gf/onh,2),off_xgf60=round(bf/offh,2),
+                   on_xga60=round(ga/onh,2),off_xga60=round(ba/offh,2))
         matched.append({"name":str(r["name"]),"position":r["position"],"miss_prob":mp,"offense_lost":round(o,4),"defense_lost":round(d,4)})
+    if coverage is not None:
+        coverage.update(reported=len(rows),rated=len(matched),unrated=len(rows)-len(matched))
     if not matched:return None
     return {"offense_lost":round(cap(off,.30),4),"defense_lost":round(cap(defense,.30),4),"players":matched}
 

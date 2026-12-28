@@ -47,9 +47,9 @@ def _sp(x) -> str:
 
 
 
-def _mlb_probable_pitchers_by_matchup(day_iso: str) -> dict[tuple[str, str], dict]:
-    """Fetch MLB Stats API probable pitchers for day_iso keyed by (norm_away, norm_home)."""
-    out: dict[tuple[str, str], dict] = {}
+def _mlb_probable_pitchers_by_matchup(day_iso: str) -> dict[tuple[str, str], list[dict]]:
+    """Keep every pregame schedule entry, including doubleheaders."""
+    out: dict[tuple[str, str], list[dict]] = {}
     games = mlb.games_on(day_iso)
     # Also map MLB team IDs to abbreviations via teams endpoint (cached 24h)
     from data import http
@@ -73,14 +73,32 @@ def _mlb_probable_pitchers_by_matchup(day_iso: str) -> dict[tuple[str, str], dic
             continue
         hp = h_blk.get("probablePitcher") or {}
         ap = a_blk.get("probablePitcher") or {}
-        out[(a_ab, h_ab)] = {
+        if (mg.get("status") or {}).get("abstractGameState") != "Preview" or not mg.get("gamePk"):
+            continue
+        out.setdefault((a_ab, h_ab), []).append({
+            "mlb_start_utc": mg.get("gameDate"),
             "home_pitcher_id": hp.get("id"),
             "home_pitcher_name": hp.get("fullName"),
             "away_pitcher_id": ap.get("id"),
             "away_pitcher_name": ap.get("fullName"),
             "mlb_game_pk": mg.get("gamePk"),
-        }
+        })
     return out
+
+
+def _mlb_match_schedule(entries, kickoff):
+    """Unique teams + scheduled kickoff; never attach game two to game one."""
+    if not kickoff or not kickoff.tzinfo:
+        return None
+    matches=[]
+    for x in entries:
+        try:
+            t=datetime.fromisoformat(x["mlb_start_utc"].replace("Z","+00:00"))
+            if t.tzinfo and abs((t-kickoff).total_seconds())<=900:
+                matches.append(x)
+        except (KeyError,ValueError,TypeError,AttributeError):
+            pass
+    return matches[0] if len(matches)==1 else None
 
 
 
@@ -221,7 +239,7 @@ def collect(
         errors = [f"league injuries: {e}"]
     else:
         errors = []
-    mlb_pitchers: dict[tuple[str, str], dict] = {}
+    mlb_pitchers: dict[tuple[str, str], list[dict]] = {}
     if sport == "mlb" and games:
         try:
             mlb_pitchers = _mlb_probable_pitchers_by_matchup(day.isoformat())
@@ -252,8 +270,9 @@ def collect(
                 errors.append(f"summary {g.label}: {e}")
         if sport == "mlb":
             key = (config.norm_mlb(g.away.abbr), config.norm_mlb(g.home.abbr))
-            if key in mlb_pitchers:
-                ctx.extra.update(mlb_pitchers[key])
+            match = _mlb_match_schedule(mlb_pitchers.get(key, []), g.start_utc)
+            if match:
+                ctx.extra.update(match)
             else:
                 ctx.data_quality.mark_fallback("mlb_schedule_match_missing", 0.88)
         if sport in config.STADIUMS and not g.neutral_site:

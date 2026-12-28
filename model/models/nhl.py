@@ -344,9 +344,12 @@ class NHLEngine(ProjectionEngine):
                 return {"margin_delta":round(trial["mean_margin"]-dist["mean_margin"],5),"total_delta":round(trial["mean_total"]-dist["mean_total"],5)}
             try:
                 rosters=self._research_skater_rows()
-                hs=hockey_skater_losses(rosters.get(h_mp,{}) or {},ctx.injuries.get(game.home.abbr,[]),hr["games"],injury_miss_prob)
-                aas=hockey_skater_losses(rosters.get(a_mp,{}) or {},ctx.injuries.get(game.away.abbr,[]),ar["games"],injury_miss_prob)
-                if hs or aas:
+                hc,ac={},{}
+                hs=hockey_skater_losses(rosters.get(h_mp,{}) or {},ctx.injuries.get(game.home.abbr,[]),hr["games"],injury_miss_prob,hc)
+                aas=hockey_skater_losses(rosters.get(a_mp,{}) or {},ctx.injuries.get(game.away.abbr,[]),ar["games"],injury_miss_prob,ac)
+                research["skater_coverage"]={"home":hc,"away":ac}
+                # A partially rated absence list cannot be described as a complete test.
+                if (hs or aas) and not (hc.get("unrated") or ac.get("unrated")):
                     home_delta=cap(-(hs or {}).get("offense_lost",0.)+(aas or {}).get("defense_lost",0.),.4)
                     away_delta=cap(-(aas or {}).get("offense_lost",0.)+(hs or {}).get("defense_lost",0.),.4)
                     research["skaters"]={"home":hs,"away":aas,**distribution_effect(home_delta,away_delta)}

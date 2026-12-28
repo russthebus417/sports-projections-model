@@ -1315,7 +1315,7 @@
     var ranked = list.filter(function (g) { return g.away.rank || g.home.rank; }), id = "long" + kind + title, all = !!state.open[id], some = ranked.length >= 3 ? ranked : list.slice(0, 20);
     return board(title + (all || some !== ranked ? "" : ": top 25 teams"), all ? list : some, kind) + '<p class="more-games"><button class="btn" type="button" data-act="open" data-id="' + esc(id) + '">' + (all ? "Show fewer" : "Show all " + list.length + " games") + "</button></p>";
   }
-  function soccerResearchName(k) { return ({ridge2:"Team ratings",fpl_attack:"Player attack availability"})[k]||k; }
+  function soccerResearchName(k) { return ({ridge2:"Team ratings",fpl_attack:"Player attack availability",confirmed_xi_attack:"Confirmed XI attack"})[k]||k; }
   function soccerChallengerResults(sport) {
     var f=state.data.soccer_challenger_results;if(!f||["all","soccer"].indexOf(sport)<0)return "";
     var rows=Object.keys(f.variants||{});
@@ -1339,9 +1339,11 @@
       (players.length?'<ul class="md-news-items">'+players.map(function(x){return '<li><b>'+esc((g[x.side]||{}).abbr||"")+" · "+esc(x.name)+'</b> — '+esc(x.status)+(num(x.chance)?" · "+x.chance+"% next-round chance":"")+
         '<br><span class="muted small">'+esc(x.position||"")+(num(x.season_minutes)?" · "+x.season_minutes+" season min":"")+(num(x.recent_minutes)?" · "+x.recent_minutes+" min/game recently":"")+(x.impact_note?" · "+esc(x.impact_note):"")+'</span></li>';}).join("")+'</ul>':'')+
       '<p><b>Starting XIs</b> · '+esc(l.status==="confirmed"?"Confirmed by PitchAPI":l.status==="partial_or_unconfirmed"?"Partial or unconfirmed":l.detail||"Not verified")+'</p>'+
-      ["home","away"].map(function(side){var x=l[side];return x?'<details><summary>'+esc((g[side]||{}).name||side)+' · '+(x.confirmed?"Confirmed":"Unconfirmed")+'</summary><p>'+esc(x.players.join(", "))+'</p></details>':"";}).join("")+
+      ["home","away"].map(function(side){var x=l[side], c=x&&x.continuity;return x?'<details><summary>'+esc((g[side]||{}).name||side)+' · '+(x.confirmed?"Confirmed":"Unconfirmed")+(c?' · '+c.retained+'/11 starters retained':"")+'</summary><p>'+esc(x.players.join(", "))+'</p>'+(c?'<p class="muted small">Compared with '+esc(c.prior_date)+'. New to XI: '+esc(c.new_to_xi.join(", ")||"None")+'. Not in XI: '+esc(c.not_in_xi.join(", ")||"None")+'. Selection changes are not proof of injury.</p>':"")+'</details>':"";}).join("")+
       (rows.length?'<div class="table-scroll"><table class="data"><thead><tr><th>Forecast</th><th>Home</th><th>Draw</th><th>Away</th><th>Total</th></tr></thead><tbody>'+
         [["Russdex",p]].concat(rows.map(function(k){return [soccerResearchName(k),v[k]];})).map(function(x){var q=x[1];return '<tr><th scope="row">'+esc(x[0])+'</th>'+["home_win_prob","draw_prob","away_win_prob"].map(function(k){return '<td>'+fixed(q[k]*100,1)+'%</td>';}).join("")+'<td>'+fixed(q.home_score+q.away_score,2)+'</td></tr>';}).join("")+'</tbody></table></div>':'')+
+      (l.impact_detail?'<p class="muted small">'+esc(l.impact_detail)+'</p>':'')+
+      (r.confirmed_xi_attack?'<p class="muted small">Confirmed XI test uses actual recent starting frequency and prior xG / xA, not a second injury penalty.</p>':'')+
       (r.rating_note?'<p class="muted small">'+esc(r.rating_note)+'</p>':'')+
       '<p class="muted small">Availability test estimates attacking contribution only. Defensive and goalkeeper changes are not quantified.</p></details>';
   }
@@ -1360,7 +1362,7 @@
     return '<section class="card"><h2>NBA challenger results</h2><p class="section-note">Each challenger is compared with our first saved pregame forecast and the market on the same games. Lower error is better.</p>'+(rows.length?'<div class="table-scroll"><table class="data"><thead><tr><th>Test</th><th>Graded / pending</th><th>Model</th><th>Test</th><th>Books</th></tr></thead><tbody>'+rows.map(function(x){var r=x[2];return '<tr><th scope="row">'+esc(nbaResearchName(x[0]))+'<small>'+(x[1]==="margin"?"Spread":"Total")+' · '+r.active+' changed</small></th><td>'+r.graded+' / '+r.pending+'</td><td>'+fixed(r.baseline,2)+'</td><td>'+fixed(r.challenger,2)+'</td><td>'+fixed(r.market,2)+'</td></tr>';}).join("")+'</tbody></table></div>':'<p class="muted small">Waiting for first eligible games.</p>')+'<p class="muted small">No automatic promotion. Small samples can mislead.</p></section>';
   }
   function iceDiamondName(k) {
-    return ({nhl_goalies:"NHL · Confirmed goalies (older test)",nhl_expected_goalies:"NHL · Without starter confirmations",nhl_special_teams:"NHL · Power-play opportunities",nhl_skaters:"NHL · Skater availability",nhl_recent_form:"NHL · Recent 5-on-5 form",mlb_lineups:"MLB · Batting order",mlb_bullpen:"MLB · Bullpen workload"})[k]||k;
+    return ({nhl_goalies:"NHL · Confirmed goalies (older test)",nhl_expected_goalies:"NHL · Without starter confirmations",nhl_special_teams:"NHL · Power-play opportunities",nhl_skaters:"NHL · Skater availability",nhl_recent_form:"NHL · Recent 5-on-5 form",mlb_lineups:"MLB · Batting order (older test)",mlb_confirmed_order:"MLB · Posted batting order",mlb_bullpen:"MLB · Bullpen workload"})[k]||k;
   }
   function iceDiamondChallengerResults(sport) {
     var f=state.data.ice_diamond_challenger_results;if(!f||["all","nhl","mlb"].indexOf(sport)<0)return "";
@@ -1510,6 +1512,36 @@
   }
 
   // The review is a separate evidence layer. Search results are never player-status facts.
+  function rosterResearchCard(g) {
+    var x=g.ice_diamond_inputs||{}, kind=g.sport, body="", title="", sub="";
+    var sides=["away","home"];
+    if(kind==="mlb"&&x.batting_orders){
+      title="Posted batting orders";sub="MLB preview box score · Forecast test only";
+      body=sides.map(function(side){
+        var r=x.batting_orders[side]||{}, t=(g[side]||{}).abbr||side;
+        if(r.status!=="posted")return '<p><b>'+esc(t)+'</b> · '+esc(r.status==="not_posted"?"Order not posted":"Order identity could not be verified")+'</p>';
+        return '<details class="md-news"><summary><span><b>'+esc(t)+'</b><small>'+fixed(r.rated,0)+'/9 hitters rated'+(num(r.lineup_ops)?' · '+fixed(r.lineup_ops,3)+' lineup OPS':"")+'</small></span></summary><div class="md-news-body"><ol class="md-news-items">'+(r.players||[]).map(function(p){return '<li>'+esc(p.name)+' · '+(num(p.ops)?fixed(p.ops,3)+" prior OPS":"No reliable rating")+'</li>';}).join("")+'</ol>'+(num(r.team_ops)?'<p>Team baseline OPS: '+fixed(r.team_ops,3)+'</p>':"")+'</div></details>';
+      }).join("");
+      var trial=(((g.ice_diamond_challenger||{}).variants||{}).mlb_confirmed_order||{}), t=trial.total;
+      if(t&&num(t.baseline)&&num(t.challenger))body+='<div class="md-news-estimate"><span>Batting-order test total (not live)</span><b>'+fixed(t.baseline,2)+' → '+fixed(t.challenger,2)+'</b></div>';
+      body+='<p class="md-news-note">Posted nine-player orders only. OPS is regressed towards league average. A missing rating is unknown. Test forecasts do not change plays until validated.</p>';
+    }else if(kind==="nhl"&&x.skater_coverage){
+      var coverage=x.skater_coverage;
+      title="Skater availability and usage";sub="MoneyPuck five-on-five history · Forecast research";
+      body=sides.map(function(side){
+        var r=coverage[side]||{}, t=(g[side]||{}).abbr||side;
+        return '<div><b>'+esc(t)+'</b> · '+(r.reported?fixed(r.rated,0)+' of '+fixed(r.reported,0)+' reported skaters rated':"No eligible reports; not a clean bill of health")+
+          '<ul class="md-news-items">'+(r.players||[]).map(function(p){
+            return '<li><b>'+esc(p.name)+'</b> · '+esc(p.position||"")+' · '+esc(p.status||"Reported")+
+              (num(p.minutes_per_game)?'<small>'+fixed(p.minutes_per_game,1)+' five-on-five min/game · '+fixed(p.games_played,0)+' games</small>':"")+
+              (p.coverage==="rated"?'<small>On ice: '+fixed(p.on_xgf60,2)+' xGF/60, '+fixed(p.on_xga60,2)+' xGA/60 · Off ice: '+fixed(p.off_xgf60,2)+' xGF/60, '+fixed(p.off_xga60,2)+' xGA/60</small>':'<small>'+esc(p.coverage==="insufficient_history"?"Insufficient performance history":"No unique player / position match")+'; impact unknown.</small>')+'</li>';
+          }).join("")+'</ul></div>';
+      }).join("");
+      body+='<p class="md-news-note">On/off rates are observational and not points added to the forecast. Incomplete reports withhold the skater test; prior absence may be in team ratings.</p>';
+    }
+    if(!title)return "";
+    return '<details class="md-news"><summary><span><b>'+title+'</b><small>'+sub+'</small></span></summary><div class="md-news-body">'+body+'</div></details>';
+  }
   function mdNewsReview(g, r) {
     var n=g.news_review;
     if(!n||[1,2,3,4,5,6].indexOf(n.version)<0||!Array.isArray(n.markets)||n.markets.indexOf(r.market)<0)return "";
@@ -1541,6 +1573,7 @@
       if(num(ib.remaining_gap))facts+='<div class="md-news-estimate"><span>Remaining model–market gap</span><b>'+fixed(ib.remaining_gap,1)+' '+esc(ib.gap_units||"")+'</b>'+(num(ib.before_gap)?'<small>Before availability inputs: '+fixed(ib.before_gap,1)+' '+esc(ib.gap_units||"")+' from the current market</small>':"")+'</div>';
       if(ib.book_count>0)facts+='<details class="md-news"><summary><span><b>Book-by-book movement</b><small>'+esc(ib.book_count)+' current book'+(ib.book_count===1?"":"s")+(num(ib.range)&&ib.range===0?" agree":"")+'</small></span></summary><div class="md-news-body"><ul class="md-news-items">'+(ib.books||[]).map(function(b){return '<li>'+esc(b.name)+' · '+esc(fmtBook(b.value))+'</li>';}).join("")+(ib.market_notes||[]).map(function(x){return '<li>'+esc(x)+'</li>';}).join("")+'</ul>'+((ib.timing_clues||[]).length?'<b>Possible related reports</b><ul class="md-news-items">'+ib.timing_clues.map(function(x){return '<li>'+esc(x)+'</li>';}).join("")+'</ul>':"")+'<p class="md-news-note">Book order and report timing are clues, not proof of why traders moved the line.</p></div></details>';
     }
+    facts+=rosterResearchCard(g);
     var live=ev.live_player_inputs||{}, lteams=live.teams||{};
     if(Object.keys(lteams).length){
       var rows=Object.keys(lteams).map(function(team){
@@ -2094,7 +2127,7 @@
       var picks = allSignals().filter(function (s) { return gameKey(s) === id && verdict(s).level === "pick"; });
       var mine = plays("all").filter(function (p) { return p.g === g; });
       var bare = isUfc(g.sport) && !(g.markets || []).some(function (m) { return (m.books || []).length || num((m.consensus || {}).fair_prob_b); });      // no odds posted yet
-      html = (g.ahead ? '<p class="section-note">Early forecast, made ' + esc(clock(g.snapshot_captured_at)) + ". Injuries, starters and prices can still change it. Plays are picked on game day.</p>" : "") + headsUp(g) + safely("Matchup differences", function () { return matchupDiscrepancies(g, mine, picks); }) + safely("Soccer research", function () { return soccerResearchCard(g); }) + safely("My pick", function () { return gamePickBar(g); }) + forecastComparison(g, false) + (mine.length || picks.length ? "<h3>Odds</h3>" : "") +
+      html = (g.ahead ? '<p class="section-note">Early forecast, made ' + esc(clock(g.snapshot_captured_at)) + ". Injuries, starters and prices can still change it. Plays are picked on game day.</p>" : "") + headsUp(g) + safely("Matchup differences", function () { return matchupDiscrepancies(g, mine, picks); }) + safely("Soccer research", function () { return soccerResearchCard(g); }) + (!g.news_review?safely("Roster research", function () { return rosterResearchCard(g); }):"") + safely("My pick", function () { return gamePickBar(g); }) + forecastComparison(g, false) + (mine.length || picks.length ? "<h3>Odds</h3>" : "") +
         (bare ? "" : oddsGrid(g)) + (isSoccer(g.sport) ? safely("Win, draw, win", function () { return soccerThreeWay(g); }) : "") +
         (quality === "good" || bare ? "" : '<p class="card-verdict warn-text">Incomplete data: ' + esc(dqText(g) || "some inputs are missing") + ".</p>") +
         projectionExplanation(g) + (availabilityReport(g).length || (Array.isArray(g.injury_report) && !COLLEGE[g.sport]) ? injuryLine(g) : "") + safely("Injury ripple", function () { return fxRipple(g, "overview"); }) + safely("Worth knowing", function () { return notesBlock(g); }) + safely("Community", function () { return communityMatchupFold(g); });

@@ -16,7 +16,7 @@ import soccer
 import soccer_xg
 import soccer_availability as av
 
-VARIANTS = ("ridge2", "fpl_attack")
+VARIANTS = ("ridge2", "fpl_attack", "confirmed_xi_attack")
 PROB = ("home_win_prob", "draw_prob", "away_win_prob")
 SCORES = ("home_score", "away_score")
 HORIZON = 48*3600
@@ -115,19 +115,20 @@ def history_provider(candidates, boot, fixtures, state, now, get):
     cache = state.setdefault("history", {})
     args = {}
     for g in candidates:
-        f = av.match_fpl(g, boot, fixtures)
+        f = av.match_fpl_lineup(g, boot, fixtures)
         if not f: continue
+        near=av.stamp(g.get("start_utc"))-now<=7200
         for team in (f["team_h"], f["team_a"]):
             ids = sorted(fx["id"] for fx in fixtures if fx.get("finished") is True and
                          team in (fx.get("team_h"),fx.get("team_a")) and (av.stamp(fx.get("kickoff_time")) or now) < now)
             if not ids: continue
             players = [p for p in boot.get("elements",[]) if p.get("team")==team and
-                       p.get("element_type") in (2,3,4) and (av.number(p.get("minutes")) or 0)>=270]
+                       p.get("element_type") in (2,3,4) and (av.number(p.get("minutes")) or 0)>=(1 if near else 270)]
             affected = {p["element_type"] for p in players if p.get("status") in av.STATUS}
             for p in sorted(players,key=lambda p:(p.get("status") not in av.STATUS,-p["minutes"])):
-                if p["element_type"] not in affected or p.get("status") not in (*av.STATUS,"a"): continue
+                if not near and (p["element_type"] not in affected or p.get("status") not in (*av.STATUS,"a")): continue
                 key = f"{team}:{p['id']}"; signature = ",".join(map(str,ids))
-                if cache.get(key,{}).get("signature") != signature:
+                if cache.get(key,{}).get("signature") != signature or (near and cache.get(key,{}).get("version")!=2):
                     args[key]=(p["id"],team,signature)
     # Limit each run; never mark a failed call healthy.
     def read(item):
@@ -136,7 +137,7 @@ def history_provider(candidates, boot, fixtures, state, now, get):
         return key,sig,h
     with ThreadPoolExecutor(max_workers=6) as pool:
         for key,sig,h in pool.map(read,list(args.items())[:HISTORY_BUDGET]):
-            if h is not None: cache[key]={"signature":sig,"data":h}
+            if h is not None: cache[key]={"signature":sig,"data":h,"version":2}
     def lookup(p,team,fixtures,now):
         key=f"{team}:{p['id']}"
         ids=sorted(fx["id"] for fx in fixtures if fx.get("finished") is True and team in (fx.get("team_h"),fx.get("team_a"))
@@ -160,6 +161,8 @@ def apply(dash, store, state, now, get=av.fetch, key=""):
     # Lineups are useful only close to kickoff. Reuse each league's fixture list within this run.
     pitch = {}
     n_lineups=0
+    prior_budget=8
+    history=state.setdefault("past_lineups",{})
     for g in candidates:
         i=identity(g); code=i[1]; h,a=g["home"],g["away"]
         research = {"checked_at": check,"variants":{}}
@@ -176,8 +179,26 @@ def apply(dash, store, state, now, get=av.fetch, key=""):
                 event=av.pitch_match(g,ratings,pitch[code])
                 if event:
                     n_lineups+=1
-                    lineup=av.pitch_lineup(get(f"{soccer_xg.BASE}/matches/{event}/lineups",key))
+                    clubs=[ratings.club(code,g[s]) for s in ("home","away")]
+                    lineup=av.pitch_lineup(get(f"{soccer_xg.BASE}/matches/{event}/lineups",key),event,*clubs)
+                    for side,club in zip(("home","away"),clubs):
+                        if not (lineup.get(side) or {}).get("confirmed"):continue
+                        old=av.previous_xi(store,code,club,day.isoformat())
+                        if not old:continue
+                        mid,m=old
+                        if mid not in history and prior_budget>0:
+                            prior_budget-=1
+                            past=av.pitch_lineup(get(f"{soccer_xg.BASE}/matches/{mid}/lineups",key),mid,m[1],m[2])
+                            if past.get("status")=="confirmed":history[mid]=past
+                        prior=history.get(mid)
+                        if prior:
+                            c=av.lineup_continuity(lineup[side],prior,"home" if m[1]==club else "away",m[0])
+                            if c:lineup[side]["continuity"]=c
             research["lineup"]=lineup
+            if code=="EPL" and lineup.get("status")=="confirmed":
+                xi=av.confirmed_xi_attack(g,lineup,boot,fixtures,lookup,now)
+                if xi:research["confirmed_xi_attack"]=xi
+                else:research["lineup"]["impact_detail"]="Confirmed names available, but complete exact-club player history is missing. No numerical XI test."
         else:
             research["lineup"]={"status":"not_due","detail":"Starting XIs are checked within two hours of kickoff."}
         g["soccer_research"]=research
@@ -195,10 +216,15 @@ def apply(dash, store, state, now, get=av.fetch, key=""):
         losses=research["availability"].get("attack_loss")
         if losses is not None:
             research["variants"]["fpl_attack"]=projection(max(.3,base["home"]-losses["home"]),max(.25,base["away"]-losses["away"]))
+        xi=research.get("confirmed_xi_attack")
+        if xi:
+            research["variants"]["confirmed_xi_attack"]=projection(max(.3,base["home"]+xi["home"]["delta"]),max(.25,base["away"]+xi["away"]["delta"]))
         for v,p in research["variants"].items():
             rid=json.dumps([i,v],separators=(",",":"))
             if rid not in records:
                 records[rid]={"identity":i,"variant":v,"captured":now,"baseline":baseline,"test":p,"market":market(g)}
+    if len(history)>500:
+        for mid in list(history)[:-500]:history.pop(mid,None)
     dash["soccer_challenger_results"]={"version":1,"checked_at":check,"variants":summarize(records)}
     return dash
 

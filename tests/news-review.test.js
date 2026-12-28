@@ -78,3 +78,12 @@ test("live goalie and availability evidence is not a second adjustment",()=>{
  const h2=t.mdNewsReview(g,{market:"total",line:43.5});
  assert.match(h2,/no starter switch based on this alone/);assert.match(h2,/No separate quantified effect/);assert.match(h2,/Player not matched to lineup history/);
 });
+
+test("NHL incomplete coverage and MLB verified batting-order research are explicit",()=>{
+ const g=setup();g.sport="nhl";g.ice_diamond_inputs={skater_coverage:{home:{reported:1,rated:0,players:[{name:"Missing <skater>",coverage:"unmatched_or_ambiguous",position:"D",status:"Out"}]},away:{reported:0,rated:0}}};
+ let h=t.mdNewsReview(g,{market:"total",line:43.5});
+ assert.match(h,/Skater availability and usage/);assert.match(h,/0 of 1 reported skaters rated/);assert.match(h,/impact unknown/);assert.doesNotMatch(h,/<skater>/);
+ g.sport="mlb";g.ice_diamond_inputs={batting_orders:{home:{status:"posted",rated:8,players:[{name:"Batter",ops:.805},{name:"Unknown",ops:null}]},away:{status:"not_posted"}}};
+ h=t.mdNewsReview(g,{market:"total",line:8.5});
+ assert.match(h,/Posted batting orders/);assert.match(h,/8\/9 hitters rated/);assert.match(h,/No reliable rating/);assert.match(h,/Order not posted/);
+});
