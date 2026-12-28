@@ -7,7 +7,7 @@
   var esc = kit.esc, S = kit.state, notify = kit.notify, oops = kit.humanizeError;
   var SPORTS = { all: "All sports", nfl: "NFL", ncaaf: "College football", nba: "NBA", ncaab: "College basketball", nhl: "NHL", mlb: "MLB" };
   var SHORT = { nfl: "NFL", ncaaf: "NCAAF", nba: "NBA", ncaab: "NCAAB", nhl: "NHL", mlb: "MLB" };
-  var g = { hub: null, error: "", at: 0, busy: false, group: null, groupId: null, tab: "week", invite: null, form: "", formErr: "", formBusy: false, name: "", sport: "all", survivor: true, code: "", ask: "", modal: null, chat: null, saving: {} };
+  var g = { hub: null, error: "", at: 0, busy: false, group: null, groupId: null, tab: "week", invite: null, form: "", formErr: "", formBusy: false, name: "", sport: "all", survivor: true, code: "", ask: "", modal: null, chat: null, saving: {}, page: "lobby", streak: null, streakErr: "", sboard: "month", doneOpen: false, rival: null };
 
   function rpc(name, args) {
     return S.client.rpc(name, args || {}).then(function (res) {
@@ -35,12 +35,22 @@
     g.busy = true;
     var jobs = [rpc("get_games").then(function (d) { g.hub = d; g.error = ""; })];
     if (g.groupId) jobs.push(loadGroup(g.groupId));
+    if (g.page === "streak") jobs.push(rpc("get_streak").then(function (d) { g.streak = d; g.streakErr = ""; news(d); }).catch(function (e) { if (!g.streak) g.streakErr = e.code === "PGRST202" ? "Streak is being switched on. Check back soon." : e.message; }));
+    if (g.page === "rivals" && signedIn()) jobs.push(rpc("get_rivalry", { p_username: "russdex" }).then(function (d) { g.rival = d; }));
     return Promise.all(jobs).catch(function (e) {
       if (!g.hub) g.error = e.code === "PGRST202" ? "The games are being switched on. Check back soon." : e.message;
     }).then(function () { g.busy = false; g.at = Date.now(); if (S.tab === "games" && !typing()) redraw(); });
   }
+  // Say how a pick turned out the next time someone looks.
+  function news(d) {
+    var m = d.me;
+    if (!m) return;
+    var now = me() + ":" + m.w + "-" + m.l + ":" + m.best, was = null;
+    try { was = localStorage.getItem("russdex-streak"); localStorage.setItem("russdex-streak", now); } catch (e) { return; }
+    if (was && was !== now && was.split(":")[0] === me() && m.last.length) notify(m.last[m.last.length - 1] === "won" ? "You got it. Streak is " + m.cur + "." : "That one missed. Back to zero.");
+  }
   function loadGroup(id) {
-    return rpc("get_group", { p_group: id }).then(function (d) { if (g.groupId === id) g.group = d; }).catch(function (e) { if (g.groupId === id) { g.group = null; g.groupId = null; notify(e.message); } });
+    return rpc("get_group", { p_group: id }).then(function (d) { if (g.groupId === id) g.group = d; }).catch(function (e) { if (g.groupId === id) { notify(e.message); go("games/groups"); } });
   }
   function typing() { var a = document.activeElement; return !!a && /^(INPUT|TEXTAREA|SELECT)$/.test(a.tagName || "") && !!a.closest && !!a.closest("#communityRoot"); }
 
@@ -61,10 +71,18 @@
     if (needAccount() || g.formBusy) return;
     g.formBusy = true; g.formErr = ""; redraw();
     rpc("join_group", { p_code: code }).then(function (id) {
-      g.formBusy = false; g.form = ""; g.code = ""; g.invite = null; remember(""); notify("You're in"); openGroup(id); load(true);
+      g.formBusy = false; g.form = ""; g.code = ""; g.invite = null; remember(""); notify("You're in"); openGroup(id);
     }).catch(function (e) { g.formBusy = false; g.formErr = e.message; redraw(); });
   }
-  function openGroup(id) { g.groupId = id; g.group = null; g.tab = "week"; g.ask = ""; redraw(); loadGroup(id).then(redraw); if (global.scrollTo) global.scrollTo(0, 0); }
+
+  // ----- Pages: each game has its own address inside Community, so Back works and links can be shared -----
+  function setPage(tab) {
+    var m = /^games\/(?:g\/([0-9a-f-]{36})|(streak|pickem|groups|rivals))$/.exec(tab || ""), id = m && m[1] ? m[1] : null;
+    g.page = m ? (id ? "group" : m[2]) : "lobby";
+    if (id !== g.groupId) { g.groupId = id; g.group = null; g.tab = "week"; g.ask = ""; }
+  }
+  function go(tab) { var h = kit.host(); if (h.go) h.go(tab); else { setPage(tab); redraw(); load(true); } }
+  function openGroup(id) { go("games/g/" + id); }
 
   // ----- Picks -----
   function game(id) { return ((g.hub || {}).games || []).filter(function (x) { return x.id === id; })[0]; }
@@ -75,93 +93,181 @@
     g.saving[id] = true; x.mine = next || null; redraw();
     rpc("pick_game", { p_game_id: id, p_side: next }).catch(function (e) { x.mine = was; notify(e.message); }).then(function () { delete g.saving[id]; load(true); redraw(); });
   }
+  function prop(id) { return ((g.streak || {}).props || []).filter(function (p) { return String(p.id) === String(id); })[0]; }
+  function livePick() { var l = g.streak && g.streak.me && g.streak.me.live; return l ? prop(l.prop) || null : null; }
   function pickStreak(id, side) {
-    if (needAccount() || g.saving.streak) return;
-    var st = g.hub.streak, was = st.today, undo = was && was.game === id && was.side === side;
-    g.saving.streak = true; st.today = undo ? null : { game: id, side: side }; redraw();
-    rpc("pick_streak", { p_game_id: id, p_side: undo ? "" : side }).then(function () { if (!undo) notify(side + " is your streak pick today"); }).catch(function (e) { st.today = was; notify(e.message); }).then(function () { delete g.saving.streak; redraw(); });
+    var p = prop(id);
+    if (!p || needAccount() || g.saving.streak) return;
+    var me0 = g.streak.me, was = me0.live, undo = was && String(was.prop) === String(id) && was.side === side;
+    g.saving.streak = true; me0.live = undo ? null : { prop: p.id, side: side }; redraw();
+    rpc("pick_streak", { p_prop: p.id, p_side: undo ? "" : side }).then(function () { if (!undo) notify("You're on " + sideName(p, side)); }).catch(function (e) { me0.live = was; notify(e.message); })
+      .then(function () { delete g.saving.streak; load(true); redraw(); });
   }
 
-  function sideBtn(x, k, act, on, note) {
-    var side = x[k === "a" ? "away" : "home"], won = x.status === "final" && x.winner === side, lost = x.status === "final" && x.winner !== side;
-    return '<button type="button" class="' + (on ? "on " : "") + (on && won ? "won" : on && lost ? "lost" : won ? "winner" : "") + '" data-game-act="' + act + '" data-id="' + esc(x.id) + '" data-side="' + esc(side) + '" aria-pressed="' + on + '"' + (x.open ? "" : " disabled") + ">" +
-      mark(x.sport, side) + "<b>" + esc(side) + "</b><small>" + note + "</small></button>";
+  // ----- Shared pieces -----
+  function tint(sport, abbr) { var h = kit.host(), c = h.colors ? h.colors(sport, abbr) : null; return c && /^[0-9A-Fa-f]{6}$/.test(c[0]) ? "#" + c[0] : "#33507a"; }
+  function logo(sport, abbr) { var h = kit.host(); return h.logo ? h.logo(sport, abbr) : mark(sport, abbr); }
+  function num(n) { n = Number(n); return (n > 0 ? "+" : "") + n; }
+  function sideName(p, k) {
+    if (p.market === "total") return (k === "a" ? "Over " : "Under ") + Number(p.line);
+    var t = k === "a" ? p.away : p.home;
+    return p.market === "spread" ? t + " " + num(k === "a" ? p.line : -p.line) : t;
   }
-  function pickemRow(x) {
-    var rx = x.rx ? '<span class="rx">Russdex: ' + esc(x.rx) + "</span>" : "", c = x.crowd, all = c ? Number(c.a) + Number(c.h) : 0;
-    var state = x.status === "void" ? "No result" : x.status === "final" ? (x.mine ? (x.mine === x.winner ? "Right, +" + (x.mine === x.away ? x.pts_a : x.pts_h) : "Missed") : "Final") : x.live ? "Live" : x.open ? clock(x.start) : "Started";
-    return '<li class="gm-row"><div class="gm-when"><span>' + esc(SHORT[x.sport] || x.sport) + "</span><b>" + esc(state) + "</b></div>" +
-      '<div class="gm-sides">' + sideBtn(x, "a", "pick", x.mine === x.away, x.pts_a + " pts") + "<i>@</i>" + sideBtn(x, "h", "pick", x.mine === x.home, x.pts_h + " pts") + "</div>" +
-      '<div class="gm-note">' + rx + (all > 1 ? "<span>" + pct(c.a / all) + " took " + esc(x.away) + "</span>" : "") + "</div></li>";
+  function question(p) {
+    if (p.market === "moneyline") return "Who wins?";
+    if (p.market === "spread") return "Who covers?";
+    return "Over or under " + Number(p.line) + (p.sport === "nhl" || p.sport === "soccer" ? " goals?" : p.sport === "mlb" ? " runs?" : " points?");
   }
+  function until(iso) {
+    var m = Math.round((Date.parse(iso) - Date.now()) / 60000);
+    return m < 1 ? "Starting" : m < 60 ? "Locks in " + m + "m" : m < 1440 ? "Locks in " + Math.floor(m / 60) + "h " + (m % 60 ? m % 60 + "m" : "") : dayClock(iso);
+  }
+  // One half of a matchup: team colors, a big logo, and what it's worth.
+  function half(o) {
+    return '<button type="button" class="gp-half ' + (o.cls || "") + (o.on ? " on" : o.other ? " off" : "") + (o.won ? " won" : o.lost ? " lost" : "") + '" style="--t:' + o.color + '" data-game-act="' + o.act + '" data-id="' + esc(o.id) + '" data-side="' + esc(o.side) + '" aria-pressed="' + !!o.on + '"' + (o.open ? "" : " disabled") + ">" +
+      (o.rx ? '<span class="gp-rx">Russdex</span>' : "") + o.art + '<b>' + esc(o.title) + "</b><small>" + o.note + "</small>" + (o.on ? '<svg class="gp-tick" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12.500l4.500 4.500L19 7"/></svg>' : "") + "</button>";
+  }
+  function crowdBar(c, l, r) {
+    var n = c ? Number(c.a) + Number(c.h != null ? c.h : c.b) : 0;
+    if (n < 2) return "";
+    var a = Math.round(100 * c.a / n);
+    return '<div class="gp-crowd"><span>' + a + "% " + esc(l) + '</span><i style="--a:' + a + '%"></i><span>' + (100 - a) + "% " + esc(r) + "</span></div>";
+  }
+  function hero(kind, back, title, inner, style) {
+    return '<header class="gp-hero ' + kind + '"' + (style ? ' style="' + style + '"' : "") + ">" + ART[kind.split(" ")[0]] + '<button type="button" class="gp-back" data-game-act="go" data-k="' + back[0] + '">‹ ' + back[1] + "</button><h1>" + title + "</h1>" + inner + "</header>";
+  }
+  var ART = {
+    streak: '<svg class="gp-art flame" viewBox="0 0 200 240" aria-hidden="true"><path class="f1" d="M104 6c10 44 62 66 62 134a66 66 0 0 1-132 0c0-30 14-50 30-64 0 20 8 30 20 34C78 74 88 40 104 6z"/><path class="f2" d="M104 82c6 28 34 40 34 76a38 38 0 0 1-76 0c0-18 8-30 18-38 1 12 6 17 13 19-2-22 3-40 11-57z"/><path class="f3" d="M101 146c3 14 16 20 16 37a17 17 0 0 1-34 0c0-9 4-14 9-18 1 5 3 7 6 8-1-10 0-18 3-27z"/></svg>',
+    pickem: '<svg class="gp-art field" viewBox="0 0 400 200" preserveAspectRatio="none" aria-hidden="true"><path d="M40 0L0 200M90 0L66 200M140 0L132 200M200 0V200M260 0L268 200M310 0L334 200M360 0L400 200"/></svg>',
+    groups: '<svg class="gp-art shield" viewBox="0 0 200 220" aria-hidden="true"><path d="M100 8l80 28v66c0 54-34 90-80 110C54 192 20 156 20 102V36z"/><path d="M100 38l54 19v46c0 37-22 62-54 78-32-16-54-41-54-78V57z"/></svg>',
+    rivals: '<span class="gp-art split" aria-hidden="true"></span>'
+  };
+  var HEAT = [[10, "Unstoppable", "h4"], [6, "On fire", "h3"], [3, "Hot", "h2"], [1, "Warming up", "h1"], [0, "Cold", "h0"]];
+  function heat(n) { return HEAT.filter(function (h) { return Number(n) >= h[0]; })[0]; }
 
-  // ----- Hub -----
-  function boardHtml(rows, empty) {
-    if (!rows || !rows.length || (rows.length === 1 && rows[0].rx && !Number(rows[0].w) && !Number(rows[0].l))) return '<p class="muted small">' + empty + "</p>";
+  function boardHtml(rows, empty, key) {
+    key = key || "points";
+    rows = (rows || []).slice();
+    if (!rows.length || rows.every(function (r) { return !Number(r[key]) && !Number(r.w) && !Number(r.l); })) return '<p class="muted small">' + empty + "</p>";
     var last = null, rank = 0;
     return '<ol class="gm-board">' + rows.map(function (r, i) {
-      if (Number(r.points) !== last) { rank = i + 1; last = Number(r.points); }
+      if (Number(r[key]) !== last) { rank = i + 1; last = Number(r[key]); }
       var who = face(r, "sm") + "<b>" + (r.rx ? "Russdex" : esc(r.username) + (r.badge ? kit.badgeIcon(r.badge, 3, 1, "sm") : "")) + "</b>";
-      return '<li class="' + (r.rx ? "rx" : r.user_id === me() ? "me" : "") + '"><i>' + rank + "</i>" + (r.rx ? '<span class="gm-who">' + who + "</span>" : '<button type="button" class="gm-who" data-comm-act="filter-user" data-u="' + esc(r.username) + '">' + who + "</button>") +
-        "<small>" + esc(r.w + "–" + r.l) + "</small><strong>" + esc(r.points) + "</strong></li>";
+      return '<li class="' + (r.rx ? "rx" : r.user_id === me() ? "me" : "") + (rank === 1 ? " top" : "") + '"><i>' + rank + "</i>" + (r.rx ? '<span class="gm-who">' + who + "</span>" : '<button type="button" class="gm-who" data-comm-act="filter-user" data-u="' + esc(r.username) + '">' + who + "</button>") +
+        "<small>" + (r.w != null ? esc(r.w + "–" + r.l) : "") + "</small><strong>" + esc(r[key]) + "</strong></li>";
     }).join("") + "</ol>";
   }
-  function streakCard(h) {
-    var st = h.streak, t = st.today, x = t && game(t.game), mine = st.me || { cur: 0, best: 0 }, rx = st.rx || { cur: 0, best: 0 };
-    var close = h.games.filter(function (y) { return y.streak && y.open; }), locked = x && !x.open;
-    var body = locked ? "<p>" + (x.status === "final" ? "<b>" + esc(t.side) + "</b> " + (t.side === x.winner ? "won. Streak alive." : "lost. A new one starts tomorrow.") : "<b>" + esc(t.side) + "</b> is locked in.") + "</p>" :
-      close.length ? '<ul class="gm-list">' + close.slice(0, 6).map(function (y) {
-        return '<li class="gm-row slim"><div class="gm-when"><span>' + esc(SHORT[y.sport] || y.sport) + "</span><b>" + clock(y.start) + '</b></div><div class="gm-sides">' + sideBtn(y, "a", "streak", !!t && t.game === y.id && t.side === y.away, pct(y.pa)) + "<i>@</i>" + sideBtn(y, "h", "streak", !!t && t.game === y.id && t.side === y.home, pct(y.ph)) + "</div></li>";
-      }).join("") + "</ul>" : '<p class="muted small">No close games left today. The next set comes out in the morning.</p>';
-    return '<section class="card gm-card"><h2>Streak</h2><p class="muted small">Pick one winner a day from the close games. Skip any day you like.</p>' +
-      '<div class="gm-duo"><div><b>' + mine.cur + "</b><span>You, best " + mine.best + "</span></div><div><b>" + rx.cur + "</b><span>Russdex, best " + rx.best + "</span></div></div>" + body +
-      (st.rx_today ? '<p class="muted small">Russdex took ' + esc(st.rx_today.side) + " today.</p>" : "") +
-      (st.top.length ? "<h3>Longest runs right now</h3>" + '<ol class="gm-board">' + st.top.map(function (r, i) { return '<li><i>' + (i + 1) + '</i><button type="button" class="gm-who" data-comm-act="filter-user" data-u="' + esc(r.username) + '">' + kit.avatar(r, "sm") + "<b>" + esc(r.username) + "</b></button><strong>" + r.cur + "</strong></li>"; }).join("") + "</ol>" : "") + "</section>";
+  function seg(act, list, now, label) { return '<div class="seg gm-seg" role="group" aria-label="' + label + '">' + list.map(function (x) { return '<button type="button" data-game-act="' + act + '" data-k="' + x[0] + '" aria-pressed="' + (now === x[0]) + '">' + x[1] + "</button>"; }).join("") + "</div>"; }
+  function signIn(why) { return signedIn() ? "" : '<div class="gp-signin"><p>' + why + "</p>" + (S.session ? '<button type="button" class="btn primary" data-game-act="go" data-k="games">Choose a username</button>' : '<button type="button" class="btn primary" data-comm-act="google-signin">Continue with Google</button>') + "</div>"; }
+
+  // ----- Lobby -----
+  function lobby() {
+    var inv = g.invite ? '<section class="card gm-card gm-invite"><h2>You\'re invited</h2><p><b>' + esc(g.invite.name) + "</b>, " + people(g.invite.members) + " so far. " + esc(SPORTS[g.invite.sport]) + ".</p>" + (g.formErr && !g.form ? '<p class="comm-err" role="alert">' + esc(g.formErr) + "</p>" : "") +
+      (signedIn() ? "" : '<p class="muted small">' + (S.session ? "Choose a username above, then join." : "Sign in above, then join.") + "</p>") + '<div class="comm-acct-btns"><button type="button" class="btn primary" data-game-act="accept"' + (g.formBusy ? " disabled" : "") + '>Join</button><button type="button" class="btn" data-game-act="decline">No thanks</button></div></section>' : "";
+    if (!g.hub) return inv + (g.error ? '<p class="err">' + esc(g.error) + "</p>" : '<p class="loading">Loading games…</p>');
+    var h = g.hub, st = h.streak || {}, cur = st.me ? st.me.cur : 0, rxm = st.rx ? st.rx.month : 0, t = heat(cur), open = h.games.filter(function (x) { return x.open; }), left = open.filter(function (x) { return !x.mine; }).length, made = h.games.filter(function (x) { return x.mine; }).length;
+    var mine = h.board.filter(function (r) { return r.user_id && r.user_id === me(); })[0], rx = h.board.filter(function (r) { return r.rx; })[0];
+    var tile = function (k, cls, big, title, line, cta) { return '<button type="button" class="gp-tile ' + cls + '" data-game-act="go" data-k="games/' + k + '">' + ART[cls.split(" ")[0]] + (big !== "" ? '<strong>' + big + "</strong>" : "") + "<span><b>" + title + "</b><small>" + line + "</small></span><em>" + cta + "</em></button>"; };
+    return inv + '<div class="gp-lobby">' +
+      tile("streak", "streak " + t[2], cur, "Streak", (st.live ? "Your pick is in. " : st.open ? n0(st.open, "question") + " open. " : "New questions in the morning. ") + "Russdex's best this month: " + rxm + ".", st.live ? "See your pick" : st.open ? "Make a pick" : "Open") +
+      tile("pickem", "pickem", mine ? mine.points : 0, "Pick'em", (h.games.length ? (left ? left + " of " + h.games.length + " left to pick today. " : open.length ? "All picked today. " : made ? "Today's picks are locked. " : "") : "Today's games come out in the morning. ") + "Russdex has " + (rx ? rx.points : 0) + " this week.", left ? "Make picks" : "Open") +
+      '<div class="gp-pair">' + tile("groups", "groups", "", "Groups", h.groups.length ? n0(h.groups.length, "group") : "Play with friends, run a survivor pool", h.groups.length ? "Open" : "Start one") + tile("rivals", "rivals", "", "Rivals", "You against Russdex or a friend", "Compare") + "</div>" +
+      (signedIn() ? '<section class="card gm-card gp-week"><div><h2>Your week</h2><p class="muted small">Picks, pick\'em and streak on one card to share.</p></div><div class="comm-acct-btns"><button type="button" class="btn" data-game-act="recap" data-u="' + esc(S.profile.username) + '" data-back="0">This week</button><button type="button" class="btn" data-game-act="recap" data-u="' + esc(S.profile.username) + '" data-back="1">Last week</button></div></section>' : "") +
+      '<p class="muted small gm-foot">Free and just for fun. No money, no prizes.</p></div>';
   }
-  function pickemCard(h) {
-    var open = h.games.filter(function (x) { return x.open; }), left = open.filter(function (x) { return !x.mine; }).length;
-    return '<section class="card gm-card"><h2>Pick\'em</h2><p class="muted small">Pick the winners. Points come from the books\' average odds: favorites pay less, underdogs pay more. Everyone gets the same games, Russdex too.</p>' +
-      (h.games.length ? (open.length ? '<p class="gm-left">' + (left ? n0(left, "game") + " left to pick today" : "All picked for today") + "</p>" : "") + '<ul class="gm-list">' + h.games.map(pickemRow).join("") + "</ul>" : '<p class="muted small">Today\'s games come out in the morning, once the books post them.</p>') +
-      "<h3>This week</h3>" + boardHtml(h.board, "Points show up after today's games end.") + '<p class="muted small">Weeks run Tuesday to Monday.</p></section>';
+  function people(n) { return n + (Number(n) === 1 ? " person" : " people"); }
+
+  // ----- Streak -----
+  function propCard(p, locked) {
+    var live = g.streak.me && g.streak.me.live, on = live && String(live.prop) === String(p.id) ? live.side : p.mine && p.result ? p.mine : null, canTap = p.open && !locked, tot = p.market === "total";
+    var h = function (k) {
+      var team = k === "a" ? p.away : p.home, done = p.status === "final";
+      return half({ cls: tot ? (k === "a" ? "over" : "under") : "", on: on === k, other: !!on && on !== k, won: done && p.winner === k && on === k, lost: done && on === k && p.winner !== k, color: tot ? (k === "a" ? "#7c4dff" : "#0f86c9") : tint(p.sport, team), act: "streak", id: p.id, side: k, open: canTap, rx: p.rx === k,
+        art: tot ? '<svg class="gp-arrow" viewBox="0 0 48 48" aria-hidden="true"><path d="' + (k === "a" ? "M24 40V9M10 23L24 9l14 14" : "M24 8v31M10 25l14 14 14-14") + '"/></svg>' : logo(p.sport, team), title: tot ? (k === "a" ? "Over" : "Under") : team + (p.market === "spread" ? " " + num(k === "a" ? p.line : -p.line) : ""), note: "Books " + pct(k === "a" ? p.pa : p.pb) });
+    };
+    var state = p.status === "void" ? "No result" : p.status === "final" ? (p.result === "won" ? "You won" : p.result === "lost" ? "You lost" : "Final") : p.live ? "Live" : p.open ? until(p.start) : "Started";
+    return '<article class="gp-q' + (on && !p.result ? " mine" : "") + '"><div class="gp-qtop"><span>' + esc(SHORT[p.sport] || "Soccer") + "</span><b" + (p.live ? ' class="live"' : "") + ">" + state + "</b></div><h3>" + question(p) + "</h3>" + '<button type="button" class="gp-game" data-comm-act="open-game" data-gid="' + esc(p.game) + '">' + (tot ? mark(p.sport, p.away) : "") + "<span>" + esc(p.away + " @ " + p.home) + "</span>" + (tot ? mark(p.sport, p.home) : "") + "</button>" +
+      '<div class="gp-duel">' + h("a") + '<i aria-hidden="true">' + (tot ? "or" : "vs") + "</i>" + h("b") + "</div>" + crowdBar(p.crowd, tot ? "over" : p.away, tot ? "under" : p.home) + "</article>";
   }
-  function groupsCard(h) {
-    var html = '<section class="card gm-card"><h2>Groups</h2><p class="muted small">A private table for you and your friends, with a survivor pool if you want one. Your pick\'em picks count in every group.</p>';
-    if (h.groups.length) html += '<ul class="gm-groups">' + h.groups.map(function (x) { return '<li><button type="button" data-game-act="group" data-id="' + esc(x.id) + '"><span><b>' + esc(x.name) + "</b><small>" + esc(SPORTS[x.sport]) + ", " + n0(x.members, "person").replace("persons", "people") + "</small></span><em>Open</em></button></li>"; }).join("") + "</ul>";
+  function streakPage() {
+    var d = g.streak, back = ["games", "Games"];
+    if (!d) return hero("streak h0", back, "Streak", g.streakErr ? '<p class="gp-line">' + esc(g.streakErr) + "</p>" : '<p class="gp-line">Loading…</p>');
+    var m = d.me || { cur: 0, month: 0, w: 0, l: 0, last: [], live: null }, t = heat(m.cur), rx = d.rx, lp = livePick(), locked = !!lp && !lp.open, need = Number(rx.month) - Number(m.month);
+    var html = hero("streak " + t[2], back, "Streak", '<div class="gp-num"><strong>' + m.cur + "</strong><span>" + (signedIn() ? t[1] : "Start yours") + "</span></div>" +
+      (m.last.length ? '<ol class="gp-last" aria-label="Last picks, newest on the right">' + m.last.slice(-8).map(function (r) { return '<li class="' + (r === "won" ? "w" : "l") + '">' + (r === "won" ? "W" : "L") + "</li>"; }).join("") + "</ol>" : '<p class="gp-line">Pick one winner at a time. Every right answer adds one, a miss sends you back to zero.</p>'));
+    var max = Math.max(Number(m.month), Number(rx.month), 1);
+    html += '<section class="gp-beat"><h2>Beat Russdex</h2><p>' + (need > 0 ? "Russdex's best run in " + esc(d.month) + " is " + rx.month + ". You need " + (need + 1) + " more to pass it." : Number(m.month) > Number(rx.month) ? "You're ahead of Russdex in " + esc(d.month) + "." : Number(m.month) ? "You're level with Russdex in " + esc(d.month) + "." : "Longest run in " + esc(d.month) + " wins. Nobody's on the board yet.") + "</p>" +
+      '<div class="gp-bars"><div><span>You</span><i style="--w:' + (100 * m.month / max) + '%"></i><b>' + m.month + '</b></div><div class="rx"><span>Russdex</span><i style="--w:' + (100 * rx.month / max) + '%"></i><b>' + rx.month + "</b></div></div></section>";
+    html += signIn("Look around all you like. Sign in to start a streak.");
+    if (lp) html += '<section class="gp-sec"><h2>' + (locked ? "Your pick is in play" : "Your pick") + '</h2><p class="muted small">' + (locked ? "You can pick again as soon as it's final." : "Change it any time before it starts.") + "</p>" + propCard(lp, locked) + "</section>";
+    var open = d.props.filter(function (p) { return p.open && p !== lp; }), done = d.props.filter(function (p) { return !p.open && p !== lp; });
+    html += '<section class="gp-sec"><h2>' + (lp ? "Coming up" : "Today's board") + "</h2>" + (open.length ? (locked ? '<p class="muted small">Locked until your pick finishes.</p>' : lp ? '<p class="muted small">Tap a side to switch to it.</p>' : "") + open.map(function (p) { return propCard(p, locked); }).join("") : '<p class="muted small">Nothing left to pick today. New questions come out each morning.</p>') + "</section>";
+    if (done.length) html += '<details class="gp-sec gp-done"' + (g.doneOpen ? " open" : "") + '><summary data-game-act="done">Earlier today (' + done.length + ")</summary>" + done.map(function (p) { return propCard(p, true); }).join("") + "</details>";
+    html += '<section class="card gm-card"><h2>' + esc(d.month) + " leaders</h2>" + seg("sboard", [["month", "Longest run"], ["cur", "Right now"], ["wins", "Most wins"]], g.sboard, "Leaderboard") + boardHtml(d.boards[g.sboard], "No one's on this board yet.", "n") + "</section>";
+    return html + '<p class="muted small gm-foot">Russdex plays by the same rules, one pick at a time.</p>';
+  }
+
+  // ----- Pick'em -----
+  function pickemRow(x) {
+    var h = function (k) {
+      var side = k === "a" ? x.away : x.home, done = x.status === "final";
+      return half({ cls: "slim" + (done && x.winner === side ? " winner" : ""), on: x.mine === side, other: !!x.mine && x.mine !== side, won: done && x.mine === side && x.winner === side, lost: done && x.mine === side && x.winner !== side, color: tint(x.sport, side), act: "pick", id: x.id, side: side, open: x.open, rx: x.rx === side, art: logo(x.sport, side), title: side, note: "<em>" + (k === "a" ? x.pts_a : x.pts_h) + "</em> pts" });
+    };
+    var state = x.status === "void" ? "No result" : x.status === "final" ? (x.mine ? (x.mine === x.winner ? "Right, +" + (x.mine === x.away ? x.pts_a : x.pts_h) : "Missed") : "Final") : x.live ? "Live" : x.open ? clock(x.start) : "Started";
+    return '<article class="gp-q slim"><div class="gp-qtop"><span>' + esc(SHORT[x.sport] || x.sport) + "</span><b" + (x.live ? ' class="live"' : /^Right/.test(state) ? ' class="up"' : "") + ">" + esc(state) + '</b></div><div class="gp-duel">' + h("a") + '<i aria-hidden="true">@</i>' + h("h") + "</div>" + crowdBar(x.crowd, x.away, x.home) + "</article>";
+  }
+  function pickemPage() {
+    var h = g.hub, back = ["games", "Games"];
+    if (!h) return hero("pickem", back, "Pick'em", '<p class="gp-line">' + (esc(g.error) || "Loading…") + "</p>");
+    var mine = h.board.filter(function (r) { return r.user_id && r.user_id === me(); })[0], humans = h.board.filter(function (r) { return !r.rx; }), rank = mine ? humans.indexOf(mine) + 1 : 0, made = h.games.filter(function (x) { return x.mine; }).length, open = h.games.filter(function (x) { return x.open; });
+    var groups = [["To pick", open.filter(function (x) { return !x.mine; })], ["Picked", open.filter(function (x) { return x.mine; })], ["Started", h.games.filter(function (x) { return !x.open; })]];
+    return hero("pickem", back, "Pick'em", '<div class="gp-num"><strong>' + (mine ? mine.points : 0) + "</strong><span>points this week" + (mine && h.players > 1 ? "<br>" + nth(rank) + " of " + h.players : "") + "</span></div>" + (h.games.length ? '<div class="gp-prog" role="img" aria-label="' + made + " of " + h.games.length + ' picked today">' + h.games.map(function (x) { return '<i class="' + (x.status === "final" && x.mine ? (x.mine === x.winner ? "w" : "l") : x.mine ? "on" : "") + '"></i>'; }).join("") + '</div><p class="gp-line">' + made + " of " + h.games.length + " picked today</p>" : "")) +
+      signIn("Sign in to make your picks. It's free.") + '<p class="muted small gp-how">Points come from the books\' average odds: favorites pay less, underdogs pay more. Everyone gets the same games.</p>' +
+      (h.games.length ? groups.map(function (s) { return s[1].length ? '<section class="gp-sec"><h2>' + s[0] + "</h2>" + '<div class="gp-grid">' + s[1].map(pickemRow).join("") + "</div></section>" : ""; }).join("") : '<p class="muted">Today\'s games come out in the morning, once the books post them.</p>') +
+      '<section class="card gm-card"><h2>This week</h2>' + boardHtml(h.board, "Points show up after today's games end.") + '<p class="muted small">Weeks run Tuesday to Monday.</p></section>';
+  }
+
+  // ----- Groups -----
+  function groupsPage() {
+    var h = g.hub, html = hero("groups", ["games", "Games"], "Groups", '<p class="gp-line">Your own standings in Pick\'em and Streak, plus a survivor pool. Invite up to 50 people.</p>');
+    if (!signedIn()) return html + signIn("Sign in to start a group or join one.");
+    if (!h) return html + '<p class="loading">Loading…</p>';
+    if (h.groups.length) html += '<div class="gp-list">' + h.groups.map(function (x) { return '<button type="button" class="gp-group" data-game-act="group" data-id="' + esc(x.id) + '"><span class="gp-crest" aria-hidden="true">' + esc(x.name.slice(0, 1).toUpperCase()) + "</span><span><b>" + esc(x.name) + "</b><small>" + esc(SPORTS[x.sport]) + ", " + people(x.members) + (x.survivor ? ", survivor on" : "") + "</small></span><em>Open</em></button>"; }).join("") + "</div>";
+    html += '<section class="card gm-card">';
     if (g.form === "new") {
-      html += '<div class="gm-form"><label for="gmName">Group name</label><input id="gmName" type="text" maxlength="30" autocomplete="off" value="' + esc(g.name) + '"><label for="gmSport">Games</label><select id="gmSport">' + Object.keys(SPORTS).map(function (k) { return '<option value="' + k + '"' + (k === g.sport ? " selected" : "") + ">" + SPORTS[k] + "</option>"; }).join("") + "</select>" +
+      html += '<h2>New group</h2><div class="gm-form"><label for="gmName">Group name</label><input id="gmName" type="text" maxlength="30" autocomplete="off" value="' + esc(g.name) + '"><label for="gmSport">Pick\'em games</label><select id="gmSport">' + Object.keys(SPORTS).map(function (k) { return '<option value="' + k + '"' + (k === g.sport ? " selected" : "") + ">" + SPORTS[k] + "</option>"; }).join("") + "</select>" +
         '<label class="gm-check"><input type="checkbox" id="gmSurvivor"' + (g.survivor ? " checked" : "") + "><span>Add a survivor pool</span></label>" + (g.formErr ? '<p class="comm-err" role="alert">' + esc(g.formErr) + "</p>" : "") +
         '<div class="comm-acct-btns"><button type="button" class="btn primary" data-game-act="create"' + (g.formBusy ? " disabled" : "") + ">" + (g.formBusy ? "Creating…" : "Create group") + '</button><button type="button" class="btn" data-game-act="form" data-k="">Cancel</button></div></div>';
     } else if (g.form === "join") {
-      html += '<div class="gm-form"><label for="gmCode">Invite code</label><input id="gmCode" type="text" maxlength="8" autocapitalize="characters" autocomplete="off" value="' + esc(g.code) + '">' + (g.formErr ? '<p class="comm-err" role="alert">' + esc(g.formErr) + "</p>" : "") +
+      html += '<h2>Join a group</h2><div class="gm-form"><label for="gmCode">Invite code</label><input id="gmCode" type="text" maxlength="8" autocapitalize="characters" autocomplete="off" value="' + esc(g.code) + '">' + (g.formErr ? '<p class="comm-err" role="alert">' + esc(g.formErr) + "</p>" : "") +
         '<div class="comm-acct-btns"><button type="button" class="btn primary" data-game-act="join"' + (g.formBusy ? " disabled" : "") + '>Join group</button><button type="button" class="btn" data-game-act="form" data-k="">Cancel</button></div></div>';
     } else html += '<div class="comm-acct-btns"><button type="button" class="btn primary" data-game-act="form" data-k="new">Start a group</button><button type="button" class="btn" data-game-act="form" data-k="join">Join with a code</button></div>';
     return html + "</section>";
   }
-  function rivalsCard(h) {
-    var row = function (p) { return '<li><button type="button" data-game-act="rival" data-u="' + (p.rx ? "russdex" : esc(p.username)) + '"><span class="gm-who">' + face(p, "sm") + "<b>" + (p.rx ? "Russdex" : esc(p.username)) + "</b></span><em>Compare</em></button></li>"; };
-    return '<section class="card gm-card"><h2>Rivals</h2><p class="muted small">You against one person: same games, who came out ahead. People you follow show up here.</p><ul class="gm-groups">' + [{ rx: true }].concat(h.rivals).map(row).join("") + "</ul></section>";
+
+  // ----- Rivals -----
+  function rivalsPage() {
+    var html = hero("rivals", ["games", "Games"], "Rivals", '<div class="gp-faceoff"><div>' + (signedIn() ? kit.avatar(S.profile, "lg") : '<span class="comm-avatar lg" style="--h:210">?</span>') + "<b>You</b></div><strong>VS</strong><div>" + rxFace("lg") + "<b>Russdex</b></div></div>");
+    if (!signedIn()) return html + signIn("Sign in to go head to head.");
+    html += '<section class="card gm-card"><h2>You against Russdex</h2>' + (g.rival ? rivalHtml(g.rival, true) : '<p class="loading">Loading…</p>') + "</section>";
+    var list = (g.hub || {}).rivals || [];
+    return html + '<section class="gp-sec"><h2>People you follow</h2>' + (list.length ? '<div class="gp-list">' + list.map(function (p) { return '<button type="button" class="gp-group" data-game-act="rival" data-u="' + esc(p.username) + '">' + kit.avatar(p) + "<span><b>" + esc(p.username) + "</b></span><em>Compare</em></button>"; }).join("") + "</div>" : '<p class="muted small">Follow someone in Community and they show up here.</p>') + "</section>";
   }
+
   function html() {
-    if (g.groupId) return groupHtml();
-    var inv = g.invite ? '<section class="card gm-card gm-invite"><h2>You\'re invited</h2><p><b>' + esc(g.invite.name) + "</b>, " + n0(g.invite.members, "person").replace("persons", "people") + " so far. " + esc(SPORTS[g.invite.sport]) + ".</p>" + (g.formErr && !g.form ? '<p class="comm-err" role="alert">' + esc(g.formErr) + "</p>" : "") +
-      (signedIn() ? "" : '<p class="muted small">' + (S.session ? "Choose a username above, then join." : "Sign in above, then join.") + "</p>") + '<div class="comm-acct-btns"><button type="button" class="btn primary" data-game-act="accept"' + (g.formBusy ? " disabled" : "") + '>Join</button><button type="button" class="btn" data-game-act="decline">No thanks</button></div></section>' : "";
-    if (!g.hub) return inv + (g.error ? '<p class="err">' + esc(g.error) + "</p>" : '<p class="loading">Loading games…</p>');
-    var h = g.hub;
-    return inv + '<div class="gm">' + streakCard(h) + pickemCard(h) + (signedIn() ? groupsCard(h) + rivalsCard(h) +
-      '<section class="card gm-card"><h2>Your week</h2><p class="muted small">Your picks, pick\'em and streak on one card you can share.</p><div class="comm-acct-btns"><button type="button" class="btn" data-game-act="recap" data-u="' + esc(S.profile.username) + '" data-back="0">This week</button><button type="button" class="btn" data-game-act="recap" data-u="' + esc(S.profile.username) + '" data-back="1">Last week</button></div></section>' :
-      '<section class="card gm-card"><h2>Groups and rivals</h2><p class="muted small">Sign in to start a private group, join a survivor pool and compare yourself with friends or Russdex.</p></section>') +
-      '<p class="muted small gm-foot">The games are free and just for fun. No money, no prizes.</p></div>';
+    return g.page === "streak" ? streakPage() : g.page === "pickem" ? pickemPage() : g.page === "groups" ? groupsPage() : g.page === "rivals" ? rivalsPage() : g.page === "group" ? groupHtml() : lobby();
   }
 
   // ----- One group -----
   function groupHtml() {
-    var back = '<button type="button" class="btn back-btn" data-game-act="back">‹ Games</button>', d = g.group;
-    if (!d) return back + '<p class="loading">Loading group…</p>';
-    var own = d.owner === me(), tabs = { week: ["This week", d.board], last: ["Last week", d.last], all: ["All time", d.all] };
-    var html = back + '<div class="gm"><section class="card gm-card"><h2>' + esc(d.name) + '</h2><p class="muted small">' + esc(SPORTS[d.sport]) + '</p><div class="gm-code"><span>Invite code <b>' + esc(d.code) + '</b></span><button type="button" class="btn primary comm-sm-btn" data-game-act="share-invite">Invite friends</button></div>' +
-      '<div class="seg gm-seg" role="group" aria-label="Standings">' + Object.keys(tabs).map(function (k) { return '<button type="button" data-game-act="gtab" data-k="' + k + '" aria-pressed="' + (g.tab === k) + '">' + tabs[k][0] + "</button>"; }).join("") + "</div>" +
-      boardHtml(tabs[g.tab][1], "No results yet.") + "</section>" + (d.survivor ? survivorCard(d, own) : own ? '<section class="card gm-card"><h2>Survivor</h2><p class="muted small">Pick one team a week to win. Lose and you\'re out. No using a team twice.</p><button type="button" class="btn" data-game-act="restart">Start a survivor pool</button></section>' : "");
-    var others = own ? d.all.filter(function (r) { return !r.rx && r.user_id !== me(); }) : [];
+    var d = g.group;
+    if (!d) return hero("groups", ["games/groups", "Groups"], "Group", '<p class="gp-line">Loading…</p>');
+    var own = d.owner === me(), tabs = { week: d.board, last: d.last, all: d.all }, humans = d.all.filter(function (r) { return !r.rx; });
+    var html = hero("groups", ["games/groups", "Groups"], esc(d.name), '<div class="gp-faces">' + humans.slice(0, 7).map(function (r) { return kit.avatar(r, "sm"); }).join("") + rxFace("sm") + "<span>" + people(humans.length) + ' and Russdex</span></div><div class="gm-code"><span>Code <b>' + esc(d.code) + '</b></span><button type="button" class="btn primary comm-sm-btn" data-game-act="share-invite">Invite friends</button></div>') +
+      (d.survivor ? survivorCard(d, own) : own ? '<section class="card gm-card"><h2>Survivor</h2><p class="muted small">Pick one team a week to win. Lose and you\'re out. No using a team twice.</p><button type="button" class="btn" data-game-act="restart">Start a survivor pool</button></section>' : "") +
+      '<section class="card gm-card"><h2>Pick\'em</h2><p class="muted small">' + esc(SPORTS[d.sport]) + '. <button type="button" class="text-link small" data-game-act="go" data-k="games/pickem">Make today\'s picks</button></p>' + seg("gtab", [["week", "This week"], ["last", "Last week"], ["all", "All time"]], g.tab, "Standings") + boardHtml(tabs[g.tab], "No results yet.") + "</section>" +
+      '<section class="card gm-card"><h2>Streak</h2><p class="muted small">Longest run this month. <button type="button" class="text-link small" data-game-act="go" data-k="games/streak">Make a pick</button></p>' + boardHtml((d.streaks || []).map(function (r) { return Object.assign({ n: r.month }, r); }), "No streaks yet this month.", "n") + "</section>";
+    var others = own ? humans.filter(function (r) { return r.user_id !== me(); }) : [];
     html += '<section class="card gm-card"><h2>Group settings</h2>' + (g.ask === "leave" ? '<div class="comm-delete-confirm"><p class="small">Leave ' + esc(d.name) + "? Your survivor picks here are erased.</p><div class=\"comm-acct-btns\"><button type=\"button\" class=\"btn comm-sm-btn comm-danger-btn\" data-game-act=\"leave\">Yes, leave</button><button type=\"button\" class=\"btn comm-sm-btn\" data-game-act=\"ask\" data-k=\"\">Stay</button></div></div>" :
       '<button type="button" class="btn comm-sm-btn comm-danger-btn" data-game-act="ask" data-k="leave">Leave group</button>') +
       (others.length ? '<details class="gm-manage"' + (/^x:/.test(g.ask) ? " open" : "") + "><summary>Remove someone</summary><ul class=\"gm-groups\">" + others.map(function (r) {
@@ -185,7 +291,7 @@
       }).join("") + '</select><p class="muted small">Chances are the books\' average.</p>' : '<p class="muted small">No games to pick from right now. New ones show up each morning.</p>');
     }
     html += '<ul class="gm-pool">' + pool.map(function (p) {
-      return '<li class="' + (p.out ? "out" : "") + '"><span class="gm-who">' + face(p, "sm") + "<b>" + (p.rx ? "Russdex" : esc(p.username)) + "</b></span><span class=\"gm-chips\">" + p.picks.map(function (k) { return '<i class="' + (k.result || "") + '">' + (k.side ? esc(k.side) : "Picked") + "</i>"; }).join("") + "</span><small>" + (p.out ? "Out" : "In") + "</small></li>";
+      return '<li class="' + (p.out ? "out" : "") + '"><span class="gm-who">' + face(p, "sm") + "<b>" + (p.rx ? "Russdex" : esc(p.username)) + "</b></span><span class=\"gm-chips\">" + p.picks.map(function (k) { return '<i class="' + (k.result || "") + '">' + (k.side ? esc(k.side) : "Picked") + "</i>"; }).join("") + "</span><small>" + (p.out ? "Out" : "Still in") + "</small></li>";
     }).join("") + "</ul>";
     if (own) html += g.ask === "restart" ? '<div class="comm-delete-confirm"><p class="small">Start a new pool? This erases everyone\'s picks in the current one.</p><div class="comm-acct-btns"><button type="button" class="btn comm-sm-btn comm-danger-btn" data-game-act="restart">Yes, start over</button><button type="button" class="btn comm-sm-btn" data-game-act="ask" data-k="">Cancel</button></div></div>' : '<button type="button" class="btn comm-sm-btn" data-game-act="ask" data-k="restart">Start a new pool</button>';
     return html + "</section>";
@@ -217,9 +323,9 @@
     el.innerHTML = '<div class="comm-modal"><div class="comm-modal-head"><h3>' + (m.kind === "rival" ? "Head to head" : m.back ? "Last week" : "This week") + '</h3><button type="button" class="comm-close-btn" data-game-act="close" aria-label="Close">✕</button></div>' +
       (m.error ? '<p class="muted">' + esc(m.error) + "</p>" : !m.data ? '<p class="loading">Loading…</p>' : m.kind === "rival" ? rivalHtml(m.data) : recapHtml(m)) + "</div>";
   }
-  function rivalHtml(d) {
+  function rivalHtml(d, plain) {
     var who = d.rx ? "Russdex" : d.username, s = d.same, won = d.weeks.filter(function (w) { return Number(w.me) > Number(w.them); }).length, lost = d.weeks.filter(function (w) { return Number(w.me) < Number(w.them); }).length;
-    var html = '<div class="gm-vs"><div>' + kit.avatar(S.profile) + "<b>You</b><strong>" + won + "</strong></div><span>weeks won</span><div>" + face(d) + "<b>" + esc(who) + "</b><strong>" + lost + "</strong></div></div>";
+    var html = plain ? (d.weeks.length ? "<p>Weeks won: <b>you " + won + "</b>, " + esc(who) + " " + lost + ".</p>" : "") : '<div class="gm-vs"><div>' + kit.avatar(S.profile) + "<b>You</b><strong>" + won + "</strong></div><span>weeks won</span><div>" + face(d) + "<b>" + esc(who) + "</b><strong>" + lost + "</strong></div></div>";
     if (!Number(s.n) && !d.weeks.length) return html + '<p class="muted small">Nothing to compare yet. Make your pick\'em picks and check back after the games.</p>';
     if (Number(s.n)) html += "<p>On the " + n0(s.n, "pick'em game") + " you both picked: <b>you " + s.me + "</b>, " + esc(who) + " " + s.them + " points.</p>" + (Number(s.differ) ? "<p>You disagreed " + n0(s.differ, "time") + ". You were right " + s.differ_me + ", " + esc(who) + " " + s.differ_them + ".</p>" : '<p class="muted small">You haven\'t disagreed on one yet.</p>');
     if (d.weeks.length) html += '<table class="data comm-split"><thead><tr><th>Week of</th><th>You</th><th>' + esc(who) + "</th></tr></thead><tbody>" + d.weeks.map(function (w) { return '<tr><th scope="row">' + esc(weekName(w.week)) + "</th><td>" + w.me + "</td><td>" + w.them + "</td></tr>"; }).join("") + "</tbody></table>";
@@ -339,17 +445,19 @@
     else if (a === "create") {
       if (needAccount() || g.formBusy) return;
       g.formBusy = true; g.formErr = ""; redraw();
-      rpc("create_group", { p_name: g.name, p_sport: g.sport, p_survivor: g.survivor }).then(function (d) { g.formBusy = false; g.form = ""; g.name = ""; openGroup(d.id); load(true); }).catch(function (x) { g.formBusy = false; g.formErr = x.message; redraw(); });
+      rpc("create_group", { p_name: g.name, p_sport: g.sport, p_survivor: g.survivor }).then(function (d) { g.formBusy = false; g.form = ""; g.name = ""; openGroup(d.id); }).catch(function (x) { g.formBusy = false; g.formErr = x.message; redraw(); });
     }
     else if (a === "join") join(g.code);
     else if (a === "accept") join(g.invite.code);
     else if (a === "decline") { g.invite = null; remember(""); redraw(); }
     else if (a === "group") openGroup(id);
-    else if (a === "back") { g.groupId = null; g.group = null; redraw(); load(true); }
+    else if (a === "go") go(k);
+    else if (a === "sboard") { g.sboard = k; redraw(); }
+    else if (a === "done") g.doneOpen = !g.doneOpen;
     else if (a === "gtab") { g.tab = k; redraw(); }
     else if (a === "ask") { g.ask = k; redraw(); }
     else if (a === "share-invite") shareInvite();
-    else if (a === "leave") { var gone = g.groupId; g.ask = ""; rpc("leave_group", { p_group: gone }).then(function () { g.groupId = null; g.group = null; notify("You left the group"); redraw(); return load(true); }).catch(function (x) { notify(x.message); redraw(); }); }
+    else if (a === "leave") { var gone = g.groupId; g.ask = ""; rpc("leave_group", { p_group: gone }).then(function () { notify("You left the group"); go("games/groups"); }).catch(function (x) { notify(x.message); redraw(); }); }
     else if (a === "kick") groupDo("leave_group", { p_group: g.groupId, p_user: id }, function () { notify("Removed"); });
     else if (a === "restart") groupDo("restart_survivor", { p_group: g.groupId }, function () { notify("New survivor pool started"); });
     else if (a === "rival") openRival(t.getAttribute("data-u"));
@@ -378,5 +486,5 @@
 
   function openRival(u) { if (!needAccount()) openModal("rival", { p_username: u }, "get_rivalry"); }
   function openRecap(u, back) { openModal("recap", { p_username: u, p_back: back }, "get_recap"); }
-  global.RussdexGames = { html: html, load: load, invite: invite, openRival: openRival, openRecap: openRecap, openChat: openChat, _state: g };
+  global.RussdexGames = { html: html, setPage: setPage, page: function () { return g.page === "lobby" ? "" : g.page; }, load: load, invite: invite, openRival: openRival, openRecap: openRecap, openChat: openChat, _state: g };
 })(typeof window !== "undefined" ? window : globalThis);

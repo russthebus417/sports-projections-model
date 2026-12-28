@@ -1,5 +1,6 @@
 const test = require("node:test"), assert = require("node:assert/strict"), fs = require("node:fs"), path = require("node:path"), vm = require("node:vm");
-const root = path.join(__dirname, ".."), read = (f) => fs.readFileSync(path.join(root, f), "utf8"), js = read("games.js"), sql = read("supabase/migrations/20261228_8_games.sql"), chat = read("supabase/migrations/20261228_9_chat.sql");
+const GID = "00000000-0000-0000-0000-000000000050";
+const root = path.join(__dirname, ".."), read = (f) => fs.readFileSync(path.join(root, f), "utf8"), js = read("games.js"), sql = read("supabase/migrations/20261228_8_games.sql"), chat = read("supabase/migrations/20261228_9_chat.sql"), streakSql = read("supabase/migrations/20261228_9b_streak.sql");
 
 function setup(answers, me = true) {
   const on = {}, calls = [], notes = [], els = {}, root = { html: "" };
@@ -15,20 +16,20 @@ function setup(answers, me = true) {
   return { G: ctx.RussdexGames, ctx, calls, notes, els, html: () => ctx.RussdexGames.html(), tick, tap: async (act, x) => { const at = Object.assign({ "data-game-act": act }, x); on.click({ target: { closest: () => ({ getAttribute: (k) => at[k] ?? null }) } }); await tick(); }, on };
 }
 const game = (o) => Object.assign({ id: "nhl:1", sport: "nhl", away: "DET", home: "BUF", start: new Date(Date.now() + 36e5).toISOString(), live: false, pa: 0.45, ph: 0.55, pts_a: 22, pts_h: 18, rx: "DET", status: "open", winner: null, open: true, streak: true, mine: null, crowd: null }, o);
-const hub = (o) => Object.assign({ day: "2026-12-28", week: "2026-12-22", games: [game()], streak: { today: null, me: null, rx: { cur: 2, best: 4 }, rx_today: null, top: [] }, board: [{ rx: true, points: 0, w: 0, l: 0 }], players: 0, groups: [], rivals: [] }, o);
+const hub = (o) => Object.assign({ day: "2026-12-28", week: "2026-12-22", games: [game()], streak: { me: null, rx: { cur: 2, best: 4, month: 4 }, open: 3, live: false }, board: [{ rx: true, points: 0, w: 0, l: 0 }], players: 0, groups: [], rivals: [] }, o);
 
 test("Pick'em shows both sides' points and Russdex, sends the pick, and puts it back when refused", async () => {
   const s = setup({ get_games: hub(), pick_game: { error: { message: "GAME_STARTED: Picks lock when a game starts." } } });
-  await s.G.load(true);
-  assert.match(s.html(), /22 pts/); assert.match(s.html(), /18 pts/); assert.match(s.html(), /Russdex: DET/); assert.match(s.html(), /1 game left to pick/);
+  await s.G.load(true); assert.match(s.html(), /1 of 1 left to pick/); s.G.setPage("games/pickem");
+  assert.match(s.html(), /<em>22<\/em> pts/); assert.match(s.html(), /<em>18<\/em> pts/); assert.equal((s.html().match(/gp-rx/g) || []).length, 1);
   await s.tap("pick", { "data-id": "nhl:1", "data-side": "BUF" });
   assert.deepEqual({ ...s.calls.find((c) => c[0] === "pick_game")[1] }, { p_game_id: "nhl:1", p_side: "BUF" });
-  assert.match(s.notes.join(), /Picks lock/); assert.doesNotMatch(s.html(), /class="on/);
+  assert.match(s.notes.join(), /Picks lock/); assert.doesNotMatch(s.html(), /gp-half[^"]* on/);
 });
 
 test("Signed out people can look but are asked to sign in, and an invite survives the trip to Google", async () => {
   const s = setup({ get_games: hub(), peek_group: { id: null, name: "<b>Crew</b>", sport: "nfl", members: 3 } }, false);
-  await s.G.load(true); await s.tap("pick", { "data-id": "nhl:1", "data-side": "BUF" });
+  await s.G.load(true); s.G.setPage("games/pickem"); assert.match(s.html(), /google-signin/); await s.tap("pick", { "data-id": "nhl:1", "data-side": "BUF" }); s.G.setPage("games");
   assert.equal(s.calls.some((c) => c[0] === "pick_game"), false); assert.match(s.notes.join(), /Sign in to play/);
   s.G.invite("k7mpq2xz"); await s.tick(); assert.equal(s.ctx.sessionStorage.getItem("russdex-join"), "K7MPQ2XZ"); assert.match(s.html(), /&lt;b&gt;Crew/);
   s.G.invite("bad!"); await s.tap("decline"); assert.equal(s.ctx.sessionStorage.getItem("russdex-join"), null);
@@ -36,13 +37,26 @@ test("Signed out people can look but are asked to sign in, and an invite survive
 
 test("Finished games, survivor pools and the comparison say what happened", async () => {
   const pool = [{ rx: false, user_id: "me", username: "Me", out: null, late: false, picks: [] }, { rx: true, user_id: null, out: "2026-12-15", late: false, picks: [{ week: "2026-12-15", side: "BUF", result: "lost", locked: true }] }];
-  const s = setup({ get_games: hub({ games: [game({ status: "final", winner: "DET", mine: "DET", open: false }), game({ id: "nhl:2", status: "final", winner: "BUF", mine: "DET", open: false })] }), join_group: "g1",
-    get_group: { id: "g1", name: "Crew", code: "K7MPQ2XZ", sport: "nhl", owner: "me", week: "2026-12-22", survivor: true, pool_start: "2026-12-15", board: [], last: [], all: [], pool, choices: [] },
+  const s = setup({ get_games: hub({ games: [game({ status: "final", winner: "DET", mine: "DET", open: false }), game({ id: "nhl:2", status: "final", winner: "BUF", mine: "DET", open: false })] }), join_group: GID,
+    get_group: { id: GID, name: "Crew", code: "K7MPQ2XZ", sport: "nhl", owner: "me", week: "2026-12-22", survivor: true, pool_start: "2026-12-15", board: [], last: [], all: [], pool, choices: [] },
     get_rivalry: { rx: true, same: { n: 2, me: 22, them: 40, differ: 1, differ_me: 0, differ_them: 1 }, weeks: [{ week: "2026-12-22", me: 22, them: 40 }], posted: null } });
-  await s.G.load(true); assert.match(s.html(), /Right, \+22/); assert.match(s.html(), /Missed/);
-  s.on.input({ target: { id: "gmCode", value: "k7mpq2xz" } }); await s.tap("join"); await s.tick();
+  await s.G.load(true); s.G.setPage("games/pickem"); assert.match(s.html(), /Right, \+22/); assert.match(s.html(), /Missed/);
+  s.on.input({ target: { id: "gmCode", value: "k7mpq2xz" } }); await s.tap("join"); await s.tick(); await s.tick();
   assert.match(s.html(), /K7MPQ2XZ/); assert.match(s.html(), /last one standing/);
   s.G.openRival("russdex"); await s.tick(); assert.match(s.els.gmOverlay.innerHTML, /You were right 0, Russdex 1/);
+});
+
+test("Streak: one live pick at a time, wording for each kind of question, and a locked pick can't be swapped", async () => {
+  const soon = new Date(Date.now() + 36e5).toISOString(), p = (o) => Object.assign({ id: 1, game: "nhl:1", sport: "nhl", away: "DET", home: "BUF", start: soon, live: false, market: "moneyline", line: null, pa: 0.48, pb: 0.52, rx: "b", status: "open", winner: null, open: true, mine: null, result: null, crowd: null }, o);
+  const meRow = { cur: 3, best: 4, month: 3, w: 6, l: 2, last: ["lost", "won", "won", "won"], live: null };
+  const data = { month: "December", me: meRow, rx: { cur: 1, best: 5, month: 5, w: 9, l: 7, last: [], live: null }, props: [p(), p({ id: 2, market: "spread", line: 1.5 }), p({ id: 3, market: "total", line: 6.5 })], boards: { month: [], cur: [], wins: [] } };
+  const s = setup({ get_games: hub(), get_streak: () => JSON.parse(JSON.stringify(data)) });
+  s.G.setPage("games/streak"); await s.G.load(true); const h = s.html();
+  assert.match(h, /Who wins\?/); assert.match(h, /DET \+1\.5/); assert.match(h, /BUF -1\.5/); assert.match(h, /Over or under 6\.5 goals\?/); assert.match(h, />Hot</); assert.match(h, /You need 3 more to pass it/);
+  await s.tap("streak", { "data-id": "3", "data-side": "b" }); assert.deepEqual({ ...s.calls.find((c) => c[0] === "pick_streak")[1] }, { p_prop: 3, p_side: "b" });
+  data.me = Object.assign({}, meRow, { live: { prop: 1, side: "a" } }); data.props[0] = p({ open: false, live: true, mine: "a" });
+  await s.G.load(true); await s.tick(); assert.match(s.html(), /Your pick is in play/); assert.doesNotMatch(s.html(), /data-game-act="streak"[^>]*aria-pressed="(true|false)">/);
+  assert.match(streakSql, /create unique index if not exists idx_streak_entries_one_live[\s\S]{0,160}where result is null/);
 });
 
 test("Chat text is always shown as text", async () => {

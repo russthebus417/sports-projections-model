@@ -1212,6 +1212,7 @@
     var root = document.getElementById("communityRoot");
     if (!root) return;
     if (cstate.route) { root.innerHTML = renderProfile(); return; }
+    if (cstate.tab === "games" && global.RussdexGames && global.RussdexGames.page()) { root.innerHTML = global.RussdexGames.html(); return; }      // each game is its own page
 
     var tabsHtml = '<div class="seg comm-subtabs" role="group" aria-label="Community view">' +
       '<button type="button" data-comm-act="tab" data-k="latest" aria-pressed="' + (cstate.tab === "latest" && !cstate.userFilter) + '">Latest</button>' +
@@ -1446,7 +1447,7 @@
       cstate.userFilter = null;
       modState.confirmId = null;
       if (host().tabChanged) host().tabChanged(nextTab);
-      if (nextTab === "games") { renderAll(); withGames(function (m) { m.load(true); }); }
+      if (nextTab === "games") { if (global.RussdexGames) global.RussdexGames.setPage("games"); renderAll(); withGames(function (m) { m.load(true); }); }
       else if (cstate.tab === "reports") {
         if (!modState.busy) loadModerationReports(false);
         else renderAll();
@@ -1858,7 +1859,7 @@
 
   function mount(name, opts) {
     var code = !name && ((opts && opts.join) || savedInvite());
-    if (code || (opts && opts.tab === "games")) cstate.tab = "games";
+    if (code || (opts && /^games/.test(opts.tab || ""))) cstate.tab = "games";
     else if (cstate.tab === "games" && !name) cstate.tab = "latest";
     cstate.route = name || null;
     cstate.userFilter = name || null;
@@ -1870,11 +1871,12 @@
       var root = document.getElementById("communityRoot");
       if (root) root.innerHTML = '<p class="err">Could not load community picks right now. Try refreshing.</p>';
     };
+    if (cstate.tab === "games" && global.RussdexGames) global.RussdexGames.setPage(opts && opts.tab);
     renderCommunityRoot();
     return init().then(function () {
       if ((cstate.route || null) !== (name || null)) return;
       if (name) return Promise.all([loadProfile(name), loadFeed(true)]);
-      if (cstate.tab === "games") { withGames(function (m) { if (code) m.invite(code); m.load(true); }); return; }
+      if (cstate.tab === "games") { withGames(function (m) { m.setPage(opts && opts.tab); renderCommunityRoot(); if (code) m.invite(code); m.load(true); }); return; }
       if (cstate.tab === "reports" && canModerate()) return loadModerationReports(false);
       if (cstate.tab === "leaderboard") return loadLeaderboard();
       return loadFeed(true);
