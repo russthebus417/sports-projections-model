@@ -137,3 +137,17 @@ Actions history remains the authoritative job monitor. No new paid service is re
 The Results view and prospective winner trackers grade soccer as home win, draw, or away win. A pick is the most probable of the three outcomes, not the complement of the home-win probability. Exact probability ties do not count as picks. Probability error is half the sum of squared errors for the three outcomes (Brier loss on the same 0–1 scale as binary Brier); the Results UI multiplies it by 100. The calibration chart shows home wins, with separate draw and away-win calibration groups. The test-weight curve geometrically pools all three probabilities and renormalizes them; this is for evaluation only, not a change to model forecasts or play selection.
 
 The small `model/soccer_1x2_archive.json` migration contains original pregame probabilities from published `model-data/soccer.json` commits, with their source commit SHAs. Recovery requires the exact original event, capture timestamp and both saved home-win probabilities; incomplete records are excluded from three-way winner comparisons, not re-created from later odds. Spread and total history is preserved.
+
+### Results performance monitor
+
+The Results summary filters by Eastern game date (today, yesterday, last 7 days,
+last 30 days, or lifetime) and sport. Expand a comparison or play category to
+see probability error, signed error, flat one-unit returns, independent game
+counts, and available closing-price comparisons. Categories can overlap and are
+not combined into a single return. The first complete recorded pregame forecast
+is paired only with its same-snapshot market; the 15% blend is an evaluation-only
+challenger. Evidence is grouped by sport, market and model version, with a review
+gate of at least 200 paired games across at least 30 distinct game dates.
+The existing technical and late-versus-early views remain available below.
+The reporting script is read-only with respect to the ledgers and forecasting
+parameters; missing or failed reports do not prevent the regular data refresh.

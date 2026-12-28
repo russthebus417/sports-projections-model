@@ -6,6 +6,9 @@ on:
     paths:
       - '.github/workflows/free-projections.yml'
       - 'model/forecast_tracker.py'
+      - 'model/results_monitor.py'
+      - 'model/tests/test_results_monitor.py'
+      - 'tests/results-monitor.test.js'
       - 'model/price_watch.py'
       - 'model/soccer_outcomes.py'
       - 'model/soccer_1x2_archive.json'
@@ -109,6 +112,7 @@ jobs:
           python -m tests.test_college
           python -m tests.test_college_availability
           python -m tests.test_forecast_tracker
+          python -m tests.test_results_monitor
           python -m tests.test_timing_review
           python -m tests.test_publication_qc
           python -m tests.test_football_challenger
@@ -129,6 +133,9 @@ jobs:
       - name: Test mixed-sport UI probability and filter regressions
         run: |
           node tests/publication-qc.test.js
+          node tests/results-monitor.test.js
+          node tests/results-cleanup.test.js
+          node tests/soccer.test.js
           node tests/football-challenger.test.js
           node tests/nba-challenger.test.js
           node tests/ice-diamond-challenger.test.js
@@ -205,6 +212,7 @@ jobs:
           python model/timing_review.py --dashboard "$RUNNER_TEMP/dashboard.json" --ledger "$dest/timing_review.json" --summary "$RUNNER_TEMP/timing-review.md" || echo "::warning::Timing research did not update"
           if [ -f "$RUNNER_TEMP/timing-review.md" ]; then cat "$RUNNER_TEMP/timing-review.md" >> "$GITHUB_STEP_SUMMARY"; fi
           (cd model && timeout 90 python line_insights.py --dashboard "$RUNNER_TEMP/dashboard.json" --data-dir "$dest" --props "$dest/props.json") || echo "::warning::Line insights did not update"
+          python model/results_monitor.py --dashboard "$RUNNER_TEMP/dashboard.json" --data-dir "$dest" || echo "::warning::Results monitor did not update"
           cp "$RUNNER_TEMP/dashboard.json" "$dest/dashboard.json"
           # Forecasts for the coming days, for the day picker. Separate from the record; the last file stays up if this fails.
           (cd model && POSTED_PROPS="$dest/props.json" timeout 420 python ahead.py --dashboard "$dest/dashboard.json" --out "$dest/ahead.json") || echo "::warning::Coming days did not update"

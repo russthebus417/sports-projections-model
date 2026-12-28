@@ -34,6 +34,7 @@
     gameTab: {},
     propView: { sport: "", stat: "", sort: "line", query: "" },
     resultSport: "all",
+    resultPeriod: "week",
     teams: null,
     live: { scores: {}, odds: {}, props: {}, at: {}, pulled: 0, busy: false, failed: "" },
     teamSport: "",
@@ -2636,8 +2637,9 @@
     else if (act === "pv-stat") state.propView.stat = k;
     else if (act === "team-sport") { state.teamSport = k; if (COLLEGE[k]) loadTeamFile(k, 18e5); }
     else if (act === "pv-sport") { state.propView.sport = k; state.open.pvall = false; }
-    else if (act === "result-sport" || act === "result-market" || act === "result-weight-market" || act === "result-trend-market" || act === "result-weight-source" || act === "result-more" || act === "result-less") {
+    else if (act === "result-sport" || act === "result-period" || act === "result-market" || act === "result-weight-market" || act === "result-trend-market" || act === "result-weight-source" || act === "result-more" || act === "result-less") {
       if (act === "result-sport") { state.resultSport = k; state.resultGameLimit = 6; }
+      else if (act === "result-period") { if (MONITOR_PERIODS.some(function(p){return p[0]===k;})) state.resultPeriod=k; }
       else if (act === "result-market") { if (k === "all" || RC_MARKETS[k]) state.resultMarket = k; state.resultGameLimit = 6; }
       else if (act === "result-trend-market") { if (RC_MARKETS[k]) state.resultTrendMarket = k; }
       else if (act === "result-weight-market") { if (RC_MARKETS[k]) state.resultWeightMarket = k; }
@@ -4026,7 +4028,7 @@
     var top = "", details = "";
     if (part !== "details") {
       top = safely("Accuracy summary", function () { return rcOverview(sport, rows, markets); });
-      if (rows.length || part !== "summary") top += '<div class="results-main-chart">' + safely("Performance trend", function () { return rcTrend(rows, markets); }) + "</div>";
+      if (rows.length || part !== "summary") top += fold("performance-trend","Performance over time","See the detailed chart",'<div class="results-main-chart">' + safely("Performance trend", function () { return rcTrend(rows, markets); }) + "</div>");
       if (current !== "all" && part === "summary") top += '<p class="results-filter-note">Showing ' + esc(RC_MARKETS[current].toLowerCase()) + ' only. <button type="button" class="text-link" data-act="result-market" data-k="all">Show all markets</button></p>';
     }
     if (part !== "summary") {
@@ -4061,6 +4063,137 @@
       var x = S[s].last; return "<tr><td><b>" + sportLabel(s) + "</b></td><td>" + x.graded + "</td>" + ["spread", "total", "winner"].map(function (m) { return "<td>" + (s==="soccer"&&m==="winner"&&p.soccer_winner_scoring!=="three_way_brier_half"?"—":x[m].w + "-" + x[m].l) + "</td>"; }).join("") + "</tr>";
     }).join("") + "</tbody></table></section>";
   }
+  // Plain-language Results, from complete published ledgers rather than the rolling play log.
+  var MONITOR_CATEGORIES = {model_props:"Russdex player props",main_price:"Better game prices",prop_price:"Better player prices",early:"Early totals",wind:"Windy NFL unders"};
+  var MONITOR_PERIODS = [["today","Today"],["yesterday","Yesterday"],["week","7 days"],["month","30 days"],["all","All time"]];
+  var MONITOR_FIELDS = ["w","l","p","void","open","units","games","close_n","close_positive","close_sum","moved_n","moved_positive"];
+  function monitorBlocks(period,sport) {
+    var sports = period && period.sports || {};
+    return (sport === "all" ? SPORTS : [sport]).filter(function(s){return !!sports[s];}).map(function(s){return [s,sports[s]];});
+  }
+  function monitorSum(blocks,category) {
+    var total={max_per_game:0};
+    MONITOR_FIELDS.forEach(function(k){total[k]=0;});
+    blocks.forEach(function(pair){
+      var x=(pair[1].plays||{})[category];
+      if(!x)return;
+      MONITOR_FIELDS.forEach(function(k){total[k]+=num(x[k])?x[k]:0;});
+      total.max_per_game=Math.max(total.max_per_game,x.max_per_game||0);
+    });
+    return total;
+  }
+  function monitorRecord(x) { return x.w+"–"+x.l+(x.p?"–"+x.p:""); }
+  function monitorReturn(x) { return x.w+x.l ? signedPct(x.units/(x.w+x.l),1) : "—"; }
+  function monitorCount(x) { return x.w+x.l+x.p; }
+  function monitorPlayNote(x) {
+    var n=monitorCount(x);
+    return (n?rcCount(n,"graded play")+" across "+rcCount(x.games,"game"):"No graded plays")+(x.open?" · "+x.open+" waiting":"")+(x.close_n?" · "+x.close_positive+"/"+x.close_n+" better closes":"");
+  }
+  function monitorPriceDetails(blocks, category, x) {
+    var rows=blocks.filter(function(pair){return (pair[1].plays||{})[category];});
+    return '<p class="rc-note">Return assumes one equal unit per recorded play, not real-money winnings. Pushes return the unit. Voids are excluded; all prices are the original posted prices.</p>'+
+      (x.games?'<p><b>'+x.max_per_game+'</b> was the most plays from a single game. '+(x.max_per_game>1?'Plays in one game can be correlated, so the number of separate games matters.':'')+'</p>':'')+
+      '<div class="table-scroll"><table class="data monitor-table"><thead><tr><th>Sport</th><th>Record</th><th>Return</th><th>Games</th><th>Waiting</th></tr></thead><tbody>'+
+      rows.map(function(pair){var r=pair[1].plays[category];return '<tr><th>'+esc(sportLabel(pair[0]))+'</th><td>'+monitorRecord(r)+'</td><td>'+monitorReturn(r)+'</td><td>'+r.games+'</td><td>'+r.open+'</td></tr>';}).join("")+
+      '</tbody></table></div><h3>Were the posted prices better?</h3>'+
+      (x.close_n?'<p><b>'+x.close_positive+' of '+x.close_n+'</b> same-line prices beat the later fair price. Average value <b>'+signedPct(x.close_sum/x.close_n,1)+'</b>.</p>':'<p>No qualifying same-line closing prices yet.</p>')+
+      (x.moved_n?'<p>'+x.moved_positive+' of '+x.moved_n+' changed lines moved in the pick’s favor.</p>':'')+
+      '<p class="rc-note">Only a later quote in the last hour before start counts.'+(category.indexOf("model_props")===-1?' Price-watch quotes require at least two books.':' Russdex prop quotes are the last saved fair prices; book counts are not recorded.')+' '+x.void+' void'+(x.void===1?'':'s')+'.</p>';
+  }
+  function monitorMetricRows(blocks, market) {
+    return blocks.map(function(pair){return [pair[0],(pair[1].accuracy||{})[market]];}).filter(function(pair){return pair[1]&&pair[1].n;});
+  }
+  function monitorMetricSummary(list,market,sport) {
+    var n=0,model=0,books=0,h=0,p=0,bh=0,bp=0,rel=0,rn=0;
+    list.forEach(function(pair){var x=pair[1];n+=x.n;model+=x.model*x.n;books+=x.books*x.n;h+=x.model_hits; p+=x.model_picks;bh+=x.books_hits;bp+=x.books_picks;
+      if(x.books>0){rn+=x.n;rel+=x.n*(x.model-x.books)/x.books;}});
+    if(!n)return ["—","No paired forecasts yet",""];
+    if(market==="win")return [h+" of "+p,"Books: "+bh+" of "+bp,rcWho(bp?bh/bp:null,p?h/p:null)];
+    if(sport==="all"){
+      if(!rn)return ["—","Books had zero error for these samples",""];
+      var r=rel/rn;
+      return [Math.abs(r)<.0005?"Even":pct(Math.abs(r),1)+" "+(r<0?"smaller":"larger"),"Average miss vs books",r<-.0005?"model":r>.0005?"books":"tie"];
+    }
+    return [fixed(model/n,1)+" "+unitOf(sport),"Books: "+fixed(books/n,1)+" "+unitOf(sport),rcWho(model,books)];
+  }
+  function monitorMetricDetails(list,market) {
+    if(!list.length)return rcEmpty("No comparable saved pregame forecasts.");
+    return '<p class="rc-note">'+(market==="win"?'Correct picks use the most likely outcome. Draws are included in soccer. Probability error (Brier × 100) also measures how accurate the stated chances were, even when the pick loses.':'An average miss is the distance between the forecast and final score, in that sport’s own scoring units. A positive bias means the forecast was too high; negative means it was too low.')+' Lower error is better.</p>'+
+      '<div class="table-scroll"><table class="data monitor-table"><thead><tr><th>Sport</th><th>Games</th><th>Russdex</th><th>Books</th><th>Test mix</th></tr></thead><tbody>'+
+      list.map(function(pair){var sp=pair[0],x=pair[1],who=rcWho(x.model,x.books);return '<tr><th>'+esc(sportLabel(sp))+(market==="win"?'<small>'+x.model_hits+'/'+x.model_picks+' right · books '+x.books_hits+'/'+x.books_picks+'</small>':'<small>'+esc(unitOf(sp))+'</small>')+'</th><td>'+x.n+'</td><td class="rc-'+who+'">'+rcFmt(market,x.model)+'</td><td>'+rcFmt(market,x.books)+'</td><td>'+rcFmt(market,x.mix)+'</td></tr>'+(market!=="win"?'<tr><td colspan="5"><small>Average direction: Russdex '+(x.model_bias>0?"+":"")+fixed(x.model_bias,2)+' · books '+(x.books_bias>0?"+":"")+fixed(x.books_bias,2)+'</small></td></tr>':"");}).join("")+
+      '</tbody></table></div><p class="rc-note">Test mix: 15% Russdex and 85% books, saved before the game. Research only; not used to change the live model.</p>';
+  }
+  function monitorDisclosure(id,title,value,note,body,who) {
+    return '<details class="monitor-disclosure"' +(state.open["m:"+id]?" open":"")+'><summary data-act="more" data-id="'+esc(id)+'"><span><b>'+esc(title)+'</b><small>'+esc(note)+'</small></span><strong class="rc-'+(who||"none")+'">'+esc(value)+'</strong></summary><div class="monitor-body">'+body+'</div></details>';
+  }
+  function monitorHealth(report,blocks) {
+    var source=report.sources||{}, latest=source.projections||(state.data.meta||{}).generated_at_et,
+        age=(Date.now()-Date.parse(latest))/6e4, late=!isFinite(age)||age>90;
+    var behind=blocks.reduce(function(n,p){return n+(p[1].overdue||0);},0);
+    var labels={projections:"Projections",forecasts:"Forecast grading",price_watch:"Price grading",props:"Prop grading",timing:"Timing study"};
+    var body='<table class="data monitor-table"><tbody>'+Object.keys(labels).map(function(k){
+      var t=source[k],mins=(Date.now()-Date.parse(t))/6e4, stale=!isFinite(mins)||mins>90;
+      return '<tr><th>'+labels[k]+'</th><td>'+ (t?esc(formatET(t)):"Not published")+'</td><td class="'+(stale?"warn-text":"")+'">'+(stale?"Behind":"Current")+'</td></tr>';
+    }).join("")+'</tbody></table><p class="rc-note">A game still waiting after six hours is flagged for review; it may be postponed, abandoned or missing a result.</p><p><a class="text-link" href="https://github.com/russthebus417/sports-projections-model/actions/workflows/free-projections.yml">Open GitHub update history</a></p>';
+    return monitorDisclosure("monitor-health","Data and grading",late?"Behind":"Current", (latest?"Updated "+formatET(latest):"No publication timestamp")+(behind?" · "+behind+" older games waiting":""),body,late?"books":"model");
+  }
+  function monitorResearch(report,sport) {
+    var all=report.periods.all||{}, evidence=(all.evidence||[]).filter(function(x){return sport==="all"||x.sport===sport;});
+    var ready=evidence.filter(function(x){return x.review_ready;}).length;
+    var body='<p class="rc-note">The production forecast stays unchanged. We review one sport, market and model version at a time after at least '+report.minimum_games+' paired games and '+report.minimum_days+' game days. Reaching that threshold starts review; it is not proof of an advantage.</p>'+
+      (evidence.length?'<div class="table-scroll"><table class="data monitor-table"><thead><tr><th>Sport / market</th><th>Games</th><th>Days</th><th>Test mix vs books</th></tr></thead><tbody>'+evidence.map(function(x){var gain=x.books? (x.books-x.mix)/x.books:null;return '<tr><th>'+esc(sportLabel(x.sport)+" · "+RC_MARKETS[x.market])+'<small>'+esc(x.version)+'</small></th><td>'+x.n+'/'+report.minimum_games+'</td><td>'+x.days+'/'+report.minimum_days+'</td><td>'+ (gain==null?"—":signedPct(gain,1))+'</td></tr>';}).join("")+'</tbody></table></div>':rcEmpty("No graded research comparisons yet."))+
+      '<p class="rc-note">Positive mix advantage means smaller errors than the books. Results are from the full tracked period, separate from the date filter.</p>';
+    return monitorDisclosure("monitor-research","Model experiments",ready?ready+" ready for review":"Still learning",evidence.length?ready+" of "+evidence.length+" version/market groups meet the minimum":"Waiting for saved results",body,ready?"model":"none");
+  }
+  function monitorTiming(report,sport) {
+    var rows=(report.timing||[]).filter(function(x){return sport==="all"||x.sport===sport;});
+    var withActual=rows.filter(function(x){return x.actual&&x.actual.n;});
+    var ordered=["12-36h","6-12h","2-6h","30m-2h","near_close"];
+    var label={"12-36h":"12–36 hours","6-12h":"6–12 hours","2-6h":"2–6 hours","30m-2h":"30 min–2 hours","near_close":"Last 30 minutes"};
+    var body='<p class="rc-note">For each window, the latest genuinely pregame forecast is compared with the books and the actual result. The 15% test mix is research only. Different windows may cover different games, so don’t compare raw misses across windows as if the samples were identical.</p>';
+    if(!rows.length)body+=rcEmpty("Waiting for timing-study data.");
+    (sport==="all"?SPORTS:[sport]).forEach(function(sp){
+      var list=rows.filter(function(x){return x.sport===sp;}).sort(function(a,b){return ordered.indexOf(a.window)-ordered.indexOf(b.window)||a.metric.localeCompare(b.metric);});
+      if(!list.length)return;
+      body+='<details class="rc-details"><summary>'+esc(sportLabel(sp))+' · '+list.length+' window/market groups</summary><div class="table-scroll"><table class="data monitor-table"><thead><tr><th>Before start / market</th><th>Finished</th><th>Us / books / mix</th><th>Line moved toward us</th></tr></thead><tbody>'+list.map(function(x){
+        var a=x.actual,e=a&&a.errors,z=x.direction||{}, scale=x.metric==="win"?100:1;
+        return '<tr><th>'+esc(label[x.window]||x.window)+'<small>'+esc(RC_MARKETS[x.metric]||x.metric)+(x.metric==="win"&&sp==="soccer"?" (home win only)":"")+'</small><small>'+esc(x.model_version||"Unrecorded")+'</small></th><td>'+(a?a.n:"—")+'</td><td>'+(e?fixed(e.model*scale,2)+' / '+fixed(e.market*scale,2)+' / '+fixed(e.blend15*scale,2):"—")+'</td><td>'+(z.moved?z.toward_model+' of '+z.moved:"—")+'</td></tr>';
+      }).join("")+'</tbody></table></div></details>';
+    });
+    return monitorDisclosure("monitor-timing","Best time to forecast",withActual.length?withActual.length+" tested groups":"Collecting data","Compare forecasts hours before the game and near kickoff",body,"none");
+  }
+  function resultsMonitorBlock(sport) {
+    var report=state.data.results_monitor;
+    if(!report||report.version!==1||!report.periods||!report.periods.week)return "";
+    var key=state.resultPeriod||"week", period=report.periods[key]||report.periods.week, blocks=monitorBlocks(period,sport);
+    var filter='<div class="monitor-periods" role="group" aria-label="Results time range">'+MONITOR_PERIODS.map(function(p){return '<button type="button" data-act="result-period" data-k="'+p[0]+'" aria-pressed="'+(key===p[0])+'">'+p[1]+'</button>';}).join("")+'</div>';
+    var dateRange=period.from===period.to?shortDay(period.to):(period.from?shortDay(period.from)+" – ":"Through ")+shortDay(period.to);
+    var games=blocks.reduce(function(n,p){return n+(p[1].paired_games||0);},0);
+    var pending=blocks.reduce(function(n,p){return n+(p[1].pending||0);},0);
+    var markets=[["win","Correct outcomes"],["margin","Spread accuracy"],["total","Total accuracy"]];
+    var html='<section class="card monitor-card" id="results-monitor"><div class="monitor-head"><h2>Performance</h2><span>'+esc(dateRange)+' · ET</span></div>'+filter+
+      '<div class="monitor-group"><div class="monitor-head"><h3>Russdex vs books</h3><span>'+rcCount(games,"game")+'</span></div>';
+    html+='<p class="rc-note">First saved pregame forecasts vs the books at the same time.</p>';
+    html+=markets.map(function(pair){var rows=monitorMetricRows(blocks,pair[0]),x=monitorMetricSummary(rows,pair[0],sport);return monitorDisclosure("monitor-"+pair[0],pair[1],x[0],x[1],monitorMetricDetails(rows,pair[0]),x[2]);}).join("");
+    if(pending)html+='<p class="rc-note">'+rcCount(pending,"game")+" waiting for a result.</p>";
+    html+='</div><div class="monitor-group"><div class="monitor-head"><h3>Recorded plays</h3><span>By type</span></div>';
+    var categories=Object.keys(MONITOR_CATEGORIES), any=false;
+    categories.forEach(function(category){var x=monitorSum(blocks,category);if(!monitorCount(x)&&!x.open&&!x.void)return;any=true;
+      var n=monitorCount(x), note=monitorPlayNote(x);
+      html+=monitorDisclosure("monitor-"+category,MONITOR_CATEGORIES[category],n?monitorRecord(x)+" · "+monitorReturn(x):"Waiting",note,monitorPriceDetails(blocks,category,x),n&&x.units>0?"model":n&&x.units<0?"books":"none");
+    });
+    if(!any)html+=rcEmpty("No official recorded plays for this date range and sport.");
+    var held=categories.filter(function(c){var x=monitorSum(blocks,"tracked_"+c);return monitorCount(x)||x.open||x.void;});
+    if(held.length){
+      var details=held.map(function(c){var x=monitorSum(blocks,"tracked_"+c);return monitorDisclosure("monitor-held-"+c,MONITOR_CATEGORIES[c],monitorCount(x)?monitorRecord(x)+" · "+monitorReturn(x):"Waiting",monitorPlayNote(x),monitorPriceDetails(blocks,"tracked_"+c,x),"none");}).join("");
+      html+=monitorDisclosure("monitor-held","Tracked only","", "Untested or paused; not official plays",details,"none");
+    }
+    html+='<p class="rc-note">Records by type are not combined because selections can overlap.</p></div></section>';
+    html+='<section class="card monitor-card" id="monitor-validation"><div class="monitor-head"><h2>Model validation</h2><span>All time</span></div>'+
+      monitorHealth(report,monitorBlocks(report.periods.all,sport))+monitorResearch(report,sport)+monitorTiming(report,sport)+'</section>';
+    return html;
+  }
+
   function renderResults() {
     var pickCount = (state.myPicks || []).length;
     var rTab = state.resultsTab === "picks" ? "picks" : "russdex";
@@ -4070,12 +4203,14 @@
     var header = '<div class="results-header"><h1>Results</h1>' + tabBar + "</div>";
     if (rTab === "picks") return '<div class="results-page">' + header + safely("My Picks", function () { return renderMyPicks(); }) + "</div>";
     var sport = state.resultSport, all = allFinals(), list = all.filter(function (g) { return sport === "all" || g.sport === sport; });
+    var monitor = safely("Performance",function(){return resultsMonitorBlock(sport);});
     var html = '<div class="results-page">' + header + '<div class="rc-results-sports">' + pagePills("result-sport", sport, true) + "</div>" +
-      (COLLEGE[sport] ? '<p class="results-college">No ' + COLLEGE[sport] + " plays yet. Below is how close Russdex came on every game.</p>" :
+      (monitor || ((COLLEGE[sport] ? '<p class="results-college">No ' + COLLEGE[sport] + " plays yet. Below is how close Russdex came on every game.</p>" :
         safely("Our plays", function () { return proofBlock(sport, "summary"); })) +
-      safely("Results dashboard", function () { return resultsDashboard(sport, "summary"); });
+      safely("Results dashboard", function () { return resultsDashboard(sport, "summary"); })));
 
-    html += '<section class="results-details" aria-label="Detailed results"><h2>More details</h2>';
+    html += '<section class="results-details" aria-label="Detailed results"><h2>More details</h2>'+(monitor?'<p class="rc-note">The sections below show the full recent game log and lifetime research, independent of the date filter above.</p>':"");
+    if(monitor)html+=fold("recent-performance","Recent game accuracy","Last saved numbers, by game and market",safely("Results dashboard",function(){return resultsDashboard(sport,"summary");}));
     if (!COLLEGE[sport]) html += safely("Play details", function () { return proofBlock(sport, "details"); });
     html += safely("Results details", function () { return resultsDashboard(sport, "details"); });
 
