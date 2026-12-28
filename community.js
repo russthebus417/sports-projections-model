@@ -42,6 +42,7 @@
     session: null,
     profile: null,
     tab: "latest",           // "latest" | "following" | "leaderboard"
+    feedSport: "all", feedResult: "all", feedOrder: "latest", chartRange: "all", clubhouse: null,
     lbPeriod: "week",        // "week" | "all"
     feed: [],
     feedLoading: false,
@@ -280,23 +281,40 @@
       (src ? '<img src="' + esc(src) + '" alt="" loading="lazy" onerror="this.remove()">' : "") + "</span>";
   }
 
-  function badgeTier(b) { return b.goals.filter(function (g) { return Number(b.value) >= g; }).length; }
+  function badgeTier(b) { return (Array.isArray(b.goals) ? b.goals : []).filter(function (g) { return Number(g) > 0 && Number(b.value) >= Number(g); }).length; }
+  function badgeMetal(tier, goals) { return !tier ? "none" : goals === 1 || tier >= 3 ? "gold" : tier === 2 ? "silver" : "bronze"; }
+  function badgeStats(list) {
+    var rows = (Array.isArray(list) ? list : []).filter(function (b) {
+      return b && Object.prototype.hasOwnProperty.call(BADGES, b.id) && Array.isArray(b.goals) && b.goals.length && b.goals.every(function (v) { return Number(v) > 0 && isFinite(Number(v)); }) && isFinite(Number(b.value));
+    });
+    var next = rows.filter(function (b) { return badgeTier(b) < b.goals.length; }).map(function (b) {
+      var goal = Number(b.goals[badgeTier(b)]), have = Math.max(0, Math.min(Number(b.value), goal));
+      return { id: b.id, have: have, goal: goal, progress: have / goal, tier: badgeTier(b) };
+    }).sort(function (a,b) { return b.progress - a.progress || a.goal - a.have - (b.goal - b.have); });
+    return { rows: rows, earned: rows.filter(badgeTier).length, tiers: rows.reduce(function (n,b) { return n+badgeTier(b); },0), total: rows.reduce(function (n,b) { return n+b.goals.length; },0), next: next[0] };
+  }
+  function badgeMilestone(x) {
+    if (!x) return "";
+    return '<div class="comm-milestone">' + badgeIcon(x.id, x.tier, 3) + '<div><b>' + esc(BADGES[x.id][0]) + '</b><small>' + esc(BADGES[x.id][1]) + '</small><span class="comm-prog" role="progressbar" aria-label="' + esc(BADGES[x.id][0]) + '" aria-valuemin="0" aria-valuemax="' + x.goal + '" aria-valuenow="' + x.have + '"><i style="width:' + Math.round(x.progress * 100) + '%"></i></span></div><strong>' + x.have + '/' + x.goal + '</strong></div>';
+  }
   function badgeIcon(id, tier, goals, size) {
     var b = BADGES[id];
     if (!b) return "";
-    var metal = !tier ? "none" : goals === 1 || tier >= 3 ? "gold" : tier === 2 ? "silver" : "bronze";
+    var metal = badgeMetal(tier, goals);
     return '<span class="comm-badge-icon ' + metal + " " + (size || "") + '"' + (size === "sm" ? ' title="' + esc(b[0]) + '" role="img" aria-label="Badge: ' + esc(b[0]) + '"' : ' aria-hidden="true"') + '><svg viewBox="0 0 24 24"><path d="' + b[3] + '"/></svg></span>';
   }
 
   function badgesHtml(u, list, own) {
-    list = (list || []).filter(function (b) { return BADGES[b.id]; });
+    var progress = badgeStats(list); list = progress.rows;
     var got = list.filter(badgeTier), todo = list.filter(function (b) { return badgeTier(b) < b.goals.length; });
     if (!list.length || (!own && !got.length)) return "";
     // Closest to done first.
     var next = function (b) { return b.goals[badgeTier(b)]; };
     todo.sort(function (a, b) { return b.value / next(b) - a.value / next(a); });
-    var html = '<section class="card comm-prof-card"><h2>Badges</h2>' + (got.length ? '<div class="comm-badges">' + got.map(function (b) {
+    var html = '<section class="card comm-prof-card comm-trophy"><div class="comm-section-head"><h2>Badges</h2><span class="muted small">' + progress.earned + '/' + list.length + ' earned</span></div><div class="comm-trophy-progress"><span><b>' + progress.tiers + '</b> / ' + progress.total + ' badge tiers unlocked</span><span class="comm-prog" role="progressbar" aria-label="Badge tiers unlocked" aria-valuemin="0" aria-valuemax="' + progress.total + '" aria-valuenow="' + progress.tiers + '"><i style="width:' + Math.round(100 * progress.tiers/progress.total) + '%"></i></span></div>' +
+      (own && progress.next ? '<div class="comm-next-badge"><small>Closest next tier</small>' + badgeMilestone(progress.next) + '</div>' : '') + (got.length ? '<div class="comm-badges">' + got.map(function (b) {
       var t = badgeTier(b), on = u.badge === b.id, inner = badgeIcon(b.id, t, b.goals.length) + "<b>" + esc(BADGES[b.id][0]) + "</b><small>" + (b.goals.length > 1 ? (b.goals[t - 1] === 1 ? "1 " + esc(BADGES[b.id][2].replace(/s$/, "")) : b.goals[t - 1] + " " + esc(BADGES[b.id][2])) : on && own ? "Shown" : "Earned") + "</small>";
+      inner += '<span class="comm-tier-label ' + badgeMetal(t, b.goals.length) + '">' + (b.goals.length === 1 ? "Earned" : badgeMetal(t,b.goals.length)) + "</span>";
       return own ? '<button type="button" class="' + (on ? "on" : "") + '" data-comm-act="wear-badge" data-b="' + b.id + '" aria-pressed="' + on + '">' + inner + "</button>" : "<div>" + inner + "</div>";
     }).join("") + "</div>" : '<p class="muted small">Your first badge comes with your first graded pick.</p>');
     if (own && got.length) html += '<p class="muted small">Tap a badge to show it next to your name. Tap it again to take it off.</p>';
@@ -394,11 +412,12 @@
         var nextUid = cstate.session && cstate.session.user ? cstate.session.user.id : null;
         if (!nextUid || (modState.uid && modState.uid !== nextUid)) resetModeration();
         if (cstate.session && cstate.session.user) {
-          refreshProfile().then(function () { renderAll(); });
+          refreshProfile().then(function () { renderAll(); loadClubhouse(true); });
         } else {
           cstate.profile = null;
           cstate.followingSet = {};
-          renderAll();
+          cstate.clubhouse = null;
+          renderAll(); loadClubhouse(true);
         }
       });
       var exchange = Promise.resolve();
@@ -571,6 +590,7 @@
     renderAll();
 
     return init().then(function () {
+      if (reset) loadClubhouse(false);
       var mode = cstate.userFilter ? "user" : (cstate.tab === "following" ? "following" : "latest");
       if (mode === "following" && !cstate.session) {
         cstate.feedLoading = false;
@@ -611,7 +631,9 @@
     });
   }
 
+  var lbSeq = 0;
   function loadLeaderboard() {
+    var seq = ++lbSeq, period = cstate.lbPeriod;
     if (cstate.demoData) {
       cstate.lbLoading = false;
       cstate.lbError = "";
@@ -623,13 +645,15 @@
     cstate.lbError = "";
     renderAll();
     return init().then(function () {
-      return cstate.client.rpc("get_leaderboard", { p_period: cstate.lbPeriod, p_limit: 50 });
+      return cstate.client.rpc("get_leaderboard", { p_period: period, p_limit: 50 });
     }).then(function (res) {
+      if (seq !== lbSeq || period !== cstate.lbPeriod) return;
       cstate.lbLoading = false;
       if (res.error) cstate.lbError = humanizeError(res.error.message);
       else cstate.leaderboard = res.data || [];
       renderAll();
     }).catch(function (e) {
+      if (seq !== lbSeq || period !== cstate.lbPeriod) return;
       cstate.lbLoading = false;
       cstate.lbError = humanizeError(e && e.message);
       renderAll();
@@ -856,9 +880,10 @@
     var rx = !p.rx_side ? "" : p.rx_side === p.side
       ? '<span class="comm-rx yes">Russdex agrees</span>'
       : '<span class="comm-rx">Russdex: ' + esc(fmtLine(p.market, p.rx_side, p.rx_line)) + "</span>";
-    return '<article class="comm-pick-card' + (cstate.newIds[p.id] ? " is-new" : "") + '" data-pick-id="' + esc(p.id) + '">' +
+    var stateClass = ["won","lost","push","void"].indexOf(p.status) >= 0 ? p.status : "pending";
+    return '<article class="comm-pick-card pick-' + stateClass + (cstate.newIds[p.id] ? " is-new" : "") + '" data-pick-id="' + esc(p.id) + '">' +
       '<div class="comm-pick-top">' +
-        '<button type="button" class="comm-user-btn" data-comm-act="filter-user" data-u="' + esc(p.username) + '">' + avatar(p) + "<span><b>" + esc(p.username) + (p.badge ? badgeIcon(p.badge, 3, 1, "sm") : "") + "</b><small>" + esc(fmtRelTime(p.created_at)) + "</small></span></button>" +
+        '<button type="button" class="comm-user-btn" data-comm-act="filter-user" data-u="' + esc(p.username) + '">' + avatar(p) + "<span><b>" + esc(p.username) + (p.badge ? badgeIcon(p.badge, 3, 1, "sm") : "") + "</b><small>" + esc(sportName(p.sport) + " · " + fmtRelTime(p.created_at)) + "</small></span></button>" +
         '<div class="comm-pick-top-right">' +
           (!isOwn && cstate.session && cstate.profile && !cstate.route
             ? '<button type="button" class="comm-follow-btn' + (isFollowing ? " on" : "") + '" data-comm-act="toggle-follow" data-uid="' + esc(p.user_id) + '">' + (isFollowing ? "Following" : "Follow") + "</button>"
@@ -872,6 +897,7 @@
       '<div class="comm-pick-meta">' +
         '<button type="button" class="comm-game-btn" data-comm-act="open-game" data-gid="' + esc(p.game_id) + '">' +
           mark(p.sport, p.away_abbr) + "<span>" + esc(p.away_abbr) + (hasScore ? " " + esc(p.away_score) : "") + "</span><i>@</i>" + mark(p.sport, p.home_abbr) + "<span>" + esc(p.home_abbr) + (hasScore ? " " + esc(p.home_score) : "") + "</span></button>" +
+        '<button type="button" class="comm-chat-link" data-comm-act="pick-chat" data-gid="' + esc(p.game_id) + '">Game chat</button>' +
         (p.note && !isOwn && canModerate() ? '<button type="button" class="comm-report-link" data-comm-act="clear-note" data-pid="' + esc(p.id) + '">Remove text</button>' : "") +
         (!isOwn && cstate.session && cstate.profile
           ? '<button type="button" class="comm-report-link" data-comm-act="open-report" data-rtype="pick" data-rid="' + esc(p.id) + '" data-rlabel="@' + esc(p.username) + " — " + esc(pickTxt) + '">Report</button>'
@@ -1208,6 +1234,53 @@
     }
   }
 
+  function clubhouseKey() { return cstate.session && cstate.session.user ? String(cstate.session.user.id) : "guest"; }
+  function onFeed() { return !cstate.route && !cstate.userFilter && (cstate.tab === "latest" || cstate.tab === "following"); }
+  function loadClubhouse(force) {
+    if (!onFeed() || !cstate.client || cstate.demoData) return;
+    var key = clubhouseKey(), old = cstate.clubhouse, now = Date.now();
+    if (!force && old && old.key === key && (old.loading || now - old.at < 60000)) return;
+    var next = {key:key, at:now, loading:true, hub:old && old.key === key ? old.hub : null, badges:old && old.key === key ? old.badges : null};
+    cstate.clubhouse = next;
+    function read(name,args) {
+      return Promise.resolve().then(function () { return cstate.client.rpc(name,args || {}); }).then(function (r) { return r && !r.error ? r.data : null; }).catch(function () { return null; });
+    }
+    return Promise.all([read("get_games"), cstate.profile && cstate.profile.user_id === key && key !== "guest" ? read("get_badges",{p_user_id:key}) : Promise.resolve(null)]).then(function (v) {
+      if (cstate.clubhouse !== next || clubhouseKey() !== key) return;
+      next.loading = false; next.hub = v[0] && Array.isArray(v[0].games) ? v[0] : null; next.badges = Array.isArray(v[1]) ? v[1] : null;
+      if (onFeed() && typeof document !== "undefined" && document.getElementById("communityRoot") && !/^(INPUT|SELECT|TEXTAREA)$/.test((document.activeElement || {}).tagName || "")) renderCommunityRoot();
+    });
+  }
+  function clubhouseHtml() {
+    var cached = cstate.clubhouse, h = cached && cached.key === clubhouseKey() && cached.hub, st = h && h.streak || {}, signed = !!(cstate.session && cstate.profile);
+    var games = h && h.games || [], open = games.filter(function (x) { return x.open && !x.mine; }).length, made = games.filter(function (x) { return x.mine; }).length;
+    var mine = h && signed && (h.board || []).filter(function (r) { return r.user_id === clubhouseKey() && !r.rx; })[0];
+    function tile(k, name, val, detail, cls) { return '<button type="button" class="comm-club-tile ' + cls + '" data-comm-act="club-go" data-k="games/' + k + '"><span>' + name + '</span><b>' + esc(val) + '</b><small>' + esc(detail) + '</small></button>'; }
+    var badge = signed && cached && cached.key === clubhouseKey() && badgeStats(cached.badges);
+    return '<section class="comm-clubhouse"><div class="comm-section-head"><h2>Play today</h2><button type="button" class="text-link small" data-comm-act="tab" data-k="games">All games</button></div><div class="comm-club-grid">' +
+      tile("pickem","Pick'em",h ? (signed && games.length ? made + "/" + games.length : String(games.filter(function (x) { return x.open; }).length)) : "Open",h ? (signed ? (open ? open + " still to pick" : "See today's board") : "Open games") : "Today's matchups","pickem") +
+      tile("streak","Streak",h && signed ? String(st.me ? st.me.cur : 0) : h && st.open != null ? String(st.open) : "Open",h && signed ? (st.live ? "Pick awaiting result" : "Current run") : h && st.open != null ? "Open questions" : "One pick at a time","streak") +
+      tile("leaders","Standings",mine ? String(mine.points) : "View",mine ? "Your weekly points" : "Community & Russdex","leaders") +
+      tile("groups","Groups",h && signed ? String((h.groups || []).length) : "Open",h && signed ? "Your groups" : "Play with friends","groups") + '</div>' +
+      (badge && badge.next ? '<div class="comm-club-badge"><div class="comm-section-head"><small class="muted">Closest badge tier</small><button type="button" class="text-link small" data-comm-act="filter-user" data-u="' + esc(cstate.profile.username) + '">Your badges</button></div>' + badgeMilestone(badge.next) + '</div>' : '') + '</section>';
+  }
+  var SPORT_NAMES = {nfl:"NFL",nba:"NBA",nhl:"NHL",mlb:"MLB",ncaaf:"NCAAF",ncaab:"NCAAB",soccer:"Soccer",ufc:"UFC"};
+  function sportName(s) { return SPORT_NAMES[s] || String(s || "Sport").toUpperCase(); }
+  function feedView() {
+    var list = cstate.feed.filter(function (p) {
+      return (cstate.feedSport === "all" || p.sport === cstate.feedSport) && (cstate.feedResult === "all" || p.status === cstate.feedResult);
+    });
+    if (cstate.feedOrder === "reactions") list.sort(function(a,b) { return ((Number(b.tails)||0)+(Number(b.fades)||0))-((Number(a.tails)||0)+(Number(a.fades)||0)) || String(b.created_at).localeCompare(String(a.created_at)); });
+    return list;
+  }
+  function feedFilters() {
+    var sports = Object.keys(SPORT_NAMES).concat(cstate.feed.map(function (p) { return p.sport; }).filter(function(k) { return k && !SPORT_NAMES[k]; })).filter(function(k,i,a) { return a.indexOf(k)===i; });
+    function select(id,label,list,value) { return '<label><span>' + label + '</span><select id="' + id + '">' + list.map(function (x) { return '<option value="' + esc(x[0]) + '"' + (value === x[0] ? " selected" : "") + '>' + esc(x[1]) + '</option>'; }).join("") + '</select></label>'; }
+    return '<div class="comm-feed-filters">' + select("commFeedSport","Sport",[["all","All sports"]].concat(sports.map(function(k) { return [k,sportName(k)]; })),cstate.feedSport) +
+      select("commFeedResult","Result",[["all","All results"],["pending","Pending"],["won","Won"],["lost","Lost"],["push","Push"],["void","Void"]],cstate.feedResult) +
+      select("commFeedOrder","Sort",[["latest","Latest"],["reactions","Most reactions"]],cstate.feedOrder) + '</div>' +
+      (cstate.feedOrder === "reactions" || cstate.feedSport !== "all" || cstate.feedResult !== "all" ? '<p class="muted small comm-filter-note">Showing ' + feedView().length + ' of ' + cstate.feed.length + ' loaded posts. <button type="button" class="text-link small" data-comm-act="clear-feed-filters">Clear filters</button></p>' : '');
+  }
   function renderCommunityRoot() {
     var root = document.getElementById("communityRoot");
     if (!root) return;
@@ -1248,17 +1321,23 @@
       } else if (!cstate.leaderboard.length) {
         bodyHtml += '<section class="card comm-empty"><p>No one has 10 graded picks ' + (cstate.lbPeriod === "week" ? "this week" : "all time") + ' yet.</p><p class="muted small">Post pregame picks from any matchup page to start building a verified record.</p></section>';
       } else {
-        bodyHtml += '<div class="table-scroll"><table class="data comm-lb-table"><thead><tr><th>#</th><th>User</th><th>W-L-P</th><th>Net</th><th></th></tr></thead><tbody>';
+        var personal = cstate.leaderboard.findIndex(function(r) { return cstate.session && cstate.session.user.id === r.user_id; });
+        if (personal >= 0) {
+          var row = cstate.leaderboard[personal], leader = cstate.leaderboard[0], gap = Number(leader.net_units)-Number(row.net_units);
+          bodyHtml += '<div class="comm-lb-personal"><div><small>Your position</small><strong>#' + (personal+1) + '</strong></div><div><small>Win rate</small><strong>' + pct({w:row.wins,l:row.losses}) + '</strong></div><div><small>' + (personal===0 ? "Net units" : "Behind leader") + '</small><strong>' + esc(fmtUnits(personal===0 ? Number(row.net_units) : gap)) + '</strong></div></div>';
+        }
+        bodyHtml += '<div class="table-scroll"><table class="data comm-lb-table"><thead><tr><th>#</th><th>User</th><th>W-L-P</th><th>Win %</th><th>Net</th><th></th></tr></thead><tbody>';
         for (var i = 0; i < cstate.leaderboard.length; i++) {
           var r = cstate.leaderboard[i];
           var uVal = Number(r.net_units || 0);
           var uCls = uVal > 0 ? "up" : uVal < 0 ? "down" : "";
           var isOwn = cstate.session && cstate.session.user && cstate.session.user.id === r.user_id;
           var isF = !!cstate.followingSet[r.user_id];
-          bodyHtml += "<tr>" +
+          bodyHtml += '<tr class="' + (isOwn ? "comm-lb-me " : "") + (i<3 ? "comm-medal-"+(i+1) : "") + '">' +
             "<td>" + (i + 1) + "</td>" +
             '<td><button type="button" class="comm-user-btn" data-comm-act="filter-user" data-u="' + esc(r.username) + '">' + avatar(r, "sm") + "<b>" + esc(r.username) + "</b></button></td>" +
             "<td>" + esc(r.wins + "-" + r.losses + (Number(r.pushes) ? "-" + r.pushes : "")) + "</td>" +
+            "<td>" + pct({w:r.wins,l:r.losses}) + "</td>" +
             '<td class="' + uCls + '"><b>' + esc(fmtUnits(uVal)) + "</b></td>" +
             '<td>' + (!isOwn && cstate.session && cstate.profile
               ? '<button type="button" class="comm-follow-btn' + (isF ? " on" : "") + '" data-comm-act="toggle-follow" data-uid="' + esc(r.user_id) + '">' + (isF ? "Following" : "Follow") + "</button>"
@@ -1280,7 +1359,8 @@
           '</p><p class="muted small">Open any upcoming matchup and tap <b>Post to community</b> to lock in a pregame pick.</p></section>';
       } else {
         if (cstate.feed.some(function (p) { return p.tails != null; })) bodyHtml += '<p class="muted small comm-tail-help"><b>Tail</b> means you\'re with a pick. <b>Fade</b> means you\'re against it. Your record on both is on your profile.</p>';
-        bodyHtml += '<div class="comm-feed-list">' + cstate.feed.map(renderPickCard).join("") + "</div>";
+        var shown = feedView();
+        bodyHtml += feedFilters() + (shown.length ? '<div class="comm-feed-list">' + shown.map(renderPickCard).join("") + '</div>' : '<section class="card comm-empty"><p>No loaded picks match these filters.</p></section>');
         if (cstate.feedHasMore) {
           bodyHtml += '<div class="comm-more-wrap"><button type="button" class="btn comm-more-btn" data-comm-act="load-more"' + (cstate.feedLoading ? " disabled" : "") + '>' + (cstate.feedLoading ? "Loading…" : "Load 20 more") + "</button></div>";
         }
@@ -1288,7 +1368,7 @@
     }
 
     var live = cstate.tab === "latest" && !cstate.userFilter;
-    root.innerHTML = '<div class="comm-title"><h1>Community</h1>' + (live ? '<span class="comm-live"><i class="live-dot" aria-hidden="true"></i>Live</span>' : "") + "</div>" + renderAccountBar() + tabsHtml +
+    root.innerHTML = '<div class="comm-title"><h1>Community</h1>' + (live ? '<span class="comm-live"><i class="live-dot" aria-hidden="true"></i>Live</span>' : "") + "</div>" + renderAccountBar() + tabsHtml + (cstate.tab === "latest" && !cstate.userFilter ? clubhouseHtml() : "") +
       (cstate.fresh.length && (cstate.tab === "latest" || cstate.tab === "following") ? '<button type="button" class="comm-fresh" data-comm-act="show-fresh">' + cstate.fresh.length + " new pick" + (cstate.fresh.length === 1 ? "" : "s") + "</button>" : "") + bodyHtml;
   }
 
@@ -1461,6 +1541,13 @@
       loadLeaderboard();
     }
     else if (act === "load-more") loadFeed(false);
+    else if (act === "clear-feed-filters") { cstate.feedSport = cstate.feedResult = "all"; cstate.feedOrder = "latest"; renderCommunityRoot(); }
+    else if (act === "club-go") {
+      var dest = t.getAttribute("data-k");
+      if (/^games\/(pickem|streak|groups|leaders|rivals)$/.test(dest) && host().go) host().go(dest);
+    }
+    else if (act === "pick-chat") { var chatId = t.getAttribute("data-gid"); if (chatId) withGames(function (m) { m.openChat(chatId); }); }
+    else if (act === "chart-range") { var range = t.getAttribute("data-k"); if (["10","30","100","all"].indexOf(range) >= 0) { cstate.chartRange = range; renderCommunityRoot(); } }
     else if (act === "filter-user") {
       cstate.people = null; renderPeople();
       openUser(t.getAttribute("data-u"));
@@ -1546,6 +1633,14 @@
   }
 
   function handleChange(e) {
+    var id = e.target && e.target.id;
+    if (id === "commFeedSport" || id === "commFeedResult" || id === "commFeedOrder") {
+      var val = e.target.value;
+      if (id === "commFeedSport") cstate.feedSport = val;
+      if (id === "commFeedResult" && ["all","pending","won","lost","push","void"].indexOf(val) >= 0) cstate.feedResult = val;
+      if (id === "commFeedOrder" && ["latest","reactions"].indexOf(val) >= 0) cstate.feedOrder = val;
+      renderCommunityRoot(); return;
+    }
     if (e.target && e.target.name === "comm_reason") {
       cstate.reportReason = e.target.value;
     }
@@ -1585,6 +1680,7 @@
     if (typeof document === "undefined" || document.hidden || !document.getElementById("communityRoot") || !cstate.client) return;
     if (cstate.route || cstate.userFilter || cstate.demoData || cstate.feedLoading || (cstate.tab !== "latest" && cstate.tab !== "following")) return;
     if (cstate.tab === "following" && !cstate.session) return;
+    loadClubhouse(false);
     var seq = feedSeq;
     cstate.client.rpc("get_community_feed", { p_mode: cstate.tab, p_limit: PAGE_SIZE }).then(function (res) {
       if (seq !== feedSeq || res.error || !Array.isArray(res.data) || cstate.route) return;
@@ -1659,6 +1755,23 @@
       '<p class="muted small">Units over the last ' + (you.length - 1) + " graded picks, oldest to newest.</p></figure>";
   }
 
+  function careerHtml(d, own) {
+    var c = (d.curve || []).filter(function(r) { return Array.isArray(r) && ["won","lost","push"].indexOf(r[0]) >= 0; }), last = c.slice(-10);
+    if (!last.length) return "";
+    var current=0,best=0; c.forEach(function(r) { if (r[0] === "won") {current++; best=Math.max(best,current);} else if(r[0] === "lost") current=0; });
+    var wins=last.filter(function(r){return r[0]==="won";}).length, losses=last.filter(function(r){return r[0]==="lost";}).length, pushes=last.length-wins-losses;
+    return '<section class="card comm-prof-card comm-career"><div class="comm-section-head"><h2>Recent form</h2><span class="muted small">Last ' + last.length + ' graded</span></div><ol class="comm-form-run" aria-label="Recent results, oldest to newest">' + last.map(function(r) {
+      return '<li class="' + r[0] + '" aria-label="' + (r[0]==="won"?"Win":r[0]==="lost"?"Loss":"Push") + '">' + (r[0]==="won"?"W":r[0]==="lost"?"L":"P") + '</li>';
+    }).join("") + '</ol><div class="comm-career-metrics"><div><b>' + wins + '–' + losses + (pushes?"–"+pushes:"") + '</b><small>Recent record</small></div><div><b>' + best + '</b><small>Best win run · last ' + c.length + '</small></div><div><b>' + current + '</b><small>Current win run' + (c.length === 300 && current===c.length ? ' (at least)' : '') + '</small></div></div>' +
+      (own ? '<button type="button" class="text-link small" data-comm-act="recap" data-u="' + esc(d.user.username) + '">Open weekly recap</button>' : '') + '</section>';
+  }
+  function profileTint(teams) {
+    var t=teams && teams[0], c=t && host().colors && host().colors(t.sport,t.abbr);
+    if (Array.isArray(c)) c=c[0];
+    if (typeof c === "string" && /^[0-9a-f]{6}$/i.test(c)) c="#"+c;
+    if (c && typeof c === "object") c=c.primary || c.color;
+    return typeof c === "string" && /^#[0-9a-f]{6}$/i.test(c) ? ' style="--comm-team:' + c + '"' : "";
+  }
   function renderProfile() {
     var back = '<button type="button" class="btn back-btn" data-comm-act="back-feed">‹ Community</button>', p = cstate.prof || { loading: true };
     if (p.loading) return back + '<p class="loading">Loading profile…</p>';
@@ -1680,7 +1793,7 @@
     try { joined = new Intl.DateTimeFormat("en-US", { month: "short", year: "numeric" }).format(new Date(u.created_at)); } catch (e) {}
     var streak = 0, last = "";
     d.curve.slice().reverse().some(function (c) { if (c[0] === "push") return false; if (!last) last = c[0]; if (c[0] !== last) return true; streak++; return false; });
-    var html = back + '<section class="card comm-prof-head"><div class="comm-prof-top">' + avatar(u, "lg") + '<div class="comm-prof-id"><h1>' + esc(u.username) + "</h1>" +
+    var html = back + '<section class="card comm-prof-head comm-profile-banner"' + profileTint(teams) + '><div class="comm-prof-top">' + avatar(u, "lg") + '<div class="comm-prof-id"><h1>' + esc(u.username) + "</h1>" +
       '<p class="muted small">' + '<button type="button" class="text-link small" data-comm-act="people" data-k="followers">' + plural(u.followers, "follower") + '</button> <button type="button" class="text-link small" data-comm-act="people" data-k="following">' + esc(u.following) + " following</button>" + (joined ? " · Joined " + esc(joined) : "") + "</p>" +
       (d.badges && u.badge ? '<p class="comm-worn">' + badgeIcon(u.badge, 3, 1, "sm") + esc((BADGES[u.badge] || [""])[0]) + "</p>" : "") + "</div></div>" +
       (teams.length ? '<div class="comm-teams">' + teams.map(function (x, i) {
@@ -1708,6 +1821,8 @@
       '<p class="muted small">' + (streak > 1 ? (last === "won" ? "Won " : "Lost ") + streak + " in a row. " : "") + (Number(d.pending) ? plural(d.pending, "pick") + " waiting. " : "") + (t.units_won == null ? "Every pick counts as one unit at the odds it was posted.</p>" : "Units use the size and odds you posted.</p>".replace("you", own ? "you" : "they")) +
       (graded < 100 ? '<p class="comm-sample">' + plural(graded, "graded pick") + " so far. It takes a few hundred to tell skill from luck.</p>" : "") + "</section>";
 
+    html += careerHtml(d, own) + badgesHtml(u, d.badges, own);
+
     if (Number(b.n)) {
       html += '<section class="card comm-prof-card"><h2>' + esc(you) + " vs the books</h2>" +
         '<div class="comm-bars"><div><span>Wins the odds expected</span><i style="width:' + (100 * b.expected / max).toFixed(0) + '%"></i><b>' + Number(b.expected).toFixed(1) + '</b></div><div class="you"><span>Actual wins</span><i style="width:' + (100 * b.w / max).toFixed(0) + '%"></i><b>' + esc(b.w) + "</b></div></div>" +
@@ -1720,13 +1835,15 @@
         "<tr><th scope=\"row\">Record</th><td>" + esc(rec(r.you)) + "</td><td>" + esc(rec(r.rx)) + "</td></tr><tr><th scope=\"row\">Win rate</th><td>" + pct(r.you) + "</td><td>" + pct(r.rx) + "</td></tr>" +
         '<tr><th scope="row">Units</th><td class="' + tone(r.you.units) + '">' + esc(fmtUnits(r.you.units)) + '</td><td class="' + tone(r.rx.units) + '">' + esc(fmtUnits(r.rx.units)) + "</td></tr></tbody></table>" +
         (Number(r.differ) ? "<p>" + (own ? "You" : esc(u.username)) + " and Russdex disagreed " + plural(r.differ, "time") + ": " + (own ? "you" : "they") + " won " + r.differ_you + ", Russdex won " + r.differ_rx + ".</p>" : "") +
-        (Number(r.agree) ? '<p class="muted small">When you both agreed: '.replace("you both", own ? "you both" : "they") + r.agree_w + "–" + r.agree_l + ".</p>" : "") + unitsChart(d.curve, you) + "</section>";
+        (Number(r.agree) ? '<p class="muted small">When you both agreed: '.replace("you both", own ? "you both" : "they") + r.agree_w + "–" + r.agree_l + ".</p>" : "") + (d.curve && d.curve.filter(function(c) { return c[2] != null; }).length >= 3 ? '<div class="seg comm-chart-filter" role="group" aria-label="Recent matched picks">' + [["10","10"],["30","30"],["100","100"],["all","All available"]].map(function(x) {
+          return '<button type="button" data-comm-act="chart-range" data-k="' + x[0] + '" aria-pressed="' + (cstate.chartRange===x[0]) + '">' + x[1] + '</button>';
+        }).join("") + '</div>' + unitsChart(cstate.chartRange === "all" ? d.curve : d.curve.filter(function(c){return c[2]!=null;}).slice(-Number(cstate.chartRange)), you) : "") + "</section>";
     }
     var MARKET = { moneyline: "To win", spread: "Spread", total: "Total" }, split = function (title, list, name) {
       return list.length ? '<table class="data comm-split"><thead><tr><th>' + title + "</th><th>Record</th><th>Units</th></tr></thead><tbody>" + list.map(function (x) { return '<tr><th scope="row">' + esc(name(x.name)) + "</th><td>" + esc(rec(x)) + '</td><td class="' + tone(x.units) + '">' + esc(fmtUnits(x.units)) + "</td></tr>"; }).join("") + "</tbody></table>" : "";
     };
     html += '<section class="card comm-prof-card"><h2>By sport and bet type</h2>' + split("Sport", d.sports, function (s) { return s === "soccer" ? "Soccer" : s.toUpperCase(); }) + split("Bet type", d.markets, function (m) { return MARKET[m] || m; }) + "</section>";
-    return html + badgesHtml(u, d.badges, own) + (own ? tailsHtml() : "") + picks("Recent picks");
+    return html + (own ? tailsHtml() : "") + picks("Recent picks");
   }
 
   // ----- Editing your profile -----
@@ -1863,6 +1980,7 @@
     var code = !name && ((opts && opts.join) || savedInvite());
     if (code || (opts && /^games/.test(opts.tab || ""))) cstate.tab = "games";
     else if (cstate.tab === "games" && !name) cstate.tab = "latest";
+    if (cstate.route !== (name || null)) cstate.chartRange = "all";
     cstate.route = name || null;
     cstate.userFilter = name || null;
     cstate.feed = [];

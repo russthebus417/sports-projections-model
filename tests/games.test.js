@@ -81,3 +81,18 @@ test("Game tables are closed to direct reading and writing, and the sync survive
   assert.match(sql, /perform private\.update_contests\(\);\s*exception when others/);
   assert.doesNotMatch(js, /service_role|sb_secret_/);
 });
+
+test("Polished Pick'em scorecards count settled wins, losses, pending and voids separately",async()=>{
+  const s=setup({get_games:hub({games:[game({status:"final",winner:"DET",mine:"DET",open:false}),game({id:"nhl:2",status:"final",winner:"BUF",mine:"DET",open:false}),game({id:"nhl:3",status:"void",mine:"DET",open:false}),game({id:"nhl:4",mine:"BUF"})]})});
+  s.G.setPage("games/pickem");await s.G.load(true);const h=s.html();assert.match(h,/Today’s scorecard/);assert.match(h,/Right \/ wrong<\/small><strong>1–1/);assert.match(h,/Points earned<\/small><strong>22/);assert.match(h,/Awaiting result<\/small><strong>1/);assert.match(h,/1 without a result/);assert.doesNotMatch(h,/Perfect board/);
+});
+test("Pick'em does not invent a rank when its board only contains top players and the current user",async()=>{
+  const board=Array.from({length:10},(_,i)=>({user_id:"u"+i,username:"Fan"+i,points:100-i,w:5,l:1})).concat([{rx:true,points:20,w:2,l:1},{user_id:"me",username:"Me",points:1,w:1,l:1}]);
+  const s=setup({get_games:hub({players:65,board})});
+  s.G.setPage("games/pickem");await s.G.load(true);assert.doesNotMatch(s.html(),/of 65/);assert.match(s.html(),/class="me"><i>–<\/i>/);assert.match(s.html(),/Full standings/);
+});
+test("Games leaderboard and survivor summary use authoritative ranks and still-in counts",async()=>{
+  const row=(o)=>Object.assign({rx:false,user_id:"x",username:"Bob",n:90,pos:1,w:5,l:2},o);
+  const s=setup({get_games:hub(),get_game_leaders:{game:"all",players:55,rows:[row(),row({rx:true,user_id:null,n:70,pos:2}),row({user_id:"me",username:"Me",n:25,pos:55})],me:{w:3,l:2},others:{w:30,l:15,people:54},rx:{w:4,l:2}}});
+  s.G.setPage("games/leaders");await s.G.load(true);assert.match(s.html(),/Your standing/);assert.match(s.html(),/Rank<\/small><strong>#55/);assert.match(s.html(),/Behind leader<\/small><strong>65/);
+});

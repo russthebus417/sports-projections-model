@@ -2197,3 +2197,94 @@ label.comm-units-h { display: block; font-weight: 700; }
 .gp-filters { display: grid; gap: 8px; margin-bottom: 22px; } .comm-lb-title { margin: 20px 0 10px; }
 .gp-podium { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); align-items: end; gap: 8px; margin-bottom: 20px; } .gp-podium > * { display: grid; justify-items: center; gap: 6px; min-width: 0; color: var(--ink); text-align: center; } .gp-podium > .p1:only-child { grid-column: 2; } .gp-podium b { max-width: 100%; overflow: hidden; text-overflow: ellipsis; font-size: .9rem; } .gp-podium i { display: grid; align-content: start; justify-items: center; width: 100%; padding: 12px 4px; border-radius: 12px 12px 0 0; font-style: normal; --m: #cfd8ea; background: linear-gradient(180deg, color-mix(in srgb, var(--m) 42%, #0c1530), var(--paper)); border-top: 4px solid var(--m); } .gp-podium strong { font-family: var(--display); font-size: 2.2rem; line-height: 1; } .gp-podium small { color: #dfe6fa; } .gp-podium .p1 i { --m: #ffd15c; min-height: 124px; } .gp-podium .p2 i { min-height: 96px; } .gp-podium .p3 i { --m: #e0955c; min-height: 78px; } .gp-podium .rx b { color: var(--violet); }
 .gp-bars .all i { background: linear-gradient(90deg, var(--blue) var(--w), var(--paper) var(--w)); } .gp-bars .you i, .gp-bars .all i, .gp-bars .rx i { min-width: 0; } .gp-beat .gp-bars div { grid-template-columns: 84px minmax(0, 1fr) 42px; }
+
+/* Community polish: use the existing Russdex palette and controls; only community/game views. */
+.comm-section-head { display: flex; justify-content: space-between; align-items: center; gap: 10px; min-width: 0; }
+.comm-section-head h2 { margin: 0; font-size: 1.18rem; line-height: 1.2; }
+.comm-section-head > :last-child { flex-shrink: 0; }
+.comm-clubhouse { display: grid; gap: 10px; padding: 13px; border: 1px solid var(--line2); border-radius: 16px; background: linear-gradient(135deg, #101d3c, var(--paper) 60%); }
+.comm-club-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+.comm-club-tile { text-align: left; display: grid; align-content: center; gap: 4px; min-width: 0; min-height: 96px; padding: 10px 12px; border: 1px solid var(--line2); border-radius: 12px; color: var(--ink); background: var(--sunk); }
+.comm-club-tile > span { color: var(--muted); font-weight: 600; font-size: .8rem; }
+.comm-club-tile > b { font-size: 1.45rem; line-height: 1.1; font-family: var(--display); font-weight: 800; font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
+.comm-club-tile > small { font-size: .76rem; line-height: 1.3; color: var(--muted); overflow-wrap: anywhere; }
+.comm-club-tile.pickem { background: linear-gradient(145deg, #0d302e, #111d35); border-color: #26645a; }
+.comm-club-tile.streak { background: linear-gradient(145deg, #42251d, #181a35); border-color: #785038; }
+.comm-club-tile.leaders { background: linear-gradient(145deg, #352c1e, #151c32); border-color: #6a5636; }
+.comm-club-tile.groups { background: linear-gradient(145deg, #29214f, #111b34); border-color: #544580; }
+.comm-club-tile:focus-visible, .comm-chat-link:focus-visible, .comm-feed-filters select:focus-visible { outline: 2px solid var(--blue); outline-offset: 2px; }
+.comm-club-badge, .comm-next-badge { display: grid; gap: 8px; padding: 10px; background: var(--sunk); border: 1px solid var(--line); border-radius: 12px; }
+.comm-next-badge > small { color: var(--muted); font-weight: 600; }
+.comm-milestone { display: grid; grid-template-columns: 36px minmax(0, 1fr) auto; align-items: center; gap: 9px; }
+.comm-milestone .comm-badge-icon { width: 36px; height: 36px; }
+.comm-milestone > div { display: grid; min-width: 0; gap: 2px; font-size: .88rem; }
+.comm-milestone small { color: var(--muted); font-size: .75rem; line-height: 1.25; }
+.comm-milestone > strong { font-variant-numeric: tabular-nums; font-size: .84rem; color: var(--ink); }
+.comm-milestone .comm-prog, .comm-trophy-progress .comm-prog { height: 6px; }
+.comm-feed-filters { display: grid; grid-template-columns: repeat(3,minmax(0,1fr)); gap: 6px; }
+.comm-feed-filters label { display: grid; min-width: 0; gap: 4px; font-size: .76rem; color: var(--muted); }
+.comm-feed-filters select { width: 100%; min-width: 0; min-height: 40px; padding: 7px 5px; border: 1px solid var(--line2); border-radius: 9px; background: var(--sunk); color: var(--ink); font: inherit; font-size: .8rem; }
+.comm-filter-note { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 6px; margin: 0; }
+.comm-pick-card { border-inline-start-width: 3px; }
+.comm-pick-card.pick-won { border-inline-start-color: var(--good); }
+.comm-pick-card.pick-lost { border-inline-start-color: var(--bad); }
+.comm-pick-card.pick-pending { border-inline-start-color: var(--blue); }
+.comm-pick-card.pick-push, .comm-pick-card.pick-void { border-inline-start-color: var(--muted); }
+.comm-pick-card .comm-chat-link { border: 1px solid var(--line2); border-radius: 8px; padding: 5px 8px; min-height: 32px; color: var(--blue); font-size: .76rem; white-space: nowrap; background: var(--sunk); }
+.comm-pick-card .comm-game-btn { flex: 1 1 auto; min-width: 0; }
+.comm-pick-card .comm-pick-meta .comm-report-link { margin-inline-start: auto; }
+.comm-profile-banner { --comm-team: #517be7; border-top: 3px solid var(--comm-team); background: radial-gradient(ellipse at 90% 0, color-mix(in srgb,var(--comm-team) 27%,var(--paper)),var(--paper) 74%); }
+.comm-trophy-progress { display: grid; gap: 5px; color: var(--muted); font-size: .82rem; }
+.comm-trophy-progress b { color: var(--ink); }
+.comm-trophy .comm-badges > * { background: linear-gradient(160deg,var(--paper),var(--sunk)); }
+.comm-tier-label { font-size: .73rem; font-weight: 700; text-transform: capitalize; }
+.comm-tier-label.bronze { color: #e7ad87; }
+.comm-tier-label.silver { color: #d3deef; }
+.comm-tier-label.gold { color: #ffd15c; }
+.comm-form-run { list-style: none; display: flex; flex-wrap: wrap; padding: 0; margin: 0; gap: 5px; }
+.comm-form-run li { display: grid; place-items: center; width: min(7.8vw,30px); height: 29px; border-radius: 7px; font: 700 .81rem var(--display); border: 1px solid var(--line2); color: var(--muted); background: var(--sunk); }
+.comm-form-run .won { color: var(--good); border-color: color-mix(in srgb,var(--good) 55%,var(--line2)); background: color-mix(in srgb,var(--good) 12%,var(--sunk)); }
+.comm-form-run .lost { color: var(--bad); border-color: color-mix(in srgb,var(--bad) 50%,var(--line2)); background: color-mix(in srgb,var(--bad) 10%,var(--sunk)); }
+.comm-career-metrics, .comm-lb-personal, .gp-game-stats { display: grid; grid-template-columns: repeat(3,minmax(0,1fr)); gap: 8px; }
+.comm-career-metrics > div, .comm-lb-personal > div, .gp-game-stats > div { display: grid; gap: 4px; align-content: start; background: var(--sunk); border: 1px solid var(--line); border-radius: 11px; padding: 10px 8px; min-width: 0; }
+.comm-career-metrics b, .comm-lb-personal strong, .gp-game-stats strong { font-family: var(--display); font-size: clamp(1.05rem,4.6vw,1.55rem); font-weight: 800; line-height: 1; font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
+.comm-career-metrics small, .comm-lb-personal small, .gp-game-stats small { font-size: .76rem; line-height: 1.2; color: var(--muted); }
+.comm-chart-filter { width: 100%; }
+.comm-chart-filter button { font-size: .79rem; }
+.comm-lb-personal { margin: 10px 0; }
+.comm-lb-table .comm-lb-me { background: color-mix(in srgb,var(--blue) 13%,var(--paper)); }
+.comm-lb-table .comm-medal-1 td:first-child { color: #ffd15c; font-weight: 800; }
+.comm-lb-table .comm-medal-2 td:first-child { color: #d3deef; font-weight: 800; }
+.comm-lb-table .comm-medal-3 td:first-child { color: #e7ad87; font-weight: 800; }
+.gp-lobby-summary, .gp-progress-card, .gp-personal, .gp-last-champ { display: grid; gap: 10px; }
+.gp-lobby-summary h2, .gp-progress-card h2, .gp-personal h2, .gp-last-champ h2 { margin: 0; }
+.gp-last-champ p { margin: 0; display: flex; align-items: center; gap: 8px; }
+.gp-game-stats > div { min-height: 66px; }
+.gp-milestone { display: grid; gap: 5px; }
+.gp-milestone > span:first-child { display: flex; justify-content: space-between; align-items: baseline; gap: 8px; }
+.gp-milestone small { color: var(--muted); font-size: .78rem; }
+.gp-milestone .comm-prog, .gp-survivor-meter .comm-prog { height: 7px; }
+.gp-perfect { margin: 0; color: var(--good); font-weight: 700; padding: 8px 10px; border-radius: 8px; border: 1px solid color-mix(in srgb,var(--good) 60%,var(--line)); background: color-mix(in srgb,var(--good) 11%,var(--sunk)); }
+.gp-prog .void { background: var(--muted); opacity: .65; }
+.gp-rank-change { display: block; font-size: .68rem; line-height: 1; font-weight: 600; }
+.gp-rival-summary { margin: 10px 0; }
+.gp-pickem-summary { display: grid; gap: 8px; }
+/* Compact the existing game tiles so more destinations fit on the mobile screen. */
+.gp-lobby { gap: 10px; }
+.gp-lobby .gp-tile { min-height: 142px; padding: 14px; gap: 8px 12px; }
+.gp-lobby .gp-tile strong { font-size: 4.1rem; }
+.gp-lobby .gp-tile span b { font-size: 1.55rem; }
+.gp-lobby .gp-tile em { padding: 7px 12px; }
+.gp-lobby .gp-pair { gap: 10px; }
+.gp-lobby .gp-pair .gp-tile { min-height: 156px; }
+.gp-lobby .gp-tile.leaders { min-height: 128px; padding-right: 105px; }
+.gp-lobby .gp-tile .cup { width: 92px; }
+@media (max-width: 360px) {
+  .comm-clubhouse { padding: 10px; }
+  .comm-club-tile { padding: 9px; }
+  .comm-feed-filters { grid-template-columns: repeat(2,minmax(0,1fr)); }
+  .comm-feed-filters label:last-child { grid-column: span 2; }
+  .comm-career-metrics, .comm-lb-personal, .gp-game-stats { gap: 5px; }
+  .comm-career-metrics > div, .comm-lb-personal > div, .gp-game-stats > div { padding: 8px 5px; }
+  .gp-lobby .gp-tile strong { font-size: 3.3rem; }
+}
