@@ -1399,7 +1399,7 @@
       if (m.stale || c.stale || (books.length && books.every(function (b) { return b.stale; }))) flags.push("These odds are out of date.");
       if (sideKey && (kind !== "total" || totalOrderKnown(m))) {
         var a = mo["prob_" + sideKey], b = c["fair_prob_" + sideKey];
-        if (mdProb(a) && mdProb(b) && Math.abs(a - b) > MAX_GAP) flags.push("Unusually large difference. Check for missed news.");
+        if (mdProb(a) && mdProb(b) && Math.abs(a - b) > MAX_GAP) flags.push(g.news_review ? "Unusually large difference. Review the news check below." : "Unusually large difference. Check for missed news.");
       }
       var w = g.model_weight, weight = w && typeof w === "object" ? w[kind] : w;
       row.market = kind;
@@ -1479,6 +1479,52 @@
       [1, 2, 3, 4, 5].map(function (n) { return '<i class="s' + n + '"></i>'; }).join("") + "<span>Largest gap</span></div>";
   }
 
+  // The review is a separate evidence layer. Search results are never player-status facts.
+  function mdNewsReview(g, r) {
+    var n=g.news_review;
+    if(!n||n.version!==1||!Array.isArray(n.markets)||n.markets.indexOf(r.market)<0)return "";
+    var at=Date.parse(n.checked_at), age=(Date.now()-at)/6e4,
+        fresh=n.fresh&&isFinite(age)&&age>=-1&&age<=90;
+    var reports=Array.isArray(n.reports)?n.reports:[], ev=n.evidence||{}, a=ev.availability||{},
+        changes=a.changes||{}, weather=ev.weather||{}, metric=r.market==="moneyline"?"home_win_prob":r.market==="spread"?"margin_home":"total",
+        adjusted=changes[metric], test=(weather.test||{})[metric==="margin_home"?"margin":metric];
+    var label=n.status==="unavailable"?"Search unavailable":n.status==="queued"?"Search queued":
+        !fresh?"News check out of date":reports.length?reports.length+" report"+(reports.length===1?"":"s")+" to review":"No matching headlines";
+    var id="md-news:"+gameKey(g)+":"+r.market, facts="", top="";
+    if(adjusted&&num(adjusted.delta)&&Math.abs(adjusted.delta)>=.005&&num(adjusted.before)&&num(adjusted.current)){
+      var format=metric==="home_win_prob"?function(v){return pct(v,1);}:function(v){return fixed(v,1);};
+      facts+='<p><b>Already included in the forecast:</b> '+(metric==="home_win_prob"?"Home win chance: ":metric==="margin_home"?"Projected home margin: ":"Projected total: ")+esc(format(adjusted.before))+' → '+esc(format(adjusted.current))+'.</p>';
+      top="Availability adjustment already included";
+    }
+    if(test&&num(test.challenger)&&num(test.baseline)&&num(test.delta)&&Math.abs(test.delta)>=.05){
+      var testLabel=metric==="total"?"Weather-adjusted test total":"Weather-adjusted test home margin";
+      var line=metric==="total"?r.line:((marketOf(g,"spread").consensus||{}).line);
+      var gap=metric==="total"&&num(line)?'<small>'+fixed(Math.abs(test.challenger-line),1)+' points from the market line</small>':"";
+      top=testLabel+": "+fixed(test.challenger,1);
+      facts+='<div class="md-news-estimate"><span>'+esc(testLabel)+'</span><b>'+fixed(test.baseline,1)+' → '+fixed(test.challenger,1)+'</b>'+gap+'</div><p class="md-news-note">Research estimate, not yet used to change the live model or its plays.</p>';
+    }
+    if(weather.status==="outdoor"&&num(weather.wind_speed_10m)){
+      facts+='<p><b>Kickoff weather</b> · '+esc(weather.venue||"Event venue")+'<br>'+fixed(weather.wind_speed_10m,0)+' mph wind'+(num(weather.wind_gusts_10m)?' · gusts '+fixed(weather.wind_gusts_10m,0)+' mph':"")+(num(weather.precipitation_probability)?' · '+fixed(weather.precipitation_probability,0)+'% precipitation chance':"")+(num(weather.temperature_2m)?' · '+fixed(weather.temperature_2m,0)+'°F':"")+'. <small>Open-Meteo forecast'+(weather.captured_at?' · '+esc(formatET(weather.captured_at)):"")+'</small></p>';
+    }else if(weather.status&&weather.status!=="indoor"){
+      facts+='<p class="md-news-note">Venue weather could not be verified.</p>';
+    }else if(weather.status==="indoor")facts+='<p>Indoor venue; outdoor weather does not apply.</p>';
+    var players=Array.isArray(a.reports)?a.reports:[];
+    if(players.length)facts+='<p><b>Structured availability reports</b></p><ul class="md-news-items">'+players.map(function(p){
+      return '<li><b>'+esc((p.team?p.team+" · ":"")+p.player)+'</b> — '+esc(p.status||"Unspecified")+(p.detail?' · '+esc(p.detail):"")+(p.source?'<small>'+esc(p.source)+'</small>':"")+(Array.isArray(p.source_checks)?p.source_checks.map(function(c){
+        var name=esc(c.name||"Tracker"),link=typeof c.url==="string"&&/^https:\/\//i.test(c.url)?'<a href="'+esc(c.url)+'" target="_blank" rel="noopener noreferrer">'+name+'</a>':name;
+        return '<small>'+link+' · '+esc(c.reported||"reported")+(c.checked_at?' · checked '+esc(formatET(c.checked_at)):"")+'</small>';
+      }).join(""):"")+'</li>';
+    }).join("")+'</ul>';
+    if(!facts)facts='<p class="md-news-note">No quantified new input is available for this market.</p>';
+    if((a.limitations||[]).length)facts+='<p class="md-news-note">'+esc(a.limitations.join("; "))+'</p>';
+    var news=reports.length?'<ul class="md-news-items">'+reports.map(function(item){
+      var title=esc(item.title||"Report"),url=typeof item.url==="string"&&/^https:\/\//i.test(item.url)?item.url:null;
+      return '<li>'+(url?'<a href="'+esc(url)+'" target="_blank" rel="noopener noreferrer">'+title+'</a>':title)+'<small>'+esc(item.publisher||"News source")+(item.published_at?' · '+esc(formatET(item.published_at)):"")+(item.scope==="team"?' · Team report; check game relevance':"")+'</small></li>';
+    }).join("")+'</ul>': '<p class="md-news-note">'+(n.status==="queued"?"Waiting for a scheduled search.":n.status==="unavailable"?"The feed could not be reached.":"No recent matching headlines were found.")+'</p>';
+    return '<details class="md-news"'+(state.open["m:"+id]?" open":"")+'><summary data-act="more" data-id="'+esc(id)+'"><span><b>News check</b><small>'+esc(top||label)+'</small></span><span class="md-news-status">'+esc(label)+'</span></summary><div class="md-news-body">'+
+      (n.checked_at?'<p class="md-news-note">Last successful search: '+esc(formatET(n.checked_at))+(n.source?' · '+esc(n.source):'')+(!fresh?" · Older search":"")+'</p>':"")+
+      facts+'<h4>Potentially relevant headlines</h4>'+news+'<p class="md-news-note">Headlines are leads, not verified facts. No news does not confirm the forecast. Only structured inputs with an applicable model adjustment affect the published projection.</p></div></details>';
+  }
   function mdRow(g, r, common) {
     var icon = r.team ? liLeanLogo(g, r.team) : '<span class="md-icon" aria-hidden="true">' + (r.side === "over" ? "↑" : r.side === "under" ? "↓" : "=") + "</span>";
     var gap = r.gapText.replace(/ percentage points?$/, "");
@@ -1489,7 +1535,7 @@
       '<div class="md-values"><div><small>' + esc(r.oursLabel) + "</small><b>" + esc(r.ours) + "</b></div>" +
       "<div><small>" + esc(r.marketLabel) + "</small><b>" + esc(r.lineText) + "</b></div>" +
       '<div class="md-gap"><small>Gap</small><b>' + esc(gap) + (probability ? "<em>percentage points</em>" : "") + "</b></div></div>" +
-      (function () { var own = r.flags.filter(function (f) { return (common || []).indexOf(f) < 0; }); return own.length ? '<p class="md-warning">' + own.map(esc).join(" ") + "</p>" : ""; })() + mdPickAction(g, r, false) + "</article>";
+      (function () { var own = r.flags.filter(function (f) { return (common || []).indexOf(f) < 0; }); return own.length ? '<p class="md-warning">' + own.map(esc).join(" ") + "</p>" : ""; })() + mdNewsReview(g,r) + mdPickAction(g, r, false) + "</article>";
   }
 
   function mdOfficial(g, s) {

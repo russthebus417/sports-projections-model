@@ -342,9 +342,10 @@ def bowl_news(state: dict, sport: str, games: list[dict], today: date, raw: pd.D
     """Game id -> players at least two trackers name. Only for football's postseason. The pages are kept in college.json so they aren't fetched every few minutes."""
     if sport != "ncaaf" or today.month not in (12, 1) or not any(x["note"] and x["start"] > now for x in games): return {}
     season = ratings.season_for(sport, today); info = team_info(sport, raw, ratings.read("ncaab", ratings.season_for("ncaab", today))); listed = set(ratings.load_state()["ncaaf"]["m"])
-    state["news"] = absences.refresh(state.get("news") or {}, season, [v for k, v in info.items() if k in listed], now.timestamp())
+    near = any(x["note"] and now < x["start"] <= now + timedelta(hours=4) for x in games)
+    state["news"] = absences.refresh(state.get("news") or {}, season, [v for k, v in info.items() if k in listed], now.timestamp(), every=3600 if near else absences.EVERY)
     if len(state["news"]) < 2: return {}
-    named = absences.agree(state["news"]); print(f"Bowl news: {', '.join(state['news'])}; {sum(map(len, named.values()))} players two sites agree on")
+    named = absences.agree(state["news"], season); print(f"Bowl news: {', '.join(state['news'])}; {sum(map(len, named.values()))} players two sites agree on")
     return {x["id"]: named.get(x["away"]["abbr"], []) + named.get(x["home"]["abbr"], []) for x in games if x["note"]}
 
 

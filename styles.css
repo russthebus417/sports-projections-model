@@ -1922,3 +1922,23 @@ p > .league-logo, p > .league-soccer { margin-right: 5px; }
  .monitor-periods button{font-size:.68rem;}
  .monitor-disclosure > summary strong{font-size:.92rem;max-width:112px;}
 }
+
+/* Game-specific news and verified input review. */
+.md-news { border-top:1px solid var(--line); margin:12px 0; padding:9px 0 0; min-width:0; }
+.md-news > summary { display:flex; align-items:center; justify-content:space-between; gap:10px; cursor:pointer; list-style:none; padding:4px 0; }
+.md-news > summary::-webkit-details-marker { display:none; }
+.md-news > summary > span:first-child { display:flex; flex-direction:column; min-width:0; gap:3px; }
+.md-news > summary small { color:var(--muted); font-size:.76rem; line-height:1.4; }
+.md-news-status { display:flex; align-items:center; gap:6px; max-width:42%; text-align:right; color:var(--muted); font-size:.75rem; }
+.md-news-status::after { content:""; display:block; width:6px; height:6px; flex-shrink:0; border-right:1.5px solid currentColor; border-bottom:1.5px solid currentColor; transform:rotate(-45deg); }
+.md-news[open] .md-news-status::after { transform:rotate(45deg); }
+.md-news-body { margin-top:10px; font-size:.85rem; line-height:1.45; overflow-wrap:anywhere; }
+.md-news-body h4 { font-size:.9rem; margin:12px 0 5px; }
+.md-news-body p { margin:8px 0; }
+.md-news-note,.md-news-items small,.md-news-estimate small { color:var(--muted); font-size:.76rem; }
+.md-news-items { margin:5px 0 10px; padding:0; list-style:none; }
+.md-news-items li { border-bottom:1px solid var(--line); padding:8px 0; }
+.md-news-items small,.md-news-estimate small { display:block; margin-top:3px; }
+.md-news-items a { color:var(--accent); text-decoration:underline; text-underline-offset:2px; }
+.md-news-estimate { border:1px solid var(--line); border-radius:8px; padding:9px 10px; }
+.md-news-estimate b { display:block; font-size:1.2rem; font-variant-numeric:tabular-nums; }

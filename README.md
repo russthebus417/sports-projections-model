@@ -151,3 +151,26 @@ gate of at least 200 paired games across at least 30 distinct game dates.
 The existing technical and late-versus-early views remain available below.
 The reporting script is read-only with respect to the ledgers and forecasting
 parameters; missing or failed reports do not prevent the regular data refresh.
+
+### Pregame news checks for forecast disagreements
+
+For current games with a model/market gap large enough to appear in the matchup
+comparison, the free update looks for recent, matchup-specific news (up to ten
+queries per run, oldest unchecked matchups first). Google News RSS is the first
+source, Bing News RSS is a fallback when blocked or empty, and each actual
+publisher and article date is retained. Searches are repeated at most every
+20 minutes near kickoff, or 45 minutes earlier, subject to the update cadence.
+Limits, errors, stale checks and no matching headlines are explicitly shown.
+Headlines and snippets flag topics for review (injuries, roster/lineup changes,
+coaching, weather and scheduling); no news is **not** confirmation. Headlines
+alone are never converted into player statuses or numerical adjustments.
+
+Tap News check on a discrepancy to see the relevant reports and actual model
+inputs. Bowl tracker checks run hourly within four hours of kickoff, with two-source corroboration and individually dated source links. A verified, already modeled availability adjustment is displayed
+before/after; not all positions or sports have an estimated effect. The
+football weather test uses Open-Meteo at the event venue (not either team's
+campus on neutral fields), including a verified Navy-Marine Corps Memorial
+Stadium location and state-validated city geocoding. Weather-adjusted test
+totals are visible beside the market gap, but remain research-only until
+validated. The optional news step cannot block the ordinary data publication
+and never changes posted sportsbook lines, official plays or prior results.

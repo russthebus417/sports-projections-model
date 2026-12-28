@@ -110,6 +110,12 @@ def test_outs():
     # pages: read rarely, keep the last good copy, then give up
     n = []; bad = lambda u: n.append(u) or ""; full = {k: {"at": 1e6, "rows": [1] * 6} for k in A.SITES}
     assert A.refresh(full, 2026, teams, 1e6 + 60, bad) == full and not n; assert set(A.refresh(full, 2026, teams, 1e6 + 5 * 3600, bad)) == set(full) and len(n) == 3; assert A.refresh(full, 2026, teams, 1e6 + 40 * 3600, bad) == {}
+    # More frequent game-day checks honor failed attempts, and evidence identifies the sources.
+    n.clear(); near=A.refresh(full,2026,teams,1e6+3601,bad,every=3600)
+    assert len(n)==3 and all(x["attempted_at"]==1e6+3601 for x in near.values())
+    A.refresh(near,2026,teams,1e6+3700,bad,every=3600); assert len(n)==3
+    with_sources=A.agree(pages,2026)
+    assert len(with_sources["A101"][0]["source_checks"])>=2 and all(x["url"].startswith("https://") for x in with_sources["A101"][0]["source_checks"])
     # what they're worth
     box = pd.DataFrame([dict(game_id=i, team_id=t, athlete_id=p, athlete_name=nm, **{"completions/passingAttempts": a, "rushingYards": y, "receivingYards": None}) for i in range(1, 6) for t, p, nm, a, y in
                         ((101, 1, "Al Quinn", "20/30", 40), (101, 2, "Zed Back", None, 100), (104, 3, "Bo Runner", None, 50), (104, 4, "Other Guy", "10/20", 0), (104, 5, "Wide Out", None, 50))])

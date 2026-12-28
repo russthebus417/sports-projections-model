@@ -1,6 +1,6 @@
 """Who is missing from a bowl or playoff game, and what that has been worth. Runs inside the normal update, with no outside help.
 
-Names come from three public bowl trackers, read at most every three hours and only while each site's robots.txt allows it.
+Names come from three public bowl trackers, read every three hours (hourly close to kickoff) and only while each site's robots.txt allows it.
 Two different sites must agree before a player is listed. The adjustment comes from our own box scores (research/college_absences.py):
 on football 2019-24, a missing regular quarterback was worth about 4 points, and missing runners and receivers up to 8 times their share
 of the team's yards. Both also improved forecasts in 2025 and 2026, which weren't used to set them.
@@ -111,23 +111,23 @@ def allowed(url: str) -> bool:
     return r.can_fetch("sports-projections-model", url)
 
 
-def refresh(saved: dict, season: int, teams: list[dict], now: float | None = None, fetch=None) -> dict:
+def refresh(saved: dict, season: int, teams: list[dict], now: float | None = None, fetch=None, every: float = EVERY) -> dict:
     """saved: {site: {"at": seconds, "rows": [...]}}. A page that fails or suddenly reads as empty keeps its last good copy for a while."""
     now = now or time.time(); find = team_finder(teams); out = {}
     fetch = fetch or (lambda url: http.get(url, as_json=False, headers=AGENT).decode("utf-8", "replace") if allowed(url) else "")
     for site, url in SITES.items():
         old = saved.get(site) or {}
-        if now - old.get("at", 0) < EVERY: out[site] = old; continue
+        if now - max(old.get("at", 0), old.get("attempted_at", 0)) < every and now - old.get("at",0) < KEEP: out[site] = old; continue
         try:
             rows = parse(site, fetch(url(season)), find)
         except Exception as e:
             print(f"WARNING: {site} not read: {e!r}"); rows = []
         if len(rows) >= 5: out[site] = {"at": now, "rows": rows}
-        elif now - old.get("at", 0) < KEEP: out[site] = old
+        elif now - old.get("at", 0) < KEEP: out[site] = {**old, "attempted_at": now}
     return out
 
 
-def agree(pages: dict) -> dict[str, list[dict]]:
+def agree(pages: dict, season: int | None = None) -> dict[str, list[dict]]:
     """Team -> players at least two sites name. One site alone is never enough."""
     by = defaultdict(dict)
     for site, p in pages.items():
@@ -146,7 +146,10 @@ def agree(pages: dict) -> dict[str, list[dict]]:
         r = max(seen.values(), key=lambda r: len(r["name"])); reasons = [x["why"] for x in seen.values() if x["why"]]
         if reasons.count("Suspended") < 2: reasons = [x for x in reasons if x != "Suspended"]      # never on one site's word
         out[team].append({"team": team, "player": r["name"], "position": r["pos"], "status": status, "detail": (max(reasons, key=reasons.count) if reasons else "Reason not given") + (", not confirmed for this game" if status == "In portal" else ""),
-                          "date": datetime.fromtimestamp(max(pages[s].get("at", 0) for s in seen), timezone.utc).isoformat(timespec="seconds"), "source": ", ".join(sorted(seen))})
+                          "date": datetime.fromtimestamp(max(pages[s].get("at", 0) for s in seen), timezone.utc).isoformat(timespec="seconds"), "source": ", ".join(sorted(seen)),
+                          "source_checks": [{"name": s, "checked_at": datetime.fromtimestamp(pages[s].get("at",0), timezone.utc).isoformat(timespec="seconds"),
+                                             "reported": seen[s]["kind"], "url": SITES[s](season) if season and s in SITES else None}
+                                            for s in sorted(seen)]})
     rank = {"Out": 0, "Doubtful": 1, "In portal": 2, "Questionable": 3}
     return {t: sorted(v, key=lambda x: (x["position"] != "QB", rank[x["status"]], x["player"])) for t, v in out.items()}
 
