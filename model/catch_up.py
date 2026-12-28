@@ -1,12 +1,13 @@
-"""Go part of the way with a big line move when our number has stayed near the old line.
+"""Research-only comparison with a big line move when our number has stayed near the old line.
 
 Tested in research/catch_up.py (Dec 28, 2026) on 2023-26 games. "Behind" = the line moved at least MOVE points since it opened and our number
 still sits more than half that move away. In those games, on seasons not used to choose it, moving 75% of the way cut our average miss by
 about 1.5 points in college football, 1.4 in the NFL (small sample), 1.2 in the NBA and 0.9 in college basketball. Totals: 1.3, 1.2 and 1.3 for
 college football, the NFL and college basketball; the NBA's gain was not clear enough, so its totals are left alone.
 
-Runs on the finished dashboard AFTER the forecast ledgers, which must keep scoring our own number. The number before the pull stays in
-proj.before_line, and undo() puts it back before those ledgers read a card carried over from the last update.
+Runs on the finished dashboard AFTER the forecast ledgers. The live projection and probabilities stay independent.
+The former market-following result is computed on a copy, for comparison only. undo() restores old carried cards
+that used the former live adjustment. Movement is not evidence of a news event.
 """
 from __future__ import annotations
 
@@ -68,7 +69,7 @@ def undo(card: dict) -> dict:
 
 
 def apply(card: dict) -> bool:
-    """Change one card in place. True when our number moved."""
+    """Historical market-following experiment. Only call on a research copy in production."""
     undo(card); sport, p, mv = card.get("sport"), card.get("proj") or {}, card.get("movement") or {}
     try: start = datetime.fromisoformat(str(card.get("start_utc")).replace("Z", "+00:00"))
     except ValueError: return False
@@ -123,20 +124,57 @@ def apply(card: dict) -> bool:
     return True
 
 
+def research(card: dict, now: datetime) -> bool:
+    """Attach a counterfactual, never a new production forecast or play."""
+    card.pop("market_follow_research", None)
+    # Do not change completed/historical cards. A carried pregame legacy card
+    # is restored before any new research is computed.
+    try:
+        start = datetime.fromisoformat(str(card.get("start_utc")).replace("Z", "+00:00"))
+    except ValueError:
+        return False
+    if not start.tzinfo or start <= now or card.get("result") or card.get("game_state") not in (None, "pre"):
+        return False
+    if str(card.get("status") or "").upper() not in ("", "PRE", "STATUS_PRE", "SCHEDULED", "STATUS_SCHEDULED", "PREGAME", "PRE-GAME", "PRE GAME", "STATUS_PRE_GAME", "STATUS_PREGAME"):
+        return False
+    undo(card)
+    if card.get("carried_snapshot"): return False
+    m = {x.get("market"): x for x in card.get("markets") or []}
+    contender = copy.deepcopy(card)
+    # Never test an explicitly stale line.
+    for x in contender.get("markets") or []:
+        if x.get("stale") or (x.get("consensus") or {}).get("stale"):
+            x["consensus"] = {}
+    if not apply(contender): return False
+    p, q = card["proj"], contender["proj"]
+    moves = q["line_pull"]
+    metrics = {}
+    for market, key, delta_key in (("spread", "margin_home", "margin"), ("total", "total", "total")):
+        if not moves[delta_key]: continue
+        line = (m[market].get("consensus") or {}).get("line")
+        opened = (card.get("movement") or {}).get(market+"_open")
+        metrics[market] = {"independent": p[key], "challenger": q[key], "delta": moves[delta_key],
+                           "market_line": line, "opening_line": opened}
+    card["market_follow_research"] = {"version": 1, "research_only": True, "verified_news": False,
+                                      "method": "historical_market_following", "metrics": metrics}
+    return True
+
+
 def main() -> None:
     ap = argparse.ArgumentParser(description=__doc__); ap.add_argument("files", nargs="+"); ap.add_argument("--undo", action="store_true"); a = ap.parse_args()
     for f in map(Path, a.files):
         if not f.exists(): continue
-        d = json.loads(f.read_text(encoding="utf-8")); n = 0
+        d = json.loads(f.read_text(encoding="utf-8")); n = 0; now = datetime.now(timezone.utc)
         for g in [x for k in ("slate", "games", "recent") for x in (d.get(k) if isinstance(d.get(k), list) else [])]:
             before = copy.deepcopy(g)
             try:
-                if a.undo: n += "before_line" in (g.get("proj") or {}); undo(g)
-                else: n += apply(g)
+                if a.undo:
+                    n += "before_line" in (g.get("proj") or {}); undo(g); g.pop("market_follow_research", None)
+                else: n += research(g, now)
             except Exception as e:      # one odd card must not cost the rest
                 g.clear(); g.update(before); print(f"WARNING: {g.get('sport')} {g.get('event_id')}: {e!r}")
         tmp = f.with_name(f.name + ".tmp"); tmp.write_text(json.dumps(d, ensure_ascii=False), encoding="utf-8"); tmp.replace(f)
-        print(f"{f.name}: {n} games {'put back' if a.undo else 'moved with the line'}")
+        print(f"{f.name}: {n} games {'put back' if a.undo else 'with a research-only market comparison'}")
 
 
 if __name__ == "__main__":

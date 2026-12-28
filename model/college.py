@@ -338,12 +338,31 @@ def same_people(a, b) -> bool:
     return who(a) == who(b)
 
 
-def bowl_news(state: dict, sport: str, games: list[dict], today: date, raw: pd.DataFrame, now: datetime) -> dict[str, list[dict]]:
+def moved_bowls(games, events, now):
+    """Use matched current/opening quotes solely to prioritize trusted source
+    refreshes, never to change a rating or player-impact estimate."""
+    out=[]
+    for g in games:
+        if not g.get("note") or not now < g["start"] <= now + timedelta(hours=48): continue
+        lines,_=match(g,events or [])
+        for key,cutoff in (("spread_home",3.0),("total",3.5)):
+            changes=[getattr(x,key)-getattr(x,"open_"+key) for x in lines
+                     if getattr(x,key,None) is not None and getattr(x,"open_"+key,None) is not None]
+            if changes and abs(statistics.median(changes))>=cutoff:
+                out.append(g); break
+    return out
+
+
+def bowl_news(state: dict, sport: str, games: list[dict], today: date, raw: pd.DataFrame, now: datetime, events=None) -> dict[str, list[dict]]:
     """Game id -> players at least two trackers name. Only for football's postseason. The pages are kept in college.json so they aren't fetched every few minutes."""
     if sport != "ncaaf" or today.month not in (12, 1) or not any(x["note"] and x["start"] > now for x in games): return {}
     season = ratings.season_for(sport, today); info = team_info(sport, raw, ratings.read("ncaab", ratings.season_for("ncaab", today))); listed = set(ratings.load_state()["ncaaf"]["m"])
     near = any(x["note"] and now < x["start"] <= now + timedelta(hours=4) for x in games)
-    state["news"] = absences.refresh(state.get("news") or {}, season, [v for k, v in info.items() if k in listed], now.timestamp(), every=3600 if near else absences.EVERY)
+    moved=moved_bowls(games,events,now)
+    # A market move triggers verification before today's forecasts are rebuilt,
+    # with a 15-minute throttle. It does not supply any numeric adjustment.
+    every=900 if moved else 3600 if near else absences.EVERY
+    state["news"] = absences.refresh(state.get("news") or {}, season, [v for k, v in info.items() if k in listed], now.timestamp(), every=every)
     if not state["news"]: return {}
     verified={}
     try:
@@ -503,7 +522,7 @@ def preview(sport: str, r, today: date, now: datetime, saved: dict, state: dict,
             events = odds(sport, day) if games else []; then = r.on(day.isoformat()) if hasattr(r, "on") else r; news, use = {}, {}
             if sport == "ncaaf" and games:
                 try:
-                    news = bowl_news(state, sport, games, day, raw, now)
+                    news = bowl_news(state, sport, games, day, raw, now, events)
                     if any(news.values()): use = absences.usage(absences.read_box(season), dates)
                 except Exception as e: print(f"WARNING: no player news for {day}: {e!r}")
             for g in games:
@@ -562,7 +581,7 @@ def main(argv=None) -> None:
         try:
             games = scoreboard(sport, today); events = odds(sport, today) if any(x["start"] > now for x in games) else []
             news = {}
-            try: news = bowl_news(state, sport, games, today, raw, now)
+            try: news = bowl_news(state, sport, games, today, raw, now, events)
             except Exception as e: print(f"WARNING: no player news: {e!r}")
             reports=combine_reports(games,news,league_reports(sport,[g for g in games if g["start"]>now],now),now)
             use, histories = {}, {}

@@ -1,5 +1,6 @@
 import copy, json, sys, tempfile, unittest
 from pathlib import Path
+from datetime import datetime, timezone
 from unittest import mock
 import catch_up as C
 
@@ -50,13 +51,33 @@ class CatchUp(unittest.TestCase):
         self.assertTrue(C.apply(g)); self.assertLess(g["proj"]["margin_home"], -6); self.assertLess(g["proj"]["total"], 53); self.assertLess(g["proj"]["home_win_prob"], .4); self.assertIn("toward Duke", g["drivers"][0]); self.assertIn("down", g["drivers"][1])
         self.assertGreater(g["markets"][2]["model"]["prob_b"], .5062)      # b is the under here, and the total came down
 
+    def test_research_leaves_all_production_fields_exactly_the_same(self):
+        g=card(); before=copy.deepcopy(g); now=datetime(2026,12,28,22,tzinfo=timezone.utc)
+        self.assertTrue(C.research(g,now))
+        review=g.pop("market_follow_research")
+        self.assertEqual(g,before)
+        self.assertTrue(review["research_only"]); self.assertFalse(review["verified_news"])
+        self.assertEqual(review["metrics"]["spread"]["independent"],5.45)
+        self.assertAlmostEqual(review["metrics"]["spread"]["challenger"],10.74,places=2)
+        C.apply(g); self.assertIn("line_pull",g["proj"])
+        C.research(g,now); self.assertEqual(g.pop("market_follow_research"),review); self.assertEqual(g,before)
+        C.research(g,now); once=copy.deepcopy(g); C.research(g,now); self.assertEqual(g,once)
+
+    def test_no_challenger_for_started_stale_or_carried_games(self):
+        now=datetime(2026,12,28,22,tzinfo=timezone.utc)
+        for g in (card(start_utc="2026-12-28T21:45:00Z"),card(status="STATUS_FINAL"),card(carried_snapshot=True)):
+            before=copy.deepcopy(g); self.assertFalse(C.research(g,now)); self.assertEqual(g,before)
+        g=card(); g["markets"][1]["stale"]=True; self.assertFalse(C.research(g,now))
+
     def test_file_with_a_broken_card(self):
         with tempfile.TemporaryDirectory() as t:
-            f = Path(t) / "d.json"; f.write_text(json.dumps({"slate": [card(), {"sport": "nfl", "proj": 3}], "recent": [card()]}))
+            f = Path(t) / "d.json"; g=card(start_utc="2099-12-30T22:00:00+00:00")
+            f.write_text(json.dumps({"slate": [g, {"sport": "nfl", "proj": 3}], "recent": [card(start_utc="2026-12-01T22:00:00Z")]}))
             with mock.patch.object(sys, "argv", ["x", str(f)]): C.main()
-            d = json.loads(f.read_text()); self.assertIn("before_line", d["slate"][0]["proj"]); self.assertEqual(d["slate"][1], {"sport": "nfl", "proj": 3}); self.assertGreater(d["recent"][0]["proj"]["margin_home"], 10)
+            d = json.loads(f.read_text()); self.assertIn("market_follow_research", d["slate"][0]); self.assertEqual(d["slate"][0]["proj"], g["proj"]); self.assertEqual(d["slate"][1], {"sport": "nfl", "proj": 3})
+            self.assertNotIn("market_follow_research",d["recent"][0])
             with mock.patch.object(sys, "argv", ["x", "--undo", str(f)]): C.main()
-            self.assertEqual(json.loads(f.read_text())["slate"][0], card())
+            self.assertEqual(json.loads(f.read_text())["slate"][0], g)
 
 
 if __name__ == "__main__":

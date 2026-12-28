@@ -18,7 +18,7 @@ from threading import Event
 from urllib.parse import urlparse, parse_qs
 from xml.etree import ElementTree as ET
 
-VERSION = 2
+VERSION = 3
 MAX_SEARCHES = 10
 MAX_REPORTS = 6
 FAIL_RETRY = timedelta(minutes=15)
@@ -28,13 +28,17 @@ GOOGLE_LIMITED = Event()
 BING_LIMITED = Event()
 THRESHOLDS = {"soccer": (.5,.5), "nhl": (.5,.5), "mlb": (.75,.75), "nfl": (2.5,2.5),
               "nba": (3,3), "ncaaf": (3.5,3.5), "ncaab": (3.5,4), "ufc": (.5,.5)}
+# Movement is its own signal, not proof of an injury or a faulty forecast.
+MOVE_THRESHOLDS = {"soccer": (.5,.5), "nhl": (.5,.5), "mlb": (.75,.75), "nfl": (2.5,3),
+                   "nba": (3,4), "ncaaf": (3,3.5), "ncaab": (3,4), "ufc": (.5,.5)}
+ML_MOVE = .08  # absolute change in de-vigged consensus probability since our first observation
 SPORT_TERMS = {"nfl":"NFL", "nba":"NBA", "nhl":"NHL", "mlb":"MLB", "ncaaf":"college football",
                "ncaab":"college basketball", "soccer":"soccer", "ufc":"UFC"}
 CATEGORIES = [
     ("availability", r"\b(?:injur\w*|opt[ -]?outs?|opted out|ruled out|sidelined|suspend\w*|suspens\w*|transfer portal|withdraw\w*|scratch\w*|questionable|doubt\w*|inactive|return\w*|cleared|will miss|will play|won't play|not playing|will be without|out for|out vs|unavailable)\b"),
     ("weather", r"\b(?:weather|wind\w*|rain\w*|snow\w*|storm\w*|forecast|heat wave|roof closed)\b"),
-    ("lineup", r"\b(?:starting lineups?|predicted lineups?|lineup news|team news|starting quarterback|starting goalie|starting pitcher|depth chart|named starter|resting|rest day|minutes restriction|rotation change|pitcher change|qb change)\b"),
-    ("coaching", r"\b(?:interim coach|coaching change|coach fired|coach resign\w*|coordinator leaves|new head coach|play[ -]?calling|part\w* ways)\b"),
+    ("lineup", r"\b(?:starting lineups?|predicted lineups?|lineup news|team news|starting quarterback|first (?:career )?start|will start|set to start|backup quarterback|starting goalie|starting pitcher|depth chart|named starter|resting|rest day|minutes restriction|rotation change|pitcher change|qb change)\b"),
+    ("coaching", r"\b(?:interim coach|coaching change|coach fired|coach resign\w*|coordinator leaves|coordinator departure|new head coach|play[ -]?calling|part\w* ways)\b"),
     ("schedule", r"\b(?:postpon\w*|cancel\w*|reschedul\w*|venue change|travel delay|flight delay)\b"),
 ]
 # Exclude betting predictions, recaps and fantasy advice rather than treating
@@ -127,6 +131,59 @@ def gaps(g):
         else: continue
         if value>=1: out[key]=round(value,3)
     return out
+
+
+def probabilities(g):
+    """Only fresh, valid consensus probabilities; never use model probabilities."""
+    for m in g.get("markets") or []:
+        c = m.get("consensus") or {}
+        if m.get("market") != "moneyline" or m.get("stale") or c.get("stale"): continue
+        sides = ("a","b","draw") if g["sport"] == "soccer" else ("a","b")
+        values = {x:c.get("fair_prob_"+x) for x in sides}
+        if all(finite(v) and 0 <= v <= 1 for v in values.values()) and abs(sum(values.values())-1) < .03:
+            return values
+    return {}
+
+
+def movement_signals(g, baseline):
+    """Opening spread/total, or first observed fair moneyline; not causal."""
+    out = {}; movement = g.get("movement") or {}; thresholds = MOVE_THRESHOLDS[g["sport"]]
+    for m in g.get("markets") or []:
+        key = m.get("market"); c = m.get("consensus") or {}
+        if m.get("stale") or c.get("stale") or key not in ("spread","total"): continue
+        opened, line = movement.get(key+"_open"), c.get("line")
+        if not all(finite(v) for v in (opened,line)): continue
+        delta = round(line-opened,4); cutoff = thresholds[0 if key == "spread" else 1]
+        if abs(delta) >= cutoff:
+            out[key] = {"baseline":"opening_line", "opening":opened,"current":line,"delta":delta,
+                        "score":round(abs(delta)/cutoff,3)}
+    first, current = baseline.get("probabilities") or {}, probabilities(g)
+    for side in current:
+        if not finite(first.get(side)): continue
+        delta = round(current[side]-first[side],4)
+        if abs(delta) >= ML_MOVE and abs(delta) > abs(out.get("moneyline",{}).get("delta",0)):
+            out["moneyline"] = {"baseline":"first_observed", "opening":first[side], "current":current[side],
+                               "delta":delta,"side":side,"observed_at":baseline.get("observed_at"),
+                               "score":round(abs(delta)/ML_MOVE,3)}
+    return out
+
+
+def targeted_queries(g):
+    """One match search + one search for each team; includes the other team's
+    news even when it isn't mentioned in the title. Keep a strict request cap."""
+    sport = g["sport"]
+    terms = {
+        "ncaaf":'injury OR opt-outs OR "transfer portal" OR quarterback OR "depth chart" OR coordinator',
+        "nfl":'injury OR inactive OR "starting quarterback" OR "depth chart"',
+        "ncaab":'injury OR suspension OR lineup OR availability',
+        "nba":'injury OR resting OR lineup OR "minutes restriction"',
+        "nhl":'injury OR scratch OR "starting goalie" OR lineup',
+        "mlb":'injury OR lineup OR "starting pitcher" OR scratch',
+        "soccer":'injury OR suspension OR "team news" OR lineup',
+        "ufc":'injury OR replacement OR withdrawal OR "weight cut" OR weigh-in',
+    }[sport]
+    return [query(g)] + [f'"{team_terms(g[side])[0].replace(chr(34),"")}" {SPORT_TERMS[sport]} ({terms}) when:7d'
+                         for side in ("away","home")]
 
 
 def query(g):
@@ -224,34 +281,52 @@ def parse_rss(raw, g, now):
 
 
 def search(g, now):
-    # Respect rate limits. Switch sources rather than retrying a 429.
+    # A successful feed isn't proof of completeness. Search all three scopes,
+    # using the alternate provider on failure/empty results. Cap requests and
+    # respect provider rate limits across the whole refresh.
     import os
     if os.getenv("SPORTS_MODEL_OFFLINE"): raise RuntimeError("offline")
     import requests
     headers={"User-Agent":"Russdex pregame news monitor","Accept":"application/rss+xml"}
-    google_ok=False
-    if not GOOGLE_LIMITED.is_set():
-        try:
-            r=requests.get(NEWS_URL,params={"q":query(g),"hl":"en-US","gl":"US","ceid":"US:en"},
-                           timeout=(3,5),headers=headers)
-            if r.status_code==429: GOOGLE_LIMITED.set()
-            r.raise_for_status()
-            reports=parse_rss(r.content,g,now);google_ok=True
-            if reports: return reports,"Google News RSS"
-        except (requests.RequestException,ValueError,ET.ParseError):
-            pass
-    try:
-        if BING_LIMITED.is_set(): raise ValueError("Bing rate-limited")
-        q=bing_query(g)
-        r=requests.get(BING_URL,params={"q":q,"format":"rss"},
-                       timeout=(3,5),headers=headers)
-        if r.status_code==429: BING_LIMITED.set()
-        r.raise_for_status()
-        reports=parse_rss(r.content,g,now)
-        return reports,"Bing News RSS"+(" (Google checked)" if google_ok else " (Google unavailable)")
-    except (requests.RequestException,ValueError,ET.ParseError):
-        if google_ok: return [],"Google News RSS"
-        raise RuntimeError("news search providers unavailable")
+    queries=targeted_queries(g); reports=[]; providers=set(); checked=0
+    for i,q in enumerate(queries):
+        successful=False
+        for url, limited, name in ((NEWS_URL,GOOGLE_LIMITED,"Google News RSS"),(BING_URL,BING_LIMITED,"Bing News RSS")):
+            if limited.is_set(): continue
+            try:
+                if url==NEWS_URL:
+                    params={"q":q,"hl":"en-US","gl":"US","ceid":"US:en"}
+                else:
+                    # Bing's RSS search uses simpler phrases. Do not turn
+                    # a football total discrepancy into a weather-only query.
+                    bq=(query(g).replace(" when:7d","")+" news" if i==0 else
+                        f'"{team_terms(g[("away","home")[i-1]])[0]}" {SPORT_TERMS[g["sport"]]} injury lineup availability')
+                    params={"q":bq,"format":"rss"}
+                r=requests.get(url,params=params,timeout=(2,4),headers=headers)
+                if r.status_code==429: limited.set()
+                r.raise_for_status(); found=parse_rss(r.content,g,now)
+                providers.add(name); successful=True; reports.extend(found)
+                if found: break
+            except (requests.RequestException,ValueError,ET.ParseError):
+                continue
+        checked+=int(successful)
+    if not checked: raise RuntimeError("news search providers unavailable")
+    result=[]; seen=set(); sources={}
+    # Preserve discovery from each scope instead of letting one source
+    # flood the list. All reports remain unverified headlines.
+    for r in reports:
+        key=norm(r["title"]); source=norm(r["publisher"])
+        if key in seen or sources.get(source,0)>=2: continue
+        seen.add(key); sources[source]=sources.get(source,0)+1; result.append(r)
+    # Round-robin team and matchup coverage before extra reports from a scope.
+    scopes={}
+    for r in result: scopes.setdefault(tuple(r["teams"]),[]).append(r)
+    result=[]
+    while len(result)<MAX_REPORTS and any(scopes.values()):
+        for group in scopes.values():
+            if group and len(result)<MAX_REPORTS: result.append(group.pop(0))
+    result.sort(key=lambda r:r["published_at"],reverse=True)
+    return result," + ".join(sorted(providers))+f" · {checked}/3 search scopes reached"
 
 
 def evidence(g):
@@ -278,7 +353,7 @@ def evidence(g):
     if coverage.get("detail"): limits.append(coverage["detail"])
     return {"availability":{"reports":players, "changes":changes,
                              "limitations":limits[:5],
-                             "tested":audit.get("tested"),"source":"Existing availability model"},
+                             "forecast_captured_at":g.get("snapshot_captured_at"),"tested":audit.get("tested"),"player_impact":(audit.get("players") or [])[:20],"source":"Existing availability model"},
             "weather":weather}
 
 
@@ -286,14 +361,21 @@ def run(dash, state, now, fetch=search, budget=MAX_SEARCHES):
     records=state.get("records") or {}
     # Do not accumulate indefinitely or accidentally attach an old opponent's reports.
     records={k:v for k,v in records.items() if (parse_time(v.get("attempted_at")) or now-timedelta(days=9))>=now-timedelta(days=3)}
-    targets=[]
+    targets=[]; baselines={}; old_baselines=state.get("market_baselines") or {}; signals={}
     def record(g):
         k=game_id(g); r=records.get(k) or {}
         return r if r.get("identity")==identity(g) else {}
     for g in dash.get("slate") or []:
         g.pop("news_review",None)
         if not eligible(g,now): continue
-        markets=gaps(g)
+        key=game_id(g); b=old_baselines.get(key) or {}
+        bt=parse_time(b.get("observed_at"))
+        if b.get("identity") != identity(g) or not bt or bt > now or not b.get("probabilities"):
+            b={"identity":identity(g),"observed_at":g["snapshot_captured_at"],"probabilities":probabilities(g)}
+        baselines[key]=b
+        moves=movement_signals(g,b); gaps_now=gaps(g); signals[key]=(gaps_now,moves)
+        markets={**gaps_now}
+        for k,v in moves.items(): markets[k]=max(markets.get(k,0),v["score"])
         if not markets: continue
         r=record(g); attempt=parse_time(r.get("attempted_at")) if r.get("search_version")==VERSION else None
         near=parse_time(g["start_utc"])-now<=timedelta(hours=4)
@@ -316,14 +398,17 @@ def run(dash, state, now, fetch=search, budget=MAX_SEARCHES):
     with ThreadPoolExecutor(max_workers=5) as pool:
         records.update(pool.map(one,[x[2] for x in targets[:budget]]))
     for g in dash.get("slate") or []:
-        if not eligible(g,now) or not gaps(g): continue
+        if not eligible(g,now): continue
+        gap, moves=signals.get(game_id(g),({},{}))
+        if not gap and not moves: continue
         r=record(g); checked=parse_time(r.get("checked_at")); fresh=checked and now-checked<=timedelta(minutes=90)
         g["news_review"]={"version":VERSION,"status":r.get("status") if r else "queued",
                           "checked_at":r.get("checked_at"),"attempted_at":r.get("attempted_at"),
-                          "fresh":bool(fresh),"markets":list(gaps(g)),
+                          "fresh":bool(fresh),"markets":list(dict.fromkeys([*gap,*moves])), "gap_markets":list(gap), "movement":moves,
+                          "movement_cause":"unconfirmed" if moves else None,
                           "reports":(r.get("reports") or []) if checked and now-checked<=timedelta(hours=6) else [],"evidence":evidence(g),
                           "source":r.get("source") or "News RSS","headlines_only":True}
-    return dash,{"version":VERSION,"records":records}
+    return dash,{"version":VERSION,"records":records,"market_baselines":baselines}
 
 
 def write(path,data):
@@ -341,7 +426,7 @@ def main():
     for g in d.get("slate") or []:
         if not eligible(g,completed): g.pop("news_review",None)
     write(a.state,state); write(a.dashboard,d)
-    print("News review:",sum(bool(g.get("news_review")) for g in d.get("slate",[])),"disagreement games")
+    print("News review:",sum(bool(g.get("news_review")) for g in d.get("slate",[])),"disagreement or movement games")
 
 
 if __name__=="__main__":

@@ -1512,7 +1512,7 @@
   // The review is a separate evidence layer. Search results are never player-status facts.
   function mdNewsReview(g, r) {
     var n=g.news_review;
-    if(!n||[1,2].indexOf(n.version)<0||!Array.isArray(n.markets)||n.markets.indexOf(r.market)<0)return "";
+    if(!n||[1,2,3].indexOf(n.version)<0||!Array.isArray(n.markets)||n.markets.indexOf(r.market)<0)return "";
     var at=Date.parse(n.checked_at), age=(Date.now()-at)/6e4,
         fresh=n.fresh&&isFinite(age)&&age>=-1&&age<=90;
     var reports=Array.isArray(n.reports)?n.reports:[], ev=n.evidence||{}, a=ev.availability||{},
@@ -1521,10 +1521,19 @@
     var label=n.status==="unavailable"?"Search unavailable":n.status==="queued"?"Search queued":
         !fresh?"News check out of date":reports.length?reports.length+" report"+(reports.length===1?"":"s")+" to review":"No matching headlines";
     var id="md-news:"+gameKey(g)+":"+r.market, facts="", top="";
+    var movement=(n.movement||{})[r.market];
+    if(movement&&num(movement.opening)&&num(movement.current)&&num(movement.delta)){
+      var ml=r.market==="moneyline", side=movement.side==="a"?(g.away||{}).abbr:movement.side==="b"?(g.home||{}).abbr:"Draw";
+      var from=ml?pct(movement.opening,1):r.market==="spread"?spreadFmt(movement.opening):fixed(movement.opening,1);
+      var to=ml?pct(movement.current,1):r.market==="spread"?spreadFmt(movement.current):fixed(movement.current,1);
+      top="Large market move · Cause unconfirmed";
+      facts+='<p><b>Large market move</b> · '+(ml?esc(side||"")+' fair win chance (first observed)':r.market==="spread"?"Home spread (opening → current)":"Total (opening → current)")+' '+esc(from)+' → '+esc(to)+'. '+(movement.observed_at?'First seen '+esc(formatET(movement.observed_at))+'. ':"")+'The cause has not been confirmed. News, market corrections and ordinary trading can all move prices.</p>';
+    }
     if(adjusted&&num(adjusted.delta)&&Math.abs(adjusted.delta)>=.005&&num(adjusted.before)&&num(adjusted.current)){
       var format=metric==="home_win_prob"?function(v){return pct(v,1);}:function(v){return fixed(v,1);};
       facts+='<p><b>Already included in the forecast:</b> '+(metric==="home_win_prob"?"Home win chance: ":metric==="margin_home"?"Projected home margin: ":"Projected total: ")+esc(format(adjusted.before))+' → '+esc(format(adjusted.current))+'.</p>';
       top="Availability adjustment already included";
+      if(a.forecast_captured_at) facts+='<p class="md-news-note">Forecast recalculated: '+esc(formatET(a.forecast_captured_at))+'</p>';
     }
     if(test&&num(test.challenger)&&num(test.baseline)&&num(test.delta)&&Math.abs(test.delta)>=.05){
       var testLabel=metric==="total"?"Weather-adjusted test total":"Weather-adjusted test home margin";
@@ -1545,6 +1554,8 @@
         return '<small>'+link+' · '+esc(c.reported||"reported")+(c.checked_at?' · checked '+esc(formatET(c.checked_at)):"")+'</small>';
       }).join(""):"")+'</li>';
     }).join("")+'</ul>';
+    var impact=Array.isArray(a.player_impact)?a.player_impact.filter(function(x){return x.coverage==="impact_not_quantified";}):[];
+    if(impact.length)facts+='<p><b>Impact not quantified</b> · '+esc(impact.map(function(x){return (x.team?x.team+" ":"")+x.player+(x.position?" ("+x.position+")":"");}).join(", "))+'. These players are not assumed to have zero impact.</p>';
     if(!facts)facts='<p class="md-news-note">No quantified new input is available for this market.</p>';
     if((a.limitations||[]).length)facts+='<p class="md-news-note">'+esc(a.limitations.join("; "))+'</p>';
     var news=reports.length?'<ul class="md-news-items">'+reports.map(function(item){
@@ -1751,6 +1762,12 @@
       html += '<section class="md-section" aria-label="Where Russdex differs from the line"><h3>Where Russdex differs</h3>' + (mdGameFlags(g).length ? '<p class="md-warning md-common">' + mdGameFlags(g).map(esc).join(" ") + '</p>' : '') + (rows.some(function (r) { return !r.flags.length; }) ? mdGapKey() : "") + '<div class="md-list">' +
         rows.map(function (r) { return mdRow(g, r, mdGameFlags(g)); }).join("") + '</div><p class="md-note">' + esc(note) + "</p></section>";
     } else if (!Object.keys(shown).length) html += '<section class="md-section" aria-label="Where Russdex differs from the line"><h3>Where Russdex differs</h3><p class="md-close">' + esc(mdClose(g)) + "</p></section>";
+    // A move can merit investigation even when our current numbers agree
+    // with the market, or when an official play occupies the market card.
+    var reviewed = (g.news_review||{}).markets || [];
+    if(Array.isArray(reviewed)) reviewed.forEach(function(m){
+      if(!rows.some(function(r){return r.market===m;})) html+=mdNewsReview(g,{market:m,line:(marketOf(g,m).consensus||{}).line});
+    });
     return html;
   }
 
@@ -5475,7 +5492,7 @@
     var t = g.sport === "nhl" || g.sport === "mlb" ? 0.5 : 3;
     return (num(m.spread) && Math.abs(m.spread) >= s) || (num(m.total) && Math.abs(m.total) >= t);
   }
-  // The line moved a long way and our number stayed near the old one: the market has probably heard something we haven't.
+  // The line moved a long way and our number stayed near the old one; the cause is unknown.
   function behindNews(g) {
     var m = moveOf(g).spread, open = (g.movement || {}).spread_open, n = numbers(g), need = { nfl: 4, ncaaf: 5, nba: 5, ncaab: 5 }[g.sport];
     if (!need || !num(m) || Math.abs(m) < need || !num(open) || !num(n.margin)) return false;
@@ -5509,13 +5526,13 @@
     else if (inj.q) tags.push(["star", "Questionable players"]);
     if (inj.out >= 3) tags.push(["injury", inj.out + " listed out"]);
     if (watchFlags(g).some(function (b) { return b.status === "open"; })) tags.push(["watch", "Price Watch"]);
-    if (behindNews(g)) tags.push(["model", "Our number is behind"]);
+    if (behindNews(g)) tags.push(["model", "Large unresolved gap"]);
     else if (num(gap) && Math.abs(gap) >= 0.06) tags.push(["model", "Russdex disagrees"]);
     if (roughWeather(g)) tags.push(["watch", "Bad weather"]);
     if (state.saved[gameKey(g)]) tags.push(["saved", "★ Watchlist"]);
     return tags;
   }
-  var TAG_ORDER = ["Bad weather", "Our number is behind", "New starting QB", "Star questionable", "Big line move", "Russdex disagrees"];
+  var TAG_ORDER = ["Bad weather", "Large unresolved gap", "New starting QB", "Star questionable", "Big line move", "Russdex disagrees"];
   // The two that matter most for a closed row. Our number being behind the news always comes first.
   function tagsHtml(g) {
     var t = gameTags(g).filter(function (x) { return TAG_ORDER.indexOf(x[1]) >= 0; }).sort(function (x, y) { return TAG_ORDER.indexOf(x[1]) - TAG_ORDER.indexOf(y[1]); }).slice(0, 2);
@@ -5767,9 +5784,18 @@
     return (sky ? '<p class="heads-up"><b>Bad weather: ' + esc(sky) + ".</b> Our college total doesn't count weather, so don't rely on it for this game.</p>" : "") + lineAhead(g);
   }
   function lineAhead(g) {
-    var pulled = ((g.proj || {}).line_pull || {}).margin;
-    if (num(pulled) && Math.abs(pulled) >= 0.5) return '<p class="heads-up"><b>We followed the line here.</b> It has moved ' + lineFmt(Math.abs(moveOf(g).spread)) + " points toward " + esc((pulled > 0 ? g.home : g.away).abbr) + " since it opened. A move that big usually means news, so we moved our number " + fixed(Math.abs(pulled), 1) + " points with it.</p>";
-    return behindNews(g) ? '<p class="heads-up"><b>Trust the line here.</b> It has moved ' + lineFmt(Math.abs(moveOf(g).spread)) + " points and our number hasn't caught up, so the market probably knows something we don't.</p>" : "";
+    var pulled=((g.proj||{}).line_pull||{}), research=g.market_follow_research;
+    if ((num(pulled.margin)&&Math.abs(pulled.margin)>=.1)||(num(pulled.total)&&Math.abs(pulled.total)>=.1))
+      return '<p class="heads-up"><b>Earlier market-adjusted snapshot.</b> The prior method moved toward the line without confirming why it changed. Awaiting the independent refresh.</p>';
+    var bits=[];
+    if(research&&research.research_only===true) ["spread","total"].forEach(function(k){
+      var m=(research.metrics||{})[k];
+      if(!m||!num(m.independent)||!num(m.challenger)||!num(m.market_line))return;
+      var f=k==="spread"?function(v){return spreadFmt(-v);}:function(v){return fixed(v,1);};
+      bits.push('<p><b>'+ (k==="spread"?"Home spread":"Total") +'</b> · Russdex '+esc(f(m.independent))+' · Market '+esc(k==="spread"?spreadFmt(m.market_line):fixed(m.market_line,1))+' · Market-following test '+esc(f(m.challenger))+'</p>');
+    });
+    var warn=behindNews(g)?'<p class="heads-up"><b>Unexplained market move.</b> It has moved '+lineFmt(Math.abs(moveOf(g).spread))+' points and Russdex still differs. A move alone does not establish news or a model error.</p>':"";
+    return warn+(bits.length?foldIn("market-research:"+gameKey(g),"Market-following research (not used)",bits.join("")+'<p class="muted small">Comparison only. The live forecast, probabilities and plays do not use these numbers. No cause is assumed.</p>'):"");
   }
   function foldIn(key, title, body) { return body ? '<details class="more game-fold"' + (state.open["m:" + key] ? " open" : "") + '><summary data-act="more" data-id="' + esc(key) + '">' + esc(title) + "</summary>" + body + "</details>" : ""; }
   function teamPageLinks(g) {

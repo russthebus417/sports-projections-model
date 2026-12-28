@@ -34,3 +34,11 @@ test("already-priced availability shown; no report is not confirmation, stale or
  assert.equal(t.mdNewsReview(g,{market:"spread"}),"");
  delete g.news_review;assert.equal(t.mdNewsReview(g,r),"");
 });
+
+test("a large move is not assumed to be news",()=>{
+ const g=setup();g.news_review.version=3;g.news_review.movement={total:{opening:51.5,current:43.5,delta:-8}};
+ g.news_review.status="no_relevant_reports";g.news_review.reports=[];
+ const h=t.mdNewsReview(g,{market:"total",line:43.5});
+ assert.match(h,/Large market move/);assert.match(h,/51\.5 → 43\.5/);assert.match(h,/cause has not been confirmed/);
+ assert.match(h,/No news does not confirm/);
+});

@@ -137,6 +137,15 @@ def test_outs():
     assert C.match(g, ev("Connecticut Huskies", "Duke Blue Devils")) == (["x"], 5) and C.match(g, ev("Kansas Jayhawks", "Duke Blue Devils")) == ([], None)
 
 
+def test_moved_bowls():
+    g=C.parse_scoreboard({"events":[event(1,"101","104",NOW+timedelta(hours=3))]})[0]
+    ev={"id":77,"home_team":"School 101 Bears","away_team":"School 104 Bears","commence_time":g["start"],
+        "lines":[quote("draftkings",sp=-9.5),quote("fanduel",sp=-9.0)]}
+    assert C.moved_bowls([g],[ev],NOW)==[g]
+    assert not C.moved_bowls([g],[{**ev,"lines":[quote("draftkings")]}],NOW)
+    assert not C.moved_bowls([g],[ev],NOW+timedelta(hours=4))
+
+
 def test_coach_news():
     import college_outs as A
     from unittest.mock import patch
@@ -189,4 +198,4 @@ def test_rosters():
 
 
 if __name__ == "__main__":
-    test_teams(); test_outs(); test_coach_news(); test_rosters(); print("college tests passed")
+    test_teams(); test_outs(); test_moved_bowls(); test_coach_news(); test_rosters(); print("college tests passed")

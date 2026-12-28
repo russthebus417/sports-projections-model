@@ -248,7 +248,7 @@ test("later soccer matches wait in their own tab, and a line that ran past our n
   t.state.data = { meta: {}, slate: [m("later", 72)] }; t.state.sport = "all"; t.state.scope = "all";
   assert.equal(t.slateUpcoming().length, 0); t.state.sport = "soccer"; assert.equal(t.slateUpcoming().length, 1);
   const nfl = (margin) => ({ sport: "nfl", proj: { margin_home: margin }, movement: { spread_open: 6.5 }, markets: [{ market: "spread", consensus: { line: -2.5 } }] });
-  assert.match(t.headsUp(nfl(-3.4)), /Trust the line here.*moved 9 points/); assert.equal(t.headsUp(nfl(1.5)), "");
+  assert.match(t.headsUp(nfl(-3.4)), /Unexplained market move.*moved 9 points/); assert.equal(t.headsUp(nfl(1.5)), "");
   assert.equal(t.behindNews(nfl(-3.4)), true); assert.equal(t.behindNews(nfl(1.5)), false); assert.equal(t.behindNews(nfl(6)), false);
 });
 

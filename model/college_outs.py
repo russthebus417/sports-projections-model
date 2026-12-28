@@ -317,8 +317,14 @@ def apply(game: dict, margin: float, total: float, report: list[dict] | None, us
         qb, skill, part = cost(mine, u); m = QB_MARGIN * qb + SKILL_MARGIN * skill; low = -QB_TOTAL * qb - SKILL_TOTAL * max(0.0, skill - USUAL); loss[side] = ((m + low) / 2, (m - low) / 2)
         for x in mine:
             q, y = part.get(x["player"], (0.0, 0.0)); pm = QB_MARGIN * q + SKILL_MARGIN * y; pl = -QB_TOTAL * q - SKILL_TOTAL * (max(0.0, skill - USUAL) * y / skill if skill else 0.0)
-            why = ("regular quarterback" if q else f"{y / weight(x['status']):.0%} of the team's recent rushing and receiving yards" if y else "not a recent runner, receiver or regular quarterback, so no tested effect") + (", counted at 75% because he may play" if (q or y) and weight(x["status"]) < 1 else "")
-            rows.append({"team": t["abbr"], "player": x["player"], "status": "estimated" if pm >= .05 else "no_extra_adjustment", "offense_loss": round((pm + pl) / 2, 2), "defense_loss": round((pm - pl) / 2, 2), "reason": why, "p_out": weight(x["status"])})
+            coverage = "usage_estimate" if q or y else "impact_not_quantified"
+            why = ("regular quarterback; replacement-specific ability not estimated" if q else f"{y / weight(x['status']):.0%} of the team's recent rushing and receiving yards" if y else "availability listed; no tested player-impact estimate for this role") + (", counted at 75% because he may play" if (q or y) and weight(x["status"]) < 1 else "")
+            rows.append({"team": t["abbr"], "player": x["player"], "status": "estimated" if pm >= .05 else "no_extra_adjustment", "offense_loss": round((pm + pl) / 2, 2), "defense_loss": round((pm - pl) / 2, 2), "reason": why, "coverage": coverage, "position": x.get("position"), "p_out": weight(x["status"])})
+    uncovered = [r for r in rows if r["coverage"] == "impact_not_quantified"]
+    if uncovered:
+        limits.append(f"{len(uncovered)} listed players have no quantified impact (including roles not covered by QB/rushing/receiving usage). Zero extra adjustment is not evidence of zero impact; prior absences may already be in team ratings.")
+    if any("regular quarterback;" in r["reason"] for r in rows):
+        limits.append("QB absence estimate does not measure the replacement's individual ability.")
     h, a = max(0.0, h0 - loss["home"][0] + loss["away"][1]), max(0.0, a0 - loss["away"][0] + loss["home"][1]); score = lambda x, y: {"home_score": round(x, 2), "away_score": round(y, 2)}
     return h - a, h + a, {"version": VERSION, "baseline": {**score(h0, a0), "margin_home": round(margin, 2), "total": round(total, 2)}, "adjusted": score(h, a), "margin_delta": round(h - a - margin, 2), "total_delta": round(h + a - total, 2),
                           "players": sorted(rows, key=lambda x: -x["offense_loss"] - x["defense_loss"]), "limitations": limits, "sd_extra": 0.0, "validated": False, "tested": True}

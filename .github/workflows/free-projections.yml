@@ -257,14 +257,14 @@ jobs:
           if [ -f "$RUNNER_TEMP/timing-review.md" ]; then cat "$RUNNER_TEMP/timing-review.md" >> "$GITHUB_STEP_SUMMARY"; fi
           (cd model && timeout 90 python line_insights.py --dashboard "$RUNNER_TEMP/dashboard.json" --data-dir "$dest" --props "$dest/props.json") || echo "::warning::Line insights did not update"
           (cd model && PITCHAPI_API_KEY="$SOCCER_XG_KEY" OPENBLAS_NUM_THREADS=1 timeout 120 python soccer_challenger.py --dashboard "$RUNNER_TEMP/dashboard.json" --xg "$dest/soccer_xg.json" --ledger "$dest/soccer_challenger.json") || echo "::warning::Soccer research challenger did not update"
-          (cd model && timeout 45 python news_review.py --dashboard "$RUNNER_TEMP/dashboard.json" --state "$dest/news_review_state.json") || echo "::warning::Targeted news review did not update"
+          (cd model && timeout 100 python news_review.py --dashboard "$RUNNER_TEMP/dashboard.json" --state "$dest/news_review_state.json") || echo "::warning::Targeted news review did not update"
           python model/results_monitor.py --dashboard "$RUNNER_TEMP/dashboard.json" --data-dir "$dest" || echo "::warning::Results monitor did not update"
-          # Last, after every ledger: follow big line moves our number missed.
-          python model/catch_up.py "$RUNNER_TEMP/dashboard.json" || echo "::warning::Big line moves were not followed"
+          # Last, after every ledger: attach a research-only market comparison.
+          python model/catch_up.py "$RUNNER_TEMP/dashboard.json" || echo "::warning::Market-following research did not update"
           cp "$RUNNER_TEMP/dashboard.json" "$dest/dashboard.json"
           # Forecasts for the coming days, for the day picker. Separate from the record; the last file stays up if this fails.
           (cd model && POSTED_PROPS="$dest/props.json" timeout 420 python ahead.py --dashboard "$dest/dashboard.json" --out "$dest/ahead.json") || echo "::warning::Coming days did not update"
-          python model/catch_up.py "$dest/ahead.json" "$dest/college_ahead.json" || echo "::warning::Big line moves were not followed for the coming days"
+          python model/catch_up.py "$dest/ahead.json" "$dest/college_ahead.json" || echo "::warning::Market-following research did not update for the coming days"
           (cd model && timeout 90 python team_stats.py --out "$dest/teams.json") || echo "::warning::Team stats did not update"
           (cd model && timeout 150 python team_pages.py --teams "$dest/teams.json" --dashboard "$dest/dashboard.json" --props "$dest/props.json" --out "$dest/teams") || echo "::warning::Team pages did not update"
           (cd model && timeout 120 python college.py --teams --dashboard "$dest/dashboard.json" --data-dir "$dest") || echo "::warning::College team pages did not update"
