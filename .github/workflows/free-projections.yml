@@ -23,6 +23,11 @@ on:
       - 'model/college.py'
       - 'model/college_outs.py'
       - 'model/soccer.py'
+      - 'model/soccer_xg.py'
+      - 'model/soccer_availability.py'
+      - 'model/soccer_challenger.py'
+      - 'model/tests/test_soccer_challenger.py'
+      - 'tests/soccer-challenger.test.js'
       - 'model/tests/test_soccer.py'
       - 'model/tests/test_college.py'
       - 'model/tests/test_college_hoops.py'
@@ -137,6 +142,7 @@ jobs:
           python -m tests.test_how
           python -m tests.test_college_hoops
           python -m tests.test_soccer_xg
+          python -m tests.test_soccer_challenger
           python -m tests.test_matchup
           python -m tests.test_line_insights
           python -m tests.test_ahead
@@ -148,6 +154,7 @@ jobs:
           node tests/soccer.test.js
           node tests/football-challenger.test.js
           node tests/news-review.test.js
+          node tests/soccer-challenger.test.js
           node tests/nba-challenger.test.js
           node tests/ice-diamond-challenger.test.js
           node tests/weight-research.test.js
@@ -223,6 +230,7 @@ jobs:
           python model/timing_review.py --dashboard "$RUNNER_TEMP/dashboard.json" --ledger "$dest/timing_review.json" --summary "$RUNNER_TEMP/timing-review.md" || echo "::warning::Timing research did not update"
           if [ -f "$RUNNER_TEMP/timing-review.md" ]; then cat "$RUNNER_TEMP/timing-review.md" >> "$GITHUB_STEP_SUMMARY"; fi
           (cd model && timeout 90 python line_insights.py --dashboard "$RUNNER_TEMP/dashboard.json" --data-dir "$dest" --props "$dest/props.json") || echo "::warning::Line insights did not update"
+          (cd model && PITCHAPI_API_KEY="$SOCCER_XG_KEY" OPENBLAS_NUM_THREADS=1 timeout 120 python soccer_challenger.py --dashboard "$RUNNER_TEMP/dashboard.json" --xg "$dest/soccer_xg.json" --ledger "$dest/soccer_challenger.json") || echo "::warning::Soccer research challenger did not update"
           (cd model && timeout 45 python news_review.py --dashboard "$RUNNER_TEMP/dashboard.json" --state "$dest/news_review_state.json") || echo "::warning::Targeted news review did not update"
           python model/results_monitor.py --dashboard "$RUNNER_TEMP/dashboard.json" --data-dir "$dest" || echo "::warning::Results monitor did not update"
           cp "$RUNNER_TEMP/dashboard.json" "$dest/dashboard.json"
@@ -244,7 +252,7 @@ jobs:
           else
             timeout 15 python model/pregame_archive.py --dashboard "$dest/dashboard.json" --previous "$RUNNER_TEMP/previous-dashboard.json" --out-dir "$dest/pregame_analysis" || echo "::warning::Pregame analysis did not update"
           fi
-          git -C "$dest" add -A -- dashboard.json $(cd "$dest" && ls -d college.json college_ahead.json college_preview.json ahead.json ufc.json soccer.json soccer_xg.json line_insights.json line_insights_state.json news_review_state.json college_availability_results.json forecast_tracker.json timing_review.json football_challenger.json nba_challenger.json ice_diamond_challenger.json weight_challenger.json price_watch.json prices props.json prop_results.json pregame_analysis teams.json teams 2>/dev/null || true)
+          git -C "$dest" add -A -- dashboard.json $(cd "$dest" && ls -d college.json college_ahead.json college_preview.json ahead.json ufc.json soccer.json soccer_xg.json soccer_challenger.json line_insights.json line_insights_state.json news_review_state.json college_availability_results.json forecast_tracker.json timing_review.json football_challenger.json nba_challenger.json ice_diamond_challenger.json weight_challenger.json price_watch.json prices props.json prop_results.json pregame_analysis teams.json teams 2>/dev/null || true)
           if ! git -C "$dest" diff --cached --quiet; then
             git -C "$dest" commit -m "Update automated projection snapshot"
             git -C "$dest" push origin HEAD:refs/heads/model-data
