@@ -18,7 +18,7 @@ from threading import Event
 from urllib.parse import urlparse, parse_qs
 from xml.etree import ElementTree as ET
 
-VERSION = 1
+VERSION = 2
 MAX_SEARCHES = 10
 MAX_REPORTS = 6
 FAIL_RETRY = timedelta(minutes=15)
@@ -31,15 +31,15 @@ THRESHOLDS = {"soccer": (.5,.5), "nhl": (.5,.5), "mlb": (.75,.75), "nfl": (2.5,2
 SPORT_TERMS = {"nfl":"NFL", "nba":"NBA", "nhl":"NHL", "mlb":"MLB", "ncaaf":"college football",
                "ncaab":"college basketball", "soccer":"soccer", "ufc":"UFC"}
 CATEGORIES = [
-    ("availability", r"\b(?:injur\w*|opt[ -]?outs?|opted out|ruled out|sidelined|suspend\w*|transfer portal|withdraw\w*|scratch\w*|questionable|doubtful|inactive|return\w*|cleared|will miss|will play|won't play|not playing|out for|unavailable)\b"),
+    ("availability", r"\b(?:injur\w*|opt[ -]?outs?|opted out|ruled out|sidelined|suspend\w*|suspens\w*|transfer portal|withdraw\w*|scratch\w*|questionable|doubt\w*|inactive|return\w*|cleared|will miss|will play|won't play|not playing|will be without|out for|out vs|unavailable)\b"),
     ("weather", r"\b(?:weather|wind\w*|rain\w*|snow\w*|storm\w*|forecast|heat wave|roof closed)\b"),
-    ("lineup", r"\b(?:starting lineup|lineup news|starting quarterback|starting goalie|starting pitcher|depth chart|named starter|resting|rest day|minutes restriction|rotation change|pitcher change|qb change)\b"),
+    ("lineup", r"\b(?:starting lineups?|predicted lineups?|lineup news|team news|starting quarterback|starting goalie|starting pitcher|depth chart|named starter|resting|rest day|minutes restriction|rotation change|pitcher change|qb change)\b"),
     ("coaching", r"\b(?:interim coach|coaching change|coach fired|coach resign\w*|coordinator leaves|new head coach|play[ -]?calling|part\w* ways)\b"),
     ("schedule", r"\b(?:postpon\w*|cancel\w*|reschedul\w*|venue change|travel delay|flight delay)\b"),
 ]
 # Exclude betting predictions, recaps and fantasy advice rather than treating
 # another analyst's projected score as evidence of a real-world development.
-FLUFF = re.compile(r"\b(?:best bets|predictions?|betting picks|picks and odds|props to bet|fantasy|how to watch|where to watch|live stream|final score|recap|highlights)\b", re.I)
+FLUFF = re.compile(r"\b(?:best bets|betting (?:tips|predictions?|picks)|picks and odds|props to bet|fantasy|how to watch|where to watch|live stream|final score|recap|highlights)\b", re.I)
 
 
 def parse_time(value):
@@ -67,6 +67,22 @@ def team_terms(team):
 def contains(title, terms):
     title = " " + norm(title) + " "
     return any(" "+norm(x)+" " in title for x in terms)
+
+
+def nickname(team):
+    """Query aliases only used for pro NBA/NHL matchups; never infer identity from abbreviations."""
+    name = str(team.get("name") or "").strip()
+    words = name.split()
+    if len(words) < 2: return name
+    suffix = " ".join(words[-2:])
+    return suffix if suffix in ("Trail Blazers","Blue Jackets","Red Wings","Maple Leafs","Golden Knights") else words[-1]
+
+
+def query_names(g):
+    if g.get("sport") in ("nba","nhl"):
+        names = [nickname(g[s]) for s in ("away","home")]
+        if all(len(norm(x)) >= 3 for x in names) and norm(names[0]) != norm(names[1]): return names
+    return [team_terms(g[s])[0] for s in ("away","home")]
 
 
 def game_id(g):
@@ -114,9 +130,21 @@ def gaps(g):
 
 
 def query(g):
-    a,h=(team_terms(g[s])[0] for s in ("away","home"))
+    a,h=query_names(g)
     # RSS search is public. One match-specific request, not a paid web-search API.
     return f'"{a.replace(chr(34),"")}" "{h.replace(chr(34),"")}" {SPORT_TERMS[g["sport"]]} when:7d'
+
+
+def bing_query(g):
+    a,h=query_names(g)
+    if g["sport"]=="soccer":
+        # These sites call it football and "team news"; requiring "soccer injury
+        # lineup" produced an empty feed for Hull/Leeds despite published news.
+        return f'"{a}" "{h}" injuries suspensions'
+    q=query(g).replace(" when:7d","")
+    if g["sport"] in ("nfl","ncaaf") and "total" in gaps(g):
+        return q.replace("college football","football").replace(" NFL"," football")+" weather"
+    return q+" injury news"
 
 
 def safe_link(value):
@@ -157,6 +185,13 @@ def parse_rss(raw, g, now):
             continue
         if not now-timedelta(days=7)<=stamp<=now or not publisher or not title or FLUFF.search(title): continue
         a,h=contains(title,away),contains(title,home)
+        if g.get("sport") in ("nba","nhl"):
+            # Nicknames alone can be ambiguous (e.g. Kings); require both clubs.
+            an,hn=query_names(g)
+            if contains(title,[an]) and contains(title,[hn]): a=h=True
+        # A soccer preview entitled "prediction, team news" can be useful for
+        # discovery, not for its prediction. Continue to exclude betting advice.
+        if re.search(r"\bpredictions?\b",title,re.I) and not (g.get("sport")=="soccer" and a and h and re.search(r"\bteam news\b",title,re.I)): continue
         if not (a or h): continue
         # A snippet can flag a topic for an explicitly named matchup, but
         # neither headlines nor snippets establish facts.
@@ -207,11 +242,7 @@ def search(g, now):
             pass
     try:
         if BING_LIMITED.is_set(): raise ValueError("Bing rate-limited")
-        q=query(g).replace(" when:7d","")
-        if g["sport"] in ("nfl","ncaaf") and "total" in gaps(g):
-            q=q.replace("college football","football").replace(" NFL"," football")+" weather"
-        else:
-            q+=" injury lineup"
+        q=bing_query(g)
         r=requests.get(BING_URL,params={"q":q,"format":"rss"},
                        timeout=(3,5),headers=headers)
         if r.status_code==429: BING_LIMITED.set()
@@ -264,7 +295,7 @@ def run(dash, state, now, fetch=search, budget=MAX_SEARCHES):
         if not eligible(g,now): continue
         markets=gaps(g)
         if not markets: continue
-        r=record(g); attempt=parse_time(r.get("attempted_at"))
+        r=record(g); attempt=parse_time(r.get("attempted_at")) if r.get("search_version")==VERSION else None
         near=parse_time(g["start_utc"])-now<=timedelta(hours=4)
         interval=FAIL_RETRY if r.get("status")=="unavailable" else timedelta(minutes=20 if near else 45)
         if not attempt or now-attempt>=interval:
@@ -276,11 +307,11 @@ def run(dash, state, now, fetch=search, budget=MAX_SEARCHES):
         try:
             result=fetch(g,now)
             reports,source=result if isinstance(result,tuple) else (result,"News RSS")
-            return game_id(g),{"identity":identity(g),"attempted_at":stamp,"checked_at":stamp,
+            return game_id(g),{"identity":identity(g),"search_version":VERSION,"attempted_at":stamp,"checked_at":stamp,
                     "status":"reports_found" if reports else "no_relevant_reports","reports":reports,"source":source}
         except Exception as e:
             print(f"News lookup unavailable {game_id(g)}: {type(e).__name__}")
-            return game_id(g),{"identity":identity(g),"attempted_at":stamp,"checked_at":old.get("checked_at"),
+            return game_id(g),{"identity":identity(g),"search_version":VERSION,"attempted_at":stamp,"checked_at":old.get("checked_at"),
                     "status":"unavailable","reports":old.get("reports") or [],"source":old.get("source")}
     with ThreadPoolExecutor(max_workers=5) as pool:
         records.update(pool.map(one,[x[2] for x in targets[:budget]]))

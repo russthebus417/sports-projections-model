@@ -190,3 +190,28 @@ numerical impact).
 Early college basketball totals with missing availability alone continue to be
 recorded as held research observations, never as plays or alerts, even if a
 future general college-total rule earns promotion.
+
+**Discrepancy audit (Dec 28, 2026).** Among 53 priced soccer fixtures the
+model gives 40 market favorites less probability than the market (mean
+favorite difference 4.1 percentage points). Some of the largest gaps involve
+recently promoted clubs without earlier top-flight matches in the xG history.
+In an exploratory, chronological replay of 688 completed 2026/27 matches across
+the five major European leagues, reducing the rating ridge from 4 to 2 reduced
+three-way squared error from .57987 to .57826 (day-clustered 90% paired gain
+.00090–.00232); in 142 matches involving new top-flight entrants, .54972 to
+.54693. A 90-day or 180-day half-life did not improve the overall result.
+The study uses only earlier match scores and xG at each forecast date, not
+market odds, and the data were already available to this exploratory audit;
+there is no independent future validation or live weight change. Reproduce with
+`python -m research.soccer_discrepancy_audit --updates <soccer_xg.json>` from
+`model/`.
+
+The news monitor now searches soccer injuries and suspensions using club short
+names (the old wording returned no results for Hull/Leeds), and NBA/NHL
+matchups using team nicknames while requiring both nicknames in a headline
+to count as matchup evidence. Soccer editorial team-news previews may flag
+availability, not predictions; betting advice is still excluded. NHL skater
+research now resolves exact-name collisions conservatively using the reported
+forward/defense position group (e.g., Vancouver's two Elias Petterssons).
+The corrected identity affects research estimates only; old frozen forecasts
+are preserved. These fixes do not change production model probabilities.

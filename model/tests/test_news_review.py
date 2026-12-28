@@ -2,7 +2,7 @@ import copy
 from datetime import datetime, timezone, timedelta
 import unittest
 from xml.sax.saxutils import escape
-from news_review import eligible, gaps, parse_rss, run, evidence
+from news_review import eligible, gaps, parse_rss, run, evidence, bing_query, query
 
 NOW=datetime(2026,12,28,9,tzinfo=timezone.utc)
 
@@ -43,6 +43,31 @@ class NewsTest(unittest.TestCase):
         self.assertFalse(eligible(g,NOW))
         g.update(status="Scheduled",game_state="post")
         self.assertFalse(eligible(g,NOW))
+
+    def test_short_soccer_and_pro_matchup_queries(self):
+        g=game(sport="soccer")
+        g["away"]={"name":"Leeds United","short_name":"Leeds","abbr":"LEE"}
+        g["home"]={"name":"Hull City","short_name":"Hull","abbr":"HUL"}
+        self.assertEqual(bing_query(g),'"Leeds" "Hull" injuries suspensions')
+        rows=parse_rss(feed(item("Hull City vs Leeds United: prediction, team news, lineups"),
+                            item("Hull vs Leeds: new suspension"),
+                            item("Hull predicted lineup vs Leeds","Club news"),
+                            item("Hull vs Leeds best bets, team news"),
+                            item("Leeds vs Arsenal predictions")),g,NOW)
+        self.assertEqual(len(rows),3)
+        self.assertIn("lineup",rows[0]["categories"])
+        self.assertIn("availability",rows[1]["categories"])
+        g=game(sport="nba")
+        g["away"]={"name":"Golden State Warriors","abbr":"GS"}
+        g["home"]={"name":"Phoenix Suns","abbr":"PHX"}
+        self.assertEqual(bing_query(g),'"Warriors" "Suns" NBA injury news')
+        self.assertIn('"Warriors" "Suns"',query(g))
+        rows=parse_rss(feed(item("Warriors' Stephen Curry will miss game vs Suns"),
+                            item("Warriors injury news vs Lakers"),
+                            item("Phoenix Suns injury report")),g,NOW)
+        self.assertEqual(len(rows),2)
+        self.assertEqual(rows[0]["teams"],["GS","PHX"])
+        self.assertEqual(rows[1]["teams"],["PHX"])
 
     def test_headlines_are_recent_relevant_safe_and_unique(self):
         rows=parse_rss(feed(item("Virginia Tech ready for wind, rain vs. Army"),

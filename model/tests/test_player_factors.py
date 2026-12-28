@@ -41,6 +41,22 @@ class Factors(unittest.TestCase):
         self.assertGreater(a["offense_lost"],b["offense_lost"])
         self.assertIsNone(hockey_skater_losses(roster,[{"player":"Unknown","status":"Out"}],20.,mp))
         self.assertIsNone(hockey_skater_losses(hockey_skater_rows(pd.DataFrame([row,row]))["PHI"],inj,20.,mp))
+    def test_same_name_different_positions(self):
+        row={"name":"Same Name","team":"VAN","position":"C","playerId":123,"situation":"5on5","games_played":20,"icetime":18000,"timeOnBench":36000,
+             "OnIce_F_xGoals":20,"OnIce_A_xGoals":10,"OffIce_F_xGoals":20,"OffIce_A_xGoals":30}
+        defender={**row,"position":"D","playerId":456}
+        roster=hockey_skater_rows(pd.DataFrame([row,defender]))["VAN"]
+        unavailable=lambda s:1.
+        injury={"player":"Same Name","status":"Out","position":"C"}
+        adjusted=hockey_skater_losses(roster,[injury,injury],20.,unavailable)
+        self.assertEqual([p["position"] for p in adjusted["players"]],["C"])
+        self.assertIsNone(hockey_skater_losses(roster,[{**injury,"position":None}],20.,unavailable))
+        self.assertIsNone(hockey_skater_losses(roster,[{**injury,"position":"G"}],20.,unavailable))
+        self.assertIsNone(hockey_skater_losses(hockey_skater_rows(pd.DataFrame([defender]))["VAN"],[injury],20.,unavailable))
+        self.assertIsNone(hockey_skater_losses(hockey_skater_rows(pd.DataFrame([row,{**row,"position":"LW","playerId":789}]))["VAN"],[injury],20.,unavailable))
+        both=hockey_skater_losses(roster,[injury,{**injury,"position":"D"}],20.,unavailable)
+        self.assertEqual({p["position"] for p in both["players"]},{"C","D"})
+
     def test_recent_form_no_same_day(self):
         end=date(2026,12,27)
         rows=[]
