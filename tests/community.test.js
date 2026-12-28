@@ -20,7 +20,7 @@ test("Community code is lazy-loaded and uses the site cache version", () => {
 });
 
 test("community.js pins supabase-js version, uses publishable key only, and avoids forbidden words", () => {
-  assert.match(communityJs, /@supabase\/supabase-js@2\.49\.4/);
+  assert.match(communityJs, /vendor\/supabase-2\.49\.4\.js/);
   assert.match(communityJs, /sb_publishable_/);
   assert.doesNotMatch(communityJs, /service_role/i);
   assert.doesNotMatch(communityJs, /sb_secret_/i);
