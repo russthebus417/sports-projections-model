@@ -68,7 +68,39 @@ def college():
         except Exception: print("PROP", sport, "ERROR", traceback.format_exc()[-800:].replace("\n", " / "), flush=True)
 
 
+def nfl():
+    """Our past NFL numbers with the median opening and closing line across books (weekly pages, so every game is there)."""
+    from research import college_study as C; from data import multibook_free as M; import config
+    cap = {}; keep = E.R._run_challengers_for_sport; E.R._run_challengers_for_sport = lambda s, rows, **k: cap.__setitem__(s, rows) or {}
+    E.R.run_nfl_v25(); E.R._run_challengers_for_sport = keep
+    df = E.H.load_multiseason_nfl(); hc, ac = ("abbr_home", "abbr_away") if "abbr_home" in df else ("home_abbr", "away_abbr")
+    gid = next(c for c in ("game_id", "GAME_ID", "id") if c in df); who = {str(x[0]): (str(x[1]), str(x[2])) for x in df[[gid, ac, hc]].itertuples(index=False)}
+    out = []
+    from concurrent.futures import ThreadPoolExecutor
+    def one(u):
+        j = C.get(u); return M.parse_games({**j, "_captured_utc": "2026-01-01T00:00:00+00:00"}, sport="nfl") if j else []
+    with ThreadPoolExecutor(6) as p:
+        for r in p.map(one, [f"{M.BASE}/nfl?bookIds={M.REQUEST_IDS}&period=game&season={y}&seasonType={t}&week={k}" for y in (2023, 2024, 2025, 2026) for t, W in (("reg", range(1, 19)), ("post", range(1, 6))) for k in W]): out += r
+    print("PROP nfl pages", len(out), {k: v for k, v in (out[0] if out else {}).items() if k != "lines"}, list(who.values())[:2], flush=True)
+    last = lambda n: str(n or "").lower().split()[-1]
+    names = {"ARI":"cardinals","ATL":"falcons","BAL":"ravens","BUF":"bills","CAR":"panthers","CHI":"bears","CIN":"bengals","CLE":"browns","DAL":"cowboys","DEN":"broncos","DET":"lions","GB":"packers","HOU":"texans","IND":"colts","JAX":"jaguars","JAC":"jaguars","KC":"chiefs","LA":"rams","LAR":"rams","LAC":"chargers","LV":"raiders","LVR":"raiders","MIA":"dolphins","MIN":"vikings","NE":"patriots","NO":"saints","NYG":"giants","NYJ":"jets","PHI":"eagles","PIT":"steelers","SEA":"seahawks","SF":"49ers","TB":"buccaneers","TEN":"titans","WAS":"commanders","WSH":"commanders"}
+    by = {}
+    for g in out:
+        f = lambda k: [getattr(l, k) for l in g["lines"] if getattr(l, k) is not None]; md = lambda k: float(np.median(f(k))) if f(k) else np.nan
+        by.setdefault((last(g["away_team"]), last(g["home_team"])), []).append((pd.Timestamp(g["commence_time"]), md("spread_home"), md("total"), md("open_spread_home"), md("open_total")))
+    rows = {"spread": [], "total": []}; hit = 0; all_ = [r for r in cap["nfl"] if r["date"] >= "2023-09-01" and r["date"] < E.NFL_FORWARD]
+    for r in all_:
+        a, h = who.get(str(r["game_id"]), ("", "")); c = [x for x in by.get((names.get(a), names.get(h)), []) if abs((x[0].tz_convert(None) - pd.Timestamp(r["date"])).total_seconds()) < 2 * 86400]
+        if not c: continue
+        hit += 1; _, cs, ct, os_, ot = c[0]
+        rows["spread"].append(dict(date=r["date"], ours=r["bm"], open=-os_, close=-cs, result=r["act_margin"])); rows["total"].append(dict(date=r["date"], ours=r["bt"], open=ot, close=ct, result=r["act_total"]))
+    print("PROP nfl matched", hit, "of", len(all_), flush=True)
+    for mk in rows:
+        d = pd.DataFrame(rows[mk]); print("PROP nfl", mk, "with both lines", len(d.dropna()), flush=True)
+        for cut in ("2025-09-01", E.TEST_START["nfl"]): score(f"nfl {mk} later from {cut}", d, cut, T["nfl"][mk == "total"])
+
+
 if __name__ == "__main__":
-    for f, a in ((college, ()), (pro, ("nfl",)), (pro, ("nba",))):
+    for f, a in ((nfl, ()),):
         try: f(*a)
         except Exception: print("PROP ERROR", a, traceback.format_exc()[-1000:].replace("\n", " / "), flush=True)
