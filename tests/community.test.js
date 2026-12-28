@@ -251,4 +251,15 @@ test("Units and deleting: size is asked, a pick can go only before its game, and
   oldDb = true;
   await tap("submit-post"); assert.match(box.innerHTML, /plain 1-unit pick/);
   await tap("set-units", { "data-n": "1" }); await tap("submit-post"); assert.equal("p_units" in calls.filter((c) => c[0] === "post_pick").pop()[1], false); assert.match(box.innerHTML, /for 1 unit/);
+  oldDb = false;
+  const other = { user_id: "00000000-0000-0000-0000-000000000002", username: "Other", tails: 2, fades: 1, my_reaction: null };
+  feed = [pick("f", other), pick("g", { tails: 3, fades: 0 }), pick("h", Object.assign({}, other, { start_utc: past, my_reaction: "fade" }))];
+  await ctx.RussdexCommunity.mount(null); await tick();
+  assert.equal((el.innerHTML.match(/data-comm-act="react"/g) || []).length, 2, "buttons only on someone else's pick before its game");
+  assert.match(el.innerHTML, /3 tailing, 0 fading/); assert.match(el.innerHTML, /2 tailed, 1 faded\. You faded it/);
+  const real = client.rpc; let answer = { data: { tails: 3, fades: 1, mine: "tail" } };
+  client.rpc = async (name, a) => (name === "react_to_pick" ? (calls.push([name, a]), answer) : real(name, a));
+  await tap("react", { "data-pid": "f", "data-kind": "tail" }); assert.match(el.innerHTML, /class="tail on"[^>]*>Tail <b>3</);
+  answer = { error: { message: "GAME_STARTED: This game has started, so tails and fades are locked." } };
+  await tap("react", { "data-pid": "f", "data-kind": "tail" }); assert.equal(calls.pop()[1].p_kind, null); assert.match(el.innerHTML, /class="tail on"[^>]*>Tail <b>3</, "goes back when refused");
 });

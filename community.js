@@ -131,6 +131,43 @@
       p.game_status !== "live" && p.game_status !== "final" && Date.parse(p.start_utc) > Date.now();
   }
 
+  // Every copy of a pick on screen: the feed, waiting picks, and matchup lists.
+  function eachCopy(id, fn) {
+    var hit = function (p) { if (p.id === id) fn(p); };
+    cstate.feed.forEach(hit); cstate.fresh.forEach(hit);
+    Object.keys(cstate.gameFeeds).forEach(function (k) { ((cstate.gameFeeds[k] || {}).items || []).forEach(hit); });
+  }
+
+  var reacting = {};
+  function react(id, kind) {
+    if (!cstate.session || !cstate.profile) { notify("Sign in and pick a username to tail or fade."); return; }
+    if (reacting[id] || !cstate.client) return;
+    var was = null;
+    eachCopy(id, function (p) { was = { tails: p.tails, fades: p.fades, mine: p.my_reaction || null }; });
+    if (!was) return;
+    var next = was.mine === kind ? null : kind;
+    var show = function (r) { eachCopy(id, function (p) { p.tails = r.tails; p.fades = r.fades; p.my_reaction = r.mine; }); renderAll(); };
+    reacting[id] = true;
+    show({ tails: was.tails + (next === "tail" ? 1 : 0) - (was.mine === "tail" ? 1 : 0), fades: was.fades + (next === "fade" ? 1 : 0) - (was.mine === "fade" ? 1 : 0), mine: next });
+    cstate.client.rpc("react_to_pick", { p_pick_id: id, p_kind: next }).then(function (res) {
+      delete reacting[id];
+      if (res.error) { show(was); notify(humanizeError(res.error.message)); } else show(res.data);
+    }).catch(function (e) { delete reacting[id]; show(was); notify(humanizeError(e && e.message)); });
+  }
+
+  // Buttons before the game, plain totals after it starts or on your own pick.
+  function reactionsHtml(p, isOwn) {
+    if (p.tails == null) return "";
+    var open = p.status === "pending" && p.game_status !== "live" && p.game_status !== "final" && Date.parse(p.start_utc) > Date.now();
+    if (isOwn || !open) {
+      return p.tails + p.fades ? '<p class="comm-react-sum muted small">' + p.tails + (open ? " tailing, " : " tailed, ") + p.fades + (open ? " fading" : " faded") + (p.my_reaction ? ". You " + (p.my_reaction === "tail" ? "tailed" : "faded") + " it" : "") + "</p>" : "";
+    }
+    return '<div class="comm-react" role="group" aria-label="Are you with this pick or against it?">' + [["tail", "Tail", p.tails], ["fade", "Fade", p.fades]].map(function (x) {
+      var on = p.my_reaction === x[0];
+      return '<button type="button" class="' + x[0] + (on ? " on" : "") + '" data-comm-act="react" data-pid="' + esc(p.id) + '" data-kind="' + x[0] + '" aria-pressed="' + on + '">' + x[1] + (x[2] ? " <b>" + x[2] + "</b>" : "") + "</button>";
+    }).join("") + "</div>";
+  }
+
   function deletePick() {
     var d = cstate.delPick;
     if (!d || d.busy || !cstate.client) return;
@@ -402,7 +439,7 @@
   function humanizeError(msg) {
     var s = String(msg || "Something went wrong.");
     var idx = s.indexOf(": ");
-    if (/^(INVALID_USERNAME|USERNAME_RESERVED|USERNAME_TAKEN|ACCOUNT_BANNED|USERNAME_LOCKED|PROFILE_REQUIRED|INVALID_MARKET|DAILY_CAP_REACHED|GAME_NOT_FOUND|GAME_NOT_SCHEDULED|GAME_STARTED|INVALID_BIO|INVALID_TEAM|AVATAR_LOCKED|AVATAR_MISSING|INVALID_UNITS|INVALID_NOTE|INVALID_LINE|PICK_NOT_FOUND|PROTECTED_USER|QUOTE_NOT_FOUND|QUOTE_STALE|ALREADY_PICKED|FORBIDDEN):/.test(s)) {
+    if (/^(INVALID_USERNAME|USERNAME_RESERVED|USERNAME_TAKEN|ACCOUNT_BANNED|USERNAME_LOCKED|PROFILE_REQUIRED|INVALID_MARKET|DAILY_CAP_REACHED|GAME_NOT_FOUND|GAME_NOT_SCHEDULED|GAME_STARTED|INVALID_BIO|INVALID_TEAM|AVATAR_LOCKED|AVATAR_MISSING|INVALID_UNITS|INVALID_NOTE|INVALID_LINE|PICK_NOT_FOUND|INVALID_REACTION|PROTECTED_USER|QUOTE_NOT_FOUND|QUOTE_STALE|ALREADY_PICKED|FORBIDDEN):/.test(s)) {
       return s.slice(idx + 2);
     }
     if (s.indexOf("PRICE_CHANGED|") === 0) {
@@ -736,7 +773,7 @@
       "</div>" +
       '<div class="comm-pick-main">' +
         '<div class="comm-pick-sel"><b>' + esc(pickTxt) + '</b> <span class="comm-price">' + esc(fmtPrice(p.price)) + '</span> <span class="muted small">' + esc(p.book) + "</span></div>" + (p.units != null ? '<span class="comm-size">' + esc(fmtSize(p.units)) + "</span>" : "") + (p.custom ? '<span class="comm-size own">Own line</span>' : "") + rx +
-      "</div>" + (p.note ? '<p class="comm-note">' + esc(p.note) + "</p>" : "") +
+      "</div>" + (p.note ? '<p class="comm-note">' + esc(p.note) + "</p>" : "") + reactionsHtml(p, isOwn) +
       '<div class="comm-pick-meta">' +
         '<button type="button" class="comm-game-btn" data-comm-act="open-game" data-gid="' + esc(p.game_id) + '">' +
           mark(p.sport, p.away_abbr) + "<span>" + esc(p.away_abbr) + (hasScore ? " " + esc(p.away_score) : "") + "</span><i>@</i>" + mark(p.sport, p.home_abbr) + "<span>" + esc(p.home_abbr) + (hasScore ? " " + esc(p.home_score) : "") + "</span></button>" +
@@ -1346,6 +1383,7 @@
     else if (act === "own-off") { cstate.postOwn = null; cstate.postError = ""; renderPostModal(); }
     else if ((act === "own-sign" || act === "own-psign") && cstate.postOwn) { var sk = act === "own-sign" ? "sign" : "psign"; cstate.postOwn[sk] = -cstate.postOwn[sk]; renderPostModal(); }
     else if (act === "clear-note") clearNote(t.getAttribute("data-pid"));
+    else if (act === "react") react(t.getAttribute("data-pid"), t.getAttribute("data-kind"));
     else if (act === "ask-del-pick") { cstate.delPick = { id: t.getAttribute("data-pid"), busy: false, error: "" }; renderAll(); }
     else if (act === "keep-pick") { cstate.delPick = null; renderAll(); }
     else if (act === "del-pick") deletePick();
@@ -1430,7 +1468,8 @@
       var incoming = res.data.filter(function (p) {
         var old = known[p.id];
         if (!old) return !top || p.created_at >= top.created_at;
-        if (old.status !== p.status || old.away_score !== p.away_score || old.home_score !== p.home_score || old.avatar_version !== p.avatar_version || old.note !== p.note) { Object.assign(old, p); changed = true; }
+        if (reacting[p.id]) return false;
+        if (old.status !== p.status || old.away_score !== p.away_score || old.home_score !== p.home_score || old.avatar_version !== p.avatar_version || old.note !== p.note || old.tails !== p.tails || old.fades !== p.fades) { Object.assign(old, p); changed = true; }
         return false;
       });
       // A pick missing from the newest page was deleted by its owner.
@@ -1640,9 +1679,7 @@
     if (!canModerate() || !id || !cstate.client) return;
     cstate.client.rpc("moderator_clear_note", { p_pick_id: id }).then(function (res) {
       if (res.error) { notify(humanizeError(res.error.message)); return; }
-      var wipe = function (p) { if (p.id === id) p.note = ""; };
-      cstate.feed.forEach(wipe); cstate.fresh.forEach(wipe);
-      Object.keys(cstate.gameFeeds).forEach(function (k) { ((cstate.gameFeeds[k] || {}).items || []).forEach(wipe); });
+      eachCopy(id, function (p) { p.note = ""; });
       notify("Text removed"); renderAll();
     }).catch(function (e) { notify(humanizeError(e && e.message)); });
   }

@@ -2134,3 +2134,6 @@ p > .league-logo, p > .league-soccer { margin-right: 5px; }
 label.comm-units-h { display: block; font-weight: 700; }
 .live-pick-what em { grid-column: 1 / -1; font-style: normal; font-size: .8rem; color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
 .comm-signed .btn { margin: 0; align-self: stretch; } .comm-signed input { margin: 0; }
+.comm-react { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin: 10px 0; } .comm-react button { min-height: 42px; border: 1px solid var(--line2); border-radius: 10px; background: var(--sunk); color: var(--ink); font-weight: 650; }
+.comm-react .tail.on { border-color: var(--good); background: rgba(95, 211, 154, .16); } .comm-react .fade.on { border-color: var(--bad); background: rgba(255, 123, 136, .16); } .comm-react-sum { margin: 10px 0; }
+.comm-react button { text-align: center; }
