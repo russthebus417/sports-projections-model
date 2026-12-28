@@ -3350,6 +3350,7 @@
       html += dayPicker();
       var chosenDay = selectedSlateDay();
       if (chosenDay) return renderFutureDay(html, chosenDay);
+      if (state.sport === "all") html += '<div id="liveStrip">' + safely("Live picks", liveStrip) + "</div>";
     }
     if (view === "gaps") return html + safely("Biggest Russdex gaps", function () { return biggestGapsBlock(); }) + HELPLINE;
     if (view === "lines") return html + (safely("Best lines", function () { return bestLinesBlock(); }) || '<div class="empty">No lines to compare right now.</div>') + safely("Lines that could move", function () { return liTeaser(); }) + HELPLINE;
@@ -4278,17 +4279,12 @@
 
   function renderResults() {
     var pickCount = (state.myPicks || []).length;
-    var rTab = state.resultsTab === "picks" ? "picks" : state.resultsTab === "community" ? "community" : "russdex";
+    var rTab = state.resultsTab === "picks" ? "picks" : "russdex";
     var tabBar = '<div class="seg results-mode" role="group" aria-label="Results view">' +
       '<button type="button" data-act="results-tab" data-k="russdex" aria-pressed="' + (rTab === "russdex") + '">Russdex record</button>' +
-      '<button type="button" data-act="results-tab" data-k="picks" aria-pressed="' + (rTab === "picks") + '">My Picks' + (pickCount ? " (" + pickCount + ")" : "") + "</button>" +
-      '<button type="button" data-act="results-tab" data-k="community" aria-pressed="' + (rTab === "community") + '">Community</button></div>';
+      '<button type="button" data-act="results-tab" data-k="picks" aria-pressed="' + (rTab === "picks") + '">My Picks' + (pickCount ? " (" + pickCount + ")" : "") + "</button></div>";
     var header = '<div class="results-header"><h1>Results</h1>' + tabBar + "</div>";
     if (rTab === "picks") return '<div class="results-page">' + header + safely("My Picks", function () { return renderMyPicks(); }) + "</div>";
-    if (rTab === "community") {
-      setTimeout(function () { ensureCommunityLoaded(function (c) { c.mountResults(); }); }, 0);
-      return '<div class="results-page">' + header + '<div id="communityRoot" class="comm-root"><p class="loading">Loading community picks…</p></div></div>';
-    }
     var sport = state.resultSport, all = allFinals(), list = all.filter(function (g) { return sport === "all" || g.sport === sport; });
     var monitor = safely("Performance",function(){return resultsMonitorBlock(sport);});
     var html = '<div class="results-page">' + header + '<div class="rc-results-sports">' + pagePills("result-sport", sport, true) + "</div>" +
@@ -4931,15 +4927,19 @@
       app.innerHTML = '<p class="loading">Loading projections…</p>';
       return;
     }
-    var html = "";
+    var html = "", community = state.view === "community" && !(state.breakUntil > Date.now()), commKey = community ? "c:" + (state.commUser || "") : "";
+    // The community page draws itself and updates live. Redrawing it here every minute would wipe what someone is typing.
+    if (community && app.getAttribute("data-comm") === commKey && $("#communityRoot")) { renderTicker(); updateStamp(); return; }
+    if (app.setAttribute) app.setAttribute("data-comm", commKey);
     if (state.breakUntil > Date.now() && state.view !== "results" && state.view !== "stats" && state.view !== "team" && state.view !== "player") html = '<section class="hero"><h2>Done for now</h2><p>You\'re on a break until ' + esc(formatET(new Date(state.breakUntil).toISOString())) + ". Odds are hidden until then. Results and team stats are still open.</p></section>" + HELPLINE;
     else html = safely("This page", function () {
-      return state.view === "slate" ? changesBlock() + renderSlate() : state.view === "props" ? renderProps() : state.view === "stats" ? renderStats() : state.view === "team" ? renderTeamPlus() : state.view === "player" ? renderPlayer() : state.view === "game" ? renderGame() :
+      return community ? '<div id="communityRoot" class="comm-root"><p class="loading">Loading community picks…</p></div>' : state.view === "slate" ? changesBlock() + renderSlate() : state.view === "props" ? renderProps() : state.view === "stats" ? renderStats() : state.view === "team" ? renderTeamPlus() : state.view === "player" ? renderPlayer() : state.view === "game" ? renderGame() :
         state.view === "calc" ? renderCalc() : state.view === "moves" ? renderMoves() : state.view === "audit" ? renderAudit() : renderResults();
     });
     app.innerHTML = '<div id="snapshotNotice">' + snapshotWarning() + "</div>" + html;
     try { loadGameExtras(); } catch (e) {}
     try { loadProfileExtras(); } catch (e) {}
+    try { if (community) ensureCommunityLoaded(function (c) { c.mount(state.commUser); }); loadLiveFeed(); } catch (e) {}
     renderTicker();
     hydrateMedia();
     animateView();
@@ -4992,6 +4992,7 @@
     if (v === "team" && state.team) return "#team/" + state.team.sport + "/" + encodeURIComponent(state.team.abbr);
     if (v === "player" && state.player) return "#player/" + state.player.sport + "/" + encodeURIComponent(state.player.team || "-") + "/" + encodeURIComponent(state.player.slug);
     if (v === "game") return gameUrlFor(state.game);
+    if (v === "community" && state.commUser) return "#u/" + state.commUser;
     return "#" + v;
   }
   function saveScroll() {
@@ -5014,7 +5015,7 @@
     }
   }
   function setView(v) {
-    var push = v === "team" || v === "player" || v === "game";
+    var push = v === "team" || v === "player" || v === "game" || (v === "community" && !!state.commUser);
     if (push) saveScroll();
     var tag = viewHash(v);
     state.view = v;
@@ -5192,6 +5193,7 @@
       return;
     }
     if (t.classList.contains("tab")) {
+      if (t.getAttribute("data-view") === "community") state.commUser = null;
       setView(t.getAttribute("data-view"));
       return;
     }
@@ -5208,7 +5210,10 @@
     else if (act === "slate-sort") { var ss = t.getAttribute("data-k"); state.slateSort = ss === "plays" || ss === "gap" ? ss : "time"; render(); }
     else if (act === "gap-market") { var gm = t.getAttribute("data-k"); state.gapMarket = ["spread", "total", "moneyline"].indexOf(gm) >= 0 ? gm : "all"; render(); }
     else if (act === "injury-filter") { var inf = t.getAttribute("data-k"); state.injuryFilter = inf === "questionable" || inf === "all" ? inf : "key"; render(); }
-    else if (act === "results-tab") { var rk = t.getAttribute("data-k"); state.resultsTab = rk === "picks" ? "picks" : rk === "community" ? "community" : "russdex"; render(); }
+    else if (act === "results-tab") { state.resultsTab = t.getAttribute("data-k") === "picks" ? "picks" : "russdex"; render(); }
+    else if (act === "comm-user") openCommunityUser(t.getAttribute("data-u"));
+    else if (act === "comm-feed") openCommunityUser(null);
+    else if (act === "comm-game") goGame(t.getAttribute("data-gid"));
     else if (act === "comm-open-post") { var cgid = t.getAttribute("data-gid"); if (cgid) ensureCommunityLoaded(function (c) { c.openPost(cgid); }); }
     else if (act === "view-my-picks") { state.resultsTab = "picks"; setView("results"); }
     else if (act === "picks-filter") { var pf = t.getAttribute("data-k"); state.picksFilter = pf === "pending" || pf === "graded" ? pf : "all"; render(); }
@@ -5330,6 +5335,8 @@
     if (t) { state.view = "team"; state.team = { sport: t[1], abbr: decodeURIComponent(t[2]) }; }
     else if (pl) { var pn = decodeURIComponent(pl[3]); state.view = "player"; state.player = { sport: pl[1], team: pl[2] === "-" ? "" : decodeURIComponent(pl[2]), name: pn.replace(/-/g, " "), slug: pn }; }
     else if (/^game\/([a-z0-9]{2,12}:[^\/]{1,80})(?:\/(main|stats|players|books))?$/.test(hash)) { var gm = /^game\/([a-z0-9]{2,12}:[^\/]{1,80})(?:\/(main|stats|players|books))?$/.exec(hash); state.view = "game"; state.game = gm[1]; state.gameTab[gm[1]] = gm[2] || "main"; }
+    else if (/^u\/[A-Za-z0-9_]{3,20}$/.test(hash)) { state.view = "community"; state.commUser = hash.slice(2); }
+    else if (hash === "community") { state.view = "community"; state.commUser = null; }
     else if (["slate", "props", "results", "stats", "calc", "audit", "moves"].indexOf(hash) !== -1) state.view = hash;
   }
   // Refresh used to reload only the numbers, so an open page could run an old version of the site for days. This swaps in the new
@@ -5355,8 +5362,8 @@
     if (hash === "perf") hash = "results";
     openHash(hash);
     if (window.RussdexCommunityAuthReturn) {
-      state.view = "results";
-      state.resultsTab = "community";
+      state.view = "community";
+      state.commUser = null;
     }
     setBooks(readStore(BOOKS_KEY, null));
     try { if (history && "scrollRestoration" in history) history.scrollRestoration = "manual"; } catch (e) {}
@@ -9027,10 +9034,56 @@
     renderGlobalSearch(false);
   }
 
+  // ---------- Live community picks on Today ----------
+  // One small request for the newest picks. If it fails or there is nothing yet, Today works exactly the same.
+  var COMMUNITY_API = { url: "https://fvzbvcfklwkafnlwfqdz.supabase.co", key: "sb_publishable_WZO1jGY6pzk2EHVQwxs-fQ_BaZzk2aK" };
+  var liveFeed = { at: 0, busy: false, items: null };
+  function openCommunityUser(name) {
+    var next = /^[A-Za-z0-9_]{3,20}$/.test(name || "") ? name : null;
+    if (state.view === "community" && (state.commUser || null) === next) return;
+    state.commUser = next; setView("community");
+  }
+  function communityTeams() {
+    var out = [], sports = ((state.teams || {}).sports) || {};
+    ["nfl", "nba", "nhl", "mlb", "ncaaf", "ncaab"].forEach(function (s) {
+      ((sports[s] || {}).teams || []).forEach(function (t) { if (t && /^[A-Z0-9&-]{1,6}$/.test(t.abbr || "")) out.push({ key: s + "/" + t.abbr, sport: s, abbr: t.abbr, name: t.name || t.abbr }); });
+    });
+    return out;
+  }
+  function commAvatar(p, size) {
+    var name = String(p.username || "?"), hue = 0;
+    for (var i = 0; i < name.length; i++) hue = (hue * 31 + name.charCodeAt(i)) % 360;
+    var pic = p.avatar_version && /^[0-9a-f-]{36}$/.test(p.user_id || "") ? '<img src="' + COMMUNITY_API.url + "/storage/v1/object/public/avatars/" + p.user_id + "/avatar.jpg?v=" + Number(p.avatar_version) + '" alt="" loading="lazy" onerror="this.remove()">' : "";
+    return '<span class="comm-avatar ' + (size || "") + '" style="--h:' + hue + '" aria-hidden="true">' + esc(name.slice(0, 1).toUpperCase()) + pic + "</span>";
+  }
+  function commAgo(iso) { var s = Math.max(0, (Date.now() - Date.parse(iso)) / 1000); return s < 60 ? "now" : s < 3600 ? Math.floor(s / 60) + "m" : s < 86400 ? Math.floor(s / 3600) + "h" : Math.floor(s / 86400) + "d"; }
+  function commPick(p) { var n = Number(p.line); return p.market === "moneyline" ? (p.side === "DRAW" ? "Draw" : p.side + " ML") : p.market === "total" ? (p.side === "under" ? "Under " : "Over ") + n : p.side + " " + (n > 0 ? "+" : "") + n; }
+  function liveStrip() {
+    if (!liveFeed.items) return "";
+    var list = liveFeed.items.filter(function (p) { return Date.now() - Date.parse(p.created_at) < 1728e5; });
+    var head = '<div class="live-strip-head"><h2><i class="live-dot" aria-hidden="true"></i>Live picks</h2><button type="button" class="text-link small" data-act="comm-feed">' + (list.length ? "See all" : "Open community") + "</button></div>";
+    if (!list.length) return '<section class="live-strip empty" aria-label="Live community picks">' + head + '<p class="muted small">No one has posted in the last two days. Open a game and tap <b>Post to community</b> to go first.</p></section>';
+    return '<section class="live-strip" aria-label="Live community picks">' + head + '<div class="live-strip-row">' + list.map(function (p) {
+      return '<article class="live-pick"><button type="button" class="live-pick-who" data-act="comm-user" data-u="' + esc(p.username) + '">' + commAvatar(p, "sm") + "<b>" + esc(p.username) + "</b><small>" + commAgo(p.created_at) + "</small></button>" +
+        '<button type="button" class="live-pick-what" data-act="comm-game" data-gid="' + esc(p.game_id) + '"><b>' + esc(commPick(p)) + "</b><span>" + american(p.price) + "</span><small>" + esc(p.away_abbr + " @ " + p.home_abbr) + (p.status === "won" ? ' · <i class="up">Won</i>' : p.status === "lost" ? ' · <i class="down">Lost</i>' : "") + "</small></button></article>";
+    }).join("") + "</div></section>";
+  }
+  function loadLiveFeed() {
+    if (state.view !== "slate" || liveFeed.busy || Date.now() - liveFeed.at < 45000 || typeof fetch !== "function" || document.hidden) return;
+    liveFeed.busy = true; liveFeed.at = Date.now();
+    fetch(COMMUNITY_API.url + "/rest/v1/rpc/get_community_feed", { method: "POST", headers: { apikey: COMMUNITY_API.key, "Content-Type": "application/json" }, body: JSON.stringify({ p_mode: "latest", p_limit: 12 }) })
+      .then(function (r) { return r.ok ? r.json() : null; }).then(function (x) {
+        liveFeed.busy = false; if (!Array.isArray(x)) return;
+        liveFeed.items = x; var el = $("#liveStrip"), row = el && el.querySelector(".live-strip-row"), left = row ? row.scrollLeft : 0;
+        if (el) { el.innerHTML = safely("Live picks", liveStrip); row = el.querySelector(".live-strip-row"); if (row) row.scrollLeft = left; }
+      }).catch(function () { liveFeed.busy = false; });
+  }
+
   // ---------- Community picks (lazy-loaded only when opened) ----------
   var communityLoadPromise = null;
   function ensureCommunityLoaded(cb) {
-    window.RussdexCommunityHost = { toast: showToast };
+    window.RussdexCommunityHost = { toast: showToast, openUser: openCommunityUser, openGame: goGame, teams: communityTeams,
+      mark: function (sport, abbr) { try { return matchLogo({ sport: sport }, { abbr: abbr }, "comm-logo"); } catch (e) { return ""; } } };
     if (window.RussdexCommunity) {
       if (cb) cb(window.RussdexCommunity);
       return Promise.resolve(window.RussdexCommunity);
@@ -9114,10 +9167,10 @@
       ["code", "error", "error_code", "error_description", "sb_flow_id"].forEach(function (k) { q.delete(k); });
       var rest = q.toString();
       try {
-        history.replaceState(history.state, "", loc.pathname + (rest ? "?" + rest : "") + "#results");
+        history.replaceState(history.state, "", loc.pathname + (rest ? "?" + rest : "") + "#community");
       } catch (e) {}
-      state.view = "results";
-      state.resultsTab = "community";
+      state.view = "community";
+      state.commUser = null;
       // Complete sign-in even if the dashboard is slow or unavailable.
       ensureCommunityLoaded(function (c) {
         if (c && typeof c.completeAuthReturn === "function") c.completeAuthReturn();

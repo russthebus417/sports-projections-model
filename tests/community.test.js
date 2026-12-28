@@ -28,8 +28,9 @@ test("community.js pins supabase-js version, uses publishable key only, and avoi
   assert.doesNotMatch(communityJs, /window\.alert|window\.confirm/);
 });
 
-test("Results page has Community switch and matchup has Post to community + collapsed fold", () => {
-  assert.match(appJs, /data-act="results-tab" data-k="community"/);
+test("Community has its own tab and matchup has Post to community + collapsed fold", () => {
+  assert.match(indexHtml, /data-view="community"/);
+  assert.doesNotMatch(appJs, /data-act="results-tab" data-k="community"/);
   assert.match(appJs, /data-act="comm-open-post"/);
   assert.match(appJs, /Post to community/);
   assert.match(appJs, /<details class="comm-matchup-fold" data-comm-game="/);
@@ -116,21 +117,20 @@ test("app captures and clears PKCE and OAuth error returns before routing", () =
   }
   const ok = run("?code=abc123&u=1", "");
   assert.equal(ok.auth.code, "abc123");
-  assert.equal(ok.replaced, "/sports-projections-model/?u=1#results");
-  assert.equal(ok.state.view, "results");
-  assert.equal(ok.state.resultsTab, "community");
+  assert.equal(ok.replaced, "/sports-projections-model/?u=1#community");
+  assert.equal(ok.state.view, "community");
   assert.equal(ok.loaded, 1);
 
   for (const [search, hash] of [["?error=access_denied&error_description=Denied", ""], ["", "#error=access_denied&error_description=Denied"]]) {
     const err = run(search, hash);
     assert.match(err.auth.error, /canceled or denied/);
-    assert.equal(err.replaced, "/sports-projections-model/#results");
+    assert.equal(err.replaced, "/sports-projections-model/#community");
     assert.equal(err.loaded, 1);
   }
   const legacy = run("", "#access_token=secret&refresh_token=secret");
   assert.equal(legacy.auth.code, "");
   assert.ok(legacy.auth.error);
-  assert.equal(legacy.replaced, "/sports-projections-model/#results");
+  assert.equal(legacy.replaced, "/sports-projections-model/#community");
 
   const normal = run("", "#game/nba:123");
   assert.equal(normal.auth, undefined);
@@ -177,7 +177,7 @@ test("community exchanges a PKCE code once and shows sign-in errors inline", asy
   assert.equal(ok.options.auth.flowType, "pkce");
   assert.equal(ok.options.auth.detectSessionInUrl, false);
   assert.equal(ok.exchanges, 1);
-  assert.match(ok.html, /@Tester/);
+  assert.match(ok.html, /<b>Tester<\/b>/);
 
   const denied = await run({ code: "", error: "Google sign-in was canceled or denied. You can try again.", done: false });
   assert.equal(denied.exchanges, 0);
@@ -191,4 +191,24 @@ test("The sign-in library is the official file, served from this site", () => {
   const dir = require("node:path").join(__dirname, ".."), fs = require("node:fs"), js = fs.readFileSync(dir + "/community.js", "utf8");
   const file = /SUPABASE_SDK_URL = "\.\/(vendor\/[^"]+)"/.exec(js)[1], sri = /SUPABASE_SDK_SRI = "([^"]+)"/.exec(js)[1];
   require("node:assert/strict").equal("sha384-" + require("node:crypto").createHash("sha384").update(fs.readFileSync(dir + "/" + file)).digest("base64"), sri);
+});
+
+test("Profiles: pictures, stats and comparison draw safely, and one address opens each", async () => {
+  const el = { innerHTML: "" }, uid = "00000000-0000-0000-0000-000000000001", answers = {
+    get_profile: { data: { user: { user_id: uid, username: "Tester", bio: "<img src=x onerror=alert(1)>", favorite_team: "", avatar_version: 5, avatar_locked: false, created_at: "2026-12-01T00:00:00Z", followers: 1, following: 0 }, pending: 2,
+      total: { w: 14, l: 10, p: 1, units: 3.2 }, books: { n: 24, w: 14, expected: 12.1, moved_n: 20, moved_for: 9, moved_against: 6 },
+      russdex: { n: 25, you: { w: 14, l: 10, p: 1, units: 3.2 }, rx: { w: 12, l: 12, p: 1, units: -1.1 }, agree: 15, agree_w: 9, agree_l: 5, differ: 10, differ_you: 5, differ_rx: 3 },
+      sports: [{ name: "nfl", w: 14, l: 10, p: 1, units: 3.2 }], markets: [{ name: "total", w: 14, l: 10, p: 1, units: 3.2 }], curve: [["won", 1, -1], ["lost", -1, 0.9], ["won", 0.9, 0.9], ["won", 0.9, null]] } }, get_community_feed: { data: [] } };
+  const client = { auth: { onAuthStateChange() {}, async getSession() { return { data: { session: null } }; } }, async rpc(n) { return answers[n] || { data: null }; }, from() { return {}; } };
+  const ctx = { console, URLSearchParams, setInterval() {}, document: { hidden: false, addEventListener() {}, getElementById: (id) => (id === "communityRoot" ? el : null), querySelector: () => null, createElement: () => ({}), head: { appendChild() {} } } };
+  ctx.window = ctx; ctx.supabase = { createClient: () => client };
+  vm.runInNewContext(communityJs, ctx);
+  await ctx.RussdexCommunity.mount("Tester");
+  assert.match(el.innerHTML, /avatars\/00000000-0000-0000-0000-000000000001\/avatar\.jpg\?v=5/);
+  assert.doesNotMatch(el.innerHTML, /<img src=x/);
+  assert.match(el.innerHTML, /Tester vs the books/); assert.match(el.innerHTML, /1\.9 more wins than the odds expected/);
+  assert.match(el.innerHTML, /Tester vs Russdex/); assert.match(el.innerHTML, /14–10–1<\/td><td>12–12–1/);
+  assert.match(el.innerHTML, /25 graded picks so far/); assert.doesNotMatch(el.innerHTML, /Edit profile/);
+  answers.get_profile = { error: { code: "PGRST202", message: "x" } };
+  await ctx.RussdexCommunity.mount("Tester"); assert.match(el.innerHTML, /being switched on/);
 });

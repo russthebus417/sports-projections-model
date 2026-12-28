@@ -131,7 +131,7 @@ test("moderator UI stays hidden when the database check fails", async () => {
     rpc(name) { if (name === "community_is_moderator") return { data: null, error: { message: "unavailable" } }; }
   });
   assert.doesNotMatch(h.el.innerHTML, /data-k="reports"/);
-  assert.match(h.el.innerHTML, /@Tester/);
+  assert.match(h.el.innerHTML, /<b>Tester<\/b>/);
 });
 
 test("moderators can list and dismiss reports, with untrusted text escaped", async () => {
