@@ -327,7 +327,7 @@ def settle(card: dict, g: dict) -> None:
 
 def trim(card: dict) -> dict:
     """What finished games need, in the same shape as the other sports."""
-    return {**{k: card.get(k) for k in ("sport", "event_id", "start_utc", "status", "result", "snapshot_captured_at", "model_version", "total_probability_order", "availability_adjustment")},
+    return {**{k: card.get(k) for k in ("sport", "event_id", "start_utc", "status", "result", "snapshot_captured_at", "model_version", "total_probability_order", "availability_adjustment", "movement")},
             **{s: {k: card[s].get(k) for k in ("abbr", "name", "short", "rank", "colors")} for s in ("away", "home")},
             "proj": {k: (card.get("proj") or {}).get(k) for k in ("margin_home", "total", "home_win_prob")},
             "markets": [{"market": m["market"], "side_labels": m["side_labels"], "consensus": {k: m["consensus"].get(k) for k in ("line", "fair_prob_a", "fair_prob_b")}} for m in card.get("markets") or []]}

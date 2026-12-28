@@ -223,3 +223,5 @@ research now resolves exact-name collisions conservatively using the reported
 forward/defense position group (e.g., Vancouver's two Elias Petterssons).
 The corrected identity affects research estimates only; old frozen forecasts
 are preserved. These fixes do not change production model probabilities.
+
+**Big line moves** (`model/catch_up.py`): when a line moves a lot and our number stays near the old one, our number goes up to 75% of the way with it. Shown as its own piece on the game page. The forecast ledgers still score the number from before that step (`proj.before_line`).
