@@ -55,3 +55,5 @@ for nm, f in (("fitted", lambda q: c * q.s.values), ("half of it", lambda q: .5 
     say(judge(nm + " unseen 2021-26", new, f(new), None)); say("  real changes only", judge("", new[new.big < -1.5], f(new)[(new.big < -1.5).values], None))
     for y, q in new.groupby("season"): say("  ", y, judge("", q, f(q), None))
 b = new[new.big < -1.5]; say("games with a clearly worse QB: ours minus actual", round(float(-b.left.mean()), 2), "| all other games", round(float(-new[new.big >= -1.5].left.mean()), 2), "| closing minus actual", round(float((b.close - b.y).mean()), 2), "n", len(b))
+say("average of s", {k: round(float(q.s.mean()), 3) for k, q in (("old", old), ("new", new), ("all", d))}, "average miss", round(float(d.left.mean()), 3)); K = .80
+for lab, q in (("new", new), ("all", d)): x = K * (q.s - d.s.mean()); say(lab, "with 0.80 re-centred: average miss", round(float((q.left - x).mean()), 2), "rmse", round(float(((q.left - x) ** 2).mean() ** .5), 3), "was", round(float((q.left ** 2).mean() ** .5), 3), "worse-QB games", round(float((q.left - x)[q.big < -1.5].mean()), 2))
