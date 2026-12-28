@@ -210,5 +210,7 @@ test("Profiles: pictures, stats and comparison draw safely, and one address open
   assert.match(el.innerHTML, /Tester vs Russdex/); assert.match(el.innerHTML, /14–10–1<\/td><td>12–12–1/);
   assert.match(el.innerHTML, /25 graded picks so far/); assert.doesNotMatch(el.innerHTML, /Edit profile/);
   answers.get_profile = { error: { code: "PGRST202", message: "x" } };
-  await ctx.RussdexCommunity.mount("Tester"); assert.match(el.innerHTML, /being switched on/);
+  await ctx.RussdexCommunity.mount("Tester"); assert.match(el.innerHTML, /aren't on yet/);
+  assert.doesNotMatch(el.innerHTML, /data-comm-act="sign-out"/);   // someone else's page never offers it
+  assert.match(communityJs, /p\.basic\) \{[\s\S]{0,700}sign-out[\s\S]{0,200}ask-delete/);
 });

@@ -1373,7 +1373,11 @@
       return '<section class="comm-prof-picks"><h2>' + title + "</h2>" + (cstate.feed.length ? '<div class="comm-feed-list">' + cstate.feed.map(renderPickCard).join("") + "</div>" : '<p class="muted small">' + (cstate.feedLoading ? "Loading picks…" : cstate.feedError ? esc(cstate.feedError) : "No picks yet.") + "</p>") +
         (cstate.feedHasMore ? '<div class="comm-more-wrap"><button type="button" class="btn comm-more-btn" data-comm-act="load-more"' + (cstate.feedLoading ? " disabled" : "") + ">Load 20 more</button></div>" : "") + "</section>";
     };
-    if (p.basic) return back + '<section class="card comm-prof-head"><h1>' + esc(cstate.route) + '</h1><p class="muted small">Full profile stats are being switched on.</p></section>' + picks("Picks");
+    if (p.basic) {
+      var mine = !!cstate.session && !!cstate.profile && cstate.profile.username === cstate.route;
+      return back + '<section class="card comm-prof-head"><h1>' + esc(cstate.route) + '</h1><p class="muted small">Pictures and stats aren\'t on yet. They need a site database update.</p>' +
+        (mine ? '<div class="comm-acct-btns"><button type="button" class="btn comm-sm-btn" data-comm-act="sign-out">Sign out</button><button type="button" class="btn comm-sm-btn comm-danger-btn" data-comm-act="ask-delete">Delete account</button></div>' + deleteConfirmHtml("@" + cstate.route) : "") + "</section>" + picks("Picks");
+    }
     if (!p.data) return back + '<section class="card comm-empty"><p>We couldn\'t find that profile.</p></section>';
 
     var d = p.data, u = d.user, uid = cstate.session && cstate.session.user ? cstate.session.user.id : null, own = !!uid && uid === u.user_id, you = own ? "You" : u.username, t = d.total;
