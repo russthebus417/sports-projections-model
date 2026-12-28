@@ -7,7 +7,7 @@
   var esc = kit.esc, S = kit.state, notify = kit.notify, oops = kit.humanizeError;
   var SPORTS = { all: "All sports", nfl: "NFL", ncaaf: "College football", nba: "NBA", ncaab: "College basketball", nhl: "NHL", mlb: "MLB" };
   var SHORT = { nfl: "NFL", ncaaf: "NCAAF", nba: "NBA", ncaab: "NCAAB", nhl: "NHL", mlb: "MLB" };
-  var g = { hub: null, error: "", at: 0, busy: false, group: null, groupId: null, tab: "week", invite: null, form: "", formErr: "", formBusy: false, name: "", sport: "all", survivor: true, code: "", ask: "", modal: null, chat: null, saving: {}, page: "lobby", streak: null, streakErr: "", sboard: "month", doneOpen: false, rival: null };
+  var g = { hub: null, error: "", at: 0, busy: false, group: null, groupId: null, tab: "week", invite: null, form: "", formErr: "", formBusy: false, name: "", sport: "all", survivor: true, code: "", ask: "", modal: null, chat: null, saving: {}, page: "lobby", streak: null, streakErr: "", sboard: "month", doneOpen: false, rival: null, leaders: null, lgame: "all", lperiod: "week", leadErr: "" };
 
   function rpc(name, args) {
     return S.client.rpc(name, args || {}).then(function (res) {
@@ -36,6 +36,7 @@
     var jobs = [rpc("get_games").then(function (d) { g.hub = d; g.error = ""; })];
     if (g.groupId) jobs.push(loadGroup(g.groupId));
     if (g.page === "streak") jobs.push(rpc("get_streak").then(function (d) { g.streak = d; g.streakErr = ""; news(d); }).catch(function (e) { if (!g.streak) g.streakErr = e.code === "PGRST202" ? "Streak is being switched on. Check back soon." : e.message; }));
+    if (g.page === "leaders") jobs.push(loadLeaders());
     if (g.page === "rivals" && signedIn()) jobs.push(rpc("get_rivalry", { p_username: "russdex" }).then(function (d) { g.rival = d; }));
     return Promise.all(jobs).catch(function (e) {
       if (!g.hub) g.error = e.code === "PGRST202" ? "The games are being switched on. Check back soon." : e.message;
@@ -48,6 +49,11 @@
     var now = me() + ":" + m.w + "-" + m.l + ":" + m.best, was = null;
     try { was = localStorage.getItem("russdex-streak"); localStorage.setItem("russdex-streak", now); } catch (e) { return; }
     if (was && was !== now && was.split(":")[0] === me() && m.last.length) notify(m.last[m.last.length - 1] === "won" ? "You got it. Streak is " + m.cur + "." : "That one missed. Back to zero.");
+  }
+  function loadLeaders() {
+    var a = g.lgame, b = g.lperiod;
+    return rpc("get_game_leaders", { p_game: a, p_period: b }).then(function (d) { if (a === g.lgame && b === g.lperiod) { g.leaders = d; g.leadErr = ""; } })
+      .catch(function (e) { if (a === g.lgame && b === g.lperiod) g.leadErr = e.code === "PGRST202" ? "The leaderboard is being switched on. Check back soon." : e.message; });
   }
   function loadGroup(id) {
     return rpc("get_group", { p_group: id }).then(function (d) { if (g.groupId === id) g.group = d; }).catch(function (e) { if (g.groupId === id) { notify(e.message); go("games/groups"); } });
@@ -77,7 +83,7 @@
 
   // ----- Pages: each game has its own address inside Community, so Back works and links can be shared -----
   function setPage(tab) {
-    var m = /^games\/(?:g\/([0-9a-f-]{36})|(streak|pickem|groups|rivals))$/.exec(tab || ""), id = m && m[1] ? m[1] : null;
+    var m = /^games\/(?:g\/([0-9a-f-]{36})|(streak|pickem|groups|rivals|leaders))$/.exec(tab || ""), id = m && m[1] ? m[1] : null;
     g.page = m ? (id ? "group" : m[2]) : "lobby";
     if (id !== g.groupId) { g.groupId = id; g.group = null; g.tab = "week"; g.ask = ""; }
   }
@@ -140,7 +146,8 @@
     streak: '<svg class="gp-art flame" viewBox="0 0 200 240" aria-hidden="true"><path class="f1" d="M104 6c10 44 62 66 62 134a66 66 0 0 1-132 0c0-30 14-50 30-64 0 20 8 30 20 34C78 74 88 40 104 6z"/><path class="f2" d="M104 82c6 28 34 40 34 76a38 38 0 0 1-76 0c0-18 8-30 18-38 1 12 6 17 13 19-2-22 3-40 11-57z"/><path class="f3" d="M101 146c3 14 16 20 16 37a17 17 0 0 1-34 0c0-9 4-14 9-18 1 5 3 7 6 8-1-10 0-18 3-27z"/></svg>',
     pickem: '<svg class="gp-art field" viewBox="0 0 400 200" preserveAspectRatio="none" aria-hidden="true"><path d="M40 0L0 200M90 0L66 200M140 0L132 200M200 0V200M260 0L268 200M310 0L334 200M360 0L400 200"/></svg>',
     groups: '<svg class="gp-art shield" viewBox="0 0 200 220" aria-hidden="true"><path d="M100 8l80 28v66c0 54-34 90-80 110C54 192 20 156 20 102V36z"/><path d="M100 38l54 19v46c0 37-22 62-54 78-32-16-54-41-54-78V57z"/></svg>',
-    rivals: '<span class="gp-art split" aria-hidden="true"></span>'
+    rivals: '<span class="gp-art split" aria-hidden="true"></span>',
+    leaders: '<svg class="gp-art cup" viewBox="0 0 200 220" aria-hidden="true"><path class="c1" d="M52 14h96v62a48 48 0 0 1-96 0z"/><path class="c2" d="M52 30H20c0 40 14 58 40 64M148 30h32c0 40-14 58-40 64"/><path class="c1" d="M90 122h20v34H90zM62 156h76v18H62zM46 174h108v22H46z"/></svg>'
   };
   var HEAT = [[10, "Unstoppable", "h4"], [6, "On fire", "h3"], [3, "Hot", "h2"], [1, "Warming up", "h1"], [0, "Cold", "h0"]];
   function heat(n) { return HEAT.filter(function (h) { return Number(n) >= h[0]; })[0]; }
@@ -172,6 +179,7 @@
       tile("streak", "streak " + t[2], cur, "Streak", (st.live ? "Your pick is in. " : st.open ? n0(st.open, "question") + " open. " : "New questions in the morning. ") + "Russdex's best this month: " + rxm + ".", st.live ? "See your pick" : st.open ? "Make a pick" : "Open") +
       tile("pickem", "pickem", mine ? mine.points : 0, "Pick'em", (h.games.length ? (left ? left + " of " + h.games.length + " left to pick today. " : open.length ? "All picked today. " : made ? "Today's picks are locked. " : "") : "Today's games come out in the morning. ") + "Russdex has " + (rx ? rx.points : 0) + " this week.", left ? "Make picks" : "Open") +
       '<div class="gp-pair">' + tile("groups", "groups", "", "Groups", h.groups.length ? n0(h.groups.length, "group") : "Play with friends, run a survivor pool", h.groups.length ? "Open" : "Start one") + tile("rivals", "rivals", "", "Rivals", "You against Russdex or a friend", "Compare") + "</div>" +
+      tile("leaders", "leaders", "", "Leaderboard", "Everyone in the community, and Russdex, across all the games.", "See who's on top") +
       (signedIn() ? '<section class="card gm-card gp-week"><div><h2>Your week</h2><p class="muted small">Picks, pick\'em and streak on one card to share.</p></div><div class="comm-acct-btns"><button type="button" class="btn" data-game-act="recap" data-u="' + esc(S.profile.username) + '" data-back="0">This week</button><button type="button" class="btn" data-game-act="recap" data-u="' + esc(S.profile.username) + '" data-back="1">Last week</button></div></section>' : "") +
       '<p class="muted small gm-foot">Free and just for fun. No money, no prizes.</p></div>';
   }
@@ -227,6 +235,25 @@
       '<section class="card gm-card"><h2>This week</h2>' + boardHtml(h.board, "Points show up after today's games end.") + '<p class="muted small">Weeks run Tuesday to Monday.</p></section>';
   }
 
+  // ----- Leaderboard: the whole community across the games -----
+  function leadersPage() {
+    var d = g.leaders, unit = g.lgame === "streak" ? "longest run" : "points", when = { week: "this week", month: "this month", all: "all time" }[g.lperiod];
+    var html = hero("leaders", ["games", "Games"], "Leaderboard", '<p class="gp-line">Everyone in the community, plus Russdex.</p>') +
+      '<div class="gp-filters">' + seg("lgame", [["all", "All games"], ["pickem", "Pick\'em"], ["streak", "Streak"]], g.lgame, "Game") + seg("lperiod", [["week", "This week"], ["month", "This month"], ["all", "All time"]], g.lperiod, "Period") + "</div>";
+    if (!d) return html + (g.leadErr ? '<p class="err">' + esc(g.leadErr) + "</p>" : '<p class="loading">Loading…</p>');
+    if (!d.rows.length) return html + '<section class="card gm-card"><p>No results ' + when + ' yet.</p><p class="muted small">Make your picks now and you could be first on the board.</p><div class="comm-acct-btns"><button type="button" class="btn primary" data-game-act="go" data-k="games/pickem">Play Pick\'em</button><button type="button" class="btn" data-game-act="go" data-k="games/streak">Play Streak</button></div></section>';
+    var top = d.rows.filter(function (r) { return Number(r.pos) <= 3; }).slice(0, 3), order = top.length === 3 ? [1, 0, 2] : top.length === 2 ? [1, 0] : [0], mine = d.rows.filter(function (r) { return r.user_id && r.user_id === me(); })[0];
+    var who = function (r) { return r.rx ? "Russdex" : esc(r.username); }, tap = function (r, cls, inner) { return r.rx ? '<span class="' + cls + '">' + inner + "</span>" : '<button type="button" class="' + cls + '" data-comm-act="filter-user" data-u="' + esc(r.username) + '">' + inner + "</button>"; };
+    html += '<div class="gp-podium" aria-label="Top three, ' + unit + '">' + order.map(function (i) { var r = top[i]; return tap(r, "p" + r.pos + (r.rx ? " rx" : r === mine ? " me" : ""), face(r, "lg") + "<b>" + who(r) + "</b><i><strong>" + esc(r.n) + "</strong><small>" + nth(Number(r.pos)) + "</small></i>"); }).join("") + "</div>";
+    var rest = d.rows.filter(function (r) { return top.indexOf(r) < 0; });
+    if (rest.length) html += '<section class="card gm-card"><ol class="gm-board">' + rest.map(function (r) { return '<li class="' + (r.rx ? "rx" : r === mine ? "me" : "") + '"><i>' + r.pos + "</i>" + tap(r, "gm-who", face(r, "sm") + "<b>" + who(r) + (r.badge ? kit.badgeIcon(r.badge, 3, 1, "sm") : "") + "</b>") + "<small>" + esc(r.w + "–" + r.l) + "</small><strong>" + esc(r.n) + "</strong></li>"; }).join("") + "</ol></section>";
+    html += '<p class="muted small gp-how">' + (g.lgame === "all" ? "Pick\'em points plus 20 for each Streak win, the same as an even Pick\'em game." : g.lgame === "pickem" ? "Ranked by Pick\'em points. Underdogs are worth more." : "Ranked by longest run of wins " + (g.lperiod === "all" ? "ever" : when) + ".") + "</p>";
+    var rate = function (x) { var n = Number(x.w) + Number(x.l); return n ? 100 * x.w / n : null; }, rows = [["You", d.me, "you"], ["Community", d.others, "all"], ["Russdex", d.rx, "rx"]], a = rate(d.me), b = rate(d.others);
+    html += '<section class="gp-beat"><h2>You vs the community</h2><p>' + (a === null ? (signedIn() ? "Your bar shows up after your first result " + when + "." : "Sign in and play to see how you compare.") : b === null ? "You're the only one with results " + when + ". Invite some competition." : Math.abs(a - b) < 0.5 ? "You're picking at the same rate as everyone else." : "You're right " + a.toFixed(0) + "% of the time. Everyone else is at " + b.toFixed(0) + "%.") + "</p>" +
+      '<div class="gp-bars">' + rows.map(function (r) { var v = rate(r[1]); return '<div class="' + r[2] + '"><span>' + r[0] + '</span><i style="--w:' + (v || 0).toFixed(0) + '%"></i><b>' + (v === null ? "–" : v.toFixed(0) + "%") + "</b></div>"; }).join("") + '</div><p class="muted small">Share of answers right ' + when + (Number(d.others.people) ? ", from " + people(d.others.people) + (a === null ? "" : " besides you") : "") + ".</p></section>";
+    return html + signIn("Sign in to get on the board.");
+  }
+
   // ----- Groups -----
   function groupsPage() {
     var h = g.hub, html = hero("groups", ["games", "Games"], "Groups", '<p class="gp-line">Your own standings in Pick\'em and Streak, plus a survivor pool. Invite up to 50 people.</p>');
@@ -255,7 +282,7 @@
   }
 
   function html() {
-    return g.page === "streak" ? streakPage() : g.page === "pickem" ? pickemPage() : g.page === "groups" ? groupsPage() : g.page === "rivals" ? rivalsPage() : g.page === "group" ? groupHtml() : lobby();
+    return g.page === "streak" ? streakPage() : g.page === "pickem" ? pickemPage() : g.page === "groups" ? groupsPage() : g.page === "rivals" ? rivalsPage() : g.page === "leaders" ? leadersPage() : g.page === "group" ? groupHtml() : lobby();
   }
 
   // ----- One group -----
@@ -453,6 +480,7 @@
     else if (a === "group") openGroup(id);
     else if (a === "go") go(k);
     else if (a === "sboard") { g.sboard = k; redraw(); }
+    else if (a === "lgame" || a === "lperiod") { g[a] = k; g.leaders = null; g.leadErr = ""; redraw(); loadLeaders().then(redraw); }
     else if (a === "done") g.doneOpen = !g.doneOpen;
     else if (a === "gtab") { g.tab = k; redraw(); }
     else if (a === "ask") { g.ask = k; redraw(); }

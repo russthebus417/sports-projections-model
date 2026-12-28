@@ -5339,7 +5339,7 @@
     else if (pl) { var pn = decodeURIComponent(pl[3]); state.view = "player"; state.player = { sport: pl[1], team: pl[2] === "-" ? "" : decodeURIComponent(pl[2]), name: pn.replace(/-/g, " "), slug: pn }; }
     else if (/^game\/([a-z0-9]{2,12}:[^\/]{1,80})(?:\/(main|stats|players|books))?$/.test(hash)) { var gm = /^game\/([a-z0-9]{2,12}:[^\/]{1,80})(?:\/(main|stats|players|books))?$/.exec(hash); state.view = "game"; state.game = gm[1]; state.gameTab[gm[1]] = gm[2] || "main"; }
     else if (/^u\/[A-Za-z0-9_]{3,20}$/.test(hash)) { state.view = "community"; state.commUser = hash.slice(2); }
-    else if (/^games(\/(streak|pickem|groups|rivals|g\/[0-9a-f-]{36}))?$/.test(hash) || /^join\/[A-Za-z0-9]{8}$/.test(hash)) { state.view = "community"; state.commUser = null; state.commTab = hash.slice(0, 5) === "games" ? hash : "games"; if (hash.slice(0, 5) === "join/") state.commJoin = hash.slice(5); }
+    else if (/^games(\/(streak|pickem|groups|rivals|leaders|g\/[0-9a-f-]{36}))?$/.test(hash) || /^join\/[A-Za-z0-9]{8}$/.test(hash)) { state.view = "community"; state.commUser = null; state.commTab = hash.slice(0, 5) === "games" ? hash : "games"; if (hash.slice(0, 5) === "join/") state.commJoin = hash.slice(5); }
     else if (hash === "community") { state.view = "community"; state.commUser = null; state.commTab = null; }
     else if (["slate", "props", "results", "stats", "calc", "audit", "moves"].indexOf(hash) !== -1) state.view = hash;
   }

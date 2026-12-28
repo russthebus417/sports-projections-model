@@ -1232,6 +1232,7 @@
     } else if (cstate.tab === "games" && !cstate.userFilter) {
       bodyHtml += global.RussdexGames ? global.RussdexGames.html() : '<p class="loading">Loading games…</p>';
     } else if (cstate.tab === "leaderboard" && !cstate.userFilter) {
+      bodyHtml += '<button type="button" class="live-games" data-comm-act="game-leaders"><span><b>Games leaderboard</b><small>Pick\'em and Streak, everyone and Russdex</small></span><em>Open</em></button><h2 class="comm-lb-title">Posted picks</h2>';
       bodyHtml += '<div class="comm-lb-head">' +
         '<div class="seg comm-period-seg" role="group" aria-label="Leaderboard timeframe">' +
           '<button type="button" data-comm-act="lb-period" data-k="week" aria-pressed="' + (cstate.lbPeriod === "week") + '">This week</button>' +
@@ -1494,6 +1495,7 @@
     else if (act === "people") openPeople(t.getAttribute("data-k"));
     else if (act === "close-people") { cstate.people = null; renderPeople(); }
     else if (act === "badge-list") cstate.badgesOpen = !cstate.badgesOpen;      // the browser opens it; this keeps it open when the page redraws
+    else if (act === "game-leaders") { if (host().go) host().go("games/leaders"); }
     else if (act === "rival") { var rv = t.getAttribute("data-u"); withGames(function (m) { m.openRival(rv); }); }
     else if (act === "recap") { var rc = t.getAttribute("data-u"); withGames(function (m) { m.openRecap(rc, 0); }); }
     else if (act === "drop-message" && canModerate()) {

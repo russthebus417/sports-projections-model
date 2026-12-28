@@ -59,6 +59,14 @@ test("Streak: one live pick at a time, wording for each kind of question, and a 
   assert.match(streakSql, /create unique index if not exists idx_streak_entries_one_live[\s\S]{0,160}where result is null/);
 });
 
+test("Leaderboard: the community and Russdex share one table, switching asks again, and you're compared with everyone else", async () => {
+  const row = (o) => Object.assign({ rx: false, user_id: "x", username: "Bob", avatar_version: null, badge: "", w: 5, l: 5, n: 90, pos: 1 }, o);
+  const s = setup({ get_games: hub(), get_game_leaders: { game: "all", players: 2, rows: [row(), row({ rx: true, user_id: null, username: null, n: 70, pos: 2 }), row({ user_id: "me", username: "Me", n: 60, w: 6, l: 4, pos: 3 })], me: { w: 6, l: 4 }, others: { w: 5, l: 5, people: 1 }, rx: { w: 4, l: 6 } } });
+  s.G.setPage("games/leaders"); await s.G.load(true); const h = s.html();
+  assert.match(h, /Bob/); assert.match(h, /Russdex/); assert.match(h, /You're right 60% of the time\. Everyone else is at 50%/); assert.match(h, /from 1 person besides you/);
+  await s.tap("lgame", { "data-k": "streak" }); await s.tap("lperiod", { "data-k": "all" }); assert.deepEqual({ ...s.calls.filter((c) => c[0] === "get_game_leaders").pop()[1] }, { p_game: "streak", p_period: "all" }); assert.match(s.html(), /longest run of wins ever/);
+});
+
 test("Chat text is always shown as text", async () => {
   const s = setup({ get_messages: { open: true, away: "DET", home: "BUF", line: { pa: 0.4, ph: 0.6, ma: 0.55, mh: 0.45 }, crowd: null, messages: [{ id: "1", user_id: "x", username: "Bob", body: "<img src=x onerror=alert(1)>", at: "2026-12-28T00:00:00Z" }] } });
   s.G.openChat("nhl:1"); await s.tick(); await s.tick();
