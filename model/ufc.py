@@ -309,7 +309,7 @@ def parse_espn_scoreboard(raw: dict) -> list[dict]:
     return bouts
 
 
-def fetch_espn_comp_odds(card_event_id: str, comp_id: str, away_name: str, home_name: str, now: datetime) -> list[MarketLine]:
+def fetch_espn_comp_odds(card_event_id: str, comp_id: str, away_id: str, home_id: str, now: datetime) -> list[MarketLine]:
     """Fetch DraftKings / ESPN Core odds for a single UFC competition."""
     if not card_event_id or not comp_id:
         return []
@@ -318,18 +318,41 @@ def fetch_espn_comp_odds(card_event_id: str, comp_id: str, away_name: str, home_
         raw = http.get(url, headers=HEADERS, timeout=8, cache_seconds=300)
     except Exception:
         return []
-    return parse_espn_comp_odds(raw, comp_id, away_name, home_name, now)
+    return parse_espn_comp_odds(raw, comp_id, away_id, home_id, now)
 
 
-def parse_espn_comp_odds(raw: dict, comp_id: str, away_name: str, home_name: str, now: datetime) -> list[MarketLine]:
+def parse_espn_comp_odds(raw: dict, comp_id: str, away_id: str, home_id: str, now: datetime) -> list[MarketLine]:
     lines: list[MarketLine] = []
     now_iso = now.isoformat(timespec="seconds")
     for item in (raw or {}).get("items") or []:
         prov = item.get("provider") or {}
         book_name = str(prov.get("name") or "DraftKings")
         book_key = re.sub(r"[^a-z0-9]+", "_", book_name.lower()).strip("_") or "draftkings"
-        away_odds = item.get("awayAthleteOdds") or {}
-        home_odds = item.get("homeAthleteOdds") or {}
+        # Scoreboard corner order and Core's home/away labels can disagree.
+        # Join by athlete identity, never by the source's side labels.
+        by_id = {}
+        for key in ("awayAthleteOdds", "homeAthleteOdds"):
+            quote = item.get(key) or {}
+            athlete = quote.get("athlete") or {}
+            ref = re.search(r"/athletes/(\d+)(?:[/?#]|$)", str(athlete.get("$ref") or ""))
+            explicit_id = str(athlete.get("id") or "")
+            ref_id = ref.group(1) if ref else ""
+            if explicit_id and ref_id and explicit_id != ref_id:
+                continue
+            athlete_id = explicit_id or ref_id
+            if athlete_id:
+                if athlete_id in by_id:
+                    # Ambiguous feed: never silently select one quote.
+                    by_id.clear()
+                    break
+                by_id[athlete_id] = quote
+        expected = {str(away_id), str(home_id)}
+        if len(expected) == 2 and all(x.isdigit() for x in expected) and set(by_id) == expected:
+            away_odds = by_id[str(away_id)]
+            home_odds = by_id[str(home_id)]
+        else:
+            # Unverified moneylines cannot be used; round totals are independent.
+            away_odds, home_odds = {}, {}
         ml_a = parse_american(away_odds.get("moneyLine") or ((away_odds.get("current") or {}).get("moneyLine") or {}).get("american"))
         ml_b = parse_american(home_odds.get("moneyLine") or ((home_odds.get("current") or {}).get("moneyLine") or {}).get("american"))
         open_ml_a = parse_american(((away_odds.get("open") or {}).get("moneyLine") or {}).get("american"))
@@ -787,7 +810,7 @@ def enrich_bouts(bouts: list[dict], now: datetime, fetch_profiles: bool = True) 
     # Fetch ESPN Core odds in parallel
     def _odds_for(b: dict) -> tuple[str, list[MarketLine]]:
         espn_lines = fetch_espn_comp_odds(
-            b["card_event_id"], b["event_id"], b["away"]["abbr"], b["home"]["abbr"], now
+            b["card_event_id"], b["event_id"], b["away"]["id"], b["home"]["id"], now
         )
         et_day = b["start"].astimezone(ET).date()
         act_comps = action_by_date.get(et_day, []) + action_by_date.get(et_day + timedelta(days=1), [])

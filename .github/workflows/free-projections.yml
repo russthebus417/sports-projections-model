@@ -20,6 +20,8 @@ on:
       - 'model/tests/test_publication_qc.py'
       - 'model/football_challenger.py'
       - 'model/news_review.py'
+      - 'model/ufc.py'
+      - 'model/tests/test_ufc.py'
       - 'model/college.py'
       - 'model/college_outs.py'
       - 'model/soccer.py'
