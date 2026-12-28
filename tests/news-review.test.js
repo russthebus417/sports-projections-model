@@ -1,0 +1,36 @@
+"use strict";
+const test=require("node:test"),assert=require("node:assert/strict"),fs=require("node:fs"),vm=require("node:vm"),path=require("node:path");
+const s=fs.readFileSync(path.join(__dirname,"../app.js"),"utf8"),sandbox={document:{readyState:"loading",addEventListener(){}},console,Date,Intl,Math};
+vm.runInNewContext(s.replace(/\}\)\(\);\s*$/, "globalThis.t={state,mdNewsReview};})();"),sandbox);
+const t=sandbox.t;
+function setup(){
+ const now=new Date().toISOString();
+ return {sport:"ncaaf",event_id:"1",home:{abbr:"VT"},away:{abbr:"ARMY"},
+  news_review:{version:1,status:"reports_found",fresh:true,checked_at:now,markets:["total","moneyline"],
+  reports:[{title:"Virginia Tech ready for wind, rain vs. Army",publisher:"Reporter",url:"https://news.google.com/rss/articles/1",published_at:now,scope:"matchup"},{title:"<script>bad</script>",url:"javascript:alert(1)",scope:"team"}],
+  evidence:{availability:{reports:[{team:"VT",player:"Player One",status:"Out",source:"Two trackers"}],changes:{home_win_prob:{before:.497,current:.4822,delta:-.0148}}},
+  weather:{status:"outdoor",venue:"Stadium",wind_speed_10m:22.5,wind_gusts_10m:53.2,temperature_2m:45.3,precipitation_probability:99,captured_at:now,test:{total:{baseline:52.23,challenger:49.4,delta:-2.83}}}}}};
+}
+test("shows research-adjusted number, weather and linked news separately from production",()=>{
+ const g=setup(),h=t.mdNewsReview(g,{market:"total",line:43.5});
+ assert.match(h,/Weather-adjusted test total: 49\.4/);
+ assert.match(h,/52\.2 → 49\.4/);
+ assert.match(h,/5\.9 points from the market line/);
+ assert.match(h,/not yet used to change the live model/);
+ assert.match(h,/23 mph wind/);assert.match(h,/Player One/);
+ assert.match(h,/https:\/\/news.google.com/);
+ assert.doesNotMatch(h,/javascript:alert|<script>/);
+ assert.match(h,/Headlines are leads, not verified facts/);
+});
+test("already-priced availability shown; no report is not confirmation, stale or unavailable is explicit",()=>{
+ const g=setup(),r={market:"moneyline"};
+ assert.match(t.mdNewsReview(g,r),/Home win chance: 49\.7% → 48\.2%/);
+ g.news_review.reports=[];g.news_review.status="no_relevant_reports";
+ assert.match(t.mdNewsReview(g,r),/No matching headlines/);
+ assert.match(t.mdNewsReview(g,r),/No news does not confirm/);
+ g.news_review.checked_at="2000-01-01T00:00:00Z";
+ assert.match(t.mdNewsReview(g,r),/News check out of date/);
+ g.news_review.status="unavailable";assert.match(t.mdNewsReview(g,r),/Search unavailable/);
+ assert.equal(t.mdNewsReview(g,{market:"spread"}),"");
+ delete g.news_review;assert.equal(t.mdNewsReview(g,r),"");
+});

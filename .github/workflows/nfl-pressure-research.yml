@@ -1,0 +1,54 @@
+name: NFL pass pressure research
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - '.github/workflows/nfl-pressure-research.yml'
+      - 'model/models/nfl_pressure.py'
+      - 'model/research/nfl_pressure_study.py'
+      - 'model/tests/test_nfl_pressure.py'
+permissions:
+  contents: read
+jobs:
+  study:
+    runs-on: ubuntu-latest
+    timeout-minutes: 35
+    env:
+      ODDS_API_KEY: ''
+      OPENBLAS_NUM_THREADS: '2'
+      OMP_NUM_THREADS: '2'
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/setup-python@v6
+        with:
+          python-version: '3.13'
+          cache: pip
+          cache-dependency-path: model/requirements.txt
+      - run: python -m pip install -r model/requirements.txt
+      - name: Verify pressure model safeguards
+        working-directory: model
+        run: |
+          python -m unittest discover -s tests -p test_nfl_pressure.py -v
+          python -m unittest discover -s tests -p test_football_challenger.py -v
+      - name: Replay previous-week pressure ratings
+        working-directory: model
+        run: |
+          mkdir -p output
+          python -u -m research.nfl_pressure_study --out output/nfl-pressure-study.json
+          python - <<'PY' >> "$GITHUB_STEP_SUMMARY"
+          import json
+          r=json.load(open("output/nfl-pressure-study.json"))
+          print("## NFL pressure — research only\n\n"+r["method"]+"\n")
+          print("| Period | Metric | Games | Baseline MAE | Pressure MAE | Closing MAE | Closing + pressure MAE |")
+          print("|---|---|---:|---:|---:|---:|---:|")
+          for g,metrics in r["groups"].items():
+              for m,s in metrics.items():
+                  if "baseline" in s:
+                      print(f"| {g} | {m} | {s['n']} | {s['baseline']['mae']:.3f} | {s['challenger']['mae']:.3f} | {s['closing_market']['mae']:.3f} | {s['market_plus_pressure']['mae']:.3f} |")
+          PY
+      - uses: actions/upload-artifact@v4
+        with:
+          name: nfl-pressure-study
+          path: model/output/nfl-pressure-study.json
+          if-no-files-found: error

@@ -83,7 +83,7 @@ function college(sport, n, o = {}) {
   a.click({"data-act": "team", "data-k": "ncaab", "data-id": "TA&M"}); await a.wait(); h = a.html();
   assert(h.includes("above an average team, 1st of 60") && h.includes("vs. Duke") && h.includes("at Iowa") && !h.includes("Player trends"));
   a.click({"data-act": "view", "data-v": "results"}); a.click({"data-act": "result-sport", "data-k": "ncaab"}); h = a.html();
-  assert(h.includes("We don't make college basketball plays yet") && h.includes("last 5 days"));
+  assert(h.includes("No college basketball plays yet") && h.includes("last 5 days"));
   const b = await launch(snap(slate, []), {}, "#team/ncaab/TA&M", [], files); await b.wait(); assert(b.html().includes("School 0 X"), "team links open");
   assert(!/undefined|NaN/.test(h + b.html()));
   console.log("College tests passed: own tabs, no plays, top 25 first, live lines by id, ratings table, team page, results.");

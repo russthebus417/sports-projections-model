@@ -14,6 +14,8 @@ Live site: https://russthebus417.github.io/sports-projections-model/
 - **My sportsbooks** — on Today and Props. Plays then use only the chosen books' prices. Saved on the device. The public record always covers every book.
 - **Stats** — standings, plus the odds calculator. Tap a team for its page: next game, what stands out lately, records against the spread and total (season, recent, home, road, favorite, underdog), player trends with last-20 charts and today's lines, and every game. Built by `model/team_pages.py` into `teams/*.json`; closing lines fill in over the first few updates.
 
+**More analysis.** Collapsed sections show how teammates played with and without a key injured player (NBA, NFL and NHL), compare two players in a matchup's Matchup tab (NBA, NFL and NHL), and build historical trends from team game logs. The team-page update also writes display-only season logs to `teams/history/` on `model-data`, reusing the same free sources. Until those files exist, the injury comparison uses the recent logs already published.
+
 Light and dark follow the phone's setting. The typeface is Archivo (`fonts/`, SIL Open Font License).
 
 ## How it stays current
@@ -26,6 +28,18 @@ Light and dark follow the phone's setting. The typeface is Archivo (`fonts/`, SI
 `model/research/edge_study.py` runs in GitHub Actions from the `model-research` branch.
 
 - **Model weight.** Fitted on games before each test window, the model's opinion never added a reliable gain over the market. `model_weight_w` now uses those fitted weights, and most are 0. The earlier weights did worse than the market alone in 11 of 12 sport and bet-type tests.
+- **Travel, referees, weather and scheduling.** `model/research/factor_lab.py` tests 60+ outside factors in five sports, fitted on older seasons and judged on newer ones. Travel miles, time zones, short weeks, bye weeks, TV slots, division games, soccer rest and referees in the NFL, NHL and EPL did not hold up, so none are used. Two did. **NFL wind and rain** now count in full in our total (from 6 mph; `final_fit.py`), and **NBA crews** that call more free throws nudge it (`model/nba_refs.py`).
+- **Small weights for the rejected factors.** `small_weights.py` put them all back at 5% to 100%. NFL margins got worse at every weight; the NBA margin and MLB total got slightly better on a simple rating. On the live NBA model (`nba_small.py`, bar set beforehand: 90% sure at 25% weight) the gain was 0.06% and only 79% sure, so they stay out. On the full live MLB total (`mlb_small.py`, 11,581 games, 2022-26) the 12 small factors at 25% weight did not help unseen 2025-26 games (-0.004%, 43% sure), so they stay out too.
+- **MLB weather now counts in full.** Temperature and wind reached only the pitcher and team half of the total, not the Elo half. Counting them in both beat the old version in all 5 seasons (2022-26: 99% sure; 2025-26 alone: 98%). The gain is small, 0.17% of the squared error, and moves an average total by 0.12 runs. Tested with the weather each park reported, not a forecast, and without platoon splits or bullpen fatigue.
+- **NFL totals and quarterbacks.** `model/research/nfl_qb_total.py`, 2,955 games: with a clearly worse quarterback than the recent starters, our 2021-26 totals ran 2.1 points high (310 games). Both halves of the total now move 0.80 points per point of quarterback change. Fitted on 2013-20, the change cut the squared error on 2021-26 by 1.1% (94% sure), with gains in 4 of 6 seasons. The live 0.80 is refitted on all years. It replaces the old injury-list penalty, which missed starters who had been out for weeks. The closing line already accounts for this, so it makes our number better but is not an edge.
+- **Coming days.** `model/ahead.py` forecasts the next 7 days of NFL games and the next 2 days of NBA, NHL and MLB games (`ahead.json`); `preview()` in `model/college.py` does 7 days of college football and 3 of college basketball (`college_preview.json`). They refresh about every 25 minutes and are for display only: they run in a throwaway database and are never recorded, graded, alerted on or shown as plays.
+- **Failed tests no longer stop updates.** `code_version.txt` on `model-data` holds the last version that passed. If a new one fails, the update runs on that version and the run is still marked failed.
+- **Publishing.** `scripts/publish.sh` merges, versions, tests and pushes in one go; every tool should use it (`AGENTS.md`). `tests/repo-safety.test.js` fails on unfinished merges and private keys.
+- **Free games.** `games.js` (loaded by `community.js` when opened) draws pick'em, streak, groups with survivor, rivalries, the weekly recap card and game chat. All results come from `private.update_contests()` in the 10-minute sync (`20261228_8_games.sql`); points are 10 divided by the books' consensus chance, the same for everyone, and Russdex plays every game. Chat is in `20261228_9_chat.sql`. Each game has its own page (`#games/streak`, `/pickem`, `/groups`, `/rivals`, `/leaders`). Streak (`20261228_9b_streak.sql`) is a daily board of near-even questions with one live pick at a time and monthly boards.
+- **Community.** `community.js` (loaded only when needed) draws the live feed and profiles; Today shows the newest picks from one small request. Every pick is stamped in the database with the books' odds and Russdex's side when posted, and the closing line, so profiles compare the same bets (`supabase/migrations/20261228_4_profiles.sql`). Picks carry 0.5 to 5 units, an optional reason and optionally the poster's own line (tagged, left off the leaderboard), and can be deleted by their owner until the game starts (`20261228_5_units_and_delete.sql`). Others can tail or fade a pick until its game starts; only totals are public (`20261228_6_tail_fade.sql`). Profiles hold up to 8 teams; badges are worked out in the database from graded picks, never from bet size or daily posting (`20261228_7_teams_badges.sql`). "Russdex's side" is the one the model liked more than the books did.
+- **College weather warning.** College football totals leave weather out, so games with 15+ mph wind, 35+ mph gusts, rain or snow in the forecast say so.
+- **Windy NFL unders.** `model/research/wind_check.py`: with 10 mph or more forecast for kickoff, unders at the closing number won 60.5% of 266 games since 2021 (+16%, 90% range +7% to +26%), and 54.9% of 709 in 2006-19 on recorded wind. A day-old forecast did worse, so these plays appear only in the last six hours. They stop if they lose as often as they win over 60 games.
+- **College football wind: tested, not used.** `model/research/cfb_wind.py`: the same rule (under at the closing total, 10 mph or more forecast) won 52.7% of 802 games since 2021, a +0.6% return (90% range -5% to +6%), ahead in 3 of 6 seasons. In 2017-20 on recorded wind it won 52.3% of 658 (-0.2%), and a day-old forecast won 50.0% of 516 (-4.5%). Totals drop about 0.09 points per mph between open and close. Adding wind and rain to our own college total did not reliably improve unseen 2024-26 games, so it was left out. At 16 mph or more unders won 60% of 70 games, which is too few to act on and was not the rule being tested.
 - **Full NHL and MLB models.** `model/research/full_model_study.py` replays the live inputs (expected goals, goalies, starting pitchers, park factors) on 3,127 NHL and 7,150 MLB games. Starting pitchers clearly improve the MLB model, but no version beat the final price, so both weights are 0. Confirmed goalies and last-season ratings didn't change that. Weather, platoon splits and bullpen fatigue were not replayed.
 - **Calibration.** `model/research/calibration_study.py`: raw NHL totals ran about 0.4 goals low. A straight-line fix improved unseen games clearly for NHL and slightly for MLB. MLB now carries over half of a pitcher's last season and a third of a team's. The same fix for margins made winner picks worse, so it isn't used.
 - **NBA lineups.** `model/models/nba_lineup.py` compares tonight's likely lineup with the lineups that earned a team's results. In `model/research/nba_lineup_study.py`, margin error (RMSE) on 693 unseen games fell from 14.83 to 14.42, and it improved in all five seasons. The last pregame line was at 14.07, and betting on the disagreements lost, so the NBA model weight is 0 too. Totals still use the older method.
@@ -37,7 +51,17 @@ Light and dark follow the phone's setting. The typeface is Archivo (`fonts/`, SI
 - **NFL margins (Dec 26, 2026).** `model/models/nfl_rating.py` replaced the play-by-play margin. It rates teams on every game since 2020 and adjusts for the starting quarterbacks. Settings were chosen on 2021–24. Replayed with only the injury reports out before each game, typical error (RMSE) on 365 later games (2025 week 5 to 2026 week 15) fell from 12.94 to 12.59 points. Over all 1,231 games the gain before other injuries was real but modest (90% interval above zero); on the later games alone it was not conclusive. On the same later games the public nfelo model was at 12.44 (it may include later quarterback news), the opening line 12.34 and the closing line 12.08. Weeks 16 and on were not used. nfelo data © nfelo, github.com/greerreNFL/nfelo, used for comparison only.
 - **Questionable players counted twice (fixed Dec 26, 2026).** The simulator added a generic value for a questionable player whenever his own effect was small or, in the NFL, always, although the model had already priced him. NBA and NFL margins and win chances in games with questionable players were off by up to about a point per NBA bench player and more for an NFL quarterback. The walk-forward tests never used the simulator, so their results stand.
 - **Early NBA totals (play, from Dec 26, 2026).** Our total at least 3.65 points from the opening total, only while a book still offers the opening number (or up to a point better) at -115 or better. Logged once, graded in its own record (`early` in `price_watch.json`). The 3.65 cutoff came from the earlier test period. The test used a simpler model without injury news and bet every opening price; the live rule uses the site's own total, so its record starts from zero.
+<<<<<<< HEAD
 - **College football and men's basketball (from Dec 26, 2026, no plays).** `model/models/college_rating.py` rates every team from scores and schedules alone, and `model/college.py` adds the games, prices, results and team pages. Typical miss on the final margin (RMSE), in seasons not used to choose settings: football 2025 ours 15.38, open 15.15, close 14.83; football 2026 ours 16.15, open 15.34, close 15.03; basketball 2025-26 ours 11.66, open 11.33, close 11.25; basketball 2026-27 so far ours 12.56, open 11.87, close 11.71. Injuries, transfers and bowl opt-outs aren't included. The better-price rule came up in only about 1 game in 80, returning −25% on 31 football bets and +8% on 146 basketball bets (90% range −8% to +24%), so it stays off for college. Worth watching: when our football total was 3+ points from the opening total, betting the opener won 54% in 2025 and 56% in 2026, but only at opening prices we may not be able to get. Scripts: `research/college_study.py`, `research/college_prices.py`. Once a year, after each season ends, refresh the starting ratings: `python -m models.college_rating <last football season> <last basketball season>`.
+=======
+- **Play strength (colors, from Dec 26, 2026).** Five steps, dark red to dark green. `strength()` in `app.js`; tests in `model/research/play_strength.py`, `nba_top_props.py` and `skill_props_market.py`. NHL shots by edge at the current price: on the 666 newer picks, 2-3% returned -4.6%, 3-4% +10.7%, 4-6% +11.9%, over 6% +23.5% (73 picks); on older picks only edges over 4% were positive. NBA props by gap to the market's chance: gaps of 16 points or more returned +10.1% earlier and +9.3% newer, and smaller gaps showed no order. For early totals and better prices, size didn't rank returns, so both are always Medium. These splits were chosen after seeing the results, so expect less going forward. Each prop keeps the strength it had when first posted (`strength` in `prop_results.json`, same cut-offs in `strength()` in `model/props.py`), and Results shows the record by strength. Props posted earlier on Dec 26 were rated from the files published at the time (`model/strength_backfill.json`).
+- **Soccer ratings from chances and goals (since Dec 27, 2026).** `model/soccer_xg.py` rates every club's attack and defence from about two seasons of matches, counting each as 70% shot quality (xG) and 30% goals. Settings were picked on the 2025 seasons. On 990 matches in the 2026 seasons it hadn't seen, squared error on win, draw and loss fell from .6167 to .6020 (90% range of the gain .0069 to .0228). Against closing odds on 501 of those: old .5905, ours .5743, close .5595, so the books are still better. The Champions League, clubs we can't match and the start of a season keep the older standings model. Match totals come from [PitchAPI](https://pitchapi.dev); new ones need the `PITCHAPI_API_KEY` secret. Scripts: `research/pitchapi_study.py`, `research/soccer_ratings.py`.
+- **College football and men's basketball (from Dec 26, 2026, no plays).** `model/models/college_rating.py` rates every team from scores and schedules alone, and `model/college.py` adds the games, prices, results and team pages. Typical miss on the final margin (RMSE), in seasons not used to choose settings: football 2025 ours 15.38, open 15.15, close 14.83; football 2026 ours 16.15, open 15.34, close 15.03; basketball 2025-26 ours 11.66, open 11.33, close 11.25; basketball 2026-27 so far ours 12.56, open 11.87, close 11.71. Those tests are without the two additions below.
+  - **The fuller basketball rating (since Dec 27, 2026).** `model/models/college_hoops.py` combines that rating with an offence, defence and pace rating per possession, both on scores with shooting luck toned down, plus rest, a bigger home edge before New Year, and rotation players who sat out their last game. Typical miss, live version replayed day by day, weights fitted through 2024-25: margin 11.73 to 11.59 in 2025-26 and 12.72 to 12.45 in 2026-27 so far; totals 17.35 to 17.24 and 17.34 to 17.25. The opening line is still closer. If box scores are missing, it falls back to scores alone. Totals 5+ points from the opening total won 60%, 56% and 56% at the opening number in the last three seasons (1,081 games, assuming -110), so those are recorded as `early:ncaab` but aren't plays until they hold up at prices we can really get. Scripts: `cbb_rating`, `cbb_stack` and `cbb_live` on the `model-research` branch. Once a year, rebuild `college_hoops_state.json` with `college_hoops.build_state`.
+  - **Transfers (basketball).** `model/college_rosters.py` starts each team from the players on it now, weighted by minutes so far. Typical miss on seasons it wasn't fitted on: 2025-26 11.84 to 11.73, 2026-27 so far 12.83 to 12.73. Rebuild yearly: `python -m research.college_transfers 2021 <fit through> <current season>`.
+  - **Bowl absences (football).** `model/college_outs.py` reads three public trackers (Sports Betting Dime, Sportsbook Review, Covers) every three hours in December and January, if their robots.txt allows it, and lists a player only when two sites agree. On 2019-24 games a missing regular quarterback cost about 4 points and missing yardage up to 8 times its share. Using who really played, that improved unseen seasons too: 2025 15.27 to 15.19, 2026 15.80 to 15.62. Live lists are less complete, so expect less. "In portal" and "Doubtful" count at 75%, which is a judgement, not a tested number. See `research/college_absences.py`. If a site changes its layout, that site drops out; with fewer than two, the game says we couldn't check.
+  - **Before and after.** Every adjusted game keeps its original score, and Results compares both once it ends (`college_availability_results.json`). Basketball injuries use `model/models/college_availability.py`, whose sizes are cautious guesses, not tested. ESPN's injury feed adds the few college players it lists. The better-price rule came up in only about 1 game in 80, returning −25% on 31 football bets and +8% on 146 basketball bets (90% range −8% to +24%), so it stays off for college. Worth watching: when our football total was 3+ points from the opening total, betting the opener won 54% in 2025 and 56% in 2026, but only at opening prices we may not be able to get. Scripts: `research/college_study.py`, `research/college_prices.py`. Once a year, after each season ends, refresh the starting ratings: `python -m models.college_rating <last football season> <last basketball season>`.
+>>>>>>> origin/main
 - **Early lines.** `model/research/early_lines.py` checks whether opening lines move toward our number. In the NBA totals moved our way 65% (earlier) and 71% (after 2026-03-16) of the time when our gap was large, by about 1.6 points. Betting the opening total returned +0.3% and +4.4% (90% interval −4.9% to +14.0%), so it is promising and unproven. NFL lines also moved toward the new rating, but betting them did not clearly profit. NBA moneylines, NHL moneylines and recent MLB moneylines lost. NHL opening totals in the feed looked wrong and were thrown out. The site's own price history started on Dec 25, 2026.
 - **NFL and NHL props.** `model/models/skill_props.py`, tested in `model/research/skill_props_market.py` on prices the models had not seen (NFL 2026 weeks 1–15, NHL after 2026-03-16). NFL projections were less accurate than the lines on all five stats and added nothing to them, so the NFL has no top props. For NHL shots on goal, adding our projection to the price improved log loss by 0.0006 (90% interval 0.0003 to 0.0009, 14,163 props), beyond simply correcting the price. Taking up to three per game with a combined edge of 2% returned −1.1% over 1,082 props in the fitting period and +6.3% over 666 later ones (90% interval −0.4% to +13.3%). Nearly all are unders. Unproven.
 - Prices in the study are the last stored pregame prices, which may differ from what was available.
@@ -118,3 +142,90 @@ Closing-line value for price flags and first-observed player prop flags uses a s
 start and distinguishes same-line price advantage from line movement. It is not an official
 closing-price feed. The dashboard shows separate publication and grading timestamps; GitHub
 Actions history remains the authoritative job monitor. No new paid service is required.
+
+
+### Soccer Results (1X2)
+
+The Results view and prospective winner trackers grade soccer as home win, draw, or away win. A pick is the most probable of the three outcomes, not the complement of the home-win probability. Exact probability ties do not count as picks. Probability error is half the sum of squared errors for the three outcomes (Brier loss on the same 0–1 scale as binary Brier); the Results UI multiplies it by 100. The calibration chart shows home wins, with separate draw and away-win calibration groups. The test-weight curve geometrically pools all three probabilities and renormalizes them; this is for evaluation only, not a change to model forecasts or play selection.
+
+The small `model/soccer_1x2_archive.json` migration contains original pregame probabilities from published `model-data/soccer.json` commits, with their source commit SHAs. Recovery requires the exact original event, capture timestamp and both saved home-win probabilities; incomplete records are excluded from three-way winner comparisons, not re-created from later odds. Spread and total history is preserved.
+
+### Results performance monitor
+
+The Results summary filters by Eastern game date (today, yesterday, last 7 days,
+last 30 days, or lifetime) and sport. Expand a comparison or play category to
+see probability error, signed error, flat one-unit returns, independent game
+counts, and available closing-price comparisons. Categories can overlap and are
+not combined into a single return. The first complete recorded pregame forecast
+is paired only with its same-snapshot market; the 15% blend is an evaluation-only
+challenger. Evidence is grouped by sport, market and model version, with a review
+gate of at least 200 paired games across at least 30 distinct game dates.
+The existing technical and late-versus-early views remain available below.
+The reporting script is read-only with respect to the ledgers and forecasting
+parameters; missing or failed reports do not prevent the regular data refresh.
+
+### Pregame news checks for forecast disagreements
+
+For current games with a model/market gap large enough to appear in the matchup
+comparison, the free update looks for recent, matchup-specific news (up to ten
+queries per run, oldest unchecked matchups first). Google News RSS is the first
+source, Bing News RSS is a fallback when blocked or empty, and each actual
+publisher and article date is retained. Searches are repeated at most every
+20 minutes near kickoff, or 45 minutes earlier, subject to the update cadence.
+Limits, errors, stale checks and no matching headlines are explicitly shown.
+Headlines and snippets flag topics for review (injuries, roster/lineup changes,
+coaching, weather and scheduling); no news is **not** confirmation. Headlines
+alone are never converted into player statuses or numerical adjustments.
+
+Tap News check on a discrepancy to see the relevant reports and actual model
+inputs. Bowl tracker checks run hourly within four hours of kickoff, with two-source corroboration and individually dated source links. A verified, already modeled availability adjustment is displayed
+before/after; not all positions or sports have an estimated effect. The
+football weather test uses Open-Meteo at the event venue (not either team's
+campus on neutral fields), including a verified Navy-Marine Corps Memorial
+Stadium location and state-validated city geocoding. Weather-adjusted test
+totals are visible beside the market gap, but remain research-only until
+validated. The optional news step cannot block the ordinary data publication
+and never changes posted sportsbook lines, official plays or prior results.
+
+**Availability coverage audit (Dec 28, 2026).** ESPN's direct, coach-attributed
+college football reports can corroborate a named bowl-tracker entry when both
+the athlete and team tags match, the report explicitly names the bowl and
+availability status, and the report is current and predates kickoff. Retain
+only event-specific reports for up to seven days; an updated explicit clearance
+can supersede an earlier absence. Existing historical player-usage adjustments
+and two-source agreement still determine the numerical impact. Missing college
+availability reports now degrade the displayed data quality rather than imply
+healthy lineups. Soccer's pregame state now participates in the news checks;
+xG fallbacks explicitly degrade data quality and soccer availability is labeled
+as not modeled (lineups and suspensions are not automatically assigned a
+numerical impact).
+Early college basketball totals with missing availability alone continue to be
+recorded as held research observations, never as plays or alerts, even if a
+future general college-total rule earns promotion.
+
+**Discrepancy audit (Dec 28, 2026).** Among 53 priced soccer fixtures the
+model gives 40 market favorites less probability than the market (mean
+favorite difference 4.1 percentage points). Some of the largest gaps involve
+recently promoted clubs without earlier top-flight matches in the xG history.
+In an exploratory, chronological replay of 688 completed 2026/27 matches across
+the five major European leagues, reducing the rating ridge from 4 to 2 reduced
+three-way squared error from .57987 to .57826 (day-clustered 90% paired gain
+.00090–.00232); in 142 matches involving new top-flight entrants, .54972 to
+.54693. A 90-day or 180-day half-life did not improve the overall result.
+The study uses only earlier match scores and xG at each forecast date, not
+market odds, and the data were already available to this exploratory audit;
+there is no independent future validation or live weight change. Reproduce with
+`python -m research.soccer_discrepancy_audit --updates <soccer_xg.json>` from
+`model/`.
+
+The news monitor now searches soccer injuries and suspensions using club short
+names (the old wording returned no results for Hull/Leeds), and NBA/NHL
+matchups using team nicknames while requiring both nicknames in a headline
+to count as matchup evidence. Soccer editorial team-news previews may flag
+availability, not predictions; betting advice is still excluded. NHL skater
+research now resolves exact-name collisions conservatively using the reported
+forward/defense position group (e.g., Vancouver's two Elias Petterssons).
+The corrected identity affects research estimates only; old frozen forecasts
+are preserved. These fixes do not change production model probabilities.
+
+**Big line moves** (`model/catch_up.py`): when a line moves a lot and our number stays near the old one, our number goes up to 75% of the way with it. Shown as its own piece on the game page. The forecast ledgers still score the number from before that step (`proj.before_line`).

@@ -1,0 +1,48 @@
+name: Soccer xG coverage research
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - 'model/research/asa_mls.py'
+      - 'model/research/pitchapi_probe.py'
+      - 'model/research/pitchapi_study.py'
+      - 'model/research/soccer_ratings.py'
+      - 'model/tests/test_soccer_xg_coverage.py'
+      - '.github/workflows/soccer-xg-coverage.yml'
+permissions:
+  contents: read
+jobs:
+  coverage:
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    defaults:
+      run:
+        working-directory: model
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: pip install -r requirements.txt pyarrow
+      - run: python -m unittest discover -s tests -p test_soccer_xg_coverage.py
+      - run: python -m research.asa_mls --output research/output/asa-mls.json
+      - name: Probe PitchAPI if a free key is configured
+        env:
+          PITCHAPI_API_KEY: ${{ secrets.PITCHAPI_API_KEY }}
+        run: python -m research.pitchapi_probe --output research/output/pitchapi-coverage.json
+      - uses: actions/cache@v4
+        with:
+          path: model/research/data/pitchapi_xg.json
+          key: pitchapi-xg-${{ github.run_id }}
+          restore-keys: pitchapi-xg-
+      - name: Test PitchAPI xG on two seasons in all seven leagues
+        env:
+          PITCHAPI_API_KEY: ${{ secrets.PITCHAPI_API_KEY }}
+        run: python -m research.pitchapi_study --output research/output/pitchapi-study.json
+      - uses: actions/upload-artifact@v4
+        with:
+          name: soccer-xg-coverage
+          path: |
+            model/research/output/asa-mls.json
+            model/research/output/pitchapi-coverage.json
+            model/research/output/pitchapi-study.json

@@ -64,9 +64,18 @@ const row = (h, n) => h.match(new RegExp('<th scope="row">' + n + "</th>.*?</tr>
   const late = dash([game("1", 9)]); late.recent = [Object.assign(game("5", -2), {result: null})];
   a = await launch(late, {score: score("5", 66, 72, "in", "6:56 - 3rd")}); assert.match(a.html(), /data-game="nba:5"/); assert.match(a.open("nba:5"), /DEN by 6/);
 
+  // Soccer: the real score from its own league's feed, never our projection under a "Score" heading.
+  const cup = Object.assign(game("9", -1), {sport: "soccer", soccer: {league: "eng.1", league_code: "EPL"}, proj: {away_score: 2.1, home_score: 1.5}});
+  a = await launch(dash([cup]), {score: score("9", 0, 1, "in", "HT")});
+  assert.ok(a.calls.some(u => u.includes("/soccer/eng.1/scoreboard"))); assert.match(a.html(), /<b>HT<\/b>/); assert.match(a.html(), /cell score first"><b>1<\/b><b>0</);
+  a = await launch(dash([cup]), {}); assert.match(a.html(), /cell score"><b>–<\/b><b>–</); assert.doesNotMatch(a.html(), /<b>2\.1–1\.5</);
+  // A game has its own page, by link or by tapping through.
+  a = await launch(dash([game("1", 3)]), {}, null, "#game/nba:1"); assert.match(a.html(), /class="game-page/); assert.match(a.html(), /data-act="nav-back"/); assert.doesNotMatch(a.html(), /class="row-main"/);
+  a = await launch(dash([game("1", 3)]), {}, null, "#game/nba:77"); assert.match(a.html(), /Game not found/);
+
   // Props: fresh prices keep our projection and recent games. Players the books dropped disappear.
   a = await launch(dash([game("1", 3)]), {odds: odds(), props: live()}, props());
-  assert.match(a.html(), /<strong>Star One<\/strong><span class="slip-pick">Over 25\.5 points/); assert.match(a.html(), /<b>\+104<\/b><span>DraftKings/);
+  assert.match(a.html(), /<strong><span[^>]*data-act="player"[^>]*>Star One<\/span><\/strong><span class="slip-pick">Over 25\.5 points/); assert.match(a.html(), /<b>\+104<\/b><span>DraftKings/);
   a = await launch(dash([game("1", 3)]), {props: live()}, props(), "#props"); assert.match(a.html(), /<b class="us">28\.0/); assert.doesNotMatch(a.html(), /Gone Guy/);
   a = await launch(dash([game("1", 3)]), {props: live(27.5)}, props()); assert.match(a.html(), /No plays right now/); assert.doesNotMatch(a.html(), /class="slip"/);
   console.log("Live feed tests passed: odds, bad prices, scores, finals, late games, props, moved lines, repeat taps.");

@@ -657,7 +657,7 @@ def _recent_finals(con, sports: list[str], d0: date, reg: dict, results: dict) -
             "sport": card["sport"], "event_id": card["event_id"],
             "away": {k: card["away"].get(k) for k in ("abbr", "name")}, "home": {k: card["home"].get(k) for k in ("abbr", "name")},
             "proj": {k: (card.get("proj") or {}).get(k) for k in ("margin_home", "total", "home_win_prob")},
-            "start_utc": card["start_utc"], "result": card["result"],
+            "start_utc": card["start_utc"], "result": card["result"], "movement": card.get("movement"),
             "snapshot_captured_at": card.get("snapshot_captured_at"),
             "markets": [{"market": m["market"], "side_labels": m["side_labels"],
                          "consensus": {k: m["consensus"].get(k) for k in ("line", "fair_prob_a", "fair_prob_b")}}

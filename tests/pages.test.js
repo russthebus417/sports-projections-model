@@ -52,9 +52,11 @@ const finished = (h, a) => game({start_utc: new Date(Date.now() - 4 * HOUR).toIS
 
 (async () => {
   // A model edge shows on its card, and never when the data behind it is incomplete.
-  let a = await launch(snap([game()], [signal()])); assert.match(openGame(a, "nfl:1"), /Edge: CHI to win -140/);
+  let a = await launch(snap([game()], [signal()])); const good = openGame(a, "nfl:1");
+  assert.match(good, /<small>Official play<\/small><strong>CHI to win<\/strong><\/div><div class="md-price"><b>-140<\/b>/);
+  assert(good.indexOf("md-official") < good.indexOf('class="forecast-overview"'));
   const poor = openGame(await launch(snap([game({data_quality_badge: "degraded", data_quality_reasons: ["league_injuries"]})], [signal({dq: "degraded"})])), "nfl:1");
-  assert.doesNotMatch(poor, /Edge: /); assert.match(poor, /Incomplete data: the injury report is missing/);
+  assert.doesNotMatch(poor, /Edge: |md-official/); assert.match(poor, /Incomplete data: the injury report is missing/);
 
   // Badges: team colors, readable text, player initials, and a safe fallback for unknown teams.
   const pl = await launch(snap([game({drivers: ["OUT: GB Sam O'Neil-Jones (-2.3pts)"], scenarios: [{player: "Al Bo", team: "CHI", status: "Questionable"}], away: {abbr: "ZZZ", name: "New Team"}})], []));
@@ -64,7 +66,7 @@ const finished = (h, a) => game({start_utc: new Date(Date.now() - 4 * HOUR).toIS
 
   // Uploaded images replace only the matching badge; other files are ignored.
   const im = await launch(snap([game({drivers: ["OUT: GB Sam O'Neil-Jones (-2.3pts)"]})], []), {}, "", ["images/NFL-GB.png", "images/nfl-sam-oneil-jones.jpg", "images/README.md", "images/nfl-chi.html"]);
-  openGame(im, "nfl:1", "stats");
+  openGame(im, "nfl:1", "main");
   assert.match(im.html(), /src="\.\/images\/NFL-GB\.png"/); assert.match(im.html(), /face" src="\.\/images\/nfl-sam-oneil-jones\.jpg"/);
   assert.match(im.html(), /color:#fff">CHI</); assert.doesNotMatch(im.html(), /chi\.html/);
 
@@ -94,7 +96,7 @@ const finished = (h, a) => game({start_utc: new Date(Date.now() - 4 * HOUR).toIS
   const st = {graded: 3, w: 2, l: 1, p: 0, units: .9, roi: .3, beat_close: 2, close_n: 3};
   const led = {started_at: new Date().toISOString(), open: 2, all: st, by_sport: {nfl: st}, latest: [{sport: "nfl", matchup: "GB @ CHI", market: "spread", side: "CHI", line: -3.5, price: 105, book: "Book2", status: "W", score: "<b>X"}]};
   const rec = await launch(snap([game()], [], {price_watch: led}), {}, "#perf");
-  assert.match(rec.html(), /Better prices<\/td><td>2-1<\/td><td class="up">\+30\.0%/); assert.match(rec.html(), /3 graded so far\. It takes several hundred/); assert.match(rec.html(), /&lt;b&gt;X/);
+  assert.match(rec.html(), /Better prices<\/td><td>2-1<\/td><td class="up">\+30\.0%/); assert.match(rec.html(), /3 official plays graded so far\. It takes several hundred/); assert.match(rec.html(), /&lt;b&gt;X/);
   assert.match((await launch(snap([game()], []), {}, "#perf")).html(), /Better prices<\/td><td>0-0/);
 
   // Calculator answers in plain words, and its stake respects the 1% limit.
@@ -143,7 +145,7 @@ const finished = (h, a) => game({start_utc: new Date(Date.now() - 4 * HOUR).toIS
   const cfg = {"live-config.json": {automation_snapshot_url: "https://raw.githubusercontent.com/russthebus417/sports-projections-model/model-data/dashboard.json"}, "teams/nba.json": nbaTeams};
   const wa = await launch(snap([wk0], []), {}, "", [], cfg); await wa.wait();
   const wh = openGame(wa, "nba:9"); assert.match(wh, /<h3>Worth knowing<\/h3>/); assert.match(wh, /<b>Big line move<\/b><small>It opened at CHI −1 and is now CHI −4\./);
-  assert.match(wh, /Watch Big &lt;b&gt;Man.*CHI −4 if he plays and CHI −1 if he sits/); assert.doesNotMatch(wh, /Watch Bench Guy/); assert.match(wh, /Tired legs<\/b><small>The Packers played yesterday\. The Bears didn&#39;t\./);
+  assert.match(wh, /Watch (?:<span[^>]*>)?Big &lt;b&gt;Man.*CHI −4 if he plays and CHI −1 if he sits/); assert.doesNotMatch(wh, /Watch Bench Guy/); assert.match(wh, /Tired legs<\/b><small>The Packers played yesterday\. The Bears didn&#39;t\./);
   assert.match(wh, /The Bears won 120-111 on \w+ \d+ and covered\./); assert.doesNotMatch(wh, /class="slip"/);
   assert.doesNotMatch((await launch(snap([nba({ours: 232})], []), {}, "", [], {})).html(), /Around the games/);
 
@@ -172,7 +174,7 @@ const finished = (h, a) => game({start_utc: new Date(Date.now() - 4 * HOUR).toIS
   // Yesterday's games stay available, with projections, below today's.
   const past = Object.assign(finished(27, 20), {event_id: "77", start_utc: new Date(Date.now() - 30 * HOUR).toISOString()});
   fc = (await launch(snap([game()], [], {recent: [past, Object.assign({}, past, {event_id: "78", proj: undefined})]}))).html();
-  assert.match(fc, /Results from \w+day<\/h2>.*<b>1-0<\/b> on spreads/); assert.match(fc, /data-game="nfl:77"/); assert.doesNotMatch(fc, /data-game="nfl:78"/);
+  assert.match(fc, /Results from \w{3}, \w{3} \d{1,2} \(1\)<\/summary>.*<b>1-0<\/b> on spreads/); assert.match(fc, /data-game="nfl:77"/); assert.doesNotMatch(fc, /data-game="nfl:78"/);
 
   // Every sport keeps its tab. An idle one says when it's back instead of vanishing.
   const up = {upcoming: [{sport: "nhl", event_id: "5", matchup: "TB @ FLA", start_time_et: "Sat Dec 26 06:00 PM ET"}]};
@@ -184,12 +186,12 @@ const finished = (h, a) => game({start_utc: new Date(Date.now() - 4 * HOUR).toIS
   tabs = await launch(snap([game()], [], up)); tabs.click(view("results")); tabs.click({"data-act": "result-sport", "data-k": "nhl"});
   assert.match(tabs.html(), /No finished NHL games/); tabs.click(view("slate")); assert.match(tabs.html(), /data-game="nfl:1"/);
 
-  // Results: records by sport, average miss, and each day's games. The newest day starts open.
+  // Results: records by sport, average miss, and each day's games. Every day starts folded, so the page opens on the record.
   const day = (id, days, h, w) => Object.assign(finished(h, w), {event_id: id, start_utc: new Date(Date.now() - days * 24 * HOUR).toISOString()});
   const res = await launch(snap([finished(27, 20)], [], {recent: [day("50", 1, 20, 24), day("51", 2, 27, 20)]}), {}, "#results");
   assert.match(res.html(), /NFL<\/b><\/td><td>2-1<\/td><td>1-2<\/td><td>2-1/);
-  assert.match(res.html(), /Margin<\/td><td class="best">4\.7<\/td><td class="">4\.8/); assert.match(res.html(), /3 games is too few|3 games are too few/);
-  assert.ok(res.html().includes('data-game="nfl:1"') && !res.html().includes('data-game="nfl:51"'));
+  assert.match(res.html(), /Winning margin.*NFL<small>3 games, in points<\/small><\/th><td class="best">4\.7<\/td><td class="">4\.8/); assert.match(res.html(), /Only 3 games so far/);
+  assert.ok(!res.html().includes('data-game="nfl:1"') && !res.html().includes('data-game="nfl:51"')); assert.match(res.html(), /<details class="more fold"><summary data-act="more" data-id="plays"/);
   const shut = res.html().match(/data-act="day" data-id="day[\d-]+" data-k="1"/g);
   res.click({"data-act": "day", "data-id": shut[shut.length - 1].match(/day[\d-]+/g).pop(), "data-k": "1"}); assert.ok(res.html().includes('data-game="nfl:51"'));
   assert.match((await launch(snap([game()], []), {}, "#perf")).html(), /<h1>Results<\/h1>/);
@@ -212,10 +214,9 @@ const finished = (h, a) => game({start_utc: new Date(Date.now() - 4 * HOUR).toIS
   assert.match(mobile.html(),/50% chance he misses the game/);
   assert.match(mobile.html(),/GB by 1 to CHI by 19/);
   assert.match(mobile.html(),/202 to 228/);
-  assert.match(mobile.html(),/No line movement/);
-  assert.match(mobile.html(),/Total rose 1/);
-  assert.match(mobile.html(),/Dec 26, 1:35 AM ET/);
-  assert.equal((mobile.html().match(/class="movement-plot"/g)||[]).length,1);
+  mobile.click({"data-act":"game-tab","data-id":"nfl:1","data-k":"books"}); mobile.click({"data-act":"line-kind","data-id":"nfl:1","data-k":"total"});
+  assert.match(mobile.html(),/Moved from 215\.5 to /); assert.equal((mobile.html().match(/class="intraday-plot"/g)||[]).length,1);
+  mobile.click({"data-act":"game-tab","data-id":"nfl:1","data-k":"stats"});
   assert.doesNotMatch(mobile.html(),/Weighted Mix|stored P\(out\)/);
   mobile.click({"data-act":"sc-mode","data-id":"nfl:1","data-mode":"out"});
   assert.match(mobile.html(),/Projected score if he sits/);

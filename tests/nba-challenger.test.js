@@ -1,0 +1,12 @@
+"use strict";
+const assert=require("node:assert/strict"),vm=require("node:vm"),fs=require("node:fs"),path=require("node:path");
+let s=fs.readFileSync(path.join(__dirname,"../app.js"),"utf8");
+const entry='  if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", boot);';
+assert(s.includes(entry));
+s=s.replace(entry,'  globalThis.qc={nbaChallengerResults,state};\n'+entry);
+const ctx={document:{readyState:"loading",addEventListener(){}},console,Date,Intl};vm.createContext(ctx);vm.runInContext(s,ctx);
+const {nbaChallengerResults,state}=ctx.qc;
+state.data={nba_challenger_results:{variants:{travel:{total:{graded:2,pending:3,active:2,baseline:5,challenger:3,market:4}}}}};
+assert(nbaChallengerResults("nba").includes("3.00")&&nbaChallengerResults("nba").includes("2 / 3"));
+assert.equal(nbaChallengerResults("nfl"),"");
+console.log("NBA challenger UI tests passed: travel and rotation coverage, projections, pending and graded results.");

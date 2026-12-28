@@ -1,0 +1,28 @@
+name: Live player factor feed check
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - 'model/research/player_factor_feed_check.py'
+      - '.github/workflows/player-factor-check.yml'
+permissions:
+  contents: read
+jobs:
+  feed-check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    env:
+      OPENBLAS_NUM_THREADS: "2"
+      OMP_NUM_THREADS: "2"
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/setup-python@v6
+        with:
+          python-version: '3.13'
+          cache: pip
+          cache-dependency-path: model/requirements.txt
+      - run: python -m pip install --disable-pip-version-check -r model/requirements.txt
+      - name: Check live research input coverage
+        working-directory: model
+        run: python -m research.player_factor_feed_check

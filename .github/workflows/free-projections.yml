@@ -5,6 +5,62 @@ on:
     branches: [main]
     paths:
       - '.github/workflows/free-projections.yml'
+<<<<<<< HEAD
+=======
+      - 'model/forecast_tracker.py'
+      - 'model/catch_up.py'
+      - 'model/results_monitor.py'
+      - 'model/tests/test_results_monitor.py'
+      - 'tests/results-monitor.test.js'
+      - 'model/price_watch.py'
+      - 'model/soccer_outcomes.py'
+      - 'model/soccer_1x2_archive.json'
+      - 'model/tests/test_pregame.py'
+      - 'model/timing_review.py'
+      - 'model/tests/test_timing_review.py'
+      - 'model/tests/test_forecast_tracker.py'
+      - 'model/publication_qc.py'
+      - 'model/tests/test_publication_qc.py'
+      - 'model/football_challenger.py'
+      - 'model/news_review.py'
+      - 'model/ufc.py'
+      - 'model/tests/test_ufc.py'
+      - 'model/college.py'
+      - 'model/college_outs.py'
+      - 'model/soccer.py'
+      - 'model/soccer_xg.py'
+      - 'model/soccer_availability.py'
+      - 'model/soccer_challenger.py'
+      - 'model/tests/test_soccer_challenger.py'
+      - 'tests/soccer-challenger.test.js'
+      - 'model/tests/test_soccer.py'
+      - 'model/tests/test_college.py'
+      - 'model/tests/test_college_hoops.py'
+      - 'model/tests/test_news_review.py'
+      - 'tests/news-review.test.js'
+      - 'model/tests/test_football_challenger.py'
+      - 'model/nba_challenger.py'
+      - 'model/ice_diamond_challenger.py'
+      - 'model/models/player_factor_context.py'
+      - 'model/models/nhl_form.py'
+      - 'model/tests/test_player_factors.py'
+      - 'model/weight_challenger.py'
+      - 'model/weight_research.py'
+      - 'model/models/park_research.py'
+      - 'model/models/elo.py'
+      - 'model/tests/test_weight_research.py'
+      - 'data/nfl_weight_audit.json'
+      - 'data/mlb_park_audit.json'
+      - 'model/models/ice_diamond_context.py'
+      - 'model/models/mlb_context.py'
+      - 'model/models/nhl.py'
+      - 'model/models/mlb.py'
+      - 'model/tests/test_ice_diamond_challenger.py'
+      - 'model/models/nba_context.py'
+      - 'model/models/nba_lineup.py'
+      - 'model/models/nba.py'
+      - 'model/tests/test_nba_challenger.py'
+>>>>>>> origin/main
   schedule:
     - cron: '7,22,37,52 15-23,0-5 * * *'  # every 15 minutes, about 10 AM to 1 AM Eastern
     - cron: '37 6-14 * * *'                # hourly overnight
@@ -52,7 +108,10 @@ jobs:
             model/output/hist_cache
           key: spm-feeds-v25-${{ steps.cache-day.outputs.date }}
           restore-keys: spm-feeds-v25-
+      # A change that fails its tests must not stop updates (on Dec 27 one did, for 8 hours): the last version that passed runs instead.
       - name: Test essential automation guardrails
+        id: model_tests
+        continue-on-error: true
         working-directory: model
         env:
           SPORTS_MODEL_OFFLINE: "1"
@@ -66,6 +125,7 @@ jobs:
           python -m tests.test_props
           python -m tests.test_team_stats
           python -m tests.test_team_pages
+          python -m tests.test_player_history
           python -m tests.test_questionable_players
           python -m tests.test_skill_props
           python -m tests.test_nfl_rating
@@ -73,6 +133,64 @@ jobs:
           python -m tests.test_auto_calibration
           python -m tests.test_nba_lineup
           python -m tests.test_college
+<<<<<<< HEAD
+=======
+          python -m tests.test_college_availability
+          python -m tests.test_forecast_tracker
+          python -m tests.test_results_monitor
+          python -m tests.test_timing_review
+          python -m tests.test_publication_qc
+          python -m tests.test_football_challenger
+          python -m tests.test_news_review
+          python -m tests.test_nba_challenger
+          python -m tests.test_ice_diamond_challenger
+          python -m tests.test_weight_research
+          python -m tests.test_player_factors
+          python -m tests.test_ufc
+          python -m unittest tests.test_soccer
+          python -m tests.test_pregame
+          python -m tests.test_clv_gate
+          python -m tests.test_how
+          python -m tests.test_catch_up
+          python -m tests.test_college_hoops
+          python -m tests.test_soccer_xg
+          python -m tests.test_soccer_challenger
+          python -m tests.test_matchup
+          python -m tests.test_line_insights
+          python -m tests.test_ahead
+      - name: Test mixed-sport UI probability and filter regressions
+        id: site_tests
+        continue-on-error: true
+        run: |
+          node tests/repo-safety.test.js
+          node tests/publication-qc.test.js
+          node tests/results-monitor.test.js
+          node tests/results-cleanup.test.js
+          node tests/soccer.test.js
+          node tests/football-challenger.test.js
+          node tests/news-review.test.js
+          node tests/soccer-challenger.test.js
+          node tests/nba-challenger.test.js
+          node tests/ice-diamond-challenger.test.js
+          node tests/weight-research.test.js
+          node tests/player-factors.test.js
+          node tests/price-watch-v2.test.js
+          node tests/line-insights.test.js
+          node tests/matchup-discrepancies.test.js
+          node tests/community.test.js
+          node tests/community-moderation.test.js
+      - name: Use the last version that passed if this one failed
+        if: steps.model_tests.outcome != 'success' || steps.site_tests.outcome != 'success'
+        shell: bash
+        run: |
+          set -euo pipefail
+          git fetch --no-tags --depth=1 origin refs/heads/model-data
+          good="$(git show FETCH_HEAD:code_version.txt | tr -d '[:space:]')"
+          [[ "$good" =~ ^[0-9a-f]{40}$ ]]
+          git fetch --no-tags --depth=1 origin "$good"
+          git checkout --force --detach "$good"
+          echo "::warning::Tests failed on $GITHUB_SHA, so this update runs on $good"
+>>>>>>> origin/main
       - name: Get previous public dashboard for safe fallback
         shell: bash
         run: |
@@ -81,6 +199,7 @@ jobs:
           if git ls-remote --exit-code origin refs/heads/model-data >/dev/null; then
             git fetch --no-tags origin refs/heads/model-data
             git show FETCH_HEAD:dashboard.json > "$RUNNER_TEMP/previous-dashboard.json"
+            git show FETCH_HEAD:props.json > "$RUNNER_TEMP/previous-props.json" || true
           fi
           mkdir -p model/output
           if [ -f data/backtest_v25_report.json ]; then
@@ -88,6 +207,8 @@ jobs:
           fi
       - name: Generate fresh pregame projections with free feeds
         working-directory: model
+        env:
+          POSTED_PROPS: ${{ runner.temp }}/previous-props.json     # tells the NFL model which quarterback the books expect
         run: python automation_cycle.py --out "$RUNNER_TEMP/dashboard.json" --previous "$RUNNER_TEMP/previous-dashboard.json"
       - name: Go faster from three hours before a game until it ends
         id: pace
@@ -108,6 +229,7 @@ jobs:
       - name: Publish validated dashboard to the data-only branch
         shell: bash
         env:
+          SOCCER_XG_KEY: ${{ secrets.PITCHAPI_API_KEY }}
           ALERTS_ON: ${{ secrets.NTFY_TOPIC != '' }}
         run: |
           set -euo pipefail
@@ -122,15 +244,60 @@ jobs:
             git -C "$dest" switch --orphan model-data
           fi
           # Optional extra: a failure here must not block fresh projections or touch the saved record.
+<<<<<<< HEAD
           (cd model && timeout 200 python college.py --dashboard "$RUNNER_TEMP/dashboard.json" --data-dir "$dest") || echo "::warning::College games did not update"
           python model/price_watch.py --dashboard "$RUNNER_TEMP/dashboard.json" --data-dir "$dest" --outbox "$RUNNER_TEMP/alerts.json" || echo "::warning::Price watch did not update"
           cp "$RUNNER_TEMP/dashboard.json" "$dest/dashboard.json"
+=======
+          (cd model && timeout 300 python college.py --dashboard "$RUNNER_TEMP/dashboard.json" --data-dir "$dest") || echo "::warning::College games did not update"
+          (cd model && timeout 180 python ufc.py --dashboard "$RUNNER_TEMP/dashboard.json" --data-dir "$dest") || echo "::warning::UFC fights did not update"
+          (cd model && PITCHAPI_API_KEY="$SOCCER_XG_KEY" timeout 240 python soccer.py --dashboard "$RUNNER_TEMP/dashboard.json" --data-dir "$dest") || echo "::warning::Soccer matches did not update"
+          # Cards carried over from the last update go back to our own number first, so every ledger below scores that and not the line.
+          python model/catch_up.py --undo "$RUNNER_TEMP/dashboard.json" "$dest/college_ahead.json"
+          python model/publication_qc.py --dashboard "$RUNNER_TEMP/dashboard.json"
+          (cd model && timeout 100 python football_challenger.py --dashboard "$RUNNER_TEMP/dashboard.json" --ledger "$dest/football_challenger.json") || echo "::warning::Football research challenger did not update"
+          python model/weight_challenger.py --dashboard "$RUNNER_TEMP/dashboard.json" --ledger "$dest/weight_challenger.json" --historical data/nfl_weight_audit.json --park-historical data/mlb_park_audit.json || echo "::warning::Weight research did not update"
+          python model/ice_diamond_challenger.py --dashboard "$RUNNER_TEMP/dashboard.json" --ledger "$dest/ice_diamond_challenger.json" || echo "::warning::NHL/MLB research challenger did not update"
+          python model/nba_challenger.py --dashboard "$RUNNER_TEMP/dashboard.json" --ledger "$dest/nba_challenger.json" || echo "::warning::NBA research challenger did not update"
+>>>>>>> origin/main
           # Also optional. The last props file stays up if this one fails, and the app hides games that have started.
           (cd model && timeout 240 python props.py --dashboard "$RUNNER_TEMP/dashboard.json" --out "$dest/props.json" --results "$dest/prop_results.json") || echo "::warning::Player props did not update"
+          python model/price_watch.py --dashboard "$RUNNER_TEMP/dashboard.json" --data-dir "$dest" --props "$dest/props.json" --prop-results "$dest/prop_results.json" --outbox "$RUNNER_TEMP/alerts.json" || echo "::warning::Price watch did not update"
+          python model/forecast_tracker.py --dashboard "$RUNNER_TEMP/dashboard.json" --ledger "$dest/forecast_tracker.json" || echo "::warning::Forecast tracker did not update"
+          python model/timing_review.py --dashboard "$RUNNER_TEMP/dashboard.json" --ledger "$dest/timing_review.json" --summary "$RUNNER_TEMP/timing-review.md" || echo "::warning::Timing research did not update"
+          if [ -f "$RUNNER_TEMP/timing-review.md" ]; then cat "$RUNNER_TEMP/timing-review.md" >> "$GITHUB_STEP_SUMMARY"; fi
+          (cd model && timeout 90 python line_insights.py --dashboard "$RUNNER_TEMP/dashboard.json" --data-dir "$dest" --props "$dest/props.json") || echo "::warning::Line insights did not update"
+          (cd model && PITCHAPI_API_KEY="$SOCCER_XG_KEY" OPENBLAS_NUM_THREADS=1 timeout 120 python soccer_challenger.py --dashboard "$RUNNER_TEMP/dashboard.json" --xg "$dest/soccer_xg.json" --ledger "$dest/soccer_challenger.json") || echo "::warning::Soccer research challenger did not update"
+          (cd model && timeout 45 python news_review.py --dashboard "$RUNNER_TEMP/dashboard.json" --state "$dest/news_review_state.json") || echo "::warning::Targeted news review did not update"
+          python model/results_monitor.py --dashboard "$RUNNER_TEMP/dashboard.json" --data-dir "$dest" || echo "::warning::Results monitor did not update"
+          # Last, after every ledger: follow big line moves our number missed.
+          python model/catch_up.py "$RUNNER_TEMP/dashboard.json" || echo "::warning::Big line moves were not followed"
+          cp "$RUNNER_TEMP/dashboard.json" "$dest/dashboard.json"
+          # Forecasts for the coming days, for the day picker. Separate from the record; the last file stays up if this fails.
+          (cd model && POSTED_PROPS="$dest/props.json" timeout 420 python ahead.py --dashboard "$dest/dashboard.json" --out "$dest/ahead.json") || echo "::warning::Coming days did not update"
+          python model/catch_up.py "$dest/ahead.json" "$dest/college_ahead.json" || echo "::warning::Big line moves were not followed for the coming days"
           (cd model && timeout 90 python team_stats.py --out "$dest/teams.json") || echo "::warning::Team stats did not update"
           (cd model && timeout 150 python team_pages.py --teams "$dest/teams.json" --dashboard "$dest/dashboard.json" --props "$dest/props.json" --out "$dest/teams") || echo "::warning::Team pages did not update"
           (cd model && timeout 120 python college.py --teams --dashboard "$dest/dashboard.json" --data-dir "$dest") || echo "::warning::College team pages did not update"
+<<<<<<< HEAD
           git -C "$dest" add -A -- dashboard.json $(cd "$dest" && ls -d college.json price_watch.json prices props.json prop_results.json teams.json teams 2>/dev/null || true)
+=======
+          (cd model && timeout 120 python ufc.py --teams --dashboard "$dest/dashboard.json" --data-dir "$dest") || echo "::warning::UFC fighter pages did not update"
+          (cd model && timeout 120 python soccer.py --teams --dashboard "$dest/dashboard.json" --data-dir "$dest") || echo "::warning::Soccer club pages did not update"
+          # Display-only rosters and fight histories. Saved files are reused for days, and failures keep the last copy.
+          (cd model && timeout --kill-after=5 40 python profile_extras.py --dashboard "$dest/dashboard.json" --data-dir "$dest") || echo "::warning::Additional team and fighter profiles did not update"
+          # Display-only archive of the last analysis published before each game started.
+          if [ ! -d "$dest/pregame_analysis" ]; then
+            if [ "$(git rev-parse --is-shallow-repository)" = "true" ]; then
+              timeout 30 git fetch --no-tags --deepen=600 origin refs/heads/model-data || echo "::warning::Older pregame analysis could not be recovered"
+            fi
+            timeout 45 python model/pregame_archive.py --dashboard "$dest/dashboard.json" --previous "$RUNNER_TEMP/previous-dashboard.json" --out-dir "$dest/pregame_analysis" --backfill "$(git -C "$dest" rev-parse HEAD)" || echo "::warning::Pregame analysis did not update"
+          else
+            timeout 15 python model/pregame_archive.py --dashboard "$dest/dashboard.json" --previous "$RUNNER_TEMP/previous-dashboard.json" --out-dir "$dest/pregame_analysis" || echo "::warning::Pregame analysis did not update"
+          fi
+          git rev-parse HEAD > "$dest/code_version.txt"
+          git -C "$dest" add -A -- dashboard.json $(cd "$dest" && ls -d $(cat "$GITHUB_WORKSPACE/.github/published-files.txt") 2>/dev/null || true)
+>>>>>>> origin/main
           if ! git -C "$dest" diff --cached --quiet; then
             git -C "$dest" commit -m "Update automated projection snapshot"
             git -C "$dest" push origin HEAD:refs/heads/model-data
@@ -155,6 +322,11 @@ jobs:
           else
             echo "No live gateway configured; public data branch is active."
           fi
+      - name: Mark the run failed if the newest version did not pass its tests
+        if: always() && (steps.model_tests.outcome == 'failure' || steps.site_tests.outcome == 'failure')
+        run: |
+          echo "::error::Updates are running on the last version that passed. Fix the failing tests to use the newest one."
+          exit 1
 
   # GitHub's timer can be late or skip runs, so each run also starts the next one.
   # Any newer run replaces this timer, so there is never more than one chain.

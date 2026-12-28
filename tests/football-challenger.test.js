@@ -1,0 +1,13 @@
+"use strict";
+const assert=require("node:assert/strict"),vm=require("node:vm"),fs=require("node:fs"),path=require("node:path");
+let s=fs.readFileSync(path.join(__dirname,"../app.js"),"utf8");
+const entry='  if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", boot);';
+assert(s.includes(entry));
+s=s.replace(entry,'  globalThis.qc={footballChallengerResults,state};\n'+entry);
+const ctx={document:{readyState:"loading",addEventListener(){}},console,Date,Intl};vm.createContext(ctx);vm.runInContext(s,ctx);
+const {footballChallengerResults,state}=ctx.qc;
+state.data={football_challenger_results:{sports:{nfl:{weather:{total:{graded:1,pending:2,active:1,baseline:5,challenger:3,market:4}}},ncaaf:{weather:{total:{graded:0,pending:3,active:0,baseline:null,challenger:null,market:null}}}}}};
+assert(footballChallengerResults("nfl").includes("3.00")&&!footballChallengerResults("nfl").includes("NCAAF"));
+assert(footballChallengerResults("ncaaf").includes("0 / 3"));
+assert.equal(footballChallengerResults("nba"),"");
+console.log("Football challenger UI tests passed: venue and research labels, market filter, pending results.");

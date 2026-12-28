@@ -1,6 +1,7 @@
 """Offline unit tests for UFC data parsing, fighter projections, grading, and QC."""
 from __future__ import annotations
 
+from copy import deepcopy
 from datetime import datetime, timezone
 import unittest
 
@@ -70,8 +71,8 @@ SAMPLE_ESPN_ODDS = {
             "overUnder": 2.5,
             "overOdds": -115,
             "underOdds": -105,
-            "awayAthleteOdds": {"moneyLine": -135},
-            "homeAthleteOdds": {"moneyLine": 115},
+            "awayAthleteOdds": {"moneyLine": -135, "athlete": {"$ref": "http://sports.core.api.espn.com/v2/sports/mma/athletes/3023804?lang=en&region=us"}, "open": {"moneyLine": {"american": "-105"}}},
+            "homeAthleteOdds": {"moneyLine": 114, "athlete": {"$ref": "http://sports.core.api.espn.com/v2/sports/mma/athletes/3155420?lang=en&region=us"}, "open": {"moneyLine": {"american": "-115"}}},
         }
     ]
 }
@@ -86,6 +87,33 @@ class UfcTests(unittest.TestCase):
         self.assertEqual(bouts[1]["card_segment"], "Main Event")
         self.assertEqual(bouts[1]["scheduled_rounds"], 5)
         self.assertIn("3023804.png", bouts[1]["away"]["headshot"])
+
+    def test_espn_odds_match_athlete_ids_not_corner_order(self):
+        now = datetime(2026, 12, 28, 15, 0, tzinfo=timezone.utc)
+        # The live Jan 16 scoreboard lists Rodriguez first, while Core labels Garcia away.
+        main = ufc.parse_espn_scoreboard(SAMPLE_SCOREBOARD)[1]
+        main["away"], main["home"] = main["home"], main["away"]
+        main["away"]["abbr"], main["home"]["abbr"] = "RODRIGUEZ", "GARCIA"
+        lines = ufc.parse_espn_comp_odds(SAMPLE_ESPN_ODDS, main["event_id"], main["away"]["id"], main["home"]["id"], now)
+        self.assertEqual((lines[0].ml_away, lines[0].ml_home), (114, -135))
+        self.assertEqual((lines[0].open_ml_away, lines[0].open_ml_home), (-115, -105))
+        market = ufc.build_card(main, lines, now)["markets"][0]
+        self.assertEqual(market["side_labels"], {"a": "RODRIGUEZ", "b": "GARCIA"})
+        self.assertEqual((market["books"][0]["a"]["price"], market["books"][0]["b"]["price"]), (114, -135))
+        self.assertGreater(market["consensus"]["fair_prob_b"], 0.5)
+
+    def test_espn_odds_without_verified_identity_keep_only_totals(self):
+        now = datetime(2026, 12, 28, 15, 0, tzinfo=timezone.utc)
+        for athlete in ({}, {"id": "999"}, {"id": "3023804"}):
+            with self.subTest(athlete=athlete):
+                raw = deepcopy(SAMPLE_ESPN_ODDS)
+                raw["items"][0]["homeAthleteOdds"]["athlete"] = athlete
+                lines = ufc.parse_espn_comp_odds(raw, "401932014", "3155420", "3023804", now)
+                self.assertEqual(len(lines), 1)
+                self.assertIsNone(lines[0].ml_away)
+                self.assertIsNone(lines[0].ml_home)
+                self.assertIsNone(lines[0].open_ml_away)
+                self.assertEqual(lines[0].total, 2.5)
 
     def test_elapsed_rounds_grading(self):
         self.assertAlmostEqual(ufc.elapsed_rounds(1, "0:58", 5), 0.19, places=2)
@@ -104,7 +132,7 @@ class UfcTests(unittest.TestCase):
         main["home"]["stats"] = {"strikeLPM": 4.65, "strikeAccuracy": 47.0, "takedownAccuracy": 28.0}
         main["home"]["reach_in"] = 71
 
-        lines = ufc.parse_espn_comp_odds(SAMPLE_ESPN_ODDS, main["event_id"], "GARCIA", "RODRIGUEZ", now)
+        lines = ufc.parse_espn_comp_odds(SAMPLE_ESPN_ODDS, main["event_id"], main["away"]["id"], main["home"]["id"], now)
         card = ufc.build_card(main, lines, now)
 
         # No spread market for UFC; moneyline + total present
@@ -128,7 +156,7 @@ class UfcTests(unittest.TestCase):
         main = bouts[1]
         main["away"]["abbr"] = "GARCIA"
         main["home"]["abbr"] = "RODRIGUEZ"
-        lines = ufc.parse_espn_comp_odds(SAMPLE_ESPN_ODDS, main["event_id"], "GARCIA", "RODRIGUEZ", pre_now)
+        lines = ufc.parse_espn_comp_odds(SAMPLE_ESPN_ODDS, main["event_id"], main["away"]["id"], main["home"]["id"], pre_now)
         card = ufc.build_card(main, lines, pre_now)
 
         dash = {"meta": {"date": "2027-01-16", "sports": ["ufc"]}, "slate": [card], "recent": []}

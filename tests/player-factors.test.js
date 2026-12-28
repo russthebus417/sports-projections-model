@@ -1,0 +1,10 @@
+"use strict";
+const assert=require("node:assert/strict"),vm=require("node:vm"),fs=require("node:fs"),path=require("node:path");
+let s=fs.readFileSync(path.join(__dirname,"../app.js"),"utf8");
+const entry='  if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", boot);';
+assert(s.includes(entry));s=s.replace(entry,'  globalThis.qc={nbaChallengerResults,iceDiamondChallengerResults,state};\n'+entry);
+const ctx={document:{readyState:"loading",addEventListener(){}},console,Date,Intl};vm.createContext(ctx);vm.runInContext(s,ctx);
+const {iceDiamondChallengerResults,state}=ctx.qc;
+state.data={ice_diamond_challenger_results:{variants:{nhl_recent_form:{total:{graded:1,pending:0,active:1,baseline:1,challenger:.5,market:.7}}}}};
+assert(iceDiamondChallengerResults("nhl").includes("Recent 5-on-5 form"));
+console.log("Player factor UI tests passed.");

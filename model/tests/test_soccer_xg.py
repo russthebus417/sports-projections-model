@@ -1,4 +1,8 @@
 """Soccer ratings: safe fallbacks, club matching, fetching, and cards that add up."""
+<<<<<<< HEAD
+=======
+import contextlib, io
+>>>>>>> origin/main
 import json
 import tempfile
 import unittest
@@ -52,7 +56,13 @@ class SoccerXGTest(unittest.TestCase):
                 calls.append(url); assert headers["X-API-KEY"] == "hush"
                 if url.endswith("/shots"): return Reply(shots)
                 return Reply([m, {**m, "id": seen}]) if lg["id"] in url else Reply(None, 500)
+<<<<<<< HEAD
         now = datetime(2026, 12, 27, 20, tzinfo=timezone.utc).timestamp(); self.assertEqual(X.refresh(s, "hush", S(), now), 1); self.assertEqual(lg["matches"]["m_new"], ["2026-12-27", h, a, 2, 1, 1., 1.]); self.assertEqual(sum(u.endswith("/shots") for u in calls), 1)
+=======
+        now = datetime(2026, 12, 27, 20, tzinfo=timezone.utc).timestamp()
+        with contextlib.redirect_stdout(io.StringIO()): added = X.refresh(s, "hush", S(), now)      # the other leagues fail on purpose; in the log that looked like a real outage
+        self.assertEqual(added, 1); self.assertEqual(lg["matches"]["m_new"], ["2026-12-27", h, a, 2, 1, 1., 1.]); self.assertEqual(sum(u.endswith("/shots") for u in calls), 1)
+>>>>>>> origin/main
         self.assertEqual(X.refresh(s, "hush", S(), now + 60), 0)
         with tempfile.TemporaryDirectory() as t:
             p = Path(t) / "x.json"; X.save(s, p); text = p.read_text(); self.assertLess(len(text), 2000); self.assertNotIn("hush", text); self.assertIn("m_new", X.load(p)["leagues"]["EPL"]["matches"])
