@@ -172,6 +172,8 @@
     initPromise = loadSdk().then(function (client) {
       client.auth.onAuthStateChange(function (_event, session) {
         cstate.session = session || null;
+        var nextUid = cstate.session && cstate.session.user ? cstate.session.user.id : null;
+        if (!nextUid || (modState.uid && modState.uid !== nextUid)) resetModeration();
         if (cstate.session && cstate.session.user) {
           refreshProfile().then(function () { renderAll(); });
         } else {
@@ -209,6 +211,7 @@
         if (cstate.session && cstate.session.user) {
           return refreshProfile();
         }
+        resetModeration();
       });
     }).then(function () {
       initPromise = null;
@@ -227,6 +230,7 @@
   }
 
   function refreshProfile() {
+    refreshModeration();
     if (!cstate.client || !cstate.session || !cstate.session.user) {
       cstate.profile = null;
       cstate.followingSet = {};
@@ -269,6 +273,7 @@
     if (!cstate.client) return;
     cstate.client.auth.signOut().then(function () {
       cstate.session = null;
+      resetModeration();
       cstate.profile = null;
       cstate.followingSet = {};
       cstate.confirmDelete = false;
@@ -584,6 +589,7 @@
       }
       return cstate.client.auth.signOut().then(function () {
         cstate.session = null;
+        resetModeration();
         cstate.profile = null;
         cstate.followingSet = {};
         cstate.confirmDelete = false;
@@ -674,6 +680,282 @@
     return html;
   }
 
+  var modState = emptyModState();
+  var modAuthSeq = 0;
+  var modListSeq = 0;
+
+  function emptyModState() {
+    return {
+      allowed: false, uid: null, reports: [], total: 0, hasMore: false,
+      loading: false, busy: false, error: "", message: "", confirmId: null, confirmAction: ""
+    };
+  }
+
+  function resetModeration() {
+    modAuthSeq++;
+    modListSeq++;
+    modState = emptyModState();
+    if (cstate.tab === "reports") cstate.tab = "latest";
+  }
+
+  function canModerate() {
+    if (cstate.demoData) return modState.allowed;
+    return modState.allowed && !!cstate.session && !!cstate.session.user &&
+      cstate.session.user.id === modState.uid;
+  }
+
+  function refreshModeration() {
+    var uid = cstate.session && cstate.session.user ? cstate.session.user.id : null;
+    if (!uid || cstate.demoData) {
+      resetModeration();
+      return;
+    }
+    if (modState.uid !== uid) resetModeration();
+    if (!cstate.client || typeof cstate.client.rpc !== "function") return;
+    var seq = ++modAuthSeq;
+    Promise.resolve().then(function () {
+      if (seq !== modAuthSeq) return null;
+      return cstate.client.rpc("community_is_moderator");
+    }).then(function (res) {
+      if (seq !== modAuthSeq) return;
+      if (!cstate.session || !cstate.session.user || cstate.session.user.id !== uid) return;
+      if (res && !res.error && res.data === true) {
+        modState.allowed = true;
+        modState.uid = uid;
+      } else {
+        resetModeration();
+      }
+      renderCommunityRoot();
+    }).catch(function () {
+      if (seq !== modAuthSeq) return;
+      resetModeration();
+      renderCommunityRoot();
+    });
+  }
+
+  function moderationError(msg) {
+    var s = String(msg || "Something went wrong. Please try again.");
+    var m = /^(FORBIDDEN|REPORT_NOT_FOUND|REPORT_CLOSED|PROFILE_NOT_FOUND|PROTECTED_USER): (.*)$/.exec(s);
+    return m ? m[2] : s;
+  }
+
+  function loseModeration(error) {
+    if (!error) return false;
+    if (error.code === "42501" || /^FORBIDDEN:/.test(String(error.message || ""))) {
+      resetModeration();
+      renderAll();
+      return true;
+    }
+    return false;
+  }
+
+  function loadModerationReports(more) {
+    if (!canModerate()) return Promise.resolve();
+    if (more && (modState.loading || !modState.hasMore || !modState.reports.length)) return Promise.resolve();
+    if (cstate.demoData) {
+      modState.reports = (cstate.demoData.reports || []).slice();
+      modState.total = modState.reports.length;
+      modState.hasMore = false;
+      renderCommunityRoot();
+      return Promise.resolve();
+    }
+    var seq = ++modListSeq;
+    var params = { p_limit: 20 };
+    if (more) {
+      var last = modState.reports[modState.reports.length - 1];
+      params.p_before_created_at = last.created_at;
+      params.p_before_id = last.id;
+    }
+    modState.loading = true;
+    modState.error = "";
+    renderCommunityRoot();
+    return Promise.resolve().then(function () {
+      return cstate.client.rpc("moderator_list_reports", params);
+    }).then(function (res) {
+      if (seq !== modListSeq || !canModerate()) return;
+      modState.loading = false;
+      if (res && res.error) {
+        if (loseModeration(res.error)) return;
+        modState.error = moderationError(res.error.message);
+      } else if (!res || !res.data || !Array.isArray(res.data.reports)) {
+        modState.error = "Could not load reports. Please try again.";
+      } else {
+        var incoming = res.data.reports;
+        if (more) {
+          var seen = {};
+          modState.reports.forEach(function (r) { seen[r.id] = true; });
+          modState.reports = modState.reports.concat(incoming.filter(function (r) { return !seen[r.id]; }));
+        } else {
+          modState.reports = incoming.slice();
+        }
+        modState.hasMore = !!res.data.has_more;
+        modState.total = Number(res.data.total) || 0;
+      }
+      renderCommunityRoot();
+    }).catch(function (e) {
+      if (seq !== modListSeq || !canModerate()) return;
+      modState.loading = false;
+      modState.error = moderationError(e && e.message);
+      renderCommunityRoot();
+    });
+  }
+
+  function modButton(r, action, label, primary) {
+    return '<button type="button" class="btn comm-sm-btn' + (primary ? " primary" : "") +
+      '" data-comm-act="' + action + '" data-rid="' + esc(r.id) + '"' +
+      (modState.busy || modState.loading ? " disabled" : "") + ">" + label + "</button>";
+  }
+
+  function renderModeration() {
+    if (!canModerate()) return "";
+    var html = '<section class="comm-moderation" aria-label="Moderator reports">' +
+      '<div class="comm-mod-head"><div><h3>Open reports' +
+      (!modState.loading || modState.reports.length ? ' <span class="comm-badge comm-mod-badge">' + esc(modState.total) + "</span>" : "") +
+      '</h3><p class="muted small">Only moderators can see this review queue.</p></div>' +
+      '<button type="button" class="btn comm-sm-btn" data-comm-act="mod-refresh"' +
+      (modState.busy || modState.loading ? " disabled" : "") + ">Refresh</button></div>";
+    if (modState.message) html += '<p class="comm-mod-message" role="status">' + esc(modState.message) + "</p>";
+    if (modState.error) html += '<p class="comm-err" role="alert">' + esc(modState.error) + "</p>";
+
+    if (modState.reports.length) {
+      html += '<div class="comm-feed-list">' + modState.reports.map(function (r) {
+        var reason = REPORT_REASONS.filter(function (x) { return x.key === r.reason; })[0];
+        var who = r.username ? "@" + r.username : "Deleted account or item";
+        var out = '<article class="comm-pick-card comm-mod-card" data-report-id="' + esc(r.id) + '">' +
+          '<div class="comm-pick-top"><strong>' + esc(who) + '</strong><span class="comm-time muted small">' + esc(fmtRelTime(r.created_at)) + "</span></div>" +
+          '<div class="comm-mod-tags"><span class="comm-badge comm-mod-badge">' + esc(reason ? reason.label : r.reason) + "</span>" +
+          '<span class="muted small">' + (r.target_type === "pick" ? "Reported pick" : "Reported profile") + "</span>" +
+          (Number(r.open_count) > 1 ? '<span class="muted small">· ' + esc(r.open_count) + " open reports on this item</span>" : "") +
+          (r.is_banned ? '<span class="comm-badge comm-mod-badge">Banned</span>' : "") +
+          (r.username_hidden ? '<span class="comm-badge comm-mod-badge">Username hidden</span>' : "") +
+          "</div>";
+        if (r.pick) {
+          out += '<div class="comm-mod-pick"><b>' + esc(fmtLine(r.pick.market, r.pick.side, r.pick.line)) + "</b> " +
+            esc(fmtPrice(r.pick.price)) + '<div class="comm-pick-meta"><span class="comm-sport-tag">' +
+            esc(String(r.pick.sport || "").toUpperCase()) + "</span><span>" +
+            esc(r.pick.away_abbr + " @ " + r.pick.home_abbr) + "</span></div></div>";
+        }
+        if (modState.confirmId === r.id) {
+          var ban = modState.confirmAction === "ban";
+          out += '<div class="comm-delete-confirm" role="group" aria-label="Confirm moderation action"><p class="small">' +
+            (ban
+              ? "Ban <b>" + esc(who) + "</b>? They won't be able to post or rejoin with the same email, and their picks will be removed from the community feed and leaderboard. All open reports about this user will be closed."
+              : "Hide the username of <b>" + esc(who) + "</b>? It will be replaced with a generic username. Open reports about this item and this user's username will be closed.") +
+            '</p><div class="comm-mod-actions">' +
+            modButton(r, "mod-confirm", modState.busy ? "Saving…" : (ban ? "Yes, ban user" : "Yes, hide username"), true) +
+            modButton(r, "mod-cancel", "Cancel", false) + "</div></div>";
+        } else {
+          out += '<div class="comm-mod-actions">' +
+            modButton(r, "mod-dismiss", "Dismiss", false) +
+            modButton(r, "mod-reviewed", "Mark reviewed", false);
+          if (r.target_user_id && !r.is_protected) {
+            if (!r.username_hidden) out += modButton(r, "mod-hide_username", "Hide username", false);
+            if (!r.is_banned) out += modButton(r, "mod-ban", "Ban user", false);
+          }
+          out += "</div>";
+        }
+        return out + "</article>";
+      }).join("") + "</div>";
+    } else if (modState.loading) {
+      html += '<p class="loading">Loading reports…</p>';
+    } else if (!modState.error) {
+      html += '<section class="card comm-empty"><p>No open reports.</p></section>';
+    }
+    if (modState.hasMore) {
+      html += '<div class="comm-more-wrap"><button type="button" class="btn comm-more-btn" data-comm-act="mod-more"' +
+        (modState.loading || modState.busy ? " disabled" : "") + ">" +
+        (modState.loading ? "Loading…" : "Load 20 more") + "</button></div>";
+    }
+    return html + "</section>";
+  }
+
+  function resolveModerationReport(r, action) {
+    if (!canModerate() || modState.busy || modState.loading) return;
+    var messages = {
+      dismiss: "Report dismissed.",
+      reviewed: "Report marked as reviewed.",
+      hide_username: "Username hidden.",
+      ban: "User banned."
+    };
+    if (cstate.demoData) {
+      cstate.demoData.reports = (cstate.demoData.reports || []).filter(function (x) {
+        if (x.id === r.id) return false;
+        if (action === "ban" && x.target_user_id === r.target_user_id) return false;
+        if (action === "hide_username" && x.target_user_id === r.target_user_id &&
+            ((x.target_type === r.target_type && x.target_id === r.target_id) || x.reason === "offensive_username")) return false;
+        return true;
+      });
+      modState.confirmId = null;
+      modState.confirmAction = "";
+      modState.message = messages[action];
+      loadModerationReports(false);
+      return;
+    }
+    var state = modState;
+    modState.busy = true;
+    modState.error = "";
+    modState.message = "";
+    renderCommunityRoot();
+    Promise.resolve().then(function () {
+      return cstate.client.rpc("moderator_resolve_report", { p_report_id: r.id, p_action: action });
+    }).then(function (res) {
+      if (state !== modState || !canModerate()) return;
+      modState.busy = false;
+      modState.confirmId = null;
+      modState.confirmAction = "";
+      if (!res || res.error) {
+        var err = res && res.error;
+        if (loseModeration(err)) return;
+        modState.error = moderationError(err && err.message);
+        renderCommunityRoot();
+        return;
+      }
+      modState.message = messages[action];
+      return loadModerationReports(false);
+    }).catch(function (e) {
+      if (state !== modState || !canModerate()) return;
+      modState.busy = false;
+      modState.confirmId = null;
+      modState.confirmAction = "";
+      modState.error = moderationError(e && e.message);
+      renderCommunityRoot();
+    });
+  }
+
+  function handleModerationClick(t, act) {
+    if (!canModerate()) return;
+    if (act === "mod-refresh") {
+      if (modState.busy || modState.loading) return;
+      modState.confirmId = null;
+      modState.message = "";
+      loadModerationReports(false);
+      return;
+    }
+    if (act === "mod-more") {
+      if (!modState.busy) loadModerationReports(true);
+      return;
+    }
+    if (modState.busy || modState.loading) return;
+    var id = t.getAttribute("data-rid");
+    var r = modState.reports.filter(function (x) { return x.id === id; })[0];
+    if (!r) return;
+    var action = act.slice(4);
+    if (action === "cancel") {
+      modState.confirmId = null;
+      modState.confirmAction = "";
+      renderCommunityRoot();
+    } else if (action === "dismiss" || action === "reviewed") {
+      resolveModerationReport(r, action);
+    } else if (action === "hide_username" || action === "ban") {
+      if (!r.target_user_id || r.is_protected) return;
+      modState.confirmId = id;
+      modState.confirmAction = action;
+      renderCommunityRoot();
+    } else if (action === "confirm" && modState.confirmId === id) {
+      resolveModerationReport(r, modState.confirmAction);
+    }
+  }
+
   function renderCommunityRoot() {
     var root = document.getElementById("communityRoot");
     if (!root) return;
@@ -682,6 +964,7 @@
       '<button type="button" data-comm-act="tab" data-k="latest" aria-pressed="' + (cstate.tab === "latest" && !cstate.userFilter) + '">Latest</button>' +
       '<button type="button" data-comm-act="tab" data-k="following" aria-pressed="' + (cstate.tab === "following" && !cstate.userFilter) + '">Following</button>' +
       '<button type="button" data-comm-act="tab" data-k="leaderboard" aria-pressed="' + (cstate.tab === "leaderboard" && !cstate.userFilter) + '">Leaderboard</button>' +
+      (canModerate() ? '<button type="button" data-comm-act="tab" data-k="reports" aria-pressed="' + (cstate.tab === "reports") + '">Reports</button>' : "") +
     "</div>";
 
     var bodyHtml = "";
@@ -689,7 +972,9 @@
       bodyHtml += '<div class="comm-filter-bar"><span>Showing picks by <b>@' + esc(cstate.userFilter) + '</b></span><button type="button" class="text-link small" data-comm-act="clear-user">Back to feed</button></div>';
     }
 
-    if (cstate.tab === "leaderboard" && !cstate.userFilter) {
+    if (cstate.tab === "reports" && canModerate()) {
+      bodyHtml += renderModeration();
+    } else if (cstate.tab === "leaderboard" && !cstate.userFilter) {
       bodyHtml += '<div class="comm-lb-head">' +
         '<div class="seg comm-period-seg" role="group" aria-label="Leaderboard timeframe">' +
           '<button type="button" data-comm-act="lb-period" data-k="week" aria-pressed="' + (cstate.lbPeriod === "week") + '">This week</button>' +
@@ -867,15 +1152,23 @@
     var t = e.target && e.target.closest ? e.target.closest("[data-comm-act]") : null;
     if (!t) return;
     var act = t.getAttribute("data-comm-act");
+    if (act && act.indexOf("mod-") === 0) { handleModerationClick(t, act); return; }
     if (act === "google-signin") signInWithGoogle();
     else if (act === "sign-out") signOut();
     else if (act === "ask-delete") { cstate.confirmDelete = true; renderAll(); }
     else if (act === "cancel-delete") { cstate.confirmDelete = false; renderAll(); }
     else if (act === "confirm-delete") executeDeleteAccount();
     else if (act === "tab") {
-      cstate.tab = t.getAttribute("data-k") || "latest";
+      var nextTab = t.getAttribute("data-k") || "latest";
+      if (nextTab === "reports" && !canModerate()) return;
+      cstate.tab = nextTab;
       cstate.userFilter = null;
-      if (cstate.tab === "leaderboard") loadLeaderboard();
+      modState.confirmId = null;
+      if (cstate.tab === "reports") {
+        if (!modState.busy) loadModerationReports(false);
+        else renderAll();
+      }
+      else if (cstate.tab === "leaderboard") loadLeaderboard();
       else loadFeed(true);
     }
     else if (act === "lb-period") {
@@ -942,6 +1235,7 @@
     SUPABASE_SDK_URL: SUPABASE_SDK_URL,
     mountResults: function () {
       init().then(function () {
+        if (cstate.tab === "reports" && canModerate()) return loadModerationReports(false);
         if (cstate.tab === "leaderboard") return loadLeaderboard();
         return loadFeed(true);
       }).catch(function () {
@@ -969,6 +1263,18 @@
     global.RussdexCommunity.setDemoData = function (data) {
       cstate.demoData = data || null;
       cstate.ready = true;
+      resetModeration();
+      if (data && data.moderator === true) {
+        modState.allowed = true;
+        if (data.demoUser) {
+          cstate.session = { user: { id: data.demoUser.user_id } };
+          cstate.profile = data.demoUser;
+          modState.uid = data.demoUser.user_id;
+        }
+        cstate.tab = "reports";
+        modState.reports = (data.reports || []).slice();
+        modState.total = modState.reports.length;
+      }
       if (data) {
         cstate.feed = (data.latest || []).slice();
         cstate.leaderboard = (data.leaderboard && data.leaderboard[cstate.lbPeriod]) || [];

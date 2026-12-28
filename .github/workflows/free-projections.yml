@@ -170,6 +170,7 @@ jobs:
           node tests/line-insights.test.js
           node tests/matchup-discrepancies.test.js
           node tests/community.test.js
+          node tests/community-moderation.test.js
       - name: Use the last version that passed if this one failed
         if: steps.model_tests.outcome != 'success' || steps.site_tests.outcome != 'success'
         shell: bash
