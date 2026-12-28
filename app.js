@@ -5493,10 +5493,11 @@
     if (watchFlags(g).some(function (b) { return b.status === "open"; })) tags.push(["watch", "Price Watch"]);
     if (behindNews(g)) tags.push(["model", "Our number is behind"]);
     else if (num(gap) && Math.abs(gap) >= 0.06) tags.push(["model", "Russdex disagrees"]);
+    if (roughWeather(g)) tags.push(["watch", "Bad weather"]);
     if (state.saved[gameKey(g)]) tags.push(["saved", "★ Watchlist"]);
     return tags;
   }
-  var TAG_ORDER = ["Our number is behind", "New starting QB", "Star questionable", "Big line move", "Russdex disagrees"];
+  var TAG_ORDER = ["Bad weather", "Our number is behind", "New starting QB", "Star questionable", "Big line move", "Russdex disagrees"];
   // The two that matter most for a closed row. Our number being behind the news always comes first.
   function tagsHtml(g) {
     var t = gameTags(g).filter(function (x) { return TAG_ORDER.indexOf(x[1]) >= 0; }).sort(function (x, y) { return TAG_ORDER.indexOf(x[1]) - TAG_ORDER.indexOf(y[1]); }).slice(0, 2);
@@ -5735,7 +5736,19 @@
       (before ? foldIn("whatif:" + id, "Try your own line", safely("What-if", function () { return whatIf(g); })) : "");
   }
   // Said before anything else: the line ran past our number, so something is missing from ours.
+  // Our college football total leaves weather out (it didn't help in testing, model/research/cfb_wind.py), so say so when the forecast is rough.
+  function roughWeather(g) {
+    var w = (g.football_challenger || {}).weather || {}, wind = num(w.wind_speed_10m) ? w.wind_speed_10m : 0, gust = num(w.wind_gusts_10m) ? w.wind_gusts_10m : 0, dry = w.roof === "canopy";
+    if (g.sport !== "ncaaf" || w.status !== "outdoor" || started(g) || isFinal(g)) return "";
+    var snow = !dry && num(w.snowfall) && w.snowfall > 0.05, rain = !dry && !snow && num(w.precipitation) && w.precipitation >= 0.04;
+    if (wind < 15 && gust < 35 && !snow && !rain) return "";
+    return [wind >= 10 ? fixed(wind, 0) + " mph wind" : "", gust >= 25 ? "gusts to " + fixed(gust, 0) : "", snow ? "snow" : rain ? "rain" : ""].filter(Boolean).join(", ");
+  }
   function headsUp(g) {
+    var sky = roughWeather(g);
+    return (sky ? '<p class="heads-up"><b>Bad weather: ' + esc(sky) + ".</b> Our college total doesn't count weather, so don't rely on it for this game.</p>" : "") + lineAhead(g);
+  }
+  function lineAhead(g) {
     return behindNews(g) ? '<p class="heads-up"><b>Trust the line here.</b> It has moved ' + lineFmt(Math.abs(moveOf(g).spread)) + " points and our number hasn't caught up, so the market probably knows something we don't.</p>" : "";
   }
   function foldIn(key, title, body) { return body ? '<details class="more game-fold"' + (state.open["m:" + key] ? " open" : "") + '><summary data-act="more" data-id="' + esc(key) + '">' + esc(title) + "</summary>" + body + "</details>" : ""; }

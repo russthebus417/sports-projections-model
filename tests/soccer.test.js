@@ -252,6 +252,15 @@ test("later soccer matches wait in their own tab, and a line that ran past our n
   assert.equal(t.behindNews(nfl(-3.4)), true); assert.equal(t.behindNews(nfl(1.5)), false); assert.equal(t.behindNews(nfl(6)), false);
 });
 
+test("College games in bad weather say our total doesn't count it", () => {
+  const { t } = loadApp(), bowl = (weather, more) => Object.assign({ sport: "ncaaf", event_id: "b", start_utc: new Date(Date.now() + 36e5).toISOString(), away: { abbr: "AAA" }, home: { abbr: "BBB" }, markets: [], proj: {}, football_challenger: { weather: Object.assign({ status: "outdoor", roof: "open", wind_speed_10m: 5, wind_gusts_10m: 9, precipitation: 0, snowfall: 0 }, weather) } }, more);
+  assert.match(t.headsUp(bowl({ wind_speed_10m: 22.6, wind_gusts_10m: 54.1, precipitation: 0.043 })), /Bad weather: 23 mph wind, gusts to 54, rain\..*doesn't count weather/);
+  assert.match(t.headsUp(bowl({ snowfall: 0.3 })), /Bad weather: snow\./);
+  assert.equal(t.headsUp(bowl({})), "");
+  assert.equal(t.headsUp(bowl({ wind_speed_10m: 30 }, { sport: "nfl" })), "");      // the NFL total already counts it
+  assert.equal(t.headsUp(bowl({ status: "indoor", wind_speed_10m: 30 })), "");
+});
+
 test("a switched quarterback says who, and how far our number moved", () => {
   const { t } = loadApp(), g = (d) => ({ sport: "nfl", home: { abbr: "ATL" }, away: { abbr: "TB" }, proj: { margin_home: -0.31 }, markets: [], drivers: [d] });
   t.state.data = { meta: {}, slate: [] };
