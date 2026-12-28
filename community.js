@@ -49,7 +49,8 @@
     usernameError: "",
     usernameBusy: false,
     gameFeeds: {},           // gameId -> { loading, error, items, loaded }
-    demoData: null           // optional preview/screenshot example data (never written to DB)
+    authError: "",
+    demoData: null           // optional local preview/screenshot example data (never written to DB)
   };
 
   function esc(s) {
@@ -127,7 +128,8 @@
             auth: {
               persistSession: true,
               autoRefreshToken: true,
-              detectSessionInUrl: true
+              detectSessionInUrl: false,
+              flowType: "pkce"
             }
           });
           resolve(cstate.client);
@@ -150,14 +152,21 @@
     return cstate.sdkPromise;
   }
 
+  var authReturn = global.RussdexCommunityAuthReturn || null;
+  var initPromise = null;
+
+  function authErrorHtml() {
+    return cstate.authError ? '<p class="comm-err" role="alert">' + esc(cstate.authError) + "</p>" : "";
+  }
+
   function init() {
     if (cstate.ready) return Promise.resolve();
     if (cstate.demoData) {
       cstate.ready = true;
       return Promise.resolve();
     }
-    return loadSdk().then(function (client) {
-      cstate.ready = true;
+    if (initPromise) return initPromise;
+    initPromise = loadSdk().then(function (client) {
       client.auth.onAuthStateChange(function (_event, session) {
         cstate.session = session || null;
         if (cstate.session && cstate.session.user) {
@@ -168,13 +177,50 @@
           renderAll();
         }
       });
-      return client.auth.getSession().then(function (res) {
+      var exchange = Promise.resolve();
+      if (authReturn && !authReturn.done) {
+        if (authReturn.error) {
+          cstate.authError = authReturn.error;
+        } else if (authReturn.code) {
+          var code = authReturn.code;
+          authReturn.code = "";
+          exchange = Promise.resolve().then(function () {
+            return client.auth.exchangeCodeForSession(code);
+          }).then(function (res) {
+            if (!res || res.error || !res.data || !res.data.session) {
+              cstate.authError = "Google sign-in didn't complete. Please try again in the same browser.";
+            } else {
+              cstate.authError = "";
+            }
+          }).catch(function () {
+            cstate.authError = "Google sign-in didn't complete. Please try again.";
+          });
+        }
+      }
+      return exchange.then(function () {
+        if (authReturn) authReturn.done = true;
+        return client.auth.getSession();
+      }).then(function (res) {
+        cstate.ready = true;
         cstate.session = (res && res.data && res.data.session) || null;
         if (cstate.session && cstate.session.user) {
           return refreshProfile();
         }
       });
+    }).then(function () {
+      initPromise = null;
+      renderAll();
+    }, function (e) {
+      initPromise = null;
+      if (authReturn && !authReturn.done) {
+        authReturn.done = true;
+        authReturn.code = "";
+        cstate.authError = "Google sign-in couldn't be completed because the community service is unavailable. Please try again.";
+        renderAll();
+      }
+      throw e;
     });
+    return initPromise;
   }
 
   function refreshProfile() {
@@ -197,6 +243,7 @@
   }
 
   function signInWithGoogle() {
+    cstate.authError = "";
     return init().then(function () {
       if (!cstate.client) return;
       var redirectTo = global.location.origin + global.location.pathname;
@@ -205,9 +252,13 @@
         options: { redirectTo: redirectTo }
       });
     }).then(function (res) {
-      if (res && res.error) notify(res.error.message || "Google sign-in is not configured yet.");
+      if (res && res.error) {
+        cstate.authError = res.error.message || "Google sign-in is not configured yet.";
+        renderAll();
+      }
     }).catch(function (e) {
-      notify((e && e.message) || "Could not start Google sign-in.");
+      cstate.authError = (e && e.message) || "Could not start Google sign-in.";
+      renderAll();
     });
   }
 
@@ -432,7 +483,10 @@
       if (res.error) {
         cstate.postError = humanizeError(res.error.message);
       } else {
-        cstate.postQuotes = res.data || [];
+        cstate.postQuotes = (res.data || []).filter(function (q) {
+          var t = Date.parse(q.updated_at);
+          return !q.is_stale && isFinite(t) && t >= Date.now() - 90 * 60 * 1000;
+        });
         if (cstate.postQuotes.length) cstate.postSelectedKey = quoteKey(cstate.postQuotes[0]);
       }
       renderPostModal();
@@ -568,13 +622,13 @@
   }
 
   function renderAccountBar() {
-    var html = '<section class="card comm-account-card">';
+    var html = '<section class="card comm-account-card">' + authErrorHtml();
     if (cstate.demoData) {
       html += '<div class="comm-demo-banner">Example data for preview — not stored in the live database.</div>';
     }
     if (!cstate.session) {
       html += '<div class="comm-auth-row">' +
-        '<div><strong>Join the community</strong><p class="muted small">Browse freely, or sign in to post locked pregame picks and follow cappers.</p></div>' +
+        '<div><strong>Join the community</strong><p class="muted small">Browse freely, or sign in to post locked pregame picks and follow other people.</p></div>' +
         '<button type="button" class="btn primary comm-google-btn" data-comm-act="google-signin">Continue with Google</button>' +
       "</div>";
     } else if (!cstate.profile) {
@@ -582,7 +636,7 @@
         '<strong>Choose your public username</strong>' +
         '<p class="muted small">3–20 letters, numbers, or underscores. Only this username is public — never your Google email or name.</p>' +
         '<form class="comm-username-form" data-comm-form="username">' +
-          '<input type="text" name="username" maxlength="20" minlength="3" pattern="[A-Za-z0-9_]{3,20}" placeholder="e.g. DunkirkCapper" value="' + esc(cstate.usernameInput) + '" required autocomplete="off">' +
+          '<input type="text" name="username" maxlength="20" minlength="3" pattern="[A-Za-z0-9_]{3,20}" placeholder="e.g. DunkirkFan" value="' + esc(cstate.usernameInput) + '" required autocomplete="off">' +
           '<button type="submit" class="btn primary"' + (cstate.usernameBusy ? " disabled" : "") + '>' + (cstate.usernameBusy ? "Saving…" : "Save username") + "</button>" +
         "</form>" +
         (cstate.usernameError ? '<p class="comm-err">' + esc(cstate.usernameError) + "</p>" : "") +
@@ -730,6 +784,7 @@
     if (cstate.demoData) {
       inner += '<div class="comm-demo-banner">Example data for preview</div>';
     }
+    inner += authErrorHtml();
 
     if (!cstate.session && !cstate.demoData) {
       inner += '<p class="muted small">Sign in with Google and choose a username to post locked pregame picks.</p>' +
@@ -873,6 +928,9 @@
       init().then(function () {
         if (cstate.tab === "leaderboard") return loadLeaderboard();
         return loadFeed(true);
+      }).catch(function () {
+        var root = document.getElementById("communityRoot");
+        if (root) root.innerHTML = '<p class="err">Could not load community picks right now. Try refreshing.</p>';
       });
     },
     openPost: function (gameId) {
@@ -881,7 +939,18 @@
     loadMatchup: function (gameId) {
       loadGameFeed(gameId);
     },
-    setDemoData: function (data) {
+    completeAuthReturn: function () {
+      return init().catch(function () {});
+    },
+    _fmtLine: fmtLine,
+    _fmtPrice: fmtPrice,
+    _fmtUnits: fmtUnits,
+    _humanizeError: humanizeError
+  };
+  var localHost = "";
+  try { localHost = String(global.location && global.location.hostname || "").toLowerCase(); } catch (e) {}
+  if (localHost === "localhost" || localHost === "127.0.0.1" || localHost === "[::1]") {
+    global.RussdexCommunity.setDemoData = function (data) {
       cstate.demoData = data || null;
       cstate.ready = true;
       if (data) {
@@ -892,10 +961,6 @@
       if (data && data.gameFeeds) {
         Object.keys(data.gameFeeds).forEach(function (gid) { loadGameFeed(gid); });
       }
-    },
-    _fmtLine: fmtLine,
-    _fmtPrice: fmtPrice,
-    _fmtUnits: fmtUnits,
-    _humanizeError: humanizeError
-  };
+    };
+  }
 })(typeof window !== "undefined" ? window : globalThis);

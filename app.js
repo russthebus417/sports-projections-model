@@ -5337,6 +5337,8 @@
   function pageVersion(html) { var m = /app\.js\?v=([a-z0-9-]+)/.exec(html || ""); return m ? m[1] : null; }
   async function newerApp() {
     try {
+      // Don't reload while a sign-in return is being completed.
+      if (typeof window !== "undefined" && window.RussdexCommunityAuthReturn && !window.RussdexCommunityAuthReturn.done) return false;
       var tag = document.querySelector('script[src*="app.js?v="]'), mine = pageVersion(tag && tag.getAttribute("src")); if (!mine) return false;
       var res = await fetch("./index.html?check=" + Date.now(), { cache: "no-store" }); if (!res.ok) return false;
       var now = pageVersion(await res.text()); if (!now || now === mine) return false;
@@ -5351,7 +5353,12 @@
     loadCompanion();
     var hash = (location.hash || "").replace("#", "");
     if (hash === "perf") hash = "results";
-    openHash(hash); setBooks(readStore(BOOKS_KEY, null));
+    openHash(hash);
+    if (window.RussdexCommunityAuthReturn) {
+      state.view = "results";
+      state.resultsTab = "community";
+    }
+    setBooks(readStore(BOOKS_KEY, null));
     try { if (history && "scrollRestoration" in history) history.scrollRestoration = "manual"; } catch (e) {}
     if (window.addEventListener) {
       window.addEventListener("resize", syncScrollHints, { passive: true });
@@ -9032,7 +9039,9 @@
       communityLoadPromise = new Promise(function (resolve, reject) {
         if (typeof document === "undefined" || !document.createElement) return reject(new Error("No DOM"));
         var s = document.createElement("script");
-        s.src = "./community.js?v=community-1";
+        var appTag = document.querySelector && document.querySelector('script[src*="app.js?v="]');
+        var version = pageVersion(appTag && appTag.getAttribute("src"));
+        s.src = "./community.js" + (version ? "?v=" + encodeURIComponent(version) : "");
         s.async = true;
         s.onload = function () {
           if (window.RussdexCommunity) resolve(window.RussdexCommunity);
@@ -9073,15 +9082,46 @@
     }, true);
   }
 
-  // If returning from Google OAuth redirect, open Results -> Community automatically
+  // Capture Google sign-in returns before routing or lazy loading can change the URL.
   (function checkAuthReturn() {
     try {
-      var h = String(window.location && window.location.hash || "");
-      var q = String(window.location && window.location.search || "");
-      if (h.indexOf("access_token=") >= 0 || q.indexOf("code=") >= 0) {
-        state.view = "results";
-        state.resultsTab = "community";
+      var loc = window.location;
+      if (!loc || typeof URLSearchParams === "undefined") return;
+      var q = new URLSearchParams(String(loc.search || ""));
+      var h = new URLSearchParams(String(loc.hash || "").replace(/^#/, ""));
+      var hasError = q.has("error") || q.has("error_code") || q.has("error_description") ||
+        h.has("error") || h.has("error_code") || h.has("error_description");
+      var legacy = h.has("access_token") || h.has("refresh_token");
+      if (!q.has("code") && !hasError && !legacy) return;
+
+      var error = "";
+      if (hasError) {
+        var kind = q.get("error") || h.get("error") || q.get("error_code") || h.get("error_code") || "";
+        error = kind === "access_denied"
+          ? "Google sign-in was canceled or denied. You can try again."
+          : "Google sign-in didn't complete. Please try again.";
+      } else if (legacy) {
+        error = "Please sign in with Google again.";
+      } else if (!q.get("code")) {
+        error = "Google sign-in didn't complete. Please try again.";
       }
+
+      window.RussdexCommunityAuthReturn = {
+        code: error ? "" : q.get("code"),
+        error: error,
+        done: false
+      };
+      ["code", "error", "error_code", "error_description", "sb_flow_id"].forEach(function (k) { q.delete(k); });
+      var rest = q.toString();
+      try {
+        history.replaceState(history.state, "", loc.pathname + (rest ? "?" + rest : "") + "#results");
+      } catch (e) {}
+      state.view = "results";
+      state.resultsTab = "community";
+      // Complete sign-in even if the dashboard is slow or unavailable.
+      ensureCommunityLoaded(function (c) {
+        if (c && typeof c.completeAuthReturn === "function") c.completeAuthReturn();
+      });
     } catch (e) {}
   })();
 

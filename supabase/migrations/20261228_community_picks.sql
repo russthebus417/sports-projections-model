@@ -388,6 +388,13 @@ begin
   if not found then
     raise exception 'QUOTE_NOT_FOUND: No active quote for that selection.';
   end if;
+  if not (
+       (p_market in ('moneyline', 'spread') and p_side in (v_game.away_abbr, v_game.home_abbr))
+       or (p_market = 'moneyline' and v_game.sport = 'soccer' and p_side = 'DRAW')
+       or (p_market = 'total' and p_side in ('over', 'under'))
+     ) then
+    raise exception 'QUOTE_NOT_FOUND: No active quote for that selection.';
+  end if;
   if v_quote.is_stale or v_quote.updated_at < now() - interval '90 minutes' then
     raise exception 'QUOTE_STALE: Odds are stale; wait for the next refresh.';
   end if;
@@ -693,8 +700,9 @@ begin
       p.price
     from public.picks p
     join public.games g on g.game_id = p.game_id
-    join public.game_results gr on gr.game_id = p.game_id
+    left join public.game_results gr on gr.game_id = p.game_id
     where p.status = 'pending'
+      and (gr.game_id is not null or g.status in ('canceled', 'postponed'))
   )
   update public.picks p
   set
@@ -719,36 +727,357 @@ end;
 $$;
 revoke all on function private.grade_pending_picks() from public, anon, authenticated;
 
--- 8. Sync function pulling public model-data/dashboard.json directly (no secret needed)
-create or replace function private.sync_russdex_from_github()
+-- Safe parsing helpers for published data
+create or replace function private.json_array(p jsonb)
+returns jsonb language sql immutable set search_path = '' as $$
+  select case when jsonb_typeof(p) = 'array' then p else '[]'::jsonb end;
+$$;
+
+create or replace function private.safe_timestamp(p text)
+returns timestamptz language plpgsql stable set search_path = '' as $$
+begin
+  if p is null or p = '' then return null; end if;
+  return p::timestamptz;
+exception when others then
+  return null;
+end;
+$$;
+
+create or replace function private.whole_number(p text)
+returns integer language sql immutable set search_path = '' as $$
+  select case when p ~ '^-?[0-9]{1,9}(\.0+)?$' then p::numeric::integer else null end;
+$$;
+
+create or replace function private.quote_age(p text)
+returns numeric language sql immutable set search_path = '' as $$
+  select case when p ~ '^[0-9]{1,9}(\.[0-9]+)?$' then p::numeric else null end;
+$$;
+
+alter table public.games add column if not exists league text;
+
+create or replace function private.store_russdex_results(p_games jsonb, p_existing_only boolean default false)
+returns integer
+language plpgsql
+security definer
+set search_path = ''
+as $$
+declare
+  v_count integer := 0;
+begin
+  with raw_results as (
+    select
+      (g->>'sport') || ':' || (g->>'event_id') as game_id,
+      g->>'sport' as sport,
+      g->>'event_id' as event_id,
+      coalesce(g->'away'->>'abbr', '') as away_abbr,
+      coalesce(g->'away'->>'name', g->'away'->>'abbr', '') as away_name,
+      coalesce(g->'home'->>'abbr', '') as home_abbr,
+      coalesce(g->'home'->>'name', g->'home'->>'abbr', '') as home_name,
+      private.safe_timestamp(g->>'start_utc') as start_utc,
+      private.whole_number(g->'result'->>'away_score') as away_score,
+      private.whole_number(g->'result'->>'home_score') as home_score,
+      g->'result'->>'winner_side' as winner_side,
+      coalesce(g->'result'->>'end_type', g->'result'->>'status') as end_type,
+      ord
+    from jsonb_array_elements(private.json_array(p_games)) with ordinality as x(g, ord)
+    where g->>'sport' is not null
+      and g->>'event_id' is not null
+      and jsonb_typeof(g->'result') = 'object'
+  ),
+  dedup as (
+    select distinct on (r.game_id) r.*
+    from raw_results r
+    where r.away_score >= 0 and r.home_score >= 0
+      and (not p_existing_only or exists (
+        select 1 from public.games e
+        where e.game_id = r.game_id
+          and not exists (select 1 from public.game_results gr where gr.game_id = e.game_id)
+      ))
+    order by r.game_id, r.ord
+  ),
+  ins_games as (
+    insert into public.games (game_id, sport, event_id, away_abbr, away_name, home_abbr, home_name, start_utc, status, raw_status, updated_at)
+    select game_id, sport, event_id, away_abbr, away_name, home_abbr, home_name, coalesce(start_utc, now()), 'final', 'FINAL', now()
+    from dedup
+    on conflict (game_id) do update
+      set status = 'final',
+          raw_status = 'FINAL',
+          updated_at = now()
+    returning game_id
+  )
+  insert into public.game_results (game_id, away_score, home_score, winner_side, end_type, is_void, finalized_at)
+  select r.game_id, r.away_score, r.home_score, r.winner_side, r.end_type, false, now()
+  from dedup r
+  on conflict (game_id) do update
+    set away_score = excluded.away_score,
+        home_score = excluded.home_score,
+        winner_side = excluded.winner_side,
+        end_type = excluded.end_type,
+        finalized_at = now();
+  get diagnostics v_count = row_count;
+  return v_count;
+end;
+$$;
+
+create or replace function private.fetch_russdex_json(p_url text)
 returns jsonb
 language plpgsql
 security definer
 set search_path = ''
 as $$
 declare
-  v_url text := 'https://raw.githubusercontent.com/russthebus417/sports-projections-model/model-data/dashboard.json';
   v_status integer;
   v_content text;
-  v_dash jsonb;
+begin
+  select status, content into v_status, v_content from extensions.http_get(p_url);
+  if v_status = 200 and v_content is not null then
+    return v_content::jsonb;
+  end if;
+  return null;
+exception when others then
+  return null;
+end;
+$$;
+
+-- Recover results for pending picks whose games are no longer in dashboard.json.
+create or replace function private.sync_missing_russdex_results()
+returns integer
+language plpgsql
+security definer
+set search_path = ''
+as $$
+declare
+  v_base text := 'https://raw.githubusercontent.com/russthebus417/sports-projections-model/model-data/';
+  v_cache jsonb := '{}'::jsonb;
+  v_game public.games%rowtype;
+  v_doc jsonb;
+  v_url text;
+  v_list jsonb;
+  v_rows jsonb;
+  v_team jsonb;
+  v_side text;
+  v_opp text;
+  v_day text;
+  v_utcday text;
+  v_candidates jsonb;
+  v_away integer;
+  v_home integer;
+  v_count integer := 0;
+  v_n integer;
+  v_distinct integer;
+  v_i integer;
+  v_path text;
+  v_comp jsonb;
+  v_event jsonb;
+  v_a jsonb;
+  v_h jsonb;
+  v_status jsonb;
+  v_espn integer := 0;
+begin
+  for v_game in
+    select g.*
+    from public.games g
+    where g.start_utc <= now()
+      and g.status not in ('canceled', 'postponed')
+      and exists (select 1 from public.picks p where p.game_id = g.game_id and p.status = 'pending')
+      and not exists (select 1 from public.game_results r where r.game_id = g.game_id)
+    order by g.start_utc
+  loop
+    begin
+      v_day := to_char(v_game.start_utc at time zone 'America/New_York', 'YYYY-MM-DD');
+      v_utcday := to_char(v_game.start_utc at time zone 'UTC', 'YYYY-MM-DD');
+
+      -- Sport-specific published files
+      if v_game.sport in ('soccer', 'ufc', 'ncaaf', 'ncaab') then
+        v_url := v_base || case when v_game.sport in ('ncaaf', 'ncaab') then 'college.json' else v_game.sport || '.json' end;
+        if not (v_cache ? v_url) then
+          v_cache := v_cache || jsonb_build_object(v_url, coalesce(private.fetch_russdex_json(v_url), '{}'::jsonb));
+        end if;
+        v_doc := v_cache->v_url;
+        if v_game.sport in ('ncaaf', 'ncaab') then v_doc := v_doc->v_game.sport; end if;
+        select coalesce(jsonb_agg(x.g), '[]'::jsonb) into v_list
+        from jsonb_array_elements(private.json_array(v_doc->'cards') || private.json_array(v_doc->'recent')) as x(g)
+        where x.g->>'sport' = v_game.sport and x.g->>'event_id' = v_game.event_id;
+        v_n := private.store_russdex_results(v_list, true);
+        v_count := v_count + v_n;
+        if v_n > 0 then continue; end if;
+
+        -- A canceled or postponed game in the sport-specific file voids its picks.
+        update public.games
+        set status = case when lower(s.st) in ('status_postponed', 'postponed') then 'postponed' else 'canceled' end,
+            raw_status = s.st, updated_at = now()
+        from (
+          select x.g->>'status' as st
+          from jsonb_array_elements(v_list) as x(g)
+          where lower(coalesce(x.g->>'status', '')) in ('status_postponed','postponed','status_canceled','status_cancelled','canceled','cancelled')
+          limit 1
+        ) s
+        where game_id = v_game.game_id;
+        if found then continue; end if;
+      end if;
+
+      -- Team history published for the site
+      v_candidates := '[]'::jsonb;
+      if v_game.sport in ('nba','nfl','nhl','mlb','ncaaf','ncaab','soccer','ufc') then
+        v_url := v_base || 'teams/' || v_game.sport || '.json';
+        if not (v_cache ? v_url) then
+          v_cache := v_cache || jsonb_build_object(v_url, coalesce(private.fetch_russdex_json(v_url), '{}'::jsonb));
+        end if;
+        v_doc := v_cache->v_url;
+        foreach v_side in array array['away','home'] loop
+          v_team := v_doc->'teams'->(case when v_side = 'away' then v_game.away_abbr else v_game.home_abbr end);
+          v_rows := private.json_array(v_team->'games');
+          if v_game.sport = 'soccer' and jsonb_typeof(v_team->'competitions') = 'object' then
+            select v_rows || coalesce(jsonb_agg(c.r), '[]'::jsonb) into v_rows
+            from jsonb_each(v_team->'competitions') as e(k, val),
+                 jsonb_array_elements(private.json_array(e.val->'games')) as c(r);
+          end if;
+          select v_candidates || coalesce(jsonb_agg(jsonb_build_array(
+              case when v_side = 'away' then private.whole_number(r.row->>3) else private.whole_number(r.row->>4) end,
+              case when v_side = 'away' then private.whole_number(r.row->>4) else private.whole_number(r.row->>3) end
+            )), '[]'::jsonb)
+          into v_candidates
+          from jsonb_array_elements(v_rows) as r(row)
+          where jsonb_typeof(r.row) = 'array'
+            and r.row->>0 = v_day
+            and (r.row->>1) in (
+              case when v_side = 'away' then v_game.home_abbr else v_game.away_abbr end,
+              case when v_side = 'away' then v_game.home_name else v_game.away_name end
+            )
+            and private.whole_number(r.row->>3) >= 0
+            and private.whole_number(r.row->>4) >= 0;
+        end loop;
+      end if;
+
+      -- UFC fighter histories identify fights by the same event id.
+      if jsonb_array_length(v_candidates) = 0 and v_game.sport = 'ufc' then
+        for v_i in 0..7 loop
+          v_url := v_base || 'teams/profiles/ufc-' || v_i || '.json';
+          if not (v_cache ? v_url) then
+            v_cache := v_cache || jsonb_build_object(v_url, coalesce(private.fetch_russdex_json(v_url), '{}'::jsonb));
+          end if;
+          v_doc := v_cache->v_url;
+          foreach v_side in array array['away','home'] loop
+            v_team := v_doc->'teams'->(case when v_side = 'away' then v_game.away_abbr else v_game.home_abbr end);
+            select v_candidates || coalesce(jsonb_agg(jsonb_build_array(
+                case
+                  when f.fight->>'result' in ('D','DRAW') then 0
+                  when (v_side = 'away') = (f.fight->>'result' = 'W') then 1
+                  else 0 end,
+                case
+                  when f.fight->>'result' in ('D','DRAW') then 0
+                  when (v_side = 'home') = (f.fight->>'result' = 'W') then 1
+                  else 0 end
+              )), '[]'::jsonb)
+            into v_candidates
+            from jsonb_array_elements(private.json_array(v_team->'fights')) as f(fight)
+            where f.fight->>'id' = v_game.event_id
+              and f.fight->>'result' in ('W','L','D','DRAW');
+          end loop;
+          if jsonb_array_length(v_candidates) > 0 then exit; end if;
+        end loop;
+      end if;
+
+      -- Last resort: the same free ESPN scoreboard the site uses for live scores.
+      if jsonb_array_length(v_candidates) = 0 and v_espn < 12 then
+        v_path := case v_game.sport
+          when 'nba' then 'basketball/nba'
+          when 'nfl' then 'football/nfl'
+          when 'nhl' then 'hockey/nhl'
+          when 'mlb' then 'baseball/mlb'
+          when 'ncaaf' then 'football/college-football'
+          when 'ncaab' then 'basketball/mens-college-basketball'
+          when 'ufc' then 'mma/ufc'
+          when 'soccer' then case when v_game.league ~ '^[a-z]{3,5}\.[a-z0-9.]{1,20}$' then 'soccer/' || v_game.league else null end
+          else null end;
+        if v_path is not null then
+          foreach v_opp in array (case when v_day = v_utcday then array[v_day] else array[v_day, v_utcday] end) loop
+            v_url := 'https://site.web.api.espn.com/apis/site/v2/sports/' || v_path || '/scoreboard?dates=' || replace(v_opp, '-', '') ||
+              case when v_game.sport = 'ncaaf' then '&groups=80&limit=400'
+                   when v_game.sport = 'ncaab' then '&groups=50&limit=400'
+                   else '&limit=100' end;
+            if not (v_cache ? v_url) then
+              v_espn := v_espn + 1;
+              v_cache := v_cache || jsonb_build_object(v_url, coalesce(private.fetch_russdex_json(v_url), '{}'::jsonb));
+            end if;
+            for v_event in select e from jsonb_array_elements(private.json_array(v_cache->v_url->'events')) e loop
+              for v_comp in select c from jsonb_array_elements(private.json_array(v_event->'competitions')) c loop
+                if (v_game.sport = 'ufc' and v_comp->>'id' = v_game.event_id)
+                   or (v_game.sport <> 'ufc' and v_event->>'id' = v_game.event_id) then
+                  v_status := coalesce(v_comp->'status'->'type', v_event->'status'->'type');
+                  select c into v_a from jsonb_array_elements(private.json_array(v_comp->'competitors')) c where c->>'homeAway' = 'away' limit 1;
+                  select c into v_h from jsonb_array_elements(private.json_array(v_comp->'competitors')) c where c->>'homeAway' = 'home' limit 1;
+                  if v_a is not null and v_h is not null and v_status->>'completed' = 'true' then
+                    if v_game.sport = 'ufc' then
+                      if v_status->>'name' = 'STATUS_FINAL' then
+                        v_candidates := v_candidates || jsonb_build_array(jsonb_build_array(
+                          case when v_a->>'winner' = 'true' then 1 else 0 end,
+                          case when v_h->>'winner' = 'true' then 1 else 0 end));
+                      end if;
+                    elsif (v_game.sport = 'soccer' and v_status->>'name' = 'STATUS_FULL_TIME')
+                       or (v_game.sport <> 'soccer' and v_status->>'name' like '%FINAL%') then
+                      if private.whole_number(v_a->>'score') >= 0 and private.whole_number(v_h->>'score') >= 0 then
+                        v_candidates := v_candidates || jsonb_build_array(jsonb_build_array(
+                          private.whole_number(v_a->>'score'), private.whole_number(v_h->>'score')));
+                      end if;
+                    end if;
+                  end if;
+                end if;
+              end loop;
+            end loop;
+            if jsonb_array_length(v_candidates) > 0 then exit; end if;
+          end loop;
+        end if;
+      end if;
+
+      -- Only grade when every matching source row agrees (avoids doubleheaders).
+      select count(distinct c), min((c->>0)::integer), min((c->>1)::integer)
+      into v_distinct, v_away, v_home
+      from jsonb_array_elements(v_candidates) c;
+
+      -- If two known games involve the same teams on the same day, don't guess from team history.
+      if v_distinct = 1 then
+        if exists (
+          select 1 from public.games o
+          where o.game_id <> v_game.game_id and o.sport = v_game.sport
+            and o.away_abbr = v_game.away_abbr and o.home_abbr = v_game.home_abbr
+            and (o.start_utc at time zone 'America/New_York')::date = (v_game.start_utc at time zone 'America/New_York')::date
+        ) and v_game.sport <> 'ufc' then
+          continue;
+        end if;
+        insert into public.game_results (game_id, away_score, home_score, winner_side, end_type, is_void, finalized_at)
+        values (v_game.game_id, v_away, v_home,
+          case when v_home > v_away then 'home' when v_away > v_home then 'away' else 'draw' end,
+          null, false, now())
+        on conflict (game_id) do nothing;
+        update public.games set status = 'final', raw_status = 'FINAL', updated_at = now()
+        where game_id = v_game.game_id;
+        v_count := v_count + 1;
+      end if;
+    exception when others then
+      -- A malformed fallback must not stop the main sync or other games.
+      raise warning 'Russdex fallback result lookup failed for %: %', v_game.game_id, sqlerrm;
+    end;
+  end loop;
+  return v_count;
+end;
+$$;
+
+-- 8. Sync function pulling public model-data/dashboard.json directly (no secret needed)
+create or replace function private.apply_russdex_dashboard(v_dash jsonb)
+returns jsonb
+language plpgsql
+security definer
+set search_path = ''
+as $$
+declare
   v_games integer := 0;
   v_quotes integer := 0;
   v_results integer := 0;
-  v_graded integer := 0;
-  v_run_id bigint;
   v_now timestamptz := now();
+  v_published timestamptz;
 begin
-  insert into private.sync_runs (started_at, status) values (v_now, 'running') returning id into v_run_id;
-
-  select status, content into v_status, v_content
-  from extensions.http_get(v_url);
-
-  if v_status <> 200 or v_content is null then
-    update private.sync_runs set finished_at = now(), status = 'error', error = 'HTTP ' || coalesce(v_status::text, 'null') where id = v_run_id;
-    return jsonb_build_object('ok', false, 'status', v_status);
-  end if;
-
-  v_dash := v_content::jsonb;
+  v_published := private.safe_timestamp(coalesce(v_dash->'meta'->>'generated_at_et', v_dash->'meta'->>'generated_at'));
 
   -- Upsert games from slate
   with raw_slate as (
@@ -761,8 +1090,9 @@ begin
       coalesce(g->'home'->>'abbr', '') as home_abbr,
       coalesce(g->'home'->>'name', g->'home'->>'abbr', '') as home_name,
       (g->>'start_utc')::timestamptz as start_utc,
-      coalesce(g->>'status', '') as raw_status
-    from jsonb_array_elements(coalesce(v_dash->'slate', '[]'::jsonb)) g
+      coalesce(g->>'status', '') as raw_status,
+      g->'soccer'->>'league' as league
+    from jsonb_array_elements(private.json_array(v_dash->'slate')) g
     where g->>'sport' is not null
       and g->>'event_id' is not null
       and g->>'start_utc' is not null
@@ -772,13 +1102,13 @@ begin
     from raw_slate
     order by game_id, start_utc desc
   )
-  insert into public.games (game_id, sport, event_id, away_abbr, away_name, home_abbr, home_name, start_utc, status, raw_status, updated_at)
+  insert into public.games (game_id, sport, event_id, away_abbr, away_name, home_abbr, home_name, start_utc, status, raw_status, updated_at, league)
   select
     game_id, sport, event_id, away_abbr, away_name, home_abbr, home_name, start_utc,
     case
-      when lower(raw_status) in ('status_final', 'final', 'ft', 'status_full_time') then 'final'
+      when lower(raw_status) in ('status_final', 'final', 'ft', 'status_full_time', 'status_final_aet', 'status_final_pen') then 'final'
       when lower(raw_status) in ('status_postponed', 'postponed') then 'postponed'
-      when lower(raw_status) in ('status_canceled', 'canceled', 'cancelled') then 'canceled'
+      when lower(raw_status) in ('status_canceled', 'status_cancelled', 'canceled', 'cancelled') then 'canceled'
       when lower(raw_status) like '%progress%' or lower(raw_status) in ('live', 'status_halftime', 'halftime') then 'live'
       when lower(raw_status) in ('status_scheduled', 'scheduled') then
         case when start_utc <= v_now then 'live' else 'scheduled' end
@@ -786,7 +1116,8 @@ begin
         case when start_utc <= v_now then 'live' else 'scheduled' end
     end,
     raw_status,
-    v_now
+    v_now,
+    league
   from dedup_slate
   on conflict (game_id) do update
     set away_abbr = excluded.away_abbr,
@@ -796,97 +1127,175 @@ begin
         start_utc = excluded.start_utc,
         status = case when public.games.status = 'final' then 'final' else excluded.status end,
         raw_status = excluded.raw_status,
+        league = coalesce(excluded.league, public.games.league),
         updated_at = v_now;
   get diagnostics v_games = row_count;
 
-  -- Upsert quotes from slate[*].markets[*].best
-  with raw_quotes as (
+  -- Upsert quotes from slate[*].markets[*].best.
+  -- Freshness comes from the published dashboard and the quote's own age, never from sync time.
+  with source_quotes as (
     select
       (g->>'sport') || ':' || (g->>'event_id') as game_id,
+      g->>'sport' as sport,
+      g->'away'->>'abbr' as away_abbr,
+      g->'home'->>'abbr' as home_abbr,
       m->>'market' as market,
-      b->>'side' as side,
-      case when (b->>'line') is null or (b->>'line') = '' then null else (b->>'line')::numeric end as line,
-      (b->>'price')::integer as price,
+      case
+        when g->>'sport' = 'soccer' and m->>'market' = 'moneyline' and upper(b->>'side') = 'DRAW' then 'DRAW'
+        else b->>'side'
+      end as side,
+      case when (b->>'line') ~ '^-?[0-9]{1,9}(\.[0-9]+)?$' then (b->>'line')::numeric else null end as line,
+      private.whole_number(b->>'price') as price,
       coalesce(nullif(b->>'book_display', ''), nullif(b->>'book', ''), 'Market') as book,
-      coalesce((b->>'stale')::boolean, false) as is_stale
-    from jsonb_array_elements(coalesce(v_dash->'slate', '[]'::jsonb)) g,
-         jsonb_array_elements(coalesce(g->'markets', '[]'::jsonb)) m,
-         jsonb_array_elements(coalesce(m->'best', '[]'::jsonb)) b
+      (
+        lower(coalesce(b->>'stale', '')) = 'true'
+        or lower(coalesce(m->>'stale', '')) = 'true'
+        or coalesce(bk.stale, false)
+      ) as source_stale,
+      v_published - make_interval(secs => (
+        coalesce(greatest(private.quote_age(b->>'quote_age_min'), bk.age), 0) * 60
+      )::double precision) as quote_time
+    from jsonb_array_elements(private.json_array(v_dash->'slate')) g,
+         jsonb_array_elements(private.json_array(g->'markets')) m,
+         jsonb_array_elements(private.json_array(m->'best')) b
+    left join lateral (
+      select
+        bool_or(lower(coalesce(k->>'stale', '')) = 'true') as stale,
+        max(private.quote_age(k->>'quote_age_min')) as age
+      from jsonb_array_elements(private.json_array(m->'books')) k
+      where lower(k->>'book') in (
+        lower(nullif(b->>'book_display', '')),
+        lower(nullif(b->>'book', ''))
+      )
+    ) bk on true
     where g->>'sport' is not null
       and g->>'event_id' is not null
       and g->>'start_utc' is not null
       and (m->>'market') in ('moneyline', 'spread', 'total')
       and (b->>'side') is not null
-      and (b->>'price') ~ '^-?[0-9]+$'
-      and ((b->>'price')::integer <= -100 or (b->>'price')::integer >= 100)
-      and ((m->>'market') = 'moneyline' or ((b->>'line') is not null and (b->>'line') <> ''))
+  ),
+  raw_quotes as (
+    select
+      game_id, market, side, line, price, book,
+      (
+        source_stale
+        or quote_time is null
+        or quote_time < v_now - interval '90 minutes'
+        or v_published > v_now + interval '5 minutes'
+      ) as is_stale,
+      coalesce(quote_time, 'epoch'::timestamptz) as quote_time
+    from source_quotes
+    where price is not null
+      and (price <= -100 or price >= 100)
+      and (market = 'moneyline' or line is not null)
+      and (
+        (market in ('moneyline', 'spread') and side in (away_abbr, home_abbr))
+        or (market = 'moneyline' and sport = 'soccer' and side = 'DRAW')
+        or (market = 'total' and side in ('over', 'under'))
+      )
   ),
   dedup_quotes as (
     select distinct on (game_id, market, side) *
     from raw_quotes
-    order by game_id, market, side, is_stale asc
+    order by game_id, market, side, is_stale asc, quote_time desc
   )
   insert into public.quotes (game_id, market, side, line, price, book, is_stale, captured_at, updated_at)
-  select game_id, market, side, line, price, book, is_stale, v_now, v_now
+  select game_id, market, side, line, price, book, is_stale, quote_time, quote_time
   from dedup_quotes
   on conflict (game_id, market, side) do update
     set line = excluded.line,
         price = excluded.price,
         book = excluded.book,
         is_stale = excluded.is_stale,
-        updated_at = v_now;
+        captured_at = excluded.captured_at,
+        updated_at = excluded.updated_at;
   get diagnostics v_quotes = row_count;
 
-  -- Upsert final games from recent
-  with raw_recent as (
-    select
-      (g->>'sport') || ':' || (g->>'event_id') as game_id,
-      g->>'sport' as sport,
-      g->>'event_id' as event_id,
-      coalesce(g->'away'->>'abbr', '') as away_abbr,
-      coalesce(g->'away'->>'name', g->'away'->>'abbr', '') as away_name,
-      coalesce(g->'home'->>'abbr', '') as home_abbr,
-      coalesce(g->'home'->>'name', g->'home'->>'abbr', '') as home_name,
-      coalesce((g->>'start_utc')::timestamptz, v_now) as start_utc,
-      (g->'result'->>'away_score')::integer as away_score,
-      (g->'result'->>'home_score')::integer as home_score,
-      g->'result'->>'winner_side' as winner_side,
-      g->'result'->>'end_type' as end_type
-    from jsonb_array_elements(coalesce(v_dash->'recent', '[]'::jsonb)) g
-    where g->>'sport' is not null
-      and g->>'event_id' is not null
-      and g->'result' is not null
-      and (g->'result'->>'away_score') ~ '^[0-9]+$'
-      and (g->'result'->>'home_score') ~ '^[0-9]+$'
-  ),
-  dedup_recent as (
-    select distinct on (game_id) *
-    from raw_recent
-    order by game_id, start_utc desc
-  ),
-  ins_games as (
-    insert into public.games (game_id, sport, event_id, away_abbr, away_name, home_abbr, home_name, start_utc, status, raw_status, updated_at)
-    select game_id, sport, event_id, away_abbr, away_name, home_abbr, home_name, start_utc, 'final', 'FINAL', v_now
-    from dedup_recent
-    on conflict (game_id) do update
-      set status = 'final',
-          raw_status = 'FINAL',
-          updated_at = v_now
-    returning game_id
-  )
-  insert into public.game_results (game_id, away_score, home_score, winner_side, end_type, is_void, finalized_at)
-  select r.game_id, r.away_score, r.home_score, r.winner_side, r.end_type, false, v_now
-  from dedup_recent r
-  on conflict (game_id) do update
-    set away_score = excluded.away_score,
-        home_score = excluded.home_score,
-        winner_side = excluded.winner_side,
-        end_type = excluded.end_type,
-        finalized_at = v_now;
-  get diagnostics v_results = row_count;
+  -- Quotes removed from the published slate are no longer available.
+  update public.quotes q
+  set is_stale = true
+  where not q.is_stale
+    and not exists (
+      select 1
+      from jsonb_array_elements(private.json_array(v_dash->'slate')) g,
+           jsonb_array_elements(private.json_array(g->'markets')) m,
+           jsonb_array_elements(private.json_array(m->'best')) b
+      where (g->>'sport') || ':' || (g->>'event_id') = q.game_id
+        and m->>'market' = q.market
+        and (
+          b->>'side' = q.side
+          or (g->>'sport' = 'soccer' and q.market = 'moneyline' and q.side = 'DRAW' and upper(b->>'side') = 'DRAW')
+        )
+        and (private.whole_number(b->>'price') <= -100 or private.whole_number(b->>'price') >= 100)
+        and (q.market = 'moneyline' or (b->>'line') ~ '^-?[0-9]{1,9}(\.[0-9]+)?$')
+    );
 
-  -- Grade any pending picks
+  -- Same-day finals are on the slate; earlier finals are in recent.
+  -- Prefer the slate, as the site does, and use recent for everything else.
+  v_results := private.store_russdex_results(
+    (
+      select coalesce(jsonb_agg(x.g order by x.priority, x.ord), '[]'::jsonb)
+      from (
+        select g, 1 as priority, ord
+        from jsonb_array_elements(private.json_array(v_dash->'slate')) with ordinality a(g, ord)
+        union all
+        select g, 2 as priority, ord
+        from jsonb_array_elements(private.json_array(v_dash->'recent')) with ordinality b(g, ord)
+      ) x
+      where jsonb_typeof(x.g->'result') = 'object'
+    ),
+    false
+  );
+
+  return jsonb_build_object('games_upserted', v_games, 'quotes_upserted', v_quotes, 'results_upserted', v_results);
+end;
+$$;
+
+create or replace function private.sync_russdex_from_github()
+returns jsonb
+language plpgsql
+security definer
+set search_path = ''
+as $$
+declare
+  v_url text := 'https://raw.githubusercontent.com/russthebus417/sports-projections-model/model-data/dashboard.json';
+  v_status integer;
+  v_content text;
+  v_dash jsonb;
+  v_applied jsonb;
+  v_games integer := 0;
+  v_quotes integer := 0;
+  v_results integer := 0;
+  v_graded integer := 0;
+  v_run_id bigint;
+  v_now timestamptz := now();
+begin
+  if not pg_try_advisory_xact_lock(20261228, 26) then
+    return jsonb_build_object('ok', false, 'status', 'already_running');
+  end if;
+
+  insert into private.sync_runs (started_at, status) values (v_now, 'running') returning id into v_run_id;
+
+  select status, content into v_status, v_content
+  from extensions.http_get(v_url);
+
+  if v_status is distinct from 200 or v_content is null then
+    update public.quotes set is_stale = true
+    where not is_stale and updated_at < v_now - interval '90 minutes';
+    update private.sync_runs set finished_at = now(), status = 'error', error = 'HTTP ' || coalesce(v_status::text, 'null') where id = v_run_id;
+    return jsonb_build_object('ok', false, 'status', v_status);
+  end if;
+
+  v_dash := v_content::jsonb;
+  v_applied := private.apply_russdex_dashboard(v_dash);
+  v_games := (v_applied->>'games_upserted')::integer;
+  v_quotes := (v_applied->>'quotes_upserted')::integer;
+  v_results := (v_applied->>'results_upserted')::integer;
+
+  -- Grade stored results first, then look for results of any remaining pending picks.
   v_graded := private.grade_pending_picks();
+  v_results := v_results + private.sync_missing_russdex_results();
+  v_graded := v_graded + private.grade_pending_picks();
 
   -- Prune old sync logs
   delete from private.sync_runs
@@ -913,6 +1322,15 @@ exception when others then
   raise;
 end;
 $$;
+
+revoke all on function private.json_array(jsonb) from public, anon, authenticated;
+revoke all on function private.safe_timestamp(text) from public, anon, authenticated;
+revoke all on function private.whole_number(text) from public, anon, authenticated;
+revoke all on function private.quote_age(text) from public, anon, authenticated;
+revoke all on function private.store_russdex_results(jsonb, boolean) from public, anon, authenticated;
+revoke all on function private.fetch_russdex_json(text) from public, anon, authenticated;
+revoke all on function private.sync_missing_russdex_results() from public, anon, authenticated;
+revoke all on function private.apply_russdex_dashboard(jsonb) from public, anon, authenticated;
 revoke all on function private.sync_russdex_from_github() from public, anon, authenticated;
 
 -- 9. Schedule pg_cron every 10 minutes
