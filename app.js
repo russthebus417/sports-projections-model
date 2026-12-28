@@ -4927,7 +4927,7 @@
       app.innerHTML = '<p class="loading">Loading projections…</p>';
       return;
     }
-    var html = "", community = state.view === "community" && !(state.breakUntil > Date.now()), commKey = community ? "c:" + (state.commUser || "") : "";
+    var html = "", community = state.view === "community" && !(state.breakUntil > Date.now()), commKey = community ? "c:" + (state.commUser || state.commTab || "") : "";
     // The community page draws itself and updates live. Redrawing it here every minute would wipe what someone is typing.
     if (community && app.getAttribute("data-comm") === commKey && $("#communityRoot")) { renderTicker(); updateStamp(); return; }
     if (app.setAttribute) app.setAttribute("data-comm", commKey);
@@ -4939,7 +4939,7 @@
     app.innerHTML = '<div id="snapshotNotice">' + snapshotWarning() + "</div>" + html;
     try { loadGameExtras(); } catch (e) {}
     try { loadProfileExtras(); } catch (e) {}
-    try { if (community) ensureCommunityLoaded(function (c) { c.mount(state.commUser); }); loadLiveFeed(); } catch (e) {}
+    try { if (community) ensureCommunityLoaded(function (c) { c.mount(state.commUser, { tab: state.commTab, join: state.commJoin }); state.commJoin = null; }); loadLiveFeed(); } catch (e) {}
     renderTicker();
     hydrateMedia();
     animateView();
@@ -4993,6 +4993,7 @@
     if (v === "player" && state.player) return "#player/" + state.player.sport + "/" + encodeURIComponent(state.player.team || "-") + "/" + encodeURIComponent(state.player.slug);
     if (v === "game") return gameUrlFor(state.game);
     if (v === "community" && state.commUser) return "#u/" + state.commUser;
+    if (v === "community" && state.commTab) return "#" + state.commTab;
     return "#" + v;
   }
   function saveScroll() {
@@ -5193,7 +5194,7 @@
       return;
     }
     if (t.classList.contains("tab")) {
-      if (t.getAttribute("data-view") === "community") state.commUser = null;
+      if (t.getAttribute("data-view") === "community") { state.commUser = null; state.commTab = null; }
       setView(t.getAttribute("data-view"));
       return;
     }
@@ -5212,7 +5213,9 @@
     else if (act === "injury-filter") { var inf = t.getAttribute("data-k"); state.injuryFilter = inf === "questionable" || inf === "all" ? inf : "key"; render(); }
     else if (act === "results-tab") { state.resultsTab = t.getAttribute("data-k") === "picks" ? "picks" : "russdex"; render(); }
     else if (act === "comm-user") openCommunityUser(t.getAttribute("data-u"));
-    else if (act === "comm-feed") openCommunityUser(null);
+    else if (act === "comm-feed") { state.commTab = null; openCommunityUser(null); }
+    else if (act === "comm-games") { state.commUser = null; state.commTab = "games"; setView("community"); }
+    else if (act === "comm-chat") { var chatId = t.getAttribute("data-gid"); if (chatId) ensureCommunityLoaded(function (c) { c.openChat(chatId); }); }
     else if (act === "comm-game") goGame(t.getAttribute("data-gid"));
     else if (act === "comm-open-post") { var cgid = t.getAttribute("data-gid"); if (cgid) ensureCommunityLoaded(function (c) { c.openPost(cgid); }); }
     else if (act === "view-my-picks") { state.resultsTab = "picks"; setView("results"); }
@@ -5336,7 +5339,8 @@
     else if (pl) { var pn = decodeURIComponent(pl[3]); state.view = "player"; state.player = { sport: pl[1], team: pl[2] === "-" ? "" : decodeURIComponent(pl[2]), name: pn.replace(/-/g, " "), slug: pn }; }
     else if (/^game\/([a-z0-9]{2,12}:[^\/]{1,80})(?:\/(main|stats|players|books))?$/.test(hash)) { var gm = /^game\/([a-z0-9]{2,12}:[^\/]{1,80})(?:\/(main|stats|players|books))?$/.exec(hash); state.view = "game"; state.game = gm[1]; state.gameTab[gm[1]] = gm[2] || "main"; }
     else if (/^u\/[A-Za-z0-9_]{3,20}$/.test(hash)) { state.view = "community"; state.commUser = hash.slice(2); }
-    else if (hash === "community") { state.view = "community"; state.commUser = null; }
+    else if (hash === "games" || /^join\/[A-Za-z0-9]{8}$/.test(hash)) { state.view = "community"; state.commUser = null; state.commTab = "games"; if (hash !== "games") state.commJoin = hash.slice(5); }
+    else if (hash === "community") { state.view = "community"; state.commUser = null; state.commTab = null; }
     else if (["slate", "props", "results", "stats", "calc", "audit", "moves"].indexOf(hash) !== -1) state.view = hash;
   }
   // Refresh used to reload only the numbers, so an open page could run an old version of the site for days. This swaps in the new
@@ -7978,7 +7982,7 @@
     return '<section class="pick-bar-card" aria-label="Save your pick"><div class="pick-bar-head"><h3>Track your pick</h3>' +
       '<div class="pick-bar-head-acts">' +
       (savedCount ? '<button type="button" class="text-link small" data-act="view-my-picks">View My Picks</button>' : '<span class="muted small">Saved on this device</span>') +
-      (g.ahead ? "" : '<button type="button" class="comm-post-trigger" data-act="comm-open-post" data-gid="' + esc(gid) + '">Post to community</button>') +      // only today's games have lines to lock
+      (g.ahead ? "" : '<button type="button" class="comm-post-trigger" data-act="comm-open-post" data-gid="' + esc(gid) + '">Post to community</button><button type="button" class="comm-post-trigger" data-act="comm-chat" data-gid="' + esc(gid) + '">Game chat</button>') +      // only today's games have lines to lock
       '</div></div><div class="pick-chips">' + opts.map(function (o) {
         var id = makePickId(gid, o.m, o.s, o.ln), saved = hasMyPick(id);
         return '<button type="button" class="pick-chip' + (saved ? " saved" : "") + '" data-act="toggle-pick"' +
@@ -9043,6 +9047,13 @@
     if (state.view === "community" && (state.commUser || null) === next) return;
     state.commUser = next; setView("community");
   }
+  // Keeps the address in step when someone switches tabs inside Community.
+  function communityTabChanged(k) {
+    state.commTab = k === "games" ? "games" : null;
+    if (state.view !== "community" || state.commUser) return;
+    var app = $("#app"); if (app && app.setAttribute) app.setAttribute("data-comm", "c:" + (state.commTab || ""));
+    try { history.replaceState(history.state, "", viewHash("community")); } catch (e) {}
+  }
   function communityTeams() {
     var out = [], sports = ((state.teams || {}).sports) || {};
     ["nfl", "nba", "nhl", "mlb", "ncaaf", "ncaab"].forEach(function (s) {
@@ -9061,7 +9072,7 @@
   function liveStrip() {
     if (!liveFeed.items) return "";
     var list = liveFeed.items.filter(function (p) { return Date.now() - Date.parse(p.created_at) < 1728e5; });
-    var head = '<div class="live-strip-head"><h2><i class="live-dot" aria-hidden="true"></i>Live picks</h2><button type="button" class="text-link small" data-act="comm-feed">' + (list.length ? "See all" : "Open community") + "</button></div>";
+    var head = '<div class="live-strip-head"><h2><i class="live-dot" aria-hidden="true"></i>Live picks</h2><button type="button" class="text-link small" data-act="comm-feed">' + (list.length ? "See all" : "Open community") + '</button></div><button type="button" class="live-games" data-act="comm-games"><span><b>Free games</b><small>Pick\'em, streak and groups. Beat Russdex.</small></span><em>Play</em></button>';
     if (!list.length) return '<section class="live-strip empty" aria-label="Live community picks">' + head + '<p class="muted small">No one has posted in the last two days. Open a game and tap <b>Post to community</b> to go first.</p></section>';
     return '<section class="live-strip" aria-label="Live community picks">' + head + '<div class="live-strip-row">' + list.map(function (p) {
       return '<article class="live-pick"><button type="button" class="live-pick-who" data-act="comm-user" data-u="' + esc(p.username) + '">' + commAvatar(p, "sm") + "<b>" + esc(p.username) + "</b><small>" + commAgo(p.created_at) + "</small></button>" +
@@ -9082,7 +9093,7 @@
   // ---------- Community picks (lazy-loaded only when opened) ----------
   var communityLoadPromise = null;
   function ensureCommunityLoaded(cb) {
-    window.RussdexCommunityHost = { toast: showToast, openUser: openCommunityUser, openTeam: goTeam, openGame: goGame, teams: communityTeams,
+    window.RussdexCommunityHost = { toast: showToast, openUser: openCommunityUser, openTeam: goTeam, tabChanged: communityTabChanged, openGame: goGame, teams: communityTeams,
       mark: function (sport, abbr) { try { return matchLogo({ sport: sport }, { abbr: abbr }, "comm-logo"); } catch (e) { return ""; } } };
     if (window.RussdexCommunity) {
       if (cb) cb(window.RussdexCommunity);

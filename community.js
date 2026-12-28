@@ -28,7 +28,7 @@
   var REPORT_REASONS = [
     { key: "offensive_username", label: "Offensive username" },
     { key: "offensive_picture", label: "Offensive picture or bio" },
-    { key: "offensive_note", label: "Offensive text on a pick" },
+    { key: "offensive_note", label: "Offensive text" },
     { key: "spam", label: "Spam" },
     { key: "impersonation", label: "Impersonation" },
     { key: "harassment", label: "Harassment" },
@@ -534,7 +534,7 @@
   function humanizeError(msg) {
     var s = String(msg || "Something went wrong.");
     var idx = s.indexOf(": ");
-    if (/^(INVALID_USERNAME|USERNAME_RESERVED|USERNAME_TAKEN|ACCOUNT_BANNED|USERNAME_LOCKED|PROFILE_REQUIRED|INVALID_MARKET|DAILY_CAP_REACHED|GAME_NOT_FOUND|GAME_NOT_SCHEDULED|GAME_STARTED|INVALID_BIO|INVALID_TEAM|AVATAR_LOCKED|AVATAR_MISSING|INVALID_UNITS|INVALID_NOTE|INVALID_LINE|PICK_NOT_FOUND|INVALID_REACTION|INVALID_BADGE|PROTECTED_USER|QUOTE_NOT_FOUND|QUOTE_STALE|ALREADY_PICKED|FORBIDDEN):/.test(s)) {
+    if (/^(INVALID_USERNAME|USERNAME_RESERVED|USERNAME_TAKEN|ACCOUNT_BANNED|USERNAME_LOCKED|PROFILE_REQUIRED|INVALID_MARKET|DAILY_CAP_REACHED|GAME_NOT_FOUND|GAME_NOT_SCHEDULED|GAME_STARTED|INVALID_BIO|INVALID_TEAM|AVATAR_LOCKED|AVATAR_MISSING|INVALID_UNITS|INVALID_NOTE|INVALID_LINE|PICK_NOT_FOUND|INVALID_REACTION|INVALID_BADGE|INVALID_TEXT|INVALID_GROUP|INVALID_PICK|GROUP_NOT_FOUND|CHAT_CLOSED|SLOW_DOWN|PROTECTED_USER|QUOTE_NOT_FOUND|QUOTE_STALE|ALREADY_PICKED|FORBIDDEN):/.test(s)) {
       return s.slice(idx + 2);
     }
     if (s.indexOf("PRICE_CHANGED|") === 0) {
@@ -1077,6 +1077,10 @@
           (r.is_banned ? '<span class="comm-badge comm-mod-badge">Banned</span>' : "") +
           (r.username_hidden ? '<span class="comm-badge comm-mod-badge">Username hidden</span>' : "") +
           "</div>";
+        if (r.message) {
+          out += '<div class="comm-mod-pick"><p class="comm-note">' + esc(r.message.body) + '</p><small class="muted">Game chat, ' + esc(r.message.away_abbr + " @ " + r.message.home_abbr) + (r.message.removed === "reports" ? ". Hidden by reports. Dismiss puts it back." : r.message.removed ? ". Already deleted." : "") + "</small>" +
+            (r.message.removed === "moderator" || r.message.removed === "author" ? "" : '<button type="button" class="btn comm-sm-btn" data-comm-act="drop-message" data-mid="' + esc(r.target_id) + '">Remove message</button>') + "</div>";
+        }
         if (r.pick) {
           out += '<div class="comm-mod-pick"><b>' + esc(fmtLine(r.pick.market, r.pick.side, r.pick.line)) + "</b> " +
             esc(fmtPrice(r.pick.price)) + (r.pick.note ? '<p class="comm-note">' + esc(r.pick.note) + "</p>" : "") + '<div class="comm-pick-meta"><span class="comm-sport-tag">' +
@@ -1212,6 +1216,7 @@
     var tabsHtml = '<div class="seg comm-subtabs" role="group" aria-label="Community view">' +
       '<button type="button" data-comm-act="tab" data-k="latest" aria-pressed="' + (cstate.tab === "latest" && !cstate.userFilter) + '">Latest</button>' +
       '<button type="button" data-comm-act="tab" data-k="following" aria-pressed="' + (cstate.tab === "following" && !cstate.userFilter) + '">Following</button>' +
+      '<button type="button" data-comm-act="tab" data-k="games" aria-pressed="' + (cstate.tab === "games" && !cstate.userFilter) + '">Games</button>' +
       '<button type="button" data-comm-act="tab" data-k="leaderboard" aria-pressed="' + (cstate.tab === "leaderboard" && !cstate.userFilter) + '">Leaderboard</button>' +
       (canModerate() ? '<button type="button" data-comm-act="tab" data-k="reports" aria-pressed="' + (cstate.tab === "reports") + '">Reports</button>' : "") +
     "</div>";
@@ -1223,6 +1228,8 @@
 
     if (cstate.tab === "reports" && canModerate()) {
       bodyHtml += renderModeration();
+    } else if (cstate.tab === "games" && !cstate.userFilter) {
+      bodyHtml += global.RussdexGames ? global.RussdexGames.html() : '<p class="loading">Loading games…</p>';
     } else if (cstate.tab === "leaderboard" && !cstate.userFilter) {
       bodyHtml += '<div class="comm-lb-head">' +
         '<div class="seg comm-period-seg" role="group" aria-label="Leaderboard timeframe">' +
@@ -1280,7 +1287,7 @@
 
     var live = cstate.tab === "latest" && !cstate.userFilter;
     root.innerHTML = '<div class="comm-title"><h1>Community</h1>' + (live ? '<span class="comm-live"><i class="live-dot" aria-hidden="true"></i>Live</span>' : "") + "</div>" + renderAccountBar() + tabsHtml +
-      (cstate.fresh.length && cstate.tab !== "leaderboard" && cstate.tab !== "reports" ? '<button type="button" class="comm-fresh" data-comm-act="show-fresh">' + cstate.fresh.length + " new pick" + (cstate.fresh.length === 1 ? "" : "s") + "</button>" : "") + bodyHtml;
+      (cstate.fresh.length && (cstate.tab === "latest" || cstate.tab === "following") ? '<button type="button" class="comm-fresh" data-comm-act="show-fresh">' + cstate.fresh.length + " new pick" + (cstate.fresh.length === 1 ? "" : "s") + "</button>" : "") + bodyHtml;
   }
 
   function renderGameSection(gameId) {
@@ -1438,7 +1445,9 @@
       cstate.tab = nextTab;
       cstate.userFilter = null;
       modState.confirmId = null;
-      if (cstate.tab === "reports") {
+      if (host().tabChanged) host().tabChanged(nextTab);
+      if (nextTab === "games") { renderAll(); withGames(function (m) { m.load(true); }); }
+      else if (cstate.tab === "reports") {
         if (!modState.busy) loadModerationReports(false);
         else renderAll();
       }
@@ -1484,6 +1493,11 @@
     else if (act === "people") openPeople(t.getAttribute("data-k"));
     else if (act === "close-people") { cstate.people = null; renderPeople(); }
     else if (act === "badge-list") cstate.badgesOpen = !cstate.badgesOpen;      // the browser opens it; this keeps it open when the page redraws
+    else if (act === "rival") { var rv = t.getAttribute("data-u"); withGames(function (m) { m.openRival(rv); }); }
+    else if (act === "recap") { var rc = t.getAttribute("data-u"); withGames(function (m) { m.openRecap(rc, 0); }); }
+    else if (act === "drop-message" && canModerate()) {
+      cstate.client.rpc("delete_message", { p_id: t.getAttribute("data-mid") }).then(function (res) { notify(res.error ? humanizeError(res.error.message) : "Message removed"); loadModerationReports(false); });
+    }
     else if (act === "wear-badge") wearBadge(t.getAttribute("data-b"));
     else if (act === "open-team") { if (host().openTeam) host().openTeam(t.getAttribute("data-s"), t.getAttribute("data-a")); }
     else if (act === "drop-team" && cstate.edit) { cstate.edit.teams = cstate.edit.teams.filter(function (k) { return k !== t.getAttribute("data-k"); }); renderEditor(); }
@@ -1500,7 +1514,7 @@
         id: t.getAttribute("data-rid"),
         label: t.getAttribute("data-rlabel") || ""
       };
-      cstate.reportReason = "offensive_username";
+      cstate.reportReason = cstate.reportTarget.type === "message" ? "offensive_note" : "offensive_username";
       cstate.reportMsg = "";
       renderReportModal();
     }
@@ -1671,9 +1685,9 @@
       }).join("") + "</div>" : "") +
       (u.bio ? '<p class="comm-bio">' + esc(u.bio) + "</p>" : own ? '<p class="muted small">Add a picture, a short bio and your teams so people know who you are.</p>' : "") +
       '<div class="comm-acct-btns">' + (own
-        ? '<button type="button" class="btn primary comm-sm-btn" data-comm-act="edit-profile">Edit profile</button><button type="button" class="btn comm-sm-btn" data-comm-act="sign-out">Sign out</button><button type="button" class="btn comm-sm-btn comm-danger-btn" data-comm-act="ask-delete">Delete account</button>'
+        ? '<button type="button" class="btn primary comm-sm-btn" data-comm-act="edit-profile">Edit profile</button><button type="button" class="btn comm-sm-btn" data-comm-act="recap" data-u="' + esc(u.username) + '">Your week</button><button type="button" class="btn comm-sm-btn" data-comm-act="sign-out">Sign out</button><button type="button" class="btn comm-sm-btn comm-danger-btn" data-comm-act="ask-delete">Delete account</button>'
         : uid && cstate.profile
-          ? '<button type="button" class="btn comm-sm-btn' + (following ? "" : " primary") + '" data-comm-act="toggle-follow" data-uid="' + esc(u.user_id) + '">' + (following ? "Following" : "Follow") + '</button><button type="button" class="btn comm-sm-btn comm-danger-btn" data-comm-act="open-report" data-rtype="profile" data-rid="' + esc(u.user_id) + '" data-rlabel="@' + esc(u.username) + '">Report</button>' : "") +
+          ? '<button type="button" class="btn comm-sm-btn' + (following ? "" : " primary") + '" data-comm-act="toggle-follow" data-uid="' + esc(u.user_id) + '">' + (following ? "Following" : "Follow") + '</button><button type="button" class="btn comm-sm-btn" data-comm-act="rival" data-u="' + esc(u.username) + '">Compare</button><button type="button" class="btn comm-sm-btn comm-danger-btn" data-comm-act="open-report" data-rtype="profile" data-rid="' + esc(u.user_id) + '" data-rlabel="@' + esc(u.username) + '">Report</button>' : "") +
         (canModerate() && !own ? (u.avatar_locked ? '<button type="button" class="btn comm-sm-btn" data-comm-act="allow-pictures" data-uid="' + esc(u.user_id) + '">Moderator: allow pictures again</button>' : '<button type="button" class="btn comm-sm-btn comm-danger-btn" data-comm-act="clear-profile" data-uid="' + esc(u.user_id) + '">Moderator: remove picture and bio</button>') : "") +
       "</div>" + (own ? deleteConfirmHtml("@" + u.username) : "") + "</section>";
 
@@ -1826,7 +1840,26 @@
     }).catch(function (e) { notify(humanizeError(e && e.message)); });
   }
 
-  function mount(name) {
+  // The games live in their own file, fetched the first time someone opens them.
+  var gamesLoad = null;
+  function withGames(cb) {
+    if (global.RussdexGames) { cb(global.RussdexGames); return; }
+    if (!gamesLoad) gamesLoad = new Promise(function (resolve, reject) {
+      var own = document.querySelector('script[src*="community.js"]'), v = own && /\?v=[a-z0-9-]+/.exec(own.getAttribute("src") || ""), s = document.createElement("script");
+      s.src = "./games.js" + (v ? v[0] : ""); s.async = true;
+      s.onload = function () { if (global.RussdexGames) resolve(); else reject(); };
+      s.onerror = reject;
+      (document.head || document.body).appendChild(s);
+    });
+    gamesLoad.then(function () { cb(global.RussdexGames); }, function () { gamesLoad = null; notify("The games couldn't load. Check your connection and try again."); });
+  }
+
+  function savedInvite() { try { return sessionStorage.getItem("russdex-join") || ""; } catch (e) { return ""; } }
+
+  function mount(name, opts) {
+    var code = !name && ((opts && opts.join) || savedInvite());
+    if (code || (opts && opts.tab === "games")) cstate.tab = "games";
+    else if (cstate.tab === "games" && !name) cstate.tab = "latest";
     cstate.route = name || null;
     cstate.userFilter = name || null;
     cstate.feed = [];
@@ -1841,6 +1874,7 @@
     return init().then(function () {
       if ((cstate.route || null) !== (name || null)) return;
       if (name) return Promise.all([loadProfile(name), loadFeed(true)]);
+      if (cstate.tab === "games") { withGames(function (m) { if (code) m.invite(code); m.load(true); }); return; }
       if (cstate.tab === "reports" && canModerate()) return loadModerationReports(false);
       if (cstate.tab === "leaderboard") return loadLeaderboard();
       return loadFeed(true);
@@ -1852,6 +1886,9 @@
     SUPABASE_URL: SUPABASE_URL,
     SUPABASE_SDK_URL: SUPABASE_SDK_URL,
     mountResults: function () { return mount(null); },
+    openChat: function (id) { withGames(function (m) { m.openChat(id); }); },
+    // Shared with games.js
+    _kit: { state: cstate, esc: esc, notify: notify, humanizeError: humanizeError, host: host, avatar: avatar, badgeIcon: badgeIcon, overlay: ensureOverlay, canModerate: canModerate, init: init, fmtRelTime: fmtRelTime, fmtLine: fmtLine, fmtPrice: fmtPrice, fmtUnits: fmtUnits, render: function () { if (!cstate.route && cstate.tab === "games") renderCommunityRoot(); } },
     openPost: function (gameId) {
       openPostModal(gameId);
     },
