@@ -1,0 +1,348 @@
+"""Targeted, bounded pregame news checks for model/market disagreements.
+
+Headlines are discovery evidence, not verified injury reports. Existing verified
+availability adjustments and weather challengers are surfaced separately. Nothing
+here changes a forecast, an odds quote, a recorded play or a grading ledger.
+"""
+from __future__ import annotations
+
+import argparse
+from concurrent.futures import ThreadPoolExecutor
+from datetime import datetime, timedelta, timezone
+from email.utils import parsedate_to_datetime
+import json
+import math
+from pathlib import Path
+import re
+from threading import Event
+from urllib.parse import urlparse, parse_qs
+from xml.etree import ElementTree as ET
+
+VERSION = 2
+MAX_SEARCHES = 10
+MAX_REPORTS = 6
+FAIL_RETRY = timedelta(minutes=15)
+NEWS_URL = "https://news.google.com/rss/search"
+BING_URL = "https://www.bing.com/news/search"
+GOOGLE_LIMITED = Event()
+BING_LIMITED = Event()
+THRESHOLDS = {"soccer": (.5,.5), "nhl": (.5,.5), "mlb": (.75,.75), "nfl": (2.5,2.5),
+              "nba": (3,3), "ncaaf": (3.5,3.5), "ncaab": (3.5,4), "ufc": (.5,.5)}
+SPORT_TERMS = {"nfl":"NFL", "nba":"NBA", "nhl":"NHL", "mlb":"MLB", "ncaaf":"college football",
+               "ncaab":"college basketball", "soccer":"soccer", "ufc":"UFC"}
+CATEGORIES = [
+    ("availability", r"\b(?:injur\w*|opt[ -]?outs?|opted out|ruled out|sidelined|suspend\w*|suspens\w*|transfer portal|withdraw\w*|scratch\w*|questionable|doubt\w*|inactive|return\w*|cleared|will miss|will play|won't play|not playing|will be without|out for|out vs|unavailable)\b"),
+    ("weather", r"\b(?:weather|wind\w*|rain\w*|snow\w*|storm\w*|forecast|heat wave|roof closed)\b"),
+    ("lineup", r"\b(?:starting lineups?|predicted lineups?|lineup news|team news|starting quarterback|starting goalie|starting pitcher|depth chart|named starter|resting|rest day|minutes restriction|rotation change|pitcher change|qb change)\b"),
+    ("coaching", r"\b(?:interim coach|coaching change|coach fired|coach resign\w*|coordinator leaves|new head coach|play[ -]?calling|part\w* ways)\b"),
+    ("schedule", r"\b(?:postpon\w*|cancel\w*|reschedul\w*|venue change|travel delay|flight delay)\b"),
+]
+# Exclude betting predictions, recaps and fantasy advice rather than treating
+# another analyst's projected score as evidence of a real-world development.
+FLUFF = re.compile(r"\b(?:best bets|betting (?:tips|predictions?|picks)|picks and odds|props to bet|fantasy|how to watch|where to watch|live stream|final score|recap|highlights)\b", re.I)
+
+
+def parse_time(value):
+    try:
+        t = datetime.fromisoformat(str(value).replace("Z", "+00:00"))
+        return t.astimezone(timezone.utc) if t.tzinfo else None
+    except (ValueError, TypeError):
+        return None
+
+
+def finite(x):
+    return isinstance(x, (int,float)) and not isinstance(x,bool) and math.isfinite(x)
+
+
+def norm(s):
+    return re.sub(r"[^a-z0-9]+", " ", str(s or "").lower()).strip()
+
+
+def team_terms(team):
+    # No abbreviations: e.g. 'VT' or 'LA' do not identify a team reliably.
+    options = [str(team.get(k) or "").strip() for k in ("short","short_name","name","display_name")]
+    return list(dict.fromkeys(s for s in options if len(norm(s)) >= 3))
+
+
+def contains(title, terms):
+    title = " " + norm(title) + " "
+    return any(" "+norm(x)+" " in title for x in terms)
+
+
+def nickname(team):
+    """Query aliases only used for pro NBA/NHL matchups; never infer identity from abbreviations."""
+    name = str(team.get("name") or "").strip()
+    words = name.split()
+    if len(words) < 2: return name
+    suffix = " ".join(words[-2:])
+    return suffix if suffix in ("Trail Blazers","Blue Jackets","Red Wings","Maple Leafs","Golden Knights") else words[-1]
+
+
+def query_names(g):
+    if g.get("sport") in ("nba","nhl"):
+        names = [nickname(g[s]) for s in ("away","home")]
+        if all(len(norm(x)) >= 3 for x in names) and norm(names[0]) != norm(names[1]): return names
+    return [team_terms(g[s])[0] for s in ("away","home")]
+
+
+def game_id(g):
+    return str(g.get("sport"))+":"+str(g.get("event_id"))
+
+
+def identity(g):
+    return [g.get("start_utc"), (g.get("away") or {}).get("name"), (g.get("home") or {}).get("name")]
+
+
+def eligible(g, now):
+    start, stamp = parse_time(g.get("start_utc")), parse_time(g.get("snapshot_captured_at"))
+    status=str(g.get("status") or "").upper()
+    pre = status in ("","PRE","STATUS_PRE","SCHEDULED","PREGAME","PRE-GAME","PRE GAME","STATUS_SCHEDULED","STATUS_PRE_GAME","STATUS_PREGAME")
+    if g.get("sport")=="soccer" and g.get("game_state")=="pre":
+        pre = not any(x in status for x in ("CANCEL","POSTPON","FINAL","SUSPEND","HALFTIME","IN_PROGRESS","ABANDON"))
+    elif g.get("game_state") not in (None,"pre"):
+        pre = False
+    return (g.get("sport") in THRESHOLDS and g.get("event_id") is not None and start and stamp
+            and stamp <= now < start and start-now <= timedelta(hours=48)
+            and not g.get("result") and not g.get("carried_snapshot")
+            and pre
+            and team_terms(g.get("away") or {}) and team_terms(g.get("home") or {}))
+
+
+def gaps(g):
+    """Same presentation thresholds as the matchup cards; scores only prioritize research."""
+    p=g.get("proj") or {}; spread,total=THRESHOLDS[g["sport"]]; out={}
+    for m in g.get("markets") or []:
+        key=m.get("market"); c=m.get("consensus") or {}; mo=m.get("model") or {}
+        if m.get("stale") or c.get("stale"): continue
+        ln=c.get("line")
+        if key=="total" and finite(ln) and finite(p.get("total")):
+            value=abs(p["total"]-ln)/total
+        elif key=="spread" and g["sport"] not in ("nhl","mlb") and finite(ln) and finite(p.get("margin_home")):
+            value=abs(p["margin_home"]+ln)/spread
+        elif key=="moneyline" or (key=="spread" and g["sport"] in ("nhl","mlb")):
+            value=max((abs(mo["prob_"+s]-c["fair_prob_"+s])/.05
+                for s in ("a","b","draw") if (s!="draw" or g["sport"]=="soccer")
+                and finite(mo.get("prob_"+s)) and finite(c.get("fair_prob_"+s))
+                and 0<=mo["prob_"+s]<=1 and 0<=c["fair_prob_"+s]<=1), default=0)
+        else: continue
+        if value>=1: out[key]=round(value,3)
+    return out
+
+
+def query(g):
+    a,h=query_names(g)
+    # RSS search is public. One match-specific request, not a paid web-search API.
+    return f'"{a.replace(chr(34),"")}" "{h.replace(chr(34),"")}" {SPORT_TERMS[g["sport"]]} when:7d'
+
+
+def bing_query(g):
+    a,h=query_names(g)
+    if g["sport"]=="soccer":
+        # These sites call it football and "team news"; requiring "soccer injury
+        # lineup" produced an empty feed for Hull/Leeds despite published news.
+        return f'"{a}" "{h}" injuries suspensions'
+    q=query(g).replace(" when:7d","")
+    if g["sport"] in ("nfl","ncaaf") and "total" in gaps(g):
+        return q.replace("college football","football").replace(" NFL"," football")+" weather"
+    return q+" injury news"
+
+
+def safe_link(value):
+    try:
+        p=urlparse(value or "")
+        return value if p.scheme=="https" and p.netloc and not p.username and not p.password and len(value)<=2000 else None
+    except ValueError:
+        return None
+
+
+def article_link(value):
+    try:
+        p=urlparse(value or "")
+        if p.hostname in ("bing.com","www.bing.com") and p.path=="/news/apiclick.aspx":
+            value=(parse_qs(p.query).get("url") or [""])[0]
+        return safe_link(value)
+    except ValueError:
+        return None
+
+
+def parse_rss(raw, g, now):
+    if len(raw)>2_000_000 or b"<!DOCTYPE" in raw.upper() or b"<!ENTITY" in raw.upper():
+        raise ValueError("unsafe or oversized RSS")
+    root=ET.fromstring(raw)
+    channel=root.find("channel")
+    if root.tag!="rss" or channel is None: raise ValueError("not RSS")
+    away,home=(team_terms(g[s]) for s in ("away","home"))
+    reports=[]; seen=set(); per_source={}
+    for item in channel.findall("item"):
+        source=next((el for el in item if el.tag.split("}")[-1].lower()=="source"),None); publisher=(source.text or "").strip() if source is not None else ""
+        title=(item.findtext("title") or "").strip()
+        if publisher and title.endswith(" - "+publisher): title=title[:-len(publisher)-3]
+        try:
+            stamp=parsedate_to_datetime(item.findtext("pubDate"))
+            if stamp.tzinfo is None: continue
+            stamp=stamp.astimezone(timezone.utc)
+        except (TypeError,ValueError,OverflowError,AttributeError):
+            continue
+        if not now-timedelta(days=7)<=stamp<=now or not publisher or not title or FLUFF.search(title): continue
+        a,h=contains(title,away),contains(title,home)
+        if g.get("sport") in ("nba","nhl"):
+            # Nicknames alone can be ambiguous (e.g. Kings); require both clubs.
+            an,hn=query_names(g)
+            if contains(title,[an]) and contains(title,[hn]): a=h=True
+        # A soccer preview entitled "prediction, team news" can be useful for
+        # discovery, not for its prediction. Continue to exclude betting advice.
+        if re.search(r"\bpredictions?\b",title,re.I) and not (g.get("sport")=="soccer" and a and h and re.search(r"\bteam news\b",title,re.I)): continue
+        if not (a or h): continue
+        # A snippet can flag a topic for an explicitly named matchup, but
+        # neither headlines nor snippets establish facts.
+        topic=title+" "+re.sub(r"<[^>]*>"," ",item.findtext("description") or "")[:600] if a and h else title
+        kinds=[k for k,pat in CATEGORIES if re.search(pat,topic,re.I)]
+        if "schedule" in kinds and re.search(r"\b(?:parade|fan fest|pep rally|tailgate|concert|press conference)\b",title,re.I):
+            kinds.remove("schedule")
+        if not kinds: continue
+        # Weather and schedule are matchup-specific; team-specific reports
+        # about an injury/lineup/coaching decision can still merit review.
+        if not(a and h):
+            if not any(k in kinds for k in ("availability","lineup","coaching")): continue
+        link=article_link(item.findtext("link"))
+        fingerprint=norm(title)
+        if not link or not fingerprint or fingerprint in seen: continue
+        seen.add(fingerprint)
+        reports.append({"title":title[:280],"publisher":publisher[:100],"url":link,
+                        "published_at":stamp.isoformat(),"categories":kinds,
+                        "scope":"matchup" if a and h else "team",
+                        "teams":[g[s]["abbr"] for s,x in (("away",a),("home",h)) if x]})
+    reports.sort(key=lambda r:r["published_at"],reverse=True)
+    out=[]
+    for r in reports:
+        src=norm(r["publisher"])
+        if per_source.get(src,0)>=2: continue
+        per_source[src]=per_source.get(src,0)+1
+        out.append(r)
+        if len(out)>=MAX_REPORTS: break
+    return out
+
+
+def search(g, now):
+    # Respect rate limits. Switch sources rather than retrying a 429.
+    import os
+    if os.getenv("SPORTS_MODEL_OFFLINE"): raise RuntimeError("offline")
+    import requests
+    headers={"User-Agent":"Russdex pregame news monitor","Accept":"application/rss+xml"}
+    google_ok=False
+    if not GOOGLE_LIMITED.is_set():
+        try:
+            r=requests.get(NEWS_URL,params={"q":query(g),"hl":"en-US","gl":"US","ceid":"US:en"},
+                           timeout=(3,5),headers=headers)
+            if r.status_code==429: GOOGLE_LIMITED.set()
+            r.raise_for_status()
+            reports=parse_rss(r.content,g,now);google_ok=True
+            if reports: return reports,"Google News RSS"
+        except (requests.RequestException,ValueError,ET.ParseError):
+            pass
+    try:
+        if BING_LIMITED.is_set(): raise ValueError("Bing rate-limited")
+        q=bing_query(g)
+        r=requests.get(BING_URL,params={"q":q,"format":"rss"},
+                       timeout=(3,5),headers=headers)
+        if r.status_code==429: BING_LIMITED.set()
+        r.raise_for_status()
+        reports=parse_rss(r.content,g,now)
+        return reports,"Bing News RSS"+(" (Google checked)" if google_ok else " (Google unavailable)")
+    except (requests.RequestException,ValueError,ET.ParseError):
+        if google_ok: return [],"Google News RSS"
+        raise RuntimeError("news search providers unavailable")
+
+
+def evidence(g):
+    """Expose facts already used by the existing model, plus a separate test estimate."""
+    audit=g.get("availability_adjustment") or {}; baseline=audit.get("baseline") or {}; p=g.get("proj") or {}
+    players=[]
+    for row in g.get("injury_report") or []:
+        if not isinstance(row,dict) or not row.get("player"): continue
+        players.append({k:row.get(k) for k in ("team","player","position","status","detail","source","date","source_checks")})
+        if len(players)>=12: break
+    changes={}
+    for key in ("margin_home","total","home_win_prob"):
+        old,new=baseline.get(key),p.get(key)
+        if finite(old) and finite(new):
+            changes[key]={"before":old,"current":new,"delta":round(new-old,4)}
+    wx=g.get("football_challenger") or {}; w=wx.get("weather") or {}; test=(wx.get("variants") or {}).get("weather") or {}
+    weather={k:w.get(k) for k in ("status","venue","roof","temperature_2m","wind_speed_10m","wind_gusts_10m","precipitation_probability","precipitation","time_utc")} if w else None
+    if weather:
+        weather["source"]="Open-Meteo forecast at event venue"
+        weather["captured_at"]=wx.get("captured_at")
+        weather["test"]={k:v for k,v in test.items() if isinstance(v,dict) and all(finite(v.get(f)) for f in ("baseline","challenger","delta"))}
+    limits=list(audit.get("limitations") or [])
+    coverage=g.get("availability_coverage") or {}
+    if coverage.get("detail"): limits.append(coverage["detail"])
+    return {"availability":{"reports":players, "changes":changes,
+                             "limitations":limits[:5],
+                             "tested":audit.get("tested"),"source":"Existing availability model"},
+            "weather":weather}
+
+
+def run(dash, state, now, fetch=search, budget=MAX_SEARCHES):
+    records=state.get("records") or {}
+    # Do not accumulate indefinitely or accidentally attach an old opponent's reports.
+    records={k:v for k,v in records.items() if (parse_time(v.get("attempted_at")) or now-timedelta(days=9))>=now-timedelta(days=3)}
+    targets=[]
+    def record(g):
+        k=game_id(g); r=records.get(k) or {}
+        return r if r.get("identity")==identity(g) else {}
+    for g in dash.get("slate") or []:
+        g.pop("news_review",None)
+        if not eligible(g,now): continue
+        markets=gaps(g)
+        if not markets: continue
+        r=record(g); attempt=parse_time(r.get("attempted_at")) if r.get("search_version")==VERSION else None
+        near=parse_time(g["start_utc"])-now<=timedelta(hours=4)
+        interval=FAIL_RETRY if r.get("status")=="unavailable" else timedelta(minutes=20 if near else 45)
+        if not attempt or now-attempt>=interval:
+            # Oldest (or never checked) first, then biggest gap. No starvation.
+            targets.append((attempt or datetime.min.replace(tzinfo=timezone.utc),-max(markets.values()),g))
+    targets.sort(key=lambda x:(x[0],x[1],game_id(x[2])))
+    def one(g):
+        old=record(g); stamp=now.isoformat()
+        try:
+            result=fetch(g,now)
+            reports,source=result if isinstance(result,tuple) else (result,"News RSS")
+            return game_id(g),{"identity":identity(g),"search_version":VERSION,"attempted_at":stamp,"checked_at":stamp,
+                    "status":"reports_found" if reports else "no_relevant_reports","reports":reports,"source":source}
+        except Exception as e:
+            print(f"News lookup unavailable {game_id(g)}: {type(e).__name__}")
+            return game_id(g),{"identity":identity(g),"search_version":VERSION,"attempted_at":stamp,"checked_at":old.get("checked_at"),
+                    "status":"unavailable","reports":old.get("reports") or [],"source":old.get("source")}
+    with ThreadPoolExecutor(max_workers=5) as pool:
+        records.update(pool.map(one,[x[2] for x in targets[:budget]]))
+    for g in dash.get("slate") or []:
+        if not eligible(g,now) or not gaps(g): continue
+        r=record(g); checked=parse_time(r.get("checked_at")); fresh=checked and now-checked<=timedelta(minutes=90)
+        g["news_review"]={"version":VERSION,"status":r.get("status") if r else "queued",
+                          "checked_at":r.get("checked_at"),"attempted_at":r.get("attempted_at"),
+                          "fresh":bool(fresh),"markets":list(gaps(g)),
+                          "reports":(r.get("reports") or []) if checked and now-checked<=timedelta(hours=6) else [],"evidence":evidence(g),
+                          "source":r.get("source") or "News RSS","headlines_only":True}
+    return dash,{"version":VERSION,"records":records}
+
+
+def write(path,data):
+    tmp=path.with_suffix(".news.tmp"); tmp.write_text(json.dumps(data,allow_nan=False,separators=(",",":"))+"\n"); tmp.replace(path)
+
+
+def main():
+    p=argparse.ArgumentParser()
+    p.add_argument("--dashboard",required=True,type=Path); p.add_argument("--state",required=True,type=Path)
+    a=p.parse_args(); d=json.loads(a.dashboard.read_text())
+    try: state=json.loads(a.state.read_text()) if a.state.exists() else {}
+    except (OSError,ValueError): state={}
+    d,state=run(d,state,datetime.now(timezone.utc))
+    completed=datetime.now(timezone.utc)
+    for g in d.get("slate") or []:
+        if not eligible(g,completed): g.pop("news_review",None)
+    write(a.state,state); write(a.dashboard,d)
+    print("News review:",sum(bool(g.get("news_review")) for g in d.get("slate",[])),"disagreement games")
+
+
+if __name__=="__main__":
+    main()

@@ -123,7 +123,7 @@ def league_reports(sport, games, now):
         for group in payload.get("injuries") or []:
             for it in group.get("injuries") or []:
                 a = it.get("athlete") or {}; t = a.get("team") or group.get("team") or {}
-                ab = by_id.get(str(t.get("id"))) or t.get("abbreviation")
+                ab = by_id.get(str(t.get("id") or group.get("id"))) or t.get("abbreviation")
                 if ab not in by_abbr: continue
                 row = {"team":ab,"player":a.get("displayName"),"position":(a.get("position") or {}).get("abbreviation") or "",
                        "status":it.get("status") or "", "detail":(it.get("details") or {}).get("type") if isinstance(it.get("details"),dict) else "",
@@ -218,7 +218,7 @@ def drivers(sport: str, g: dict, r: ratings.CollegeRating, missing: list[dict] |
     elif missing is None:
         out.append("We couldn't check who is sitting out, so our number doesn't allow for anyone missing." if sport == "ncaaf" and g["note"] else "Injuries aren't in this number: we have no report for this game.")
     else:
-        out.append("The players listed out don't change our number." if missing else "Nobody is listed out by two sources.")
+        out.append("Some reported absences lack a tested numerical adjustment; the current forecast does not account for their full impact." if missing else "No absences corroborated; this is not confirmation that everyone is available.")
     for s in ("away", "home"):
         names = sat(r, g[s], known_out(sport, g, r, missing))
         if names: out.append(f"{' and '.join(names[:2])} sat out {g[s]['short']}'s last game, so we take a little off for {g[s]['short']}.")
@@ -307,7 +307,7 @@ def build(sport: str, g: dict, lines: list[MarketLine], odds_id, r: ratings.Coll
     delta = audit["margin_delta"]
     why = explain(sport, g, r, skip, audit, pm, pt)
     faced = versus(sport, g, r)
-    limits = [x for x in audit["limitations"] if sport == "ncaaf" and g["note"] or x != "no verified player availability report"]      # normal for college, and said in the notes
+    limits = list(audit["limitations"])  # Missing availability is not evidence of a healthy lineup.
     return {"sport": sport, "event_id": g["id"], "odds_id": odds_id, "model_version": getattr(r, "version", VERSIONS[sport]), "total_probability_order": "over_under", "football_venue": g.get("football_venue") if sport == "ncaaf" else None, "away": side(g["away"]), "home": side(g["home"]), "neutral": g["neutral"], "note": g["note"],
             "start_time_et": dashboard._fmt_start(g["start"].isoformat()), "start_utc": g["start"].isoformat(), "status": g["status"], "result": None,
             "data_quality_badge": "missing_odds" if not lines else "degraded" if few or limits else "good", "data_quality_reasons": ([f"only a few games to judge {' and '.join(few)} by"] if few else []) + limits,
@@ -342,10 +342,23 @@ def bowl_news(state: dict, sport: str, games: list[dict], today: date, raw: pd.D
     """Game id -> players at least two trackers name. Only for football's postseason. The pages are kept in college.json so they aren't fetched every few minutes."""
     if sport != "ncaaf" or today.month not in (12, 1) or not any(x["note"] and x["start"] > now for x in games): return {}
     season = ratings.season_for(sport, today); info = team_info(sport, raw, ratings.read("ncaab", ratings.season_for("ncaab", today))); listed = set(ratings.load_state()["ncaaf"]["m"])
-    state["news"] = absences.refresh(state.get("news") or {}, season, [v for k, v in info.items() if k in listed], now.timestamp())
-    if len(state["news"]) < 2: return {}
-    named = absences.agree(state["news"]); print(f"Bowl news: {', '.join(state['news'])}; {sum(map(len, named.values()))} players two sites agree on")
-    return {x["id"]: named.get(x["away"]["abbr"], []) + named.get(x["home"]["abbr"], []) for x in games if x["note"]}
+    near = any(x["note"] and now < x["start"] <= now + timedelta(hours=4) for x in games)
+    state["news"] = absences.refresh(state.get("news") or {}, season, [v for k, v in info.items() if k in listed], now.timestamp(), every=3600 if near else absences.EVERY)
+    if not state["news"]: return {}
+    verified={}
+    try:
+        payload=http.get(f"{espn.SITE}/football/college-football/news",params={"limit":80},timeout=4,cache_seconds=900)
+        verified=absences.coach_news(state["news"],games,payload.get("articles") or [],now)
+    except Exception as e:
+        print(f"WARNING: bowl coach news unavailable: {e!r}")
+    # Preview calls can cover other dates, so preserve other events' verified inputs.
+    saved=state.get("espn_bowl_reports") or {}
+    checked=absences.merge_coach_news(saved,verified,games,now)
+    state["espn_bowl_reports"]={**{k:v for k,v in saved.items() if k not in {str(g["id"]) for g in games}
+                                    and any(x.get("at",0)>=now.timestamp()-7*86400 for x in v.get("rows") or [])},**checked}
+    reports=absences.game_reports(state["news"],checked,games,season)
+    print(f"Bowl news: {', '.join(state['news'])}; {sum(map(len, reports.values()))} corroborated players for these games; {sum(len(x['rows']) for x in checked.values())} coach reports")
+    return reports
 
 
 def update(sport: str, saved: dict, games: list[dict], events: list[dict], r: ratings.CollegeRating | None, today: date, now: datetime, missing: dict | None = None, histories: dict | None = None, use: dict | None = None) -> dict:
@@ -470,7 +483,7 @@ def look_ahead(r, today: date, now: datetime, saved: dict) -> dict | None:
             if not lines: continue
             c = build("ncaab", g, lines, oid, then, None, now)
             if c["movement"]["total_open"] is None: continue
-            out.append({**{k: c[k] for k in ("sport", "event_id", "start_utc", "data_quality_badge", "movement", "model_version")}, "away": {"abbr": c["away"]["abbr"]}, "home": {"abbr": c["home"]["abbr"]}, "result": None, "status": g["status"],
+            out.append({**{k: c[k] for k in ("sport", "event_id", "start_utc", "data_quality_badge", "data_quality_reasons", "movement", "model_version")}, "away": {"abbr": c["away"]["abbr"]}, "home": {"abbr": c["home"]["abbr"]}, "result": None, "status": g["status"],
                         "proj": {"total": c["proj"]["total"]}, "markets": [m for m in c["markets"] if m["market"] == "total"]})
     return {"checked_at": now.isoformat(timespec="seconds"), "games": out}
 

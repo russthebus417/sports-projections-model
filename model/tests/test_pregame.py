@@ -44,9 +44,11 @@ class PregameTest(unittest.TestCase):
         with self.assertRaises(ValueError): publication_qc.validate(d)
 
     def test_draws_count_in_soccer(self):
-        g = lambda h, a: {"result": {"home": h, "away": a}, "last": {"margin": .1, "total": 2.5, "win": .4, "draw": .25, "spread": None, "total_line": None, "market_win": .4}}
+        g = lambda h, a: {"sport": "soccer", "result": {"home": h, "away": a}, "last": {"margin": .1, "total": 2.5, "win": .4, "draw": .25, "spread": None, "total_line": None, "market_win": .4, "model3": [.4, .25, .35], "market3": [.4, .3, .3]}}
         r = price_watch.game_metrics([g(2, 0), g(1, 1), g(0, 1)], "last")["winner"]     # we pick home each time, though it is under 50%
         self.assertEqual((r["n"], r["w"], r["l"]), (3, 1, 2))
+        self.assertAlmostEqual(r["model_error"], .3392, places=4)
+        self.assertAlmostEqual(r["market_error"], .3367, places=4)
 
     def test_untested_sports_are_recorded_but_are_not_plays(self):
         q = lambda b, over, under: {"book": b, "a": {"line": 2.5, "price": over}, "b": {"line": 2.5, "price": under}}

@@ -123,6 +123,10 @@ class TestSoccerModel(unittest.TestCase):
         }
         card = soccer.build_card(match, _sample_quotes(now), now)
         self.assertEqual(card["sport"], "soccer")
+        self.assertEqual(card["game_state"],"pre")
+        self.assertEqual(card["data_quality_badge"],"degraded")
+        self.assertEqual(card["availability_coverage"]["status"],"not_modeled")
+        self.assertIn("soccer_xg_rating_unavailable",card["data_quality_reasons"])
         self.assertEqual(card["soccer"]["league_code"], "EPL")
         ml = next(m for m in card["markets"] if m["market"] == "moneyline")
         self.assertTrue(ml["three_way"])

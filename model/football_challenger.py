@@ -17,6 +17,14 @@ from zoneinfo import ZoneInfo
 VERSION = "football_context_v1"
 SPORTS = {"nfl", "ncaaf"}
 VARIANTS = ("weather", "matchup", "combined")
+# Explicit neutral-site location, by stadium name only (GNIS feature 1709879).
+# https://geographic.org/geographic_names/usaname.php?fid=usageo_1599&uni=1709879
+# https://navysports.com/sports/2022/5/25/navy-marine-corps-memorial-stadium.aspx
+NEUTRAL_VENUES = {"navymarinecorpsmemorialstadium": (38.984834, -76.5069057, "open")}
+US_STATES = dict(zip(
+    "AL AK AZ AR CA CO CT DE DC FL GA HI ID IL IN IA KS KY LA ME MD MA MI MN MS MO MT NE NV NH NJ NM NY NC ND OH OK OR PA RI SC SD TN TX UT VT VA WA WV WI WY".split(),
+    "Alabama|Alaska|Arizona|Arkansas|California|Colorado|Connecticut|Delaware|District of Columbia|Florida|Georgia|Hawaii|Idaho|Illinois|Indiana|Iowa|Kansas|Kentucky|Louisiana|Maine|Maryland|Massachusetts|Michigan|Minnesota|Mississippi|Missouri|Montana|Nebraska|Nevada|New Hampshire|New Jersey|New Mexico|New York|North Carolina|North Dakota|Ohio|Oklahoma|Oregon|Pennsylvania|Rhode Island|South Carolina|South Dakota|Tennessee|Texas|Utah|Vermont|Virginia|Washington|West Virginia|Wisconsin|Wyoming".split("|")))
+
 
 
 def finite(x):
@@ -58,7 +66,8 @@ def resolve_venue(v, known, geocode):
     # Lookup is by venue name, not by either team's abbreviation.
     # A known retractable stadium needs explicit event-level status.
     match = next((x for x in known if norm(x.name) == norm(name)), None)
-    roof = match.roof if match else None
+    specific = NEUTRAL_VENUES.get(norm(name))
+    roof = match.roof if match else specific[2] if specific else None
     if roof == "retractable":
         status = str(v.get("roof_status") or "").lower()
         if status == "closed":
@@ -72,6 +81,9 @@ def resolve_venue(v, known, geocode):
         return {**result, "status": "roof_unknown"}
     if match:
         lat, lon, precision = match.lat, match.lon, "stadium"
+    elif specific:
+        lat, lon, precision = specific[0], specific[1], "stadium"
+        result["source"] = "ESPN event venue; GNIS stadium coordinates"
     elif finite(v.get("latitude")) and finite(v.get("longitude")) and abs(v["latitude"]) <= 90 and abs(v["longitude"]) <= 180:
         lat, lon, precision = v["latitude"], v["longitude"], "stadium"
     else:
@@ -254,8 +266,8 @@ def fetch_weather(dash, now):
             print(f"Football venue feed {sport}: {type(e).__name__}")
     def geo(city,state):
         try:
-            data = http.get("https://geocoding-api.open-meteo.com/v1/search", params={"name":f"{city}, {state}","countryCode":"US","count":10}, timeout=4, cache_seconds=30*86400)
-            rs = [r for r in data.get("results",[]) if norm(r.get("name"))==norm(city) and r.get("country_code")=="US" and finite(r.get("latitude")) and finite(r.get("longitude"))]
+            data = http.get("https://geocoding-api.open-meteo.com/v1/search", params={"name":city,"countryCode":"US","count":20}, timeout=4, cache_seconds=30*86400)
+            rs = [r for r in data.get("results",[]) if norm(r.get("name"))==norm(city) and r.get("country_code")=="US" and state.upper() in US_STATES and norm(r.get("admin1"))==norm(US_STATES[state.upper()]) and finite(r.get("latitude")) and finite(r.get("longitude"))]
             return (rs[0]["latitude"],rs[0]["longitude"]) if len(rs)==1 else None
         except Exception:
             return None

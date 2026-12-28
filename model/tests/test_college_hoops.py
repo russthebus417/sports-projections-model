@@ -79,8 +79,13 @@ class HoopsTest(unittest.TestCase):
         was = C.scoreboard, C.odds, C.match; C.scoreboard, C.odds, C.match = board, lambda s, d: ["x"], lambda g, e: ([ln("DraftKings"), ln("FanDuel"), ln("BetMGM")], 1)
         try: out = C.look_ahead(r, now.date(), now, {}); again = C.look_ahead(r, now.date(), now + timedelta(minutes=5), out)
         finally: C.scoreboard, C.odds, C.match = was
-        self.assertEqual((len(out["games"]), len(seen), again), (6, 6, None)); self.assertEqual(out["games"][0]["movement"]["total_open"], 140.5)
+        self.assertEqual((len(out["games"]), len(seen), again), (6, 6, None)); self.assertEqual(out["games"][0]["movement"]["total_open"], 140.5); self.assertEqual(out["games"][0]["data_quality_badge"], "degraded")
         ledger = {}; dash = {"slate": [], "recent": []}; P.update(ledger, dash, now, ahead=[{**x, "proj": {"total": 150.0}} for x in out["games"]]); self.assertEqual(len(ledger["early"]), 6); b = ledger["early"][0]; self.assertEqual((b["held"], b["why"], b["side"], b["line"]), (True, "untested", "over", 140.5))
+        self.assertEqual(b["coverage_warning"], "no verified player availability report")
+        earned = {"kinds": {"early:ncaab": {"status": "on", "avg": .02}}}
+        P.update(earned, dash, now, ahead=[{**x, "proj": {"total": 150.0}} for x in out["games"]])
+        self.assertTrue(all(b["held"] for b in earned["early"]))
+        self.assertIsNone(P.find_early({**out["games"][0], "proj": {"total": 150.0}, "data_quality_reasons": ["only a few games to judge Team 1 by", "no verified player availability report"]}))
         P.update(ledger, dash, now, ahead=[{**x, "proj": {"total": 150.0}} for x in out["games"]]); self.assertEqual(len(ledger["early"]), 6)      # once per game
         self.assertEqual(P.summary({**ledger, "updated_at": now.isoformat()})["aside"]["latest"][0]["ours"], 150.0)
 

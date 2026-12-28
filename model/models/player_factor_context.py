@@ -87,18 +87,34 @@ def hockey_skater_rows(df):
         out.setdefault(str(r["team"]).upper(),{}).setdefault(key(r["name"]),[]).append(r)
     return out
 
+def hockey_position_group(position):
+    p=str(position or "").strip().upper()
+    if p in ("C","L","R","LW","RW","F","CENTER","CENTRE","LEFT WING","RIGHT WING","FORWARD"): return "F"
+    if p in ("D","LD","RD","DEFENSE","DEFENCE","DEFENSEMAN","DEFENCEMAN"): return "D"
+    if p in ("G","GOALIE","GOALTENDER"): return "G"
+    return None
+
+
 def hockey_skater_losses(roster,injuries,team_games,miss_prob):
     """Expected impact relative to team's current on/off baseline; no goalie or PP correction."""
     if not finite(team_games) or team_games<10:return None
     matched=[];seen=set();off=defense=0.
     for i in injuries:
         nm=key(i.get("player"))
-        if not nm or nm in seen:continue
+        if not nm:continue
         mp=miss_prob(i.get("status"))
         if not finite(mp) or mp<.5 or mp>1:continue
         entries=roster.get(nm) or []
+        group=hockey_position_group(i.get("position"))
+        if group=="G":continue
+        if group:
+            # NHL teams can have a forward and defenseman with the exact same
+            # name. Use the reported position; never guess between two forwards.
+            entries=[r for r in entries if hockey_position_group(r.get("position"))==group]
         if len(entries)!=1:continue
         r=entries[0]
+        ident=(nm,hockey_position_group(r.get("position")),str(r.get("playerId") or ""))
+        if ident in seen:continue
         try:
             gp,on,bench,gf,ga,bf,ba=[float(r[k]) for k in ("games_played","icetime","timeOnBench","OnIce_F_xGoals","OnIce_A_xGoals","OffIce_F_xGoals","OffIce_A_xGoals")]
         except (TypeError,ValueError,KeyError):continue
@@ -112,8 +128,8 @@ def hockey_skater_losses(roster,injuries,team_games,miss_prob):
         scale=.35*reliability*usage*min(1.,gp/team_games)*mp
         o=cap((gf/onh-bf/offh)*scale,.15)
         d=cap((ba/offh-ga/onh)*scale,.15)
-        off+=o;defense+=d;seen.add(nm)
-        matched.append({"name":str(r["name"]),"miss_prob":mp,"offense_lost":round(o,4),"defense_lost":round(d,4)})
+        off+=o;defense+=d;seen.add(ident)
+        matched.append({"name":str(r["name"]),"position":r["position"],"miss_prob":mp,"offense_lost":round(o,4),"defense_lost":round(d,4)})
     if not matched:return None
     return {"offense_lost":round(cap(off,.30),4),"defense_lost":round(cap(defense,.30),4),"players":matched}
 

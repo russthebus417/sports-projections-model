@@ -53,6 +53,20 @@ class PriceWatchTests(unittest.TestCase):
         for m, k, line, h, a, want in cases:
             self.assertEqual(pw.grade({"market": m, "k": k, "line": line}, {"result": {"home_score": h, "away_score": a}}), want, (m, k, line))
 
+    def test_soccer_draw_is_not_an_away_win_or_push(self):
+        game={"sport":"soccer","result":{"home_score":1,"away_score":1}}
+        for k, want in (("a","L"),("b","L"),("d","W")):
+            self.assertEqual(pw.grade({"market":"moneyline","k":k,"line":None},game),want)
+        p={"margin":0,"spread":0,"total":2,"total_line":2,"win":.3,"market_win":.3,
+           "model3":[.3,.4,.3],"market3":[.3,.25,.45]}
+        g={"sport":"soccer","result":{"home":1,"away":1},"first":p}
+        r=pw.game_metrics([g],"first")["winner"]
+        self.assertEqual((r["w"],r["l"],r["n"]),(1,0,1))
+        self.assertAlmostEqual(r["model_error"],.27)
+        self.assertAlmostEqual(r["market_error"],.4275)
+        p.pop("market3")
+        self.assertEqual(pw.game_metrics([g],"first")["winner"]["n"],0)
+
     def test_settles_from_recent_once_and_reports(self):
         led = self.flag()
         later = NOW + timedelta(days=1)

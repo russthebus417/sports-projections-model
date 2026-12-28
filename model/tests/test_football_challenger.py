@@ -32,6 +32,16 @@ class FootballResearchTests(unittest.TestCase):
         self.assertEqual(resolve_venue({"name":"Neutral bowl","indoor":False,"address":{"city":"A","state":"FL"}},[],lambda *_:(27.,-80.))["precision"],"city")
         self.assertEqual(resolve_venue({"name":"Unknown venue"},[],lambda *_:None)["status"],"roof_unknown")
 
+    def test_military_bowl_uses_actual_stadium(self):
+        v={"name":"Navy-Marine Corps Memorial Stadium","neutral":True,"indoor":False,"address":{"city":"Annapolis","state":"MD"}}
+        r=resolve_venue(v,[],lambda *_:None)
+        self.assertEqual(r["status"],"outdoor")
+        self.assertEqual(r["precision"],"stadium")
+        self.assertAlmostEqual(r["latitude"],38.984834)
+        self.assertAlmostEqual(r["longitude"],-76.5069057)
+        # Venue identity, not team names, controls the fallback.
+        self.assertEqual(resolve_venue({**v,"name":"Different stadium"},[],lambda *_:None)["status"],"location_unavailable")
+
     def test_forecast_missing(self):
         v={"status":"outdoor","latitude":2.,"longitude":3.}
         self.assertEqual(weather_values(v,NOW,lambda *_:{"wind_speed_10m":20})["status"],"forecast_unavailable")
