@@ -2020,12 +2020,12 @@
       html = (g.ahead ? '<p class="section-note">Early forecast, made ' + esc(clock(g.snapshot_captured_at)) + ". Injuries, starters and prices can still change it. Plays are picked on game day.</p>" : "") + headsUp(g) + safely("Matchup differences", function () { return matchupDiscrepancies(g, mine, picks); }) + safely("Soccer research", function () { return soccerResearchCard(g); }) + safely("My pick", function () { return gamePickBar(g); }) + forecastComparison(g, false) + (mine.length || picks.length ? "<h3>Odds</h3>" : "") +
         (bare ? "" : oddsGrid(g)) + (isSoccer(g.sport) ? safely("Win, draw, win", function () { return soccerThreeWay(g); }) : "") +
         (quality === "good" || bare ? "" : '<p class="card-verdict warn-text">Incomplete data: ' + esc(dqText(g) || "some inputs are missing") + ".</p>") +
-        projectionExplanation(g) + (availabilityReport(g).length || (Array.isArray(g.injury_report) && !COLLEGE[g.sport]) ? injuryLine(g) : "") + safely("Worth knowing", function () { return notesBlock(g); });
+        projectionExplanation(g) + (availabilityReport(g).length || (Array.isArray(g.injury_report) && !COLLEGE[g.sport]) ? injuryLine(g) : "") + safely("Injury ripple", function () { return fxRipple(g, "overview"); }) + safely("Worth knowing", function () { return notesBlock(g); });
     } else if (cur === "main") {
       html = (live ? safely("Live tracker", function () { return liveTracker(g, false); }) : "") + (ended ? finalBlock(g) + safely("Recap", function () { return postgameBlock(g); }) : g.now ? nowBlock(g) : oddsGrid(g)) + donePlays(g) + (ended ? "" : safely("Worth knowing", function () { return notesBlock(g); }));
-    } else if (cur === "players") html = done ? propResultsBlock(g) : propsBlock(g) || keyBlock(g, all);
+    } else if (cur === "players") html = done ? propResultsBlock(g) : safely("Injury ripple", function () { return fxRipple(g, "players"); }) + (propsBlock(g) || keyBlock(g, all));
     else if (cur === "books") html = oddsTab(g, before);
-    else html = safely("Strength against weakness", function () { return versusBlock(g); }) + (safely("Matchup breakdown", function () { return matchupBreakdown(g); }) || matchup(g)) + (before && (g.scenarios || []).length ? scenarioBlock(g) : "") + teamPageLinks(g) + detailBlock(g);
+    else html = safely("Strength against weakness", function () { return versusBlock(g); }) + (safely("Matchup breakdown", function () { return matchupBreakdown(g); }) || matchup(g)) + (before && (g.scenarios || []).length ? scenarioBlock(g) : "") + safely("Compare players", function () { return fxCompare(g); }) + teamPageLinks(g) + detailBlock(g);
     return '<div class="row-detail"><div class="detail-matchup">' +
       '<span>' + matchLogo(g, g.away, "detail-logo") + '<b>' + esc(matchName(g, g.away)) + '</b></span>' +
       '<small>' + (isUfc(g.sport) ? "VS" : "@") + '</small>' +
@@ -2599,6 +2599,7 @@
       if (top.length > 3) html += '<button type="button" class="btn props-toggle" data-act="open" data-id="' + propAllKey + '" aria-expanded="' + showPropPlays + '">' + (showPropPlays ? "Show fewer plays" : "Show all " + top.length + " plays") + "</button>";
     }
     if (sport === "nfl") html += '<p class="section-note">' + NFL_NOTE + "</p>";
+    html += safely("Injury ripple", function () { return fxPropsRipple(sport); });
     var list = PROP_STATS.filter(function (s) { return stats[s[0]]; }), k = stats[v.stat] ? v.stat : list[0][0], q = v.query.trim().toLowerCase();
     var ten = function (x) { var m = x[2].stats[k], n = (m.l10 || []).length; return n >= 5 ? Math.abs(hits(m) / n - 0.5) : -1; };
     var gap = function (x) { var m = x[2].stats[k]; return num(m.proj) ? Math.abs(m.proj - m.line) / Math.max(2, m.line) : -1; };
@@ -3371,6 +3372,7 @@
     var up = plain ? futureDayGames() : [];
     if (up.length) html += '<details class="more upcoming"' + (state.open["m:up"] ? " open" : "") + '><summary data-act="more" data-id="up">Coming up next (' + up.length + ')</summary><div class="preview-list">' + up.slice(0, state.open.upAll ? up.length : 6).map(previewCard).join("") + "</div>" +
       (up.length > 6 ? '<button type="button" class="btn" data-act="open" data-id="upAll">' + (state.open.upAll ? "Show fewer" : "Show all " + up.length + " games") + "</button>" : "") + "</details>";
+    if (plain) html += safely("Trend builder", function () { return fxTrend("today"); });
     return html + glossary() + HELPLINE;
   }
   function glossary() {
@@ -4479,14 +4481,14 @@
 
   function renderStats() {
     var T = state.teams && state.teams.sports, s = state.teamSport || (state.sport !== "all" ? state.sport : (games()[0] || {}).sport) || "nba";
-    var html = "<h1>Team stats</h1>" + pagePills("team-sport", s, false);
+    var html = "<h1>Team stats</h1>" + pagePills("team-sport", s, false) + safely("Trend builder", function () { return fxTrend("stats"); });
     if (!T || !T[s]) return html + '<div class="empty">Team stats are loading, or haven\'t been published yet.</div>';
     state.teamShown = s;
     if (isSoccer(s)) {
       var allClubs = (T.soccer.teams || []).slice();
       var scRows = allClubs.filter(function (c) { return state.soccerStatsLeague === "all" || c.league_code === state.soccerStatsLeague; })
         .sort(function (a, b) { return (b.pts || 0) - (a.pts || 0) || (b.gd || 0) - (a.gd || 0) || (b.gf || 0) - (a.gf || 0); });
-      return "<h1>Soccer clubs</h1>" + pagePills("team-sport", s, false) +
+      return "<h1>Soccer clubs</h1>" + pagePills("team-sport", s, false) + safely("Trend builder", function () { return fxTrend("stats"); }) +
         soccerLeagueStrip(allClubs, state.soccerStatsLeague, "soccer-stats-league") +
         '<section class="card"><div class="scroll-wrap table-wrap"><p class="scroll-hint-note">Swipe table for more stats ›</p><div class="table-scroll"><table class="data teams soccer-clubs"><thead><tr><th scope="col">Club</th><th scope="col">Pts</th><th scope="col">W-D-L</th><th scope="col">GD</th><th scope="col">PPG</th><th scope="col">GF</th><th scope="col">GA</th></tr></thead><tbody>' +
         scRows.map(function (c) {
@@ -4497,7 +4499,7 @@
     }
     if (isUfc(s)) {
       var frows = (T.ufc.teams || []).slice().sort(function (a, b) { return (b.w || 0) - (a.w || 0); });
-      return "<h1>UFC fighters</h1>" + pagePills("team-sport", s, false) + '<div class="stats-league">' + sportTag("ufc") + '</div><section class="card"><div class="table-scroll"><table class="data teams"><thead><tr><th scope="col">Fighter</th><th scope="col">Record</th><th scope="col">Division</th><th scope="col">Reach</th><th scope="col">SLpM</th><th scope="col">Str. Acc</th><th scope="col">TD Acc</th></tr></thead><tbody>' +
+      return "<h1>UFC fighters</h1>" + pagePills("team-sport", s, false) + safely("Trend builder", function () { return fxTrend("stats"); }) + '<div class="stats-league">' + sportTag("ufc") + '</div><section class="card"><div class="table-scroll"><table class="data teams"><thead><tr><th scope="col">Fighter</th><th scope="col">Record</th><th scope="col">Division</th><th scope="col">Reach</th><th scope="col">SLpM</th><th scope="col">Str. Acc</th><th scope="col">TD Acc</th></tr></thead><tbody>' +
         frows.map(function (f) {
           return '<tr><td><button type="button" class="team-open" data-act="team" data-k="ufc" data-id="' + esc(f.abbr) + '" aria-label="Open ' + esc(f.name || f.abbr) + '">' + fighterAvatar(f, false) + "<b>" + esc(f.name || f.abbr) + "</b></button></td><td>" + esc(f.record || "—") + "</td><td>" + esc(f.weight_class || "—") + "</td><td>" + esc(f.reach || "—") + "</td><td>" + (num(f.slpm) ? fixed(f.slpm, 2) : "—") + "</td><td>" + (num(f.sacc) ? fixed(f.sacc, 0) + "%" : "—") + "</td><td>" + (num(f.tdacc) ? fixed(f.tdacc, 0) + "%" : "—") + "</td></tr>";
         }).join("") + '</tbody></table></div><p class="muted small">Tap any fighter to open their profile, stats, and bout history.</p></section><p><button class="btn" type="button" data-act="view" data-v="calc">Open the odds calculator</button></p>';
@@ -5189,6 +5191,7 @@
       return;
     }
     var act = t.getAttribute("data-act");
+    if (fxClick(act, t, ev)) return;
     if ((act === "team" || act === "player") && ev.preventDefault && t.closest && t.closest("summary")) ev.preventDefault();
     if (companionClick(act, t)) return;
     if (act === "sport") { state.sport = t.getAttribute("data-sport"); render(); }
@@ -5307,6 +5310,7 @@
 
   function onChange(ev) {
     var t = ev.target;
+    if (fxChange(t)) return;
     var act = t.getAttribute("data-act");
     if (act === "prop-sort") { state.propView.sort = t.value; render(); }
     else if (act === "slate-sort") { state.slateSort = t.value === "plays" || t.value === "gap" ? t.value : "time"; render(); }
@@ -8251,10 +8255,586 @@
               return '<li class="inj-row"><span class="inj-status inj-' + stCls + '">' + esc(r.label || r.status || "Out") + '</span><span class="inj-who">' + who + (meta ? '<small class="muted">' + esc(meta) + "</small>" : "") + "</span></li>";
             }).join("") + "</ul></div>";
         }).join("") +
+        safely("Injury ripple", function () { return fxRipple(g, "injuries"); }) +
         "</article>";
     }).join("") + "</div></section>";
     return html;
   }
+
+  // ---------- Features 1: injury ripple, trend builder, player comparison ----------
+  var fx = { open: Object.create(null), sel: Object.create(null), history: Object.create(null), profiles: Object.create(null), trend: null };
+  var fxCache = new WeakMap();
+  var FX_LABEL = { min: "Minutes", toi: "Ice time", usage: "Usage share", opps: "Carries + targets", pts: "Points", reb: "Rebounds", ast: "Assists",
+    fg3m: "Threes", pra: "Pts+Reb+Ast", sog: "Shots", hpts: "Points", hg: "Goals", hast: "Assists",
+    pass_yds: "Pass yards", pass_tds: "Pass TDs", rush_yds: "Rush yards", tgt: "Targets", rec: "Catches", rec_yds: "Rec yards" };
+  var FX_TREND_SPORTS = ["nba", "nfl", "nhl", "mlb", "ncaaf", "ncaab"];
+
+  function fxPro(sport) { return sport === "nba" || sport === "nfl" || sport === "nhl"; }
+  function fxCount(n, word) { return n + " " + (word || "game") + (n === 1 ? "" : "s"); }
+  function fxDate(d) {
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(String(d || ""))) return "";
+    return new Intl.DateTimeFormat("en-US", { timeZone: "UTC", month: "short", day: "numeric" }).format(new Date(d + "T12:00:00Z"));
+  }
+  function fxFold(id, title, body, hint) {
+    var open = !!fx.open[id];
+    return '<details class="fx-fold"' + (open ? " open" : "") + '><summary data-act="fx-toggle" data-id="' + esc(id) + '"><span><b>' + esc(title) + "</b>" +
+      (hint ? "<small>" + esc(hint) + "</small>" : "") + '</span></summary>' + (open ? '<div class="fx-body">' + body() + "</div>" : "") + "</details>";
+  }
+  function fxSelect(id, label, options, value, act, key, target) {
+    return '<label class="fx-field"><span>' + esc(label) + '</span><select id="' + esc(id) + '" data-act="' + act + '" data-k="' + esc(key) + '" data-id="' + esc(target || "") + '">' +
+      options.map(function (o) { return '<option value="' + esc(o[0]) + '"' + (String(o[0]) === String(value) ? " selected" : "") + ">" + esc(o[1]) + "</option>"; }).join("") + "</select></label>";
+  }
+  function fxTeamData(sport) {
+    if (!state.teamFiles[sport]) loadTeamFile(sport, 0);
+    var f = state.teamFiles[sport];
+    return f && f.data ? f.data : null;
+  }
+  function fxHistory(sport) {
+    var now = Date.now(), h = fx.history[sport];
+    if (state.automationUrl && (!h || (!h.busy && now - h.at >= 15 * 60 * 1000))) {
+      var entry = fx.history[sport] = { busy: true, at: now, data: h ? h.data : null };
+      getJSON(state.automationUrl.replace("dashboard.json", "teams/history/" + sport + ".json")).then(function (x) {
+        entry.busy = false; entry.at = Date.now();
+        if (x && x.version === 1 && x.sport === sport && x.teams && Array.isArray(x.stats)) entry.data = x;
+        scheduleRender();
+      }).catch(function () { entry.busy = false; entry.at = Date.now(); scheduleRender(); });
+      h = entry;
+    }
+    var d = h && h.data, tf = state.teamFiles[sport] && state.teamFiles[sport].data;
+    if (d && tf && tf.season && d.season && Number(tf.season) !== Number(d.season)) return null;
+    return d;
+  }
+  function fxFind(list, name, pos) {
+    var best = [], score = 0;
+    (list || []).forEach(function (p) {
+      var s = nameMatch(p.name, name);
+      if (s > score) { best = [p]; score = s; }
+      else if (s && s === score) best.push(p);
+    });
+    if (best.length > 1 && pos) {
+      var same = best.filter(function (p) { return String(p.pos || "").toUpperCase() === String(pos).toUpperCase(); });
+      if (same.length) best = same;
+    }
+    return best.length === 1 ? best[0] : null;
+  }
+  function fxOut(r) {
+    return !!r && (r.group === "out" || /^(out|out for season|injured reserve|ir|ltir|suspended|inactive)$/i.test(String(r.status || "")));
+  }
+  function fxIsOut(g, team, p) {
+    return availabilityReport(g).some(function (r) {
+      return fxOut(r) && canonTeam(g.sport, r.team) === canonTeam(g.sport, team) && nameMatch(p.name, r.player) > 0;
+    });
+  }
+  function fxAvg(values) {
+    var v = values.filter(num);
+    return v.length ? mean(v) : null;
+  }
+  function fxLegacy(sport, team) {
+    var page = teamPageOf(sport, team);
+    if (!page) return null;
+    var cached = fxCache.get(page);
+    if (cached) return cached;
+    var tm = canonTeam(sport, team), gamesBy = Object.create(null), players = [], seen = Object.create(null);
+    (page.players || []).concat(page.extra_players || []).forEach(function (p) {
+      if (!p || !Array.isArray(p.games) || !p.games.length) return;
+      var id = p.player_id ? String(p.player_id) : playerBase(p.name);
+      if (seen[id] || seen[playerBase(p.name) + "|" + (p.pos || "")]) return;
+      seen[id] = 1; seen[playerBase(p.name) + "|" + (p.pos || "")] = 1;
+      var log = Object.create(null), dates = [];
+      p.games.forEach(function (gm, i) {
+        if (!Array.isArray(gm) || !/^\d{4}-\d{2}-\d{2}$/.test(String(gm[0] || ""))) return;
+        dates.push(gm[0]);
+        if (canonTeam(sport, gm[3]) !== tm) return;
+        var key = gm[6] ? "id:" + String(gm[6]) : "d:" + gm[0] + ":" + canonTeam(sport, gm[1]);
+        gamesBy[key] = { key: key, date: gm[0] };
+        var stats = {};
+        Object.keys(p.stats || {}).forEach(function (k) {
+          var a = p.stats[k] && p.stats[k][1];
+          if (Array.isArray(a) && a.length === p.games.length && num(a[i])) stats[k] = a[i];
+        });
+        log[key] = stats;
+      });
+      dates.sort();
+      if (!dates.length) return;
+      var complete = num(p.gp) && p.gp <= p.games.length;
+      var since = complete ? "" : dates[0];
+      // Don't treat games before a traded player's first game with this team as absences.
+      var other = p.games.filter(function (gm) { return gm && gm[3] && canonTeam(sport, gm[3]) !== tm && /^\d{4}-/.test(String(gm[0])); });
+      other.forEach(function (gm) { if (gm[0] >= since) since = gm[0] + "~"; });
+      players.push({ id: id, name: p.name, pos: p.pos || "", since: since, log: log });
+    });
+    var out = { full: false, games: Object.keys(gamesBy).map(function (k) { return gamesBy[k]; }).sort(function (a, b) { return a.date.localeCompare(b.date); }), players: players };
+    out.through = out.games.length ? out.games[out.games.length - 1].date : null;
+    fxCache.set(page, out);
+    return out;
+  }
+  function fxFullTeam(sport, team, history) {
+    var t = history && history.teams[canonTeam(sport, team)];
+    if (!t || !Array.isArray(t.games) || !Array.isArray(t.players)) return null;
+    var cached = fxCache.get(t);
+    if (cached) return cached;
+    var gs = t.games.map(function (g, i) { return { key: String(i), date: g[0] }; });
+    var ps = t.players.map(function (p) {
+      var log = Object.create(null);
+      (p.rows || []).forEach(function (r) {
+        if (!Array.isArray(r) || !gs[r[0]]) return;
+        var stats = {};
+        history.stats.forEach(function (k, j) { if (num(r[j + 1])) stats[k] = r[j + 1]; });
+        log[String(r[0])] = stats;
+      });
+      return { id: String(p.id), name: p.name, pos: p.pos || "", since: gs[p.since || 0] ? gs[p.since || 0].date : (p.since ? "9999" : ""), log: log };
+    });
+    var out = { full: true, games: gs, players: ps, through: history.through };
+    fxCache.set(t, out);
+    return out;
+  }
+  function fxPlayerValues(p, k) {
+    return Object.keys(p.log).map(function (id) { return p.log[id][k]; }).filter(num);
+  }
+  function fxImportance(sport, p) {
+    var a = function (k) { return fxAvg(fxPlayerValues(p, k)) || 0; };
+    if (sport === "nba") return a("min") >= 20 || a("pts") >= 12 ? a("min") + a("pts") : 0;
+    if (sport === "nhl") return a("toi") >= 16 || a("hpts") >= .6 ? a("toi") + 10 * a("hpts") : 0;
+    if (sport === "nfl") {
+      if (p.pos === "QB" && a("pass_yds") >= 100) return 100 + a("pass_yds") / 10;
+      var y = a("rush_yds") + a("rec_yds");
+      return y >= 35 || a("tgt") >= 4 || a("opps") >= 8 ? y / 2 + a("tgt") * 2 : 0;
+    }
+    return 0;
+  }
+  function fxAbsences(g) {
+    return availabilityReport(g).filter(fxOut);
+  }
+  function fxRippleData(g, team) {
+    var h = fxHistory(g.sport);
+    return fxFullTeam(g.sport, team, h) || fxLegacy(g.sport, team);
+  }
+  function fxSplit(data, injured, mate, before) {
+    var out = { with: [], without: [] };
+    data.games.forEach(function (gm) {
+      if (before && gm.date >= before) return;
+      if (injured.since && gm.date < injured.since) return;
+      if (mate.since && gm.date < mate.since) return;
+      var m = mate.log[gm.key];
+      if (!m) return;
+      (injured.log[gm.key] ? out.with : out.without).push(m);
+    });
+    return out;
+  }
+  function fxProp(g, team, p) {
+    var all = propsFor(g);
+    if (!all) return null;
+    var list = Object.keys(all).filter(function (n) { return all[n] && canonTeam(g.sport, all[n].team) === canonTeam(g.sport, team); })
+      .map(function (n) { return { name: n, pos: "", data: all[n] }; });
+    var hit = fxFind(list, p.name, p.pos);
+    return hit ? hit.data : null;
+  }
+  function fxStatValue(stats, k) {
+    if (k === "pra") return num(stats.pts) && num(stats.reb) && num(stats.ast) ? stats.pts + stats.reb + stats.ast : null;
+    return num(stats[k]) ? stats[k] : null;
+  }
+  function fxFormat(v, k) {
+    if (!num(v)) return "—";
+    return fixed(v, 1) + (k === "usage" ? "%" : "");
+  }
+  function fxMainStats(sport, p, prop) {
+    var keys;
+    if (sport === "nba") keys = ["min", "usage", "pts", "reb", "ast"];
+    else if (sport === "nhl") keys = ["toi", "sog", "hpts"];
+    else if (p.pos === "QB") keys = ["pass_yds", "pass_tds", "rush_yds"];
+    else if (p.pos === "RB" || p.pos === "FB") keys = ["opps", "rush_yds", "rec", "rec_yds"];
+    else keys = ["tgt", "rec", "rec_yds"];
+    if (prop && prop.stats) Object.keys(prop.stats).forEach(function (k) { if (FX_LABEL[k] && keys.indexOf(k) < 0) keys.push(k); });
+    return keys;
+  }
+  function fxMateCard(g, team, mate, split) {
+    var prop = fxProp(g, team, mate), nw = split.with.length, no = split.without.length;
+    var small = nw < 5 || no < 5;
+    var html = '<article class="fx-player"><div class="fx-person">' + playerPicture(g.sport, team, mate.name) +
+      '<div>' + playerLink(g.sport, team, mate.name, "<b>" + esc(mate.name) + "</b>", "inline-player") + '</div>' +
+      (small ? '<span class="fx-small">Small sample</span>' : "") + "</div>";
+    if (!nw || !no) return html + '<p class="muted small">With: ' + fxCount(nw) + " · Without: " + fxCount(no) + ". Not enough games to compare.</p></article>";
+    var rows = fxMainStats(g.sport, mate, prop).map(function (k) {
+      var a = fxAvg(split.with.map(function (s) { return fxStatValue(s, k); }));
+      var b = fxAvg(split.without.map(function (s) { return fxStatValue(s, k); }));
+      if (!num(a) && !num(b)) return "";
+      var line = prop && prop.stats && prop.stats[k] && prop.stats[k].line;
+      var diff = num(a) && num(b) ? Number(b.toFixed(1)) - Number(a.toFixed(1)) : 0;
+      return '<tr><th scope="row">' + esc(FX_LABEL[k]) + "</th><td>" + fxFormat(a, k) + '</td><td class="' + (diff > 0 ? "up" : diff < 0 ? "down" : "") + '"><b>' + fxFormat(b, k) + "</b></td><td>" + (num(line) ? lineFmt(line) : "—") + "</td></tr>";
+    }).join("");
+    return html + '<table class="fx-table"><thead><tr><th scope="col">Average</th><th scope="col">With<small>' + fxCount(nw) + '</small></th><th scope="col">Without<small>' + fxCount(no) + '</small></th><th scope="col">Current line</th></tr></thead><tbody>' + rows + "</tbody></table></article>";
+  }
+  function fxRipple(g, place) {
+    if (!g || !fxPro(g.sport) || g.past || isFinal(g) || started(g)) return "";
+    var absent = fxAbsences(g);
+    if (!absent.length) return "";
+    var id = "ripple:" + place + ":" + gameKey(g);
+    return fxFold(id, "Injury ripple", function () {
+      fxTeamData(g.sport);
+      var options = [];
+      [g.away, g.home].forEach(function (t) {
+        var team = canonTeam(g.sport, t.abbr), data = fxRippleData(g, team);
+        if (!data) return;
+        absent.forEach(function (r) {
+          if (canonTeam(g.sport, r.team) !== team) return;
+          var p = fxFind(data.players, r.player, r.position);
+          if (!p) return;
+          var importance = fxImportance(g.sport, p);
+          if (importance > 0) options.push({ team: team, p: p, r: r, data: data, importance: importance, key: team + "|" + p.id });
+        });
+      });
+      options.sort(function (a, b) { return b.importance - a.importance; });
+      if (!options.length) {
+        var loading = (fx.history[g.sport] && fx.history[g.sport].busy) || (teamBusy[g.sport]);
+        return '<p class="muted small">' + (loading ? "Loading player history…" : "No dated history is available for a key player who is out.") + "</p>";
+      }
+      var chosen = options.filter(function (o) { return o.key === fx.sel[id]; })[0] || options[0];
+      var before = isFinite(Date.parse(g.start_utc)) ? etDay(g.start_utc) : "";
+      var mates = chosen.data.players.filter(function (p) { return p !== chosen.p && !fxIsOut(g, chosen.team, p); }).map(function (p) {
+        var split = fxSplit(chosen.data, chosen.p, p, before);
+        var prop = fxProp(g, chosen.team, p);
+        var time = fxAvg(fxPlayerValues(p, g.sport === "nba" ? "min" : g.sport === "nhl" ? "toi" : "opps")) || 0;
+        if (g.sport === "nfl") time += ((fxAvg(fxPlayerValues(p, "pass_yds")) || 0) / 20);
+        return { p: p, split: split, prop: prop, time: time, both: split.with.length && split.without.length ? 1 : 0 };
+      }).filter(function (x) { return x.split.with.length + x.split.without.length > 0; });
+      mates.sort(function (a, b) { return b.both - a.both || (b.prop ? 1 : 0) - (a.prop ? 1 : 0) || b.time - a.time; });
+      var html = fxSelect("fx-" + id, "Player out", options.map(function (o) { return [o.key, o.r.player + " · " + o.team]; }), chosen.key, "fx-select", "choice", id);
+      html += '<p class="fx-note">Teammates\' averages per game, with and without ' + esc(chosen.r.player) + ".</p>";
+      var card = function (x) { return fxMateCard(g, chosen.team, x.p, x.split); };
+      if (!mates.length) html += '<p class="muted small">No teammate games to compare.</p>';
+      html += mates.slice(0, 3).map(card).join("");
+      if (mates.length > 3) html += fxFold(id + ":more", "More teammates (" + (mates.length - 3) + ")", function () { return mates.slice(3).map(card).join(""); });
+      html += '<p class="fx-note">' + (chosen.data.full ? "This season" : "Recent published games") + (chosen.data.through ? ", through " + esc(fxDate(chosen.data.through)) : "") + ".</p>";
+      html += fxFold(id + ":about", "About these numbers", function () {
+        return '<p class="fx-note">Only games the teammate played for this team are counted. Without means the injured player has no recorded game for this team. Other injuries can also affect these averages; they don\'t change Russdex projections. Fewer than 5 games on either side is a small sample.</p>' +
+          (g.sport === "nba" ? '<p class="fx-note">Usage share is the player\'s share of team field-goal attempts, free-throw attempts (weighted) and turnovers. It appears when season history is published.</p>' : "");
+      });
+      return html;
+    }, absent.length ? "How teammates play without key players" : "");
+  }
+  function fxPropsRipple(sport) {
+    var list = games().filter(function (g) { return g.sport === sport && fxPro(sport) && !g.past && !isFinal(g) && !started(g) && fxAbsences(g).length; });
+    if (!list.length) return "";
+    var id = "props-ripple:" + sport;
+    return fxFold(id, "Injury ripple", function () {
+      var g = list.filter(function (x) { return gameKey(x) === fx.sel[id]; })[0] || list[0];
+      var inner = "ripple:props:" + gameKey(g);
+      // The outer section is already open; show the selected game directly.
+      var previous = fx.open[inner];
+      fx.open[inner] = true;
+      var body = fxRipple(g, "props");
+      fx.open[inner] = previous;
+      var start = body.indexOf('<div class="fx-body">');
+      if (start >= 0) body = body.slice(start + '<div class="fx-body">'.length).replace(/<\/div><\/details>$/, "");
+      return fxSelect("fx-" + id, "Game", list.map(function (x) { return [gameKey(x), matchupName(x)]; }), gameKey(g), "fx-select", "choice", id) + body;
+    }, "Teammate stats and current prop lines");
+  }
+
+  function fxDayDiff(a, b) {
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(String(a || "")) || !/^\d{4}-\d{2}-\d{2}$/.test(String(b || ""))) return null;
+    return Math.round((Date.parse(b + "T00:00:00Z") - Date.parse(a + "T00:00:00Z")) / 86400000);
+  }
+  function fxRestOptions(sport) {
+    if (sport === "nfl" || sport === "ncaaf") return [["any", "Any rest"], ["short", "Short week (5 days or less)"], ["normal", "6–7 days between games"], ["long", "8+ days between games"]];
+    return [["any", "Any rest"], ["b2b", "Back-to-back"], ["one", "One day off"], ["rested", "Two or more days off"]];
+  }
+  function fxSpreadOptions(sport) {
+    if (sport === "nhl" || sport === "mlb") return [["any", "Any size"], ["small", "Under 1.5"], ["medium", "1.5"], ["large", "Over 1.5"]];
+    if (sport === "nfl" || sport === "ncaaf") return [["any", "Any size"], ["small", "3 or less"], ["medium", "Over 3 to 7"], ["large", "Over 7"]];
+    return [["any", "Any size"], ["small", "3.5 or less"], ["medium", "Over 3.5 to 8.5"], ["large", "Over 8.5"]];
+  }
+  function fxSpreadSize(sport, spread) {
+    if (!num(spread)) return null;
+    var a = Math.abs(spread);
+    if (sport === "nhl" || sport === "mlb") return a < 1.5 ? "small" : a === 1.5 ? "medium" : "large";
+    if (sport === "nfl" || sport === "ncaaf") return a <= 3 ? "small" : a <= 7 ? "medium" : "large";
+    return a <= 3.5 ? "small" : a <= 8.5 ? "medium" : "large";
+  }
+  function fxRestMatch(gap, filter) {
+    if (filter === "any") return true;
+    if (!num(gap)) return false;
+    if (filter === "b2b") return gap <= 1;
+    if (filter === "one") return gap === 2;
+    if (filter === "rested") return gap >= 3;
+    if (filter === "short") return gap <= 5;
+    if (filter === "normal") return gap >= 6 && gap <= 7;
+    if (filter === "long") return gap >= 8;
+    return false;
+  }
+  function fxRole(sport, spread, ml, prob) {
+    if (sport === "nhl" || sport === "mlb") {
+      if (num(prob)) return prob > .5 ? "favorite" : prob < .5 ? "underdog" : "even";
+      if (num(ml) && ml !== 0) return ml < 0 ? "favorite" : ml > 100 ? "underdog" : "even";
+      return null;
+    }
+    if (num(spread)) return spread < 0 ? "favorite" : spread > 0 ? "underdog" : "even";
+    return null;
+  }
+  function fxTrendMatch(x, f) {
+    if (f.location !== "any" && x.location !== f.location) return false;
+    if (f.role !== "any" && x.role !== f.role) return false;
+    if (!fxRestMatch(x.gap, f.rest)) return false;
+    if (f.size !== "any" && fxSpreadSize(f.sport, x.spread) !== f.size) return false;
+    return true;
+  }
+  function fxTrendHistory(data, f, today) {
+    var out = { teamGames: 0, spread: [0, 0, 0], total: [0, 0, 0], spreadGames: 0, totalGames: 0 };
+    if (!data || !data.teams) return out;
+    var totals = Object.create(null);
+    var collegePair = new Map();
+    if (COLLEGE[f.sport]) {
+      var byDay = Object.create(null);
+      Object.keys(data.teams).forEach(function (team) {
+        (data.teams[team].games || []).forEach(function (r) {
+          if (Array.isArray(r) && num(r[6])) (byDay[r[0]] = byDay[r[0]] || []).push({ team: team, r: r });
+        });
+      });
+      Object.keys(byDay).forEach(function (day) {
+        var rows = byDay[day];
+        rows.forEach(function (a) {
+          if (oppAbbr(f.sport, a.r[1])) return;
+          var matches = rows.filter(function (b) {
+            return b.team !== a.team && b.r[3] === a.r[4] && b.r[4] === a.r[3] && b.r[6] === a.r[6] &&
+              ((a.r[2] === 2 && b.r[2] === 2) || (a.r[2] !== 2 && b.r[2] !== 2 && a.r[2] !== b.r[2]));
+          });
+          if (matches.length === 1) {
+            collegePair.set(a.r, matches[0].team);
+            if (!collegePair.has(matches[0].r)) collegePair.set(matches[0].r, a.team);
+          }
+        });
+      });
+    }
+    Object.keys(data.teams).forEach(function (team) {
+      var rows = (data.teams[team].games || []).filter(function (r) { return Array.isArray(r) && /^\d{4}-\d{2}-\d{2}$/.test(String(r[0])) && num(r[3]) && num(r[4]) && (!today || r[0] < today); })
+        .slice().sort(function (a, b) { return a[0].localeCompare(b[0]); });
+      var occurrences = Object.create(null);
+      rows.forEach(function (r, i) {
+        var opp = oppAbbr(f.sport, r[1]) || collegePair.get(r) || String(r[1]);
+        var pair = [team + ":" + r[3], opp + ":" + r[4]].sort().join("|");
+        var base = r[0] + "|" + pair;
+        occurrences[base] = (occurrences[base] || 0) + 1;
+        var x = { location: r[2] === 2 ? "neutral" : r[2] === 1 ? "home" : r[2] === 0 ? "road" : "", spread: r[5],
+          role: fxRole(f.sport, r[5], r[7], null), gap: i ? fxDayDiff(rows[i - 1][0], r[0]) : null };
+        if (!fxTrendMatch(x, f)) return;
+        out.teamGames++;
+        if (num(r[5])) {
+          var d = r[3] - r[4] + r[5];
+          out.spread[d > 0 ? 0 : d < 0 ? 1 : 2]++; out.spreadGames++;
+        }
+        if (num(r[6])) {
+          var key = base + "|" + occurrences[base];
+          if (!totals[key]) {
+            totals[key] = true;
+            var t = r[3] + r[4] - r[6];
+            out.total[t > 0 ? 0 : t < 0 ? 1 : 2]++; out.totalGames++;
+          }
+        }
+      });
+    });
+    return out;
+  }
+  function fxTrendToday(data, f, today) {
+    var out = [];
+    games().forEach(function (g) {
+      if (g.sport !== f.sport || !g.away || !g.home || etDay(g.start_utc) !== today) return;
+      var spread = consensusLineFor(marketOf(g, "spread")), ml = marketOf(g, "moneyline").consensus || {};
+      var sides = [];
+      ["away", "home"].forEach(function (side) {
+        var team = canonTeam(f.sport, g[side].abbr), page = teamPageOf(f.sport, team);
+        var dates = page ? (page.games || []).map(function (r) { return r[0]; }).filter(function (d) { return d < today; }) : [];
+        // Include finished games that reached the board before the team history.
+        (state.data.recent || []).concat(games()).forEach(function (prev) {
+          if (prev.sport !== f.sport || !isFinal(prev) || !prev.away || !prev.home) return;
+          if (canonTeam(f.sport, prev.away.abbr) !== team && canonTeam(f.sport, prev.home.abbr) !== team) return;
+          var d = etDay(prev.start_utc);
+          if (d < today || (d === today && prev !== g && Date.parse(prev.start_utc) < Date.parse(g.start_utc))) dates.push(d);
+        });
+        dates.sort();
+        var sp = num(spread) ? (side === "home" ? spread : -spread) : null;
+        var prob = side === "home" ? ml.fair_prob_b : ml.fair_prob_a;
+        var x = { location: g.neutral ? "neutral" : side === "home" ? "home" : "road", spread: sp,
+          role: fxRole(f.sport, sp, null, num(prob) ? prob : null), gap: dates.length ? fxDayDiff(dates[dates.length - 1], today) : null };
+        if (fxTrendMatch(x, f)) sides.push({ team: g[side], spread: sp, role: x.role });
+      });
+      if (sides.length) out.push({ g: g, sides: sides });
+    });
+    return out.sort(function (a, b) { return Date.parse(a.g.start_utc) - Date.parse(b.g.start_utc); });
+  }
+  function fxTrend(place) {
+    var id = "trend:" + place;
+    return fxFold(id, "Trend builder", function () {
+      if (!fx.trend) {
+        var initial = place === "stats" ? (state.teamSport || state.sport) : state.sport;
+        fx.trend = { sport: FX_TREND_SPORTS.indexOf(initial) >= 0 ? initial : "nba", location: "home", role: "any", rest: "any", size: "any" };
+      }
+      var f = fx.trend, data = fxTeamData(f.sport), today = etDay(Date.now());
+      var select = function (key, label, options) { return fxSelect("fx-" + id + "-" + key, label, options, f[key], "fx-trend", key, id); };
+      var html = '<div class="fx-filters">' +
+        select("sport", "Sport", FX_TREND_SPORTS.map(function (s) { return [s, sportLabel(s)]; })) +
+        select("location", "Home or road", [["any", "Any"], ["home", "Home"], ["road", "Road"]]) +
+        select("role", "Favorite or underdog", [["any", "Any"], ["favorite", "Favorite"], ["underdog", "Underdog"]]) +
+        select("rest", "Rest", fxRestOptions(f.sport)) +
+        select("size", f.sport === "nhl" ? "Puck line size" : f.sport === "mlb" ? "Run line size" : "Spread size", fxSpreadOptions(f.sport)) +
+        '</div>';
+      if (!data) return html + '<p class="fx-note">' + (teamBusy[f.sport] ? "Loading past games…" : "Past games aren't available for this sport yet.") + "</p>";
+      var h = fxTrendHistory(data, f, today);
+      var rec = function (a, labels) {
+        return '<b>' + a[0] + "–" + a[1] + (a[2] ? "–" + a[2] : "") + "</b><small>" + labels + (a[2] ? "–push" : "") + "</small>";
+      };
+      html += '<div class="fx-results"><div><span>' + (f.sport === "nhl" ? "Against puck line" : f.sport === "mlb" ? "Against run line" : "Against the spread") + "</span>" +
+        (h.spreadGames ? rec(h.spread, "Cover–miss") : "<b>—</b><small>No lines</small>") + "<small>" + fxCount(h.spreadGames) + "</small>" +
+        (h.spreadGames < 20 ? '<em class="fx-small">Small sample</em>' : "") + "</div><div><span>Over / under</span>" +
+        (h.totalGames ? rec(h.total, "Over–under") : "<b>—</b><small>No lines</small>") + "<small>" + fxCount(h.totalGames) + "</small>" +
+        (h.totalGames < 20 ? '<em class="fx-small">Small sample</em>' : "") + "</div></div>";
+      html += '<p class="fx-note">' + h.teamGames + (h.teamGames === 1 ? " matching team game" : " matching team games") + " this season. Past trends don't guarantee future results.</p>";
+      var todayGames = fxTrendToday(data, f, today);
+      html += "<h4>Today's matching games (" + todayGames.length + ")</h4>";
+      if (!todayGames.length) html += '<p class="fx-note">No games today match these filters.</p>';
+      var row = function (x) {
+        var g = x.g;
+        return '<li><button type="button" class="fx-game" data-act="note" data-id="' + esc(gameKey(g)) + '"><span class="fx-game-top"><b>' + esc(matchupName(g)) + "</b><small>" +
+          esc(isFinal(g) ? "Final" : started(g) ? "Started" : when(g)) + ' ›</small></span><span class="fx-game-sides">' +
+          x.sides.map(function (s) { return '<span>' + teamBadge(g.sport, s.team.abbr, true) + esc(s.team.abbr) + (num(s.spread) ? " " + esc(spreadFmt(s.spread)) : "") + "</span>"; }).join("") + "</span></button></li>";
+      };
+      html += '<ul class="fx-games">' + todayGames.slice(0, 5).map(row).join("") + "</ul>";
+      if (todayGames.length > 5) html += fxFold(id + ":more", "Show " + (todayGames.length - 5) + " more games", function () { return '<ul class="fx-games">' + todayGames.slice(5).map(row).join("") + "</ul>"; });
+      html += fxFold(id + ":about", "How these are counted", function () {
+        return '<p class="fx-note">Spread results are for the team matching your filters. If both teams match, each counts against the spread, but the game counts once for over/under. Games without a saved line are left out of that record. Neutral-site games are neither home nor road. Under 20 games is a small sample.' +
+          (f.sport === "nhl" || f.sport === "mlb" ? " Favorites and underdogs come from the moneyline." : "") + "</p>";
+      });
+      return html;
+    }, "Filter past games and find today's matches");
+  }
+
+  function fxComparePlayers(sport, team) {
+    var page = teamPageOf(sport, team), seen = Object.create(null), out = [];
+    if (!page) return out;
+    (page.players || []).concat(page.extra_players || []).forEach(function (p) {
+      if (!p || !p.name || !p.stats) return;
+      var id = p.player_id ? String(p.player_id) : "";
+      var key = playerBase(p.name) + "|" + (sport === "nhl" ? p.pos || "" : "");
+      if ((id && seen["id:" + id]) || seen[key]) return;
+      if (id) seen["id:" + id] = 1;
+      seen[key] = 1;
+      out.push({ p: p, key: id || key });
+    });
+    return out;
+  }
+  function fxRecent(p, k, n) {
+    var a = p && p.stats && p.stats[k] && p.stats[k][1];
+    return Array.isArray(a) ? a.slice(-n).filter(num) : [];
+  }
+  function fxPrimary(sport, p) {
+    if (sport === "nba") return "pts";
+    if (sport === "nhl") return "sog";
+    if (p.pos === "QB" || (p.stats && p.stats.pass_yds)) return "pass_yds";
+    if (p.pos === "RB" || (p.stats && p.stats.rush_yds && !p.stats.rec_yds)) return "rush_yds";
+    return "rec_yds";
+  }
+  function fxCompare(g) {
+    if (!g || !fxPro(g.sport) || g.past) return "";
+    var id = "compare:" + gameKey(g);
+    return fxFold(id, "Compare players", function () {
+      var data = fxTeamData(g.sport);
+      if (!data) return '<p class="fx-note">' + (teamBusy[g.sport] ? "Loading players…" : "Player history isn't available for this game.") + "</p>";
+      var lists = [g.away, g.home].map(function (t) { return fxComparePlayers(g.sport, t.abbr); });
+      if (!lists[0].length || !lists[1].length) return '<p class="fx-note">Player game logs aren\'t available for both teams.</p>';
+      var n = fx.sel[id + ":n"] === "10" ? 10 : 5;
+      var chosen = [];
+      [0, 1].forEach(function (i) {
+        var list = lists[i], team = [g.away, g.home][i].abbr;
+        var hit = list.filter(function (x) { return x.key === fx.sel[id + ":" + i]; })[0];
+        if (!hit) {
+          var available = list.filter(function (x) { return !fxIsOut(g, team, x.p); });
+          if (!available.length) available = list;
+          if (i === 1 && g.sport === "nfl" && chosen[0]) {
+            var pos = chosen[0].p.pos;
+            hit = available.filter(function (x) { return x.p.pos === pos; })[0];
+          }
+          hit = hit || available[0];
+        }
+        chosen.push(hit);
+      });
+      var html = '<div class="fx-compare-head">' + [0, 1].map(function (i) {
+        var t = [g.away, g.home][i], p = chosen[i].p;
+        return '<div class="fx-compare-side"><div class="fx-compare-person">' + playerPicture(g.sport, t.abbr, p.name) + "<span>" + esc(t.abbr) + (p.pos ? " · " + esc(p.pos) : "") + "</span></div>" +
+          fxSelect("fx-" + id + "-" + i, "Choose " + t.abbr + " player", lists[i].map(function (x) { return [x.key, x.p.name + (fxIsOut(g, t.abbr, x.p) ? " (out)" : "")]; }), chosen[i].key, "fx-select", "choice", id + ":" + i) + "</div>";
+      }).join("") + "</div>";
+      html += '<div class="fx-period" role="group" aria-label="Games to compare">' + [5, 10].map(function (v) {
+        return '<button type="button" data-act="fx-period" data-id="' + esc(id) + '" data-k="' + v + '" aria-pressed="' + (n === v) + '">Last ' + v + " games</button>";
+      }).join("") + "</div>";
+      var keys = [];
+      chosen.forEach(function (c) { fxMainStats(g.sport, c.p, null).forEach(function (k) { if (k !== "usage" && k !== "opps" && keys.indexOf(k) < 0) keys.push(k); }); });
+      if (g.sport === "nhl") keys.push("hg", "hast");
+      var rows = keys.map(function (k) {
+        var vals = chosen.map(function (c) { return fxAvg(fxRecent(c.p, k, n)); });
+        if (!vals.some(num)) return "";
+        return '<tr><th scope="row">' + esc(FX_LABEL[k]) + "</th>" + vals.map(function (v) { return "<td>" + fxFormat(v, k) + "</td>"; }).join("") + "</tr>";
+      }).join("");
+      var counts = chosen.map(function (c) {
+        var p = c.p, max = 0;
+        Object.keys(p.stats || {}).forEach(function (k) { max = Math.max(max, fxRecent(p, k, n).length); });
+        return max;
+      });
+      html += '<table class="fx-table fx-compare"><thead><tr><th scope="col">Average</th>' + [0, 1].map(function (i) {
+        return '<th scope="col">' + esc([g.away, g.home][i].abbr) + "<small>" + fxCount(counts[i]) + "</small></th>";
+      }).join("") + "</tr></thead><tbody>" + rows + "</tbody></table>";
+      var primary = chosen.map(function (c) { return fxPrimary(g.sport, c.p); });
+      html += "<h4>Consistency</h4><table class=\"fx-table fx-compare\"><tbody>" +
+        '<tr><th scope="row">Stat</th>' + primary.map(function (k) { return "<td>" + esc(FX_LABEL[k]) + "</td>"; }).join("") + "</tr>" +
+        '<tr><th scope="row">Low–high</th>' + chosen.map(function (c, i) {
+          var v = fxRecent(c.p, primary[i], n);
+          return "<td>" + (v.length ? lineFmt(Math.min.apply(null, v)) + "–" + lineFmt(Math.max.apply(null, v)) : "—") + "</td>";
+        }).join("") + "</tr>" +
+        '<tr><th scope="row">Average swing</th>' + chosen.map(function (c, i) {
+          var v = fxRecent(c.p, primary[i], n), a = fxAvg(v);
+          return "<td>" + (v.length >= 2 ? "±" + fixed(mean(v.map(function (x) { return Math.abs(x - a); })), 1) : "—") + "</td>";
+        }).join("") + "</tr></tbody></table>";
+      html += '<p class="fx-note">Average swing is how far a game usually was from that player\'s average. Lower means steadier.</p>';
+      if (counts.some(function (c) { return c < 5; })) html += '<p class="fx-note"><span class="fx-small">Small sample</span> Fewer than 5 games for one or both players.</p>';
+      html += fxFold(id + ":games", "Game-by-game values", function () {
+        return chosen.map(function (c, i) {
+          var p = c.p, k = primary[i], a = p.stats[k] && p.stats[k][1] || [], start = Math.max(0, a.length - n);
+          return '<div class="fx-log"><b>' + esc(p.name) + " · " + esc(FX_LABEL[k]) + "</b><ul>" + a.slice(start).map(function (v, j) {
+            var gm = Array.isArray(p.games) && p.games.length === a.length ? p.games[start + j] : null;
+            return "<li><span>" + esc(gm ? fxDate(gm[0]) + (gm[1] ? " · " + (gm[2] === 1 ? "vs " : gm[2] === 2 ? "vs " : "at ") + gm[1] : "") : "Game " + (j + 1)) + "</span><b>" + (num(v) ? lineFmt(v) : "—") + "</b></li>";
+          }).reverse().join("") + "</ul></div>";
+        }).join("");
+      });
+      return html;
+    }, "Recent production, consistency and playing time");
+  }
+
+  function fxClick(act, t, ev) {
+    if (act === "fx-toggle") {
+      if (ev && ev.preventDefault) ev.preventDefault();
+      var id = t.getAttribute("data-id");
+      fx.open[id] = !fx.open[id];
+      render();
+      return true;
+    }
+    if (act === "fx-period") {
+      fx.sel[t.getAttribute("data-id") + ":n"] = t.getAttribute("data-k") === "10" ? "10" : "5";
+      render(); return true;
+    }
+    return false;
+  }
+  function fxChange(t) {
+    var act = t.getAttribute("data-act");
+    if (act !== "fx-select" && act !== "fx-trend") return false;
+    if (act === "fx-select") fx.sel[t.getAttribute("data-id")] = t.value;
+    else if (fx.trend) {
+      var k = t.getAttribute("data-k");
+      if (k === "sport" && FX_TREND_SPORTS.indexOf(t.value) >= 0) {
+        fx.trend.sport = t.value;
+        if (!fxRestOptions(t.value).some(function (o) { return o[0] === fx.trend.rest; })) fx.trend.rest = "any";
+      } else if (["location", "role", "rest", "size"].indexOf(k) >= 0) fx.trend[k] = t.value;
+    }
+    if (document.activeElement && document.activeElement.blur) document.activeElement.blur();
+    render();
+    return true;
+  }
+
 
   // ----- 7. Global search (games, teams, players) -----
   function searchCatalog(rawQuery) {

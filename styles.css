@@ -1942,3 +1942,47 @@ p > .league-logo, p > .league-soccer { margin-right: 5px; }
 .md-news-items a { color:var(--accent); text-decoration:underline; text-underline-offset:2px; }
 .md-news-estimate { border:1px solid var(--line); border-radius:8px; padding:9px 10px; }
 .md-news-estimate b { display:block; font-size:1.2rem; font-variant-numeric:tabular-nums; }
+
+/* Injury ripple, trend builder and player comparison */
+.fx-fold { margin: 12px 0; border: 1px solid var(--line); border-radius: 10px; background: var(--paper); min-width: 0; }
+.fx-fold > summary { display: flex; align-items: center; justify-content: space-between; gap: 10px; min-height: 52px; padding: 10px 12px; cursor: pointer; list-style: none; }
+.fx-fold > summary::-webkit-details-marker { display: none; }
+.fx-fold > summary::after { content: ""; width: 8px; height: 8px; border: solid var(--muted); border-width: 0 2px 2px 0; transform: rotate(45deg); flex: none; margin: 0 4px; }
+.fx-fold[open] > summary::after { transform: rotate(225deg); }
+.fx-fold > summary b { display: block; font-size: 1rem; }
+.fx-fold > summary small { display: block; color: var(--muted); margin-top: 2px; }
+.fx-body { padding: 0 12px 12px; min-width: 0; }
+.fx-body .fx-fold { margin-bottom: 0; background: transparent; }
+.fx-body h4 { margin: 16px 0 8px; font-size: 1rem; }
+.fx-field { display: flex; flex-direction: column; gap: 4px; min-width: 0; margin: 0 0 8px; font-size: .82rem; color: var(--muted); }
+.fx-field select { width: 100%; min-width: 0; min-height: 44px; padding: 6px 8px; border: 1px solid var(--line2); border-radius: 8px; background: var(--sunk); color: var(--ink); font-size: 16px; text-overflow: ellipsis; }
+.fx-note { color: var(--muted); font-size: .84rem; margin: 8px 0; }
+.fx-player { border-top: 1px solid var(--line); padding: 12px 0 4px; margin-top: 10px; }
+.fx-person { display: flex; align-items: center; gap: 8px; margin-bottom: 8px; min-width: 0; }
+.fx-person > div { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+.fx-small { display: inline-block; color: var(--warn); font-size: .76rem; font-style: normal; font-weight: 650; white-space: nowrap; }
+.fx-table { width: 100%; table-layout: fixed; border-collapse: collapse; font-size: .9rem; }
+.fx-table th, .fx-table td { padding: 7px 3px; text-align: center; border-bottom: 1px solid var(--line); overflow-wrap: anywhere; }
+.fx-table th:first-child { text-align: left; width: 29%; font-weight: 500; }
+.fx-table thead th { color: var(--muted); font-size: .78rem; font-weight: 600; vertical-align: bottom; }
+.fx-table thead th small { display: block; font-weight: 400; font-size: .72rem; }
+.fx-filters { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0 8px; }
+.fx-filters .fx-field:last-child { grid-column: 1 / -1; }
+.fx-results { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; margin-top: 6px; }
+.fx-results > div { display: flex; flex-direction: column; gap: 2px; padding: 10px; border-radius: 8px; background: var(--sunk); min-width: 0; }
+.fx-results span { font-size: .84rem; font-weight: 600; }
+.fx-results b { font-size: 1.55rem; line-height: 1.2; }
+.fx-results small { color: var(--muted); }
+.fx-game { display: block; width: 100%; min-height: 52px; padding: 10px 0; border-top: 1px solid var(--line); }
+.fx-game-top { display: flex; justify-content: space-between; gap: 8px; align-items: center; }
+.fx-game-top small { color: var(--muted); white-space: nowrap; }
+.fx-game-sides { display: flex; flex-wrap: wrap; gap: 4px 14px; margin-top: 5px; font-size: .9rem; color: var(--muted); }
+.fx-game-sides > span { display: inline-flex; align-items: center; gap: 5px; }
+.fx-compare-head { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+.fx-compare-side { min-width: 0; }
+.fx-compare-person { display: flex; align-items: center; gap: 8px; margin-bottom: 8px; font-size: .88rem; color: var(--muted); }
+.fx-period { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; margin: 4px 0 10px; }
+.fx-period button { min-height: 42px; border: 1px solid var(--line2); border-radius: 8px; text-align: center; font-size: .88rem; }
+.fx-period button[aria-pressed="true"] { background: var(--ink); color: var(--ground); border-color: var(--ink); font-weight: 650; }
+.fx-log { margin-bottom: 12px; }
+.fx-log li { display: flex; justify-content: space-between; gap: 8px; padding: 6px 0; border-bottom: 1px solid var(--line); font-size: .9rem; }
