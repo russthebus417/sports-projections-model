@@ -1556,6 +1556,26 @@
     }).join("")+'</ul>';
     var impact=Array.isArray(a.player_impact)?a.player_impact.filter(function(x){return x.coverage==="impact_not_quantified";}):[];
     if(impact.length)facts+='<p><b>Impact not quantified</b> · '+esc(impact.map(function(x){return (x.team?x.team+" ":"")+x.player+(x.position?" ("+x.position+")":"");}).join(", "))+'. These players are not assumed to have zero impact.</p>';
+    var ctx=a.player_context||{}, prow=Array.isArray(ctx.players)?ctx.players:[], qrows=Array.isArray(ctx.quarterbacks)?ctx.quarterbacks:[];
+    if(prow.length){
+      function recordedStats(p){
+        var v=p.recent||{}, bits=[];
+        if(num(v.tackles)&&v.tackles>0)bits.push(fixed(v.tackles,0)+" tackles");
+        if(num(v.sacks)&&v.sacks>0)bits.push(fixed(v.sacks,1)+" sacks");
+        if(num(v.tfl)&&v.tfl>0)bits.push(fixed(v.tfl,1)+" tackles for loss");
+        if(num(v.pd)&&v.pd>0)bits.push(fixed(v.pd,0)+" passes defended");
+        if(num(v.att)&&v.att>0)bits.push(fixed(v.att,0)+" pass attempts, "+fixed(v.pass_yds,0)+" pass yards");
+        if(num(v.rush_yds)&&v.rush_yds!==0)bits.push(fixed(v.rush_yds,0)+" rush yards");
+        if(num(v.rec_yds)&&v.rec_yds!==0)bits.push(fixed(v.rec_yds,0)+" receiving yards");
+        return bits.join(" · ");
+      }
+      facts+='<details class="md-news"><summary><span><b>Player history</b><small>Recorded production · research only</small></span></summary><div class="md-news-body"><ul class="md-news-items">'+prow.map(function(p){
+        var detail=p.coverage==="recorded_history"?(fixed(p.recorded_last5,0)+" of "+fixed(p.team_games,0)+" recent team games with a box-score entry"+(p.last_recorded?" · last recorded "+p.last_recorded:"")+(recordedStats(p)?" · "+recordedStats(p):"")):"No unique match in earlier box scores; impact unknown";
+        return '<li><b>'+esc((p.team||"")+" · "+p.player)+'</b><small>'+esc(detail)+'</small></li>';
+      }).join("")+'</ul>'+qrows.map(function(q){
+        return '<p><b>'+esc(q.team||"")+' other prior passers</b> · starter not confirmed</p>'+((q.candidates||[]).length?'<ul class="md-news-items">'+q.candidates.map(function(p){return '<li>'+esc(p.name)+'<small>'+fixed(p.season_pass_attempts,0)+' season pass attempts · '+fixed(p.season_pass_yards,0)+' pass yards · '+fixed(p.season_pass_td,0)+' TD · '+fixed(p.season_pass_int,0)+' INT</small></li>';}).join("")+'</ul>':'<p>No other recorded passer found.</p>');
+      }).join("")+'<p class="md-news-note">A missing box-score entry is not a confirmed missed game. These stats do not change our forecast or confirm a replacement starter.</p></div></details>';
+    }
     if(!facts)facts='<p class="md-news-note">No quantified new input is available for this market.</p>';
     if((a.limitations||[]).length)facts+='<p class="md-news-note">'+esc(a.limitations.join("; "))+'</p>';
     var news=reports.length?'<ul class="md-news-items">'+reports.map(function(item){

@@ -353,7 +353,7 @@ def evidence(g):
     if coverage.get("detail"): limits.append(coverage["detail"])
     return {"availability":{"reports":players, "changes":changes,
                              "limitations":limits[:5],
-                             "forecast_captured_at":g.get("snapshot_captured_at"),"tested":audit.get("tested"),"player_impact":(audit.get("players") or [])[:20],"source":"Existing availability model"},
+                             "forecast_captured_at":g.get("snapshot_captured_at"),"tested":audit.get("tested"),"player_context":audit.get("player_context"),"player_impact":(audit.get("players") or [])[:20],"source":"Existing availability model"},
             "weather":weather}
 
 

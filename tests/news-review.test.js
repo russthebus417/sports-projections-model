@@ -42,3 +42,12 @@ test("a large move is not assumed to be news",()=>{
  assert.match(h,/Large market move/);assert.match(h,/51\.5 → 43\.5/);assert.match(h,/cause has not been confirmed/);
  assert.match(h,/No news does not confirm/);
 });
+
+test("player history gives actual production but does not call prior passer the starter",()=>{
+ const g=setup();g.news_review.evidence.availability.player_context={research_only:true,players:[{team:"D",player:"<b>Player</b>",coverage:"recorded_history",recorded_last5:2,team_games:5,last_recorded:"2026-11-28",recent:{tackles:8,sacks:1}}],quarterbacks:[{team:"D",confirmed_starter:false,candidates:[{name:"Backup",season_pass_attempts:44,season_pass_yards:299,season_pass_td:3,season_pass_int:2}]}]};
+ const h=t.mdNewsReview(g,{market:"total",line:43.5});
+ assert.match(h,/Player history/);assert.match(h,/2 of 5 recent team games/);assert.match(h,/8 tackles/);
+ assert.match(h,/starter not confirmed/);assert.match(h,/44 season pass attempts/);
+ assert.doesNotMatch(h,/<b>Player<\/b>/);
+ assert.match(h,/not a confirmed missed game/);
+});

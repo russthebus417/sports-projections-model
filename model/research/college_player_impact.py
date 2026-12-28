@@ -1,0 +1,196 @@
+"""Conditional lineup-impact backtest; never feeds live forecasts.
+Current game's realized lineup is an ORACLE, not a pregame source. Only identity
+and explicit DNP labels from that game are used, never its player production.
+"""
+from __future__ import annotations
+import argparse
+import io
+import json
+from pathlib import Path
+import numpy as np
+import pandas as pd
+from college_player_context import clean_box, norm
+from models import college_rating as ratings
+
+BASE="https://github.com/sportsdataverse/sportsdataverse-data/releases/download/"
+BOX=BASE+"espn_cfb_player_box/player_box_{year}.parquet"
+ROSTER=BASE+"espn_cfb_game_rosters/game_rosters_{year}.parquet"
+ROSTER_COLS=["game_id","team_id","athlete_id","starter","did_not_play"]
+
+
+def read(url,columns=None):
+    from data import http
+    return pd.read_parquet(io.BytesIO(http.get(url,as_json=False,timeout=90,cache_seconds=86400)),columns=columns)
+
+
+def roster_groups(raw):
+    """Explicit participation only; null flags stay unknown. Reject duplicate contradictions."""
+    d=raw.copy()
+    for old,new in (("game_id","gid"),("team_id","team"),("athlete_id","player")):
+        d[new]=pd.to_numeric(d[old],errors="coerce")
+    d=d.dropna(subset=["gid","team","player"])
+    for k in ("gid","team","player"): d[k]=d[k].astype(int).astype(str)
+    for k in ("starter","did_not_play"):
+        d[k]=d[k].astype(str).str.lower().map({"true":True,"false":False,"1":True,"0":False})
+    out={}
+    for k,x in d.groupby(["gid","team"]):
+        if x.player.duplicated().any() or len(x)<22: continue
+        dnp=x.did_not_play.dropna()
+        starts=int(x.starter.eq(True).sum())
+        # Provider quality gate: enough explicit records and a plausible starting
+        # lineup. All-false DNP rows are not proof that everyone played.
+        if len(dnp)<22 or not 16<=starts<=28 or not dnp.eq(True).any(): continue
+        if x[x.starter.eq(True)].did_not_play.eq(True).any(): continue
+        out[k]=dict(zip(x.loc[x.did_not_play.notna(),"player"],dnp.astype(bool)))
+    return out
+
+
+def team_features(hist, current, roster, past_rosters):
+    """hist contains only preceding team game boxes, oldest first.
+    Current box is used solely to identify the primary passer (oracle proxy).
+    Defensive role derived from earlier recorded production, not future roster.
+    """
+    if len(hist)<4 or current is None or not roster:return None
+    weights=np.array([.85**(len(hist)-1-i) for i in range(len(hist))])
+    weighted=[]
+    for w,x in zip(weights,hist):
+        y=x.copy(); y["w"]=w
+        for k in ("att","pass_yds","pass_td","pass_int","tackles","sacks","tfl","pd","hurries","def_int","rush_yds","rec_yds"):
+            y[k]=y[k]*w
+        weighted.append(y)
+    h=pd.concat(weighted).groupby("player").sum(numeric_only=True)
+    if h.att.sum()<20 or current.att.sum()<5:return None
+    lead=str(h.att.idxmax()); actual=str(current.set_index("player").att.idxmax())
+    if lead not in roster or actual not in roster or roster[actual]:return None
+    share=float(h.loc[lead,"att"]/h.att.sum())
+    # The old QB heuristic only credits an explicit new missing regular QB.
+    old_qb=share if share>.4 and roster[lead] else 0.
+    # Shrunk passing quality (yards + 20/TD -45/INT per attempt), BEFORE game.
+    def quality(p):
+        if p not in h.index:return 6.5
+        x=h.loc[p]; return float((x.pass_yds+20*x.pass_td-45*x.pass_int+6.5*60)/(x.att+60))
+    avg=sum(float(x.att)*quality(str(p)) for p,x in h.iterrows())/float(h.att.sum())
+    qb_quality=quality(actual)-avg
+    # Skill proxy, same legacy yardage family, only explicit DNP.
+    skill=(h.rush_yds.clip(lower=0)+h.rec_yds.clip(lower=0)).where(h.att<5,0)
+    if not skill.sum():return None
+    top=skill.nlargest(6)
+    if not all(str(p) in roster for p in top.index):return None
+    legacy_skill=float(sum(v for p,v in top.items() if roster[str(p)])/skill.sum())
+    # Measure defensive production again relative to what prior team ratings
+    # have already seen. No row/no tackle does NOT indicate an absence.
+    defense=h.tackles+2*h.sacks+h.tfl+h.pd+.5*h.hurries+2*h.def_int
+    top=defense[defense>0].nlargest(14)
+    if len(top)<8 or top.sum()<=0:return None
+    known=0.; delta=0.; new_count=0
+    for p,v in top.items():
+        p=str(p)
+        if p not in roster:continue
+        observed=[(w,r[p]) for w,r in zip(weights,past_rosters) if r and p in r]
+        if len(observed)<3:continue
+        prior=sum(w*absent for w,absent in observed)/sum(w for w,_ in observed)
+        known+=float(v); delta+=float(v)*(float(roster[p])-prior)
+        if roster[p] and prior<.25:new_count+=1
+    if known/float(top.sum())<.8:return None
+    return {"legacy_qb":old_qb,"legacy_skill":legacy_skill,"qb_quality":qb_quality,
+            "defense_delta":delta/float(top.sum()),"new_defenders":new_count,
+            "replacement_attempts":float(h.loc[actual,"att"]) if actual in h.index else 0.,
+            "coverage":known/float(top.sum())}
+
+
+def feature_rows(games, boxes, rosters):
+    groups={(g,t):x for (g,t),x in boxes.groupby(["gid","team"])}
+    hist={}; prior_rosters={}; rows=[]; counters={"games":len(games),"both_rosters":0,"eligible":0}
+    for (season,day),batch in games.groupby(["season","day"],sort=True):
+        pending=[]
+        for r in batch.itertuples():
+            sides=[(str(r.gid),str(t)) for t in (r.h,r.a)]
+            if all(k in rosters for k in sides): counters["both_rosters"]+=1
+            f=[]
+            for k in sides:
+                key=(int(season),k[1]); old=hist.get(key,[]); pr=prior_rosters.get(key,[])
+                cur=groups.get(k); rr=rosters.get(k)
+                f.append(team_features(old[-5:],cur,rr,pr[-5:]))
+                # Box feed may be missing; reset the trailing window rather than
+                # silently skipping gaps and claiming a five-game history.
+                pending.append((key,cur,rr))
+            if all(x is not None for x in f):
+                h,a=f; row={"gid":str(r.gid),"season":int(season),"day":day}
+                for x in ("legacy_qb","legacy_skill","qb_quality","defense_delta","new_defenders"):
+                    row[x+"_diff"]=h[x]-a[x];row[x+"_sum"]=h[x]+a[x]
+                row["replacement_changed"]=bool(h["legacy_qb"] or a["legacy_qb"] or abs(h["qb_quality"])>.05 or abs(a["qb_quality"])>.05)
+                row["defensive_absence"]=bool(h["new_defenders"] or a["new_defenders"])
+                rows.append(row);counters["eligible"]+=1
+        # No outcome or player statistics from an earlier same-day game used.
+        for key,cur,rr in pending:
+            if cur is None: hist[key]=[];prior_rosters[key]=[]
+            else:
+                hist.setdefault(key,[]).append(cur);prior_rosters.setdefault(key,[]).append(rr)
+    return pd.DataFrame(rows),counters
+
+
+def evaluate(w):
+    """Train <=2024; 2025 and 2026 reported separately, identical matched games.
+    No promotion decision based solely on retrospective actual-lineup information.
+    """
+    result={}; tr=w[w.season<=2024]
+    if len(tr)<100:raise ValueError("fewer than 100 matched training games; no fit")
+    for target,base,sign in (("margin","pm","diff"),("total","pt","sum")):
+        y=(w.hs-w.as_) if target=="margin" else (w.hs+w.as_)
+        legacy=(w.pm-3.85*w.legacy_qb_diff-8*w.legacy_skill_diff if target=="margin" else
+                w.pt-2.1*w.legacy_qb_sum-7.8*(w.legacy_skill_sum-.107).clip(lower=0))
+        outcome=y.to_numpy(); base_values=w[base].to_numpy(); legacy=legacy.to_numpy()
+        candidates={"score_only":base_values,"legacy_proxy":legacy}
+        features={"replacement_qb":[f"qb_quality_{sign}"],"defense":[f"defense_delta_{sign}"],
+                  "combined":[f"qb_quality_{sign}",f"defense_delta_{sign}",f"new_defenders_{sign}"]}
+        coeff={}
+        mask=(w.season<=2024).to_numpy()
+        for name,cols in features.items():
+            X=w[cols].to_numpy(float); Z=X[mask]; residual=(outcome-legacy)[mask]
+            b=np.linalg.solve(Z.T@Z+np.eye(len(cols))*10.,Z.T@residual)
+            coeff[name]=dict(zip(cols,map(float,b)));candidates[name]=legacy+X@b
+        report={"coefficients":coeff,"holdout":{}}
+        for year in (2025,2026):
+            for sub,sel in (("all",w.season==year),("qb_change",(w.season==year)&w.replacement_changed),
+                            ("defensive_absence",(w.season==year)&w.defensive_absence)):
+                mask=sel.to_numpy(); n=int(mask.sum())
+                if not n:continue
+                report["holdout"][f"{year}_{sub}"]={"n":n,"models":{k:{
+                    "rmse":round(float(np.sqrt(np.mean((p[mask]-outcome[mask])**2))),3),
+                    "mae":round(float(np.mean(abs(p[mask]-outcome[mask]))),3)} for k,p in candidates.items()}}
+        result[target]=report
+    return result
+
+
+def main():
+    p=argparse.ArgumentParser();p.add_argument("--first",type=int,default=2019);p.add_argument("--last",type=int,default=2026)
+    p.add_argument("--output",type=Path,required=True);args=p.parse_args()
+    schedules=[]; features=[]; coverage={}
+    for year in range(args.first,args.last+1):
+        print("Loading historical player and roster data",year,flush=True)
+        schedule=ratings.tidy("ncaaf",ratings.read("ncaaf",year));schedules.append(schedule)
+        try:
+            raw=read(BOX.format(year=year))
+            schema={norm(c) for c in raw.columns}
+            required=[("passingYards",),("passingTouchdowns",),("interceptions",),("totalTackles",),("sacks",),("tacklesForLoss",),("passesDefended",),("rushingYards",),("receivingYards",),
+                      ("completions/passingAttempts","completion_attempts","completions_attempts","passing_attempts","pass_attempts")]
+            if any(not schema.intersection(norm(x) for x in opts) for opts in required):
+                raise ValueError("missing required football production fields")
+            b=clean_box(raw);r=roster_groups(read(ROSTER.format(year=year),ROSTER_COLS))
+            f,c=feature_rows(schedule,b,r);coverage[str(year)]=c
+            if not f.empty:features.append(f)
+        except Exception as e:
+            coverage[str(year)]={"error":str(e)}; print("Roster research unavailable",year,repr(e),flush=True)
+    result={"research_only":True,"oracle_lineup":True,"live_promotion":False,
+            "note":"Realized primary passer and explicit DNP are retrospective, not proof of a pregame report. No market features.",
+            "coverage":coverage}
+    if features:
+        walk,_=ratings.walk("ncaaf",pd.concat(schedules,ignore_index=True));w=walk.merge(pd.concat(features),on=["gid","season","day"],validate="one_to_one")
+        w=w[w.own].reset_index(drop=True)
+        try:result["evaluation"]=evaluate(w)
+        except ValueError as e:result["evaluation_unavailable"]=str(e)
+    else:result["evaluation_unavailable"]="No valid roster/box join"
+    args.output.parent.mkdir(parents=True,exist_ok=True);args.output.write_text(json.dumps(result,indent=2,allow_nan=False)+"\n")
+    print(json.dumps(result,indent=2))
+
+if __name__=="__main__":main()

@@ -25,6 +25,8 @@ on:
       - 'model/tests/test_ufc.py'
       - 'model/college.py'
       - 'model/college_outs.py'
+      - 'model/college_player_context.py'
+      - 'model/tests/test_college_player_impact.py'
       - 'model/soccer.py'
       - 'model/soccer_xg.py'
       - 'model/soccer_availability.py'
@@ -132,6 +134,7 @@ jobs:
           python -m tests.test_nba_lineup
           python -m tests.test_college
           python -m tests.test_college_availability
+          python -m tests.test_college_player_impact
           python -m tests.test_forecast_tracker
           python -m tests.test_results_monitor
           python -m tests.test_timing_review

@@ -285,7 +285,8 @@ def usage(d: pd.DataFrame, order: dict[str, str]) -> dict:
 
 
 def read_box(season: int) -> pd.DataFrame:
-    want = {"game_id", "team_id", "athlete_id", "athlete_name", "completions/passingAttempts", "rushingYards", "receivingYards"}
+    from college_player_context import BOX_COLUMNS
+    want = BOX_COLUMNS
     return pd.read_csv(io.BytesIO(http.get(BOX.format(season=season), as_json=False, cache_seconds=6 * 3600)), usecols=lambda c: c in want, low_memory=False)
 
 
