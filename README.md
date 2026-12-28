@@ -14,6 +14,8 @@ Live site: https://russthebus417.github.io/sports-projections-model/
 - **My sportsbooks** — on Today and Props. Plays then use only the chosen books' prices. Saved on the device. The public record always covers every book.
 - **Stats** — standings, plus the odds calculator. Tap a team for its page: next game, what stands out lately, records against the spread and total (season, recent, home, road, favorite, underdog), player trends with last-20 charts and today's lines, and every game. Built by `model/team_pages.py` into `teams/*.json`; closing lines fill in over the first few updates.
 
+**More analysis.** Collapsed sections show how teammates played with and without a key injured player (NBA, NFL and NHL), compare two players in a matchup's Matchup tab (NBA, NFL and NHL), and build historical trends from team game logs. The team-page update also writes display-only season logs to `teams/history/` on `model-data`, reusing the same free sources. Until those files exist, the injury comparison uses the recent logs already published.
+
 Light and dark follow the phone's setting. The typeface is Archivo (`fonts/`, SIL Open Font License).
 
 ## How it stays current

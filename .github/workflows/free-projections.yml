@@ -120,6 +120,7 @@ jobs:
           python -m tests.test_team_stats
           python -m tests.test_nba_neutral
           python -m tests.test_team_pages
+          python -m tests.test_player_history
           python -m tests.test_questionable_players
           python -m tests.test_skill_props
           python -m tests.test_nfl_rating
