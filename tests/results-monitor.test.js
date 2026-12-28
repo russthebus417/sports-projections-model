@@ -10,7 +10,7 @@ const p={w:7,l:3,p:1,void:1,open:2,units:3,games:2,max_per_game:8,close_n:8,clos
 function block(plays={}){return {games:12,paired_games:10,finished:10,pending:2,overdue:1,accuracy:{margin:a,total:a,win},plays};}
 function reset(){
  errors.length=0;
- const report={version:1,generated_at:new Date().toISOString(),sources:{projections:new Date().toISOString(),forecasts:new Date().toISOString()},
+ const report={version:1,generated_at:new Date().toISOString(),sources:{projections:new Date().toISOString(),forecasts:new Date().toISOString(),props:new Date().toISOString(),price_watch:new Date().toISOString(),timing:new Date().toISOString()},
    periods:{today:{from:"2026-12-28",to:"2026-12-28",sports:{}},
    yesterday:{from:"2026-12-27",to:"2026-12-27",sports:{nba:block({model_props:p})}},
    week:{from:"2026-12-22",to:"2026-12-28",sports:{nba:block({model_props:p,prop_price:p}),nhl:block({main_price:p,tracked_early:p})}},
@@ -28,7 +28,7 @@ test("main monitor renders readable date ranges and retains detailed results wit
  assert.match(overview,/Correct outcomes/);
  assert.match(overview,/14 of 20/);
  assert.match(overview,/20\.0% smaller/);
- assert.match(overview,/7–3–1 · \+30\.0%/);
+ assert.match(overview,/7–3–1 · \+27\.3%/);
  assert.match(overview,/11 graded plays across 2 games/);
  assert.match(overview,/5\/8 better closes/);
  assert.match(overview,/Tracked only/);
@@ -56,7 +56,9 @@ test("time range and sport filters isolate only that cohort and persist open dis
  assert.doesNotMatch(html,/NaN|undefined/);
 });
 test("old snapshots still render legacy Results and report behind rather than inventing stats",()=>{
- reset();t.state.data.results_monitor.sources.projections="2000-01-01T00:00:00Z";
+ reset();t.state.data.results_monitor.sources.props="2000-01-01T00:00:00Z";
+ assert.match(t.resultsMonitorBlock("all"),/1 source behind/);
+ t.state.data.results_monitor.sources.projections="2000-01-01T00:00:00Z";
  assert.match(t.resultsMonitorBlock("all"),/Behind/);
  delete t.state.data.results_monitor;
  assert.equal(t.resultsMonitorBlock("all"),"");

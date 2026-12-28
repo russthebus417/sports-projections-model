@@ -4083,7 +4083,7 @@
     return total;
   }
   function monitorRecord(x) { return x.w+"–"+x.l+(x.p?"–"+x.p:""); }
-  function monitorReturn(x) { return x.w+x.l ? signedPct(x.units/(x.w+x.l),1) : "—"; }
+  function monitorReturn(x) { var n=x.w+x.l+x.p; return n ? signedPct(x.units/n,1) : "—"; }
   function monitorCount(x) { return x.w+x.l+x.p; }
   function monitorPlayNote(x) {
     var n=monitorCount(x);
@@ -4131,11 +4131,14 @@
         age=(Date.now()-Date.parse(latest))/6e4, late=!isFinite(age)||age>90;
     var behind=blocks.reduce(function(n,p){return n+(p[1].overdue||0);},0);
     var labels={projections:"Projections",forecasts:"Forecast grading",price_watch:"Price grading",props:"Prop grading",timing:"Timing study"};
+    function stale(t){var mins=(Date.now()-Date.parse(t))/6e4;return !isFinite(mins)||mins>90||mins< -1;}
+    var staleCount=Object.keys(labels).filter(function(k){return stale(k==="projections"?latest:source[k]);}).length;
+    late=late||staleCount>0;
     var body='<table class="data monitor-table"><tbody>'+Object.keys(labels).map(function(k){
-      var t=source[k],mins=(Date.now()-Date.parse(t))/6e4, stale=!isFinite(mins)||mins>90;
-      return '<tr><th>'+labels[k]+'</th><td>'+ (t?esc(formatET(t)):"Not published")+'</td><td class="'+(stale?"warn-text":"")+'">'+(stale?"Behind":"Current")+'</td></tr>';
+      var t=k==="projections"?latest:source[k],isStale=stale(t);
+      return '<tr><th>'+labels[k]+'</th><td>'+ (t?esc(formatET(t)):"Not published")+'</td><td class="'+(isStale?"warn-text":"")+'">'+(isStale?"Behind":"Current")+'</td></tr>';
     }).join("")+'</tbody></table><p class="rc-note">A game still waiting after six hours is flagged for review; it may be postponed, abandoned or missing a result.</p><p><a class="text-link" href="https://github.com/russthebus417/sports-projections-model/actions/workflows/free-projections.yml">Open GitHub update history</a></p>';
-    return monitorDisclosure("monitor-health","Data and grading",late?"Behind":"Current", (latest?"Updated "+formatET(latest):"No publication timestamp")+(behind?" · "+behind+" older games waiting":""),body,late?"books":"model");
+    return monitorDisclosure("monitor-health","Data and grading",late?"Behind":"Current", (latest?"Updated "+formatET(latest):"No publication timestamp")+(staleCount?" · "+staleCount+" source"+(staleCount===1?"":"s")+" behind":"")+(behind?" · "+behind+" older games waiting":""),body,late?"books":"model");
   }
   function monitorResearch(report,sport) {
     var all=report.periods.all||{}, evidence=(all.evidence||[]).filter(function(x){return sport==="all"||x.sport===sport;});
