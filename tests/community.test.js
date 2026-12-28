@@ -214,3 +214,35 @@ test("Profiles: pictures, stats and comparison draw safely, and one address open
   assert.doesNotMatch(el.innerHTML, /data-comm-act="sign-out"/);   // someone else's page never offers it
   assert.match(communityJs, /p\.basic\) \{[\s\S]{0,700}sign-out[\s\S]{0,200}ask-delete/);
 });
+
+test("Units and deleting: size is asked, a pick can go only before its game, and the old database still works", async () => {
+  const el = { innerHTML: "" }, box = { innerHTML: "", hidden: true }, uid = "00000000-0000-0000-0000-000000000001", calls = [], on = {}, soon = new Date(Date.now() + 36e5).toISOString(), past = new Date(Date.now() - 6e4).toISOString();
+  const pick = (id, o) => Object.assign({ id, user_id: uid, username: "Tester", game_id: "nhl:1", sport: "nhl", away_abbr: "DET", home_abbr: "BUF", start_utc: soon, game_status: "scheduled", market: "moneyline", side: "DET", line: null, price: -200, book: "FanDuel", status: "pending", created_at: past, units: 2 }, o);
+  let feed = [pick("a"), pick("b", { start_utc: past }), pick("c", { status: "won", net_units: 1 }), pick("d", { user_id: "00000000-0000-0000-0000-000000000002", username: "Other" })], oldDb = false;
+  const quotes = [{ game_id: "nhl:1", market: "moneyline", side: "DET", line: null, price: -200, book: "FanDuel", is_stale: false, updated_at: new Date().toISOString() }];
+  const table = (t) => { const o = { select: () => o, eq: () => o, order: () => o, limit: () => o, maybeSingle: async () => ({ data: { user_id: uid, username: "Tester" } }), then: (a, b) => Promise.resolve({ data: t === "quotes" ? quotes : [] }).then(a, b) }; return o; };
+  const client = { auth: { onAuthStateChange() {}, async getSession() { return { data: { session: { user: { id: uid } } } }; } }, from: table, async rpc(n, a) {
+    calls.push([n, a]);
+    if (n === "get_community_feed") return { data: feed };
+    if (n === "delete_pick") { feed = feed.filter((p) => p.id !== a.p_pick_id); return { data: true }; }
+    if (n === "post_pick" && oldDb && "p_units" in a) return { error: { code: "PGRST202", message: "x" } };
+    return { data: {} };
+  } };
+  const ctx = { console, URLSearchParams, setInterval() {}, document: { hidden: false, addEventListener(k, f) { on[k] = f; }, getElementById: (id) => (id === "communityRoot" ? el : id === "commPostOverlay" ? box : null), querySelector: () => null, createElement: () => ({ setAttribute() {}, addEventListener() {} }), body: { appendChild() {} }, head: { appendChild() {} } } };
+  ctx.window = ctx; ctx.supabase = { createClient: () => client };
+  vm.runInNewContext(communityJs, ctx);
+  const tick = () => new Promise((r) => setTimeout(r, 5)), tap = async (act, x) => { const at = Object.assign({ "data-comm-act": act }, x); on.click({ target: { closest: () => ({ getAttribute: (k) => at[k] ?? null }) }, preventDefault() {} }); await tick(); };
+  await ctx.RussdexCommunity.mount(null); await tick();
+  assert.match(el.innerHTML, /2 units/);
+  assert.equal((el.innerHTML.match(/ask-del-pick/g) || []).length, 1, "only my own pick on a game that hasn't started");
+  await tap("ask-del-pick", { "data-pid": "a" }); assert.match(el.innerHTML, /Delete this pick\?/); assert.equal(calls.filter((c) => c[0] === "delete_pick").length, 0);
+  await tap("del-pick"); assert.equal(calls.filter((c) => c[0] === "delete_pick")[0][1].p_pick_id, "a"); assert.doesNotMatch(el.innerHTML, /data-pick-id="a"/);
+  ctx.RussdexCommunity.openPost("nhl:1"); await tick(); await tick();
+  assert.match(box.innerHTML, /How many units\?/); assert.match(box.innerHTML, /data-n="5"/); assert.doesNotMatch(box.innerHTML, /data-n="6"/);
+  assert.match(box.innerHTML, /Risk 1 unit to win 0\.50/);
+  await tap("set-units", { "data-n": "3" }); assert.match(box.innerHTML, /Risk 3 units to win 1\.50/);
+  await tap("submit-post"); assert.equal(calls.filter((c) => c[0] === "post_pick").pop()[1].p_units, 3);
+  oldDb = true;
+  await tap("submit-post"); assert.match(box.innerHTML, /Only 1-unit picks/);
+  await tap("set-units", { "data-n": "1" }); await tap("submit-post"); assert.equal("p_units" in calls.filter((c) => c[0] === "post_pick").pop()[1], false); assert.match(box.innerHTML, /for 1 unit/);
+});

@@ -2123,3 +2123,7 @@ p > .league-logo, p > .league-soccer { margin-right: 5px; }
 @media (max-width: 380px) { .tab { font-size: .7rem; } }
 .comm-acct-btns .btn, .comm-signed-in .btn { width: auto; justify-content: center; } .comm-signed-in { flex-wrap: nowrap; } .comm-signed-in .btn { flex: none; }
 .comm-vs tr:last-child th, .comm-split tr:last-child th { border-bottom: 0; }
+.comm-units-h { margin: 12px 0 6px; font-size: 1rem; } .comm-units { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 6px; } .comm-units .comm-quote-opt { text-align: center; min-height: 44px; padding: 8px 0; font-weight: 700; }
+.comm-size { font-size: .78rem; font-weight: 700; padding: 3px 9px; border-radius: 999px; background: var(--sunk); border: 1px solid var(--line2); white-space: nowrap; } .comm-pick-card .comm-delete-confirm { margin-top: 10px; }
+.comm-tiles { row-gap: 14px; }
+.comm-quote-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
