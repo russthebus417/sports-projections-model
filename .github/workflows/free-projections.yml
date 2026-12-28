@@ -6,6 +6,10 @@ on:
     paths:
       - '.github/workflows/free-projections.yml'
       - 'model/forecast_tracker.py'
+      - 'model/price_watch.py'
+      - 'model/soccer_outcomes.py'
+      - 'model/soccer_1x2_archive.json'
+      - 'model/tests/test_pregame.py'
       - 'model/timing_review.py'
       - 'model/tests/test_timing_review.py'
       - 'model/tests/test_forecast_tracker.py'
