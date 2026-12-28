@@ -45,6 +45,98 @@ def roster_groups(raw):
     return out
 
 
+def roster_diagnostics(raw):
+    """Show why source flags cannot support a participation inference."""
+    f=raw.copy()
+    for k in ("starter","did_not_play"):
+        f[k]=f[k].astype(str).str.lower().map({"true":True,"false":False,"1":True,"0":False})
+    g=f.groupby(["game_id","team_id"])
+    starts=g.starter.agg(lambda x:int(x.eq(True).sum()))
+    absent=g.did_not_play.agg(lambda x:int(x.eq(True).sum()))
+    explicit=g.did_not_play.count()
+    size=g.size()
+    return {"raw_team_games":int(len(size)), "raw_rows":int(len(f)),
+            "at_least_22_rows":int((size>=22).sum()),
+            "plausible_starter_counts":int(starts.between(16,28).sum()),
+            "any_explicit_dnp":int((absent>0).sum()),"at_least_22_explicit_dnp_flags":int((explicit>=22).sum()),
+            "all_dnp_flags_missing":int((explicit==0).sum()),
+            "usable_roster_groups":len(roster_groups(raw))}
+
+
+def qb_feature(hist,current):
+    """Replacement quality from prior games, using realized passer identity
+    only as a historical lineup oracle. No defensive roster dependence."""
+    if len(hist)<3 or current is None or current.att.sum()<5:return None
+    keys=["att","pass_yds","pass_td","pass_int"]
+    weighted=[]
+    for i,x in enumerate(hist):
+        t=x.set_index("player")[keys]*.85**(len(hist)-1-i); weighted.append(t)
+    h=pd.concat(weighted).groupby(level=0).sum()
+    if h.att.sum()<40:return None
+    lead=str(h.att.idxmax()); actual=str(current.set_index("player").att.idxmax())
+    # Realized identity only. Passing volume in the current game is never a power input.
+    actual_ids=set(current.loc[current.att>0,"player"])
+    share=float(h.loc[lead,"att"]/h.att.sum())
+    generic=share if share>.4 and lead not in actual_ids else 0.
+    def rate(p):
+        if p not in h.index:return 6.5
+        x=h.loc[p]; return float((x.pass_yds+20*x.pass_td-45*x.pass_int+6.5*60)/(x.att+60))
+    avg=sum(float(row.att)*rate(str(p)) for p,row in h.iterrows())/float(h.att.sum())
+    # Prior expectation already reflects multiple prior starts/absences.
+    attempts=float(h.loc[actual,"att"]) if actual in h.index else 0.
+    return {"generic":generic,"quality":rate(actual)-avg,
+            "changed":actual!=lead,"small_sample":actual!=lead and attempts<40}
+
+
+def qb_rows(games,boxes):
+    groups={(g,t):x for (g,t),x in boxes.groupby(["gid","team"])}
+    hist={}; rows=[]
+    for (season,day),batch in games.groupby(["season","day"],sort=True):
+        pending=[]
+        for r in batch.itertuples():
+            data=[]
+            for t in (str(r.h),str(r.a)):
+                key=(int(season),t); current=groups.get((str(r.gid),t))
+                data.append(qb_feature(hist.get(key,[])[-5:],current))
+                pending.append((key,current))
+            if all(x is not None for x in data):
+                h,a=data; rows.append({"gid":str(r.gid),"season":int(season),"day":day,
+                  "generic_diff":h["generic"]-a["generic"],"generic_sum":h["generic"]+a["generic"],
+                  "quality_diff":h["quality"]-a["quality"],"quality_sum":h["quality"]+a["quality"],
+                  "qb_changed":h["changed"] or a["changed"],"small_sample":h["small_sample"] or a["small_sample"]})
+        for key,current in pending:
+            if current is None:hist[key]=[]
+            else:hist.setdefault(key,[]).append(current)
+    return pd.DataFrame(rows)
+
+
+def qb_evaluate(w):
+    """Independent QB-only study; all matching holdout games retained."""
+    train=(w.season<=2024).to_numpy()
+    if train.sum()<100:raise ValueError("fewer than 100 QB training matches")
+    result={"oracle_lineup":True,"train_n":int(train.sum()),"targets":{}}
+    for name,k,sign,coefficient in (("margin","pm","diff",-3.85),("total","pt","sum",-2.1)):
+        y=(w.hs-w.as_ if name=="margin" else w.hs+w.as_).to_numpy()
+        base=w[k].to_numpy(); g=w["generic_"+sign].to_numpy(); x=w["quality_"+sign].to_numpy()
+        generic=base+coefficient*g
+        # Fixed ridge penalty, trained only through 2024; separate alternatives.
+        variations={"no_qb_adjustment":base,"generic_absence":generic}; fit={}
+        for key,anchor,columns in (("replacement_only",base,[x]),("generic_plus_replacement",generic,[x]),
+                                    ("replacement_and_refit_absence",base,[x,g])):
+            X=np.column_stack(columns); Z=X[train]; beta=np.linalg.solve(Z.T@Z+10*np.eye(X.shape[1]),Z.T@(y-anchor)[train])
+            variations[key]=anchor+X@beta;fit[key]=[float(v) for v in beta]
+        result["targets"][name]={"coefficients":fit,"holdout":{}}
+        for year in (2025,2026):
+            for group,condition in (("all",w.season==year),("qb_changed",(w.season==year)&w.qb_changed),
+                ("inexperienced_replacement",(w.season==year)&w.small_sample)):
+                ix=condition.to_numpy();n=int(ix.sum())
+                if n:
+                    result["targets"][name]["holdout"][f"{year}_{group}"]={"n":n,"models":{
+                        key:{"rmse":round(float(np.sqrt(np.mean((v[ix]-y[ix])**2))),3),
+                             "mae":round(float(np.mean(abs(v[ix]-y[ix]))),3)} for key,v in variations.items()}}
+    return result
+
+
 def team_features(hist, current, roster, past_rosters):
     """hist contains only preceding team game boxes, oldest first.
     Current box is used solely to identify the primary passer (oracle proxy).
@@ -165,7 +257,7 @@ def evaluate(w):
 def main():
     p=argparse.ArgumentParser();p.add_argument("--first",type=int,default=2019);p.add_argument("--last",type=int,default=2026)
     p.add_argument("--output",type=Path,required=True);args=p.parse_args()
-    schedules=[]; features=[]; coverage={}
+    schedules=[]; features=[]; qb_features=[]; coverage={}
     for year in range(args.first,args.last+1):
         print("Loading historical player and roster data",year,flush=True)
         schedule=ratings.tidy("ncaaf",ratings.read("ncaaf",year));schedules.append(schedule)
@@ -176,16 +268,27 @@ def main():
                       ("completions/passingAttempts","completion_attempts","completions_attempts","passing_attempts","pass_attempts")]
             if any(not schema.intersection(norm(x) for x in opts) for opts in required):
                 raise ValueError("missing required football production fields")
-            b=clean_box(raw);r=roster_groups(read(ROSTER.format(year=year),ROSTER_COLS))
-            f,c=feature_rows(schedule,b,r);coverage[str(year)]=c
-            if not f.empty:features.append(f)
+            b=clean_box(raw)
+            q=qb_rows(schedule,b);coverage[str(year)]={"qb_matches":len(q)}
+            if not q.empty:qb_features.append(q)
+            try:
+                rr=read(ROSTER.format(year=year),ROSTER_COLS); r=roster_groups(rr)
+                f,c=feature_rows(schedule,b,r);coverage[str(year)].update(c);coverage[str(year)]["roster_diagnostics"]=roster_diagnostics(rr)
+                if not f.empty:features.append(f)
+            except Exception as e:
+                coverage[str(year)]["roster_error"]=str(e);print("Roster study unavailable",year,repr(e),flush=True)
         except Exception as e:
             coverage[str(year)]={"error":str(e)}; print("Roster research unavailable",year,repr(e),flush=True)
     result={"research_only":True,"oracle_lineup":True,"live_promotion":False,
             "note":"Realized primary passer and explicit DNP are retrospective, not proof of a pregame report. No market features.",
             "coverage":coverage}
+    if features or qb_features: walk,_=ratings.walk("ncaaf",pd.concat(schedules,ignore_index=True))
+    if qb_features:
+        qw=walk.merge(pd.concat(qb_features),on=["gid","season","day"],validate="one_to_one");qw=qw[qw.own].reset_index(drop=True)
+        try: result["qb_evaluation"]=qb_evaluate(qw)
+        except ValueError as e:result["qb_evaluation_unavailable"]=str(e)
     if features:
-        walk,_=ratings.walk("ncaaf",pd.concat(schedules,ignore_index=True));w=walk.merge(pd.concat(features),on=["gid","season","day"],validate="one_to_one")
+        w=walk.merge(pd.concat(features),on=["gid","season","day"],validate="one_to_one")
         w=w[w.own].reset_index(drop=True)
         try:result["evaluation"]=evaluate(w)
         except ValueError as e:result["evaluation_unavailable"]=str(e)

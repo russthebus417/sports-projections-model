@@ -1,7 +1,7 @@
 import unittest
 import pandas as pd
 from college_player_context import clean_box,profiles,describe
-from research.college_player_impact import roster_groups,team_features,feature_rows
+from research.college_player_impact import roster_groups,team_features,feature_rows,qb_feature,roster_diagnostics
 
 def raw(g,player=1,name="Regular QB",team=10,cat="passing",y=100,att="10/20",**kw):
     return {"game_id":g,"team_id":team,"athlete_id":player,"athlete_name":name,"category":cat,
@@ -43,6 +43,14 @@ class ContextTest(unittest.TestCase):
         self.assertEqual(roster_groups(base.assign(did_not_play=False)),{})
         self.assertEqual(roster_groups(base.assign(starter=False)),{})
         self.assertEqual(roster_groups(base.assign(did_not_play=True)),{})
+
+    def test_qb_study_without_roster_and_no_future_stats(self):
+        h=[clean_box(pd.DataFrame([raw(i),raw(i,2,"Backup",y=25,att="2/5")])) for i in range(1,6)]
+        c=clean_box(pd.DataFrame([raw(6,2,"Backup",y=200,att="20/30")]))
+        f=qb_feature(h,c)
+        self.assertTrue(f["changed"]);self.assertGreater(f["generic"],0)
+        self.assertEqual(f,qb_feature(h,c.assign(pass_yds=99999,pass_td=99)))
+        self.assertIsNone(qb_feature(h[:1],c))
 
     def test_actual_box_only_identifies_replacement_no_future_stats(self):
         rows=[]
