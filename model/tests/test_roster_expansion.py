@@ -6,7 +6,7 @@ from models.mlb_context import posted_order
 from models.player_factor_context import hockey_skater_losses
 from ice_diamond_challenger import candidates
 from run import _mlb_match_schedule
-from research.mlb_lineup_study import prepare,replay,rating,STATS
+from research.mlb_lineup_study import prepare,replay,rating,get_year,BASE,STATS
 import soccer_availability as av
 
 class RosterExpansion(unittest.TestCase):
@@ -75,6 +75,14 @@ class RosterExpansion(unittest.TestCase):
         self.assertAlmostEqual(v["mlb_confirmed_order"]["margin"]["delta"],.12)
         self.assertAlmostEqual(v["mlb_confirmed_order"]["total"]["delta"],.1)
         self.assertNotIn("mlb_lineups",v)
+    def test_season_archive_prefixed_batting_filename(self):
+        import tempfile, zipfile
+        from pathlib import Path
+        with tempfile.TemporaryDirectory() as d:
+            with zipfile.ZipFile(Path(d)/"2025csvs.zip","w") as z:
+                z.writestr("2025/2025_batting.csv",",".join(BASE+STATS)+"\n")
+                z.writestr("2025/2025_pitching.csv","gid\n")
+            self.assertEqual(list(get_year(2025,d).columns),BASE+STATS)
     def test_historical_complete_orders_and_day_batched(self):
         rows=[]
         for day in range(1,26):

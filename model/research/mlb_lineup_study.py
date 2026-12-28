@@ -29,8 +29,9 @@ def get_year(year, local=None):
         url=f"https://www.retrosheet.org/downloads/{year}/{year}csvs.zip"
         r=requests.get(url,timeout=60);r.raise_for_status();raw=r.content
     with zipfile.ZipFile(BytesIO(raw)) as z:
-        files=[n for n in z.namelist() if n.rsplit("/",1)[-1]=="batting.csv"]
-        if len(files)!=1:raise ValueError(f"{year}: expected one batting.csv")
+        # Season downloads sometimes prefix/suffix the master CSV names.
+        files=[n for n in z.namelist() if n.lower().endswith(".csv") and "batting" in n.rsplit("/",1)[-1].lower()]
+        if len(files)!=1:raise ValueError(f"{year}: expected one batting CSV, archive entries: {z.namelist()[:20]}")
         return pd.read_csv(z.open(files[0]),usecols=BASE+STATS,low_memory=False)
 
 def prepare(frame):
