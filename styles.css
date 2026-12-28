@@ -2058,3 +2058,8 @@ p > .league-logo, p > .league-soccer { margin-right: 5px; }
 }
 .comm-lb-table th:nth-child(2), .comm-lb-table td:nth-child(2) { text-align: left; }
 .comm-lb-table th:first-child, .comm-lb-table td:first-child { width: 28px; text-align: left; }
+
+/* Site footer and privacy links */
+.site-footer { text-align: center; padding: 18px 16px 6px; font-size: .8rem; }
+.site-footer a, .comm-privacy-link { color: var(--muted); text-decoration: underline; text-underline-offset: 2px; }
+.site-footer a { display: inline-block; padding: 8px 12px; }

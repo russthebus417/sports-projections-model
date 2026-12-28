@@ -659,7 +659,7 @@
         "</div>";
       }
     }
-    html += '<p class="comm-privacy-note muted small">Privacy: <b>My Picks</b> stays private on this device. Community picks are public under your username only, lock at the displayed line before game time, and cannot be edited or deleted after posting.</p>';
+    html += '<p class="comm-privacy-note muted small">Privacy: <b>My Picks</b> stays private on this device. Community picks are public under your username only, lock at the displayed line before game time, and cannot be edited or deleted after posting. <a class="comm-privacy-link" href="./privacy.html">Privacy policy</a></p>';
     html += "</section>";
     return html;
   }
