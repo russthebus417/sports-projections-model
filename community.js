@@ -3,9 +3,9 @@
 
   var SUPABASE_URL = "https://fvzbvcfklwkafnlwfqdz.supabase.co";
   var SUPABASE_PUBLISHABLE_KEY = "sb_publishable_WZO1jGY6pzk2EHVQwxs-fQ_BaZzk2aK";
-  var SUPABASE_CDN_URL = "https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.49.4/dist/umd/supabase.js";
-  // The browser refuses the file if it ever differs from the official release. Changing the version means changing this too.
-  var SUPABASE_CDN_SRI = "sha384-rwykjmWNwVxboyFmvK9OXN0wj9hnMHA2aAHtits54DuACyCq0M2PrSNxhRb+hvXT";
+  var SUPABASE_SDK_URL = "./vendor/supabase-2.49.4.js";
+  // Our own copy of the official release. The browser refuses it if it ever differs. Changing the version means changing this too.
+  var SUPABASE_SDK_SRI = "sha384-rwykjmWNwVxboyFmvK9OXN0wj9hnMHA2aAHtits54DuACyCq0M2PrSNxhRb+hvXT";
   var PAGE_SIZE = 20;
 
   var REPORT_REASONS = [
@@ -144,10 +144,10 @@
         return;
       }
       var s = document.createElement("script");
-      s.src = SUPABASE_CDN_URL;
+      s.src = SUPABASE_SDK_URL;
       s.async = true;
       s.crossOrigin = "anonymous";
-      s.integrity = SUPABASE_CDN_SRI;
+      s.integrity = SUPABASE_SDK_SRI;
       s.onload = initClient;
       s.onerror = function () { reject(new Error("Could not load Supabase client")); };
       document.head.appendChild(s);
@@ -939,7 +939,7 @@
 
   global.RussdexCommunity = {
     SUPABASE_URL: SUPABASE_URL,
-    SUPABASE_CDN_URL: SUPABASE_CDN_URL,
+    SUPABASE_SDK_URL: SUPABASE_SDK_URL,
     mountResults: function () {
       init().then(function () {
         if (cstate.tab === "leaderboard") return loadLeaderboard();

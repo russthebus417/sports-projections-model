@@ -186,3 +186,9 @@ test("community exchanges a PKCE code once and shows sign-in errors inline", asy
   const failed = await run({ code: "abc123", error: "", done: false }, true);
   assert.match(failed.html, /Google sign-in didn&#039;t|Google sign-in didn't/);
 });
+
+test("The sign-in library is the official file, served from this site", () => {
+  const dir = require("node:path").join(__dirname, ".."), fs = require("node:fs"), js = fs.readFileSync(dir + "/community.js", "utf8");
+  const file = /SUPABASE_SDK_URL = "\.\/(vendor\/[^"]+)"/.exec(js)[1], sri = /SUPABASE_SDK_SRI = "([^"]+)"/.exec(js)[1];
+  require("node:assert/strict").equal("sha384-" + require("node:crypto").createHash("sha384").update(fs.readFileSync(dir + "/" + file)).digest("base64"), sri);
+});
