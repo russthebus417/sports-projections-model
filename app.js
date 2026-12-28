@@ -9082,7 +9082,7 @@
   // ---------- Community picks (lazy-loaded only when opened) ----------
   var communityLoadPromise = null;
   function ensureCommunityLoaded(cb) {
-    window.RussdexCommunityHost = { toast: showToast, openUser: openCommunityUser, openGame: goGame, teams: communityTeams,
+    window.RussdexCommunityHost = { toast: showToast, openUser: openCommunityUser, openTeam: goTeam, openGame: goGame, teams: communityTeams,
       mark: function (sport, abbr) { try { return matchLogo({ sport: sport }, { abbr: abbr }, "comm-logo"); } catch (e) { return ""; } } };
     if (window.RussdexCommunity) {
       if (cb) cb(window.RussdexCommunity);

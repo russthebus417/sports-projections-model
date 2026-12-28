@@ -263,3 +263,27 @@ test("Units and deleting: size is asked, a pick can go only before its game, and
   answer = { error: { message: "GAME_STARTED: This game has started, so tails and fades are locked." } };
   await tap("react", { "data-pid": "f", "data-kind": "tail" }); assert.equal(calls.pop()[1].p_kind, null); assert.match(el.innerHTML, /class="tail on"[^>]*>Tail <b>3</, "goes back when refused");
 });
+
+test("Teams, badges and follower lists: several teams save in order, only earned badges can be worn, lists open", async () => {
+  const el = { innerHTML: "" }, boxes = {}, on = {}, calls = [], uid = "00000000-0000-0000-0000-000000000001", T = [["nfl", "DET", "Detroit Lions"], ["nhl", "BUF", "Buffalo Sabres"], ["nba", "BOS", "Boston Celtics"]].map(([s, a, n]) => ({ key: s + "/" + a, sport: s, abbr: a, name: n }));
+  const user = { user_id: uid, username: "Tester", bio: "", favorite_team: "nfl/DET", favorite_teams: ["nfl/DET", "nhl/BUF"], badge: "", avatar_version: null, avatar_locked: false, created_at: "2026-12-01T00:00:00Z", followers: 1, following: 0 };
+  const badges = [{ id: "founder", value: 1, goals: [1] }, { id: "streak", value: 6, goals: [3, 5, 10] }, { id: "underdog", value: 0, goals: [1, 5, 15] }, { id: "someday", value: 9, goals: [1] }];
+  const zero = { w: 0, l: 0, p: 0, units: 0 }, prof = { user, pending: 1, badges, total: zero, books: {}, russdex: {}, sports: [], markets: [], curve: [] };
+  const table = () => { const o = { select: () => o, eq: () => o, order: () => o, maybeSingle: async () => ({ data: user }), then: (a, b) => Promise.resolve({ data: [] }).then(a, b) }; return o; };
+  const client = { auth: { onAuthStateChange() {}, async getSession() { return { data: { session: { user: { id: uid } } } }; } }, from: table, storage: { from: () => ({}) }, async rpc(n, a) {
+    calls.push([n, a]);
+    return { data: n === "get_profile" ? prof : n === "get_community_feed" ? [] : n === "get_my_tails" ? { tail: { w: 4, l: 2, open: 1 }, fade: { w: 1, l: 0, open: 0 } } : n === "get_follow_list" ? [{ user_id: "00000000-0000-0000-0000-000000000002", username: "Fan_1", avatar_version: null, badge: "", wins: 3, losses: 1 }] : {} };
+  } };
+  const ctx = { console, URLSearchParams, setInterval() {}, document: { hidden: false, addEventListener(k, f) { on[k] = f; }, getElementById: (id) => (id === "communityRoot" ? el : /Overlay$/.test(id) ? (boxes[id] = boxes[id] || { innerHTML: "", hidden: true }) : null), querySelector: () => null, createElement: () => ({ setAttribute() {}, addEventListener() {} }), body: { appendChild() {} }, head: { appendChild() {} } } };
+  ctx.window = ctx; ctx.supabase = { createClient: () => client }; ctx.RussdexCommunityHost = { teams: () => T, toast() {} };
+  vm.runInNewContext(communityJs, ctx);
+  const tick = () => new Promise((r) => setTimeout(r, 5)), tap = async (act, x) => { const at = Object.assign({ "data-comm-act": act }, x); on.click({ target: { closest: () => ({ getAttribute: (k) => at[k] ?? null }) }, preventDefault() {} }); await tick(); };
+  await ctx.RussdexCommunity.mount("Tester"); await tick();
+  assert.match(el.innerHTML, /Detroit Lions/); assert.match(el.innerHTML, /Buffalo Sabres/); assert.match(el.innerHTML, /Hot hand<\/b><small>5 in a row/); assert.match(el.innerHTML, /comm-badge-icon silver/);
+  assert.equal((el.innerHTML.match(/wear-badge/g) || []).length, 2, "locked and unknown badges can't be worn"); assert.match(el.innerHTML, /2 badges to go for/); assert.match(el.innerHTML, /6 of 10/);
+  assert.match(el.innerHTML, /Tailed<\/th><td>4–2/);
+  await tap("wear-badge", { "data-b": "streak" }); assert.equal(calls.pop()[1].p_badge, "streak"); assert.match(el.innerHTML, /class="on" data-comm-act="wear-badge" data-b="streak"/);
+  await tap("people", { "data-k": "followers" }); assert.match(boxes.commPeopleOverlay.innerHTML, /Fan_1/); assert.match(boxes.commPeopleOverlay.innerHTML, /3–1/); await tap("close-people");
+  await tap("edit-profile"); on.change({ target: { id: "commTeam", value: "nba/BOS" } }); await tap("main-team", { "data-k": "nhl/BUF" }); await tap("drop-team", { "data-k": "nfl/DET" }); await tap("save-edit"); await tick();
+  assert.deepEqual([...calls.filter((c) => c[0] === "update_profile").pop()[1].p_favorite_teams], ["nhl/BUF", "nba/BOS"]);
+});

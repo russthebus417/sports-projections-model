@@ -7,6 +7,22 @@
   // Our own copy of the official release. The browser refuses it if it ever differs. Changing the version means changing this too.
   var SUPABASE_SDK_SRI = "sha384-rwykjmWNwVxboyFmvK9OXN0wj9hnMHA2aAHtits54DuACyCq0M2PrSNxhRb+hvXT";
   var PAGE_SIZE = 20;
+  var MAX_TEAMS = 8;
+  // Names and artwork for the badges worked out by get_badges() in the database. [name, what earns it, unit, icon path]
+  var BADGES = {
+    founder: ["Founding member", "Joined before February 2027", "", "M6 21V4M6 5h11l-2.500 4L17 13H6"],
+    first: ["On the board", "Get your first pick graded", "pick", "M5 12.500l4.500 4.500L19 7"],
+    streak: ["Hot hand", "Win picks in a row", "in a row", "M12 3c1 4 5 5.500 5 10.500a5 5 0 0 1-10 0c0-2 1-3.500 2-4.500.300 1.500 1 2.200 1.800 2.500C10.500 8.500 10.500 5.500 12 3z"],
+    underdog: ["Underdog hunter", "Win at +150 or longer", "wins", "M5 5l3 3h8l3-3v8a7 7 0 0 1-14 0zM9.500 12h.010M14.500 12h.010M10.500 16h3"],
+    russdex: ["Beat the Russdex", "Win when Russdex took the other side", "wins", "M7 4h10v4a5 5 0 0 1-10 0zM7 5H4c0 3 1 4.500 3.500 5M17 5h3c0 3-1 4.500-3.500 5M12 13v4M8.500 20h7M12 17v3"],
+    mover: ["Ahead of the line", "Have the line move your way before the game", "picks", "M4 17l5-5 4 3 7-8M15 7h5v5"],
+    green: ["In the green", "Be up in units after this many picks", "picks", "M12 3v18M16.500 7.500C15.500 6 14 5.500 12 5.500c-2.500 0-4.500 1-4.500 3.200 0 4.600 9 2 9 6.600 0 2.200-2 3.200-4.500 3.200-2.200 0-4-.700-5-2.500"],
+    sports: ["All-rounder", "Win in different sports", "sports", "M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18zM3 12h18M12 3c3 3 3 15 0 18M12 3c-3 3-3 15 0 18"],
+    loyal: ["Ride or die", "Win backing the same team", "wins", "M12 20S4 15 4 9a4 4 0 0 1 8-1.500A4 4 0 0 1 20 9c0 6-8 11-8 11z"],
+    reasons: ["Shows the work", "Say why you made the pick", "picks", "M4 5h16v11H10l-4 4v-4H4zM8 9h8M8 12h5"],
+    crowd: ["Crowd favorite", "Get tailed on picks that win", "tails", "M9 11a3 3 0 1 0 0-6 3 3 0 0 0 0 6zM3 20c0-4 2.500-6 6-6s6 2 6 6M16 5.500a3 3 0 0 1 0 5.500M17.500 14.500c2.200.700 3.500 2.500 3.500 5.500"],
+    record: ["Track record", "Build a long graded record", "picks", "M5 20V10M12 20V4M19 20v-7"]
+  };
   var BOOKS = ["DraftKings", "FanDuel", "BetMGM", "Caesars", "BetRivers", "bet365", "Fanatics", "Hard Rock", "theScore Bet", "Other"];   // same list as post_pick in the database
 
   var REPORT_REASONS = [
@@ -43,6 +59,8 @@
     postUnits: 1,
     postNote: "",
     postOwn: null,           // the line someone typed in: { sign, line, psign, price, book }
+    people: null,            // open followers or following list: { kind, name, rows, error }
+    tails: null,             // my own record on picks I tailed and faded
     delPick: null,           // own pick being deleted: { id, busy, error }
     postLoading: false,
     postSubmitting: false,
@@ -138,6 +156,40 @@
     Object.keys(cstate.gameFeeds).forEach(function (k) { ((cstate.gameFeeds[k] || {}).items || []).forEach(hit); });
   }
 
+  function openPeople(kind) {
+    var u = cstate.prof && cstate.prof.data && cstate.prof.data.user;
+    if (!u || !cstate.client) return;
+    var p = cstate.people = { kind: kind, name: u.username, rows: null, error: "" };
+    renderPeople();
+    cstate.client.rpc("get_follow_list", { p_username: u.username, p_kind: kind }).then(function (res) {
+      if (cstate.people !== p) return;
+      if (res.error) p.error = humanizeError(res.error.message); else p.rows = res.data || [];
+      renderPeople();
+    }).catch(function (e) { p.error = humanizeError(e && e.message); if (cstate.people === p) renderPeople(); });
+  }
+
+  function renderPeople() {
+    var el = document.getElementById("commPeopleOverlay"), p = cstate.people;
+    if (!p) { if (el) el.hidden = true; return; }
+    el = ensureOverlay("commPeopleOverlay");
+    el.hidden = false;
+    var me = cstate.session && cstate.session.user ? cstate.session.user.id : null, own = !!cstate.profile && cstate.profile.username === p.name;
+    el.innerHTML = '<div class="comm-modal"><div class="comm-modal-head"><h3>' + (p.kind === "followers" ? "Followers" : "Following") + '</h3><button type="button" class="comm-close-btn" data-comm-act="close-people" aria-label="Close">✕</button></div>' +
+      (p.error ? '<p class="comm-err">' + esc(p.error) + "</p>" : !p.rows ? '<p class="loading">Loading…</p>' : !p.rows.length ? '<p class="muted small">' + (p.kind === "followers" ? (own ? "No one follows you yet." : "No followers yet.") : own ? "You're not following anyone yet. Tap Follow on a pick you like." : "Not following anyone yet.") + "</p>" :
+        '<ul class="comm-people">' + p.rows.map(function (x) {
+          var on = !!cstate.followingSet[x.user_id], n = Number(x.wins) + Number(x.losses);
+          return '<li><button type="button" class="comm-user-btn" data-comm-act="filter-user" data-u="' + esc(x.username) + '">' + avatar(x) + "<span><b>" + esc(x.username) + (x.badge ? badgeIcon(x.badge, 3, 1, "sm") : "") + "</b><small>" + (n ? esc(x.wins + "–" + x.losses) : "No graded picks yet") + "</small></span></button>" +
+            (me && cstate.profile && me !== x.user_id ? '<button type="button" class="comm-follow-btn' + (on ? " on" : "") + '" data-comm-act="toggle-follow" data-uid="' + esc(x.user_id) + '">' + (on ? "Following" : "Follow") + "</button>" : "") + "</li>";
+        }).join("") + "</ul>") + "</div>";
+  }
+
+  function tailsHtml() {
+    var t = cstate.tails, any = t && [t.tail, t.fade].some(function (x) { return Number(x.w) + Number(x.l) + Number(x.open); });
+    if (!any) return "";
+    var row = function (name, x) { return '<tr><th scope="row">' + name + "</th><td>" + x.w + "–" + x.l + "</td><td>" + x.open + "</td></tr>"; };
+    return '<section class="card comm-prof-card"><h2>Your tails and fades</h2><table class="data comm-split"><thead><tr><th></th><th>Record</th><th>Waiting</th></tr></thead><tbody>' + row("Tailed", t.tail) + row("Faded", t.fade) + '</tbody></table><p class="muted small">A tail wins when the pick wins. A fade wins when it loses. Only you can see this.</p></section>';
+  }
+
   var reacting = {};
   function react(id, kind) {
     if (!cstate.session || !cstate.profile) { notify("Sign in and pick a username to tail or fade."); return; }
@@ -151,7 +203,7 @@
     show({ tails: was.tails + (next === "tail" ? 1 : 0) - (was.mine === "tail" ? 1 : 0), fades: was.fades + (next === "fade" ? 1 : 0) - (was.mine === "fade" ? 1 : 0), mine: next });
     cstate.client.rpc("react_to_pick", { p_pick_id: id, p_kind: next }).then(function (res) {
       delete reacting[id];
-      if (res.error) { show(was); notify(humanizeError(res.error.message)); } else show(res.data);
+      if (res.error) { show(was); notify(humanizeError(res.error.message)); } else { show(res.data); notify(next === "tail" ? "Tailed. You're with this pick." : next === "fade" ? "Faded. You're against this pick." : "Taken back"); }
     }).catch(function (e) { delete reacting[id]; show(was); notify(humanizeError(e && e.message)); });
   }
 
@@ -226,6 +278,49 @@
       ? SUPABASE_URL + "/storage/v1/object/public/avatars/" + p.user_id + "/avatar.jpg?v=" + Number(p.avatar_version) : "");
     return '<span class="comm-avatar ' + (size || "") + '" style="--h:' + hue + '" aria-hidden="true">' + esc(name.slice(0, 1).toUpperCase()) +
       (src ? '<img src="' + esc(src) + '" alt="" loading="lazy" onerror="this.remove()">' : "") + "</span>";
+  }
+
+  function badgeTier(b) { return b.goals.filter(function (g) { return Number(b.value) >= g; }).length; }
+  function badgeIcon(id, tier, goals, size) {
+    var b = BADGES[id];
+    if (!b) return "";
+    var metal = !tier ? "none" : goals === 1 || tier >= 3 ? "gold" : tier === 2 ? "silver" : "bronze";
+    return '<span class="comm-badge-icon ' + metal + " " + (size || "") + '"' + (size === "sm" ? ' title="' + esc(b[0]) + '" role="img" aria-label="Badge: ' + esc(b[0]) + '"' : ' aria-hidden="true"') + '><svg viewBox="0 0 24 24"><path d="' + b[3] + '"/></svg></span>';
+  }
+
+  function badgesHtml(u, list, own) {
+    list = (list || []).filter(function (b) { return BADGES[b.id]; });
+    var got = list.filter(badgeTier), todo = list.filter(function (b) { return badgeTier(b) < b.goals.length; });
+    if (!list.length || (!own && !got.length)) return "";
+    // Closest to done first.
+    var next = function (b) { return b.goals[badgeTier(b)]; };
+    todo.sort(function (a, b) { return b.value / next(b) - a.value / next(a); });
+    var html = '<section class="card comm-prof-card"><h2>Badges</h2>' + (got.length ? '<div class="comm-badges">' + got.map(function (b) {
+      var t = badgeTier(b), on = u.badge === b.id, inner = badgeIcon(b.id, t, b.goals.length) + "<b>" + esc(BADGES[b.id][0]) + "</b><small>" + (b.goals.length > 1 ? (b.goals[t - 1] === 1 ? "1 " + esc(BADGES[b.id][2].replace(/s$/, "")) : b.goals[t - 1] + " " + esc(BADGES[b.id][2])) : on && own ? "Shown" : "Earned") + "</small>";
+      return own ? '<button type="button" class="' + (on ? "on" : "") + '" data-comm-act="wear-badge" data-b="' + b.id + '" aria-pressed="' + on + '">' + inner + "</button>" : "<div>" + inner + "</div>";
+    }).join("") + "</div>" : '<p class="muted small">Your first badge comes with your first graded pick.</p>');
+    if (own && got.length) html += '<p class="muted small">Tap a badge to show it next to your name. Tap it again to take it off.</p>';
+    if (own && todo.length) {
+      html += '<details class="comm-badge-next"' + (cstate.badgesOpen ? " open" : "") + '><summary data-comm-act="badge-list">' + plural(todo.length, "badge") + " to go for</summary><ul>" + todo.map(function (b) {
+        var goal = next(b), have = Math.max(0, Math.min(Number(b.value), goal));
+        return "<li>" + badgeIcon(b.id, badgeTier(b), b.goals.length) + "<div><b>" + esc(BADGES[b.id][0]) + "</b><small>" + esc(BADGES[b.id][1]) + '</small><i class="comm-prog"><i style="width:' + (100 * have / goal).toFixed(0) + '%"></i></i></div><span>' + have + " of " + goal + "</span></li>";
+      }).join("") + '</ul><p class="muted small">Badges come from graded picks. Picks with your own line don\'t count, and bigger units never help.</p></details>';
+    }
+    return html + "</section>";
+  }
+
+  function wearBadge(id) {
+    var d = cstate.prof && cstate.prof.data;
+    if (!d || !cstate.client || !BADGES[id]) return;
+    var next = d.user.badge === id ? "" : id;
+    cstate.client.rpc("set_badge", { p_badge: next }).then(function (res) {
+      if (res.error) { notify(humanizeError(res.error.message)); return; }
+      d.user.badge = next;
+      if (cstate.profile) cstate.profile.badge = next;
+      cstate.feed.forEach(function (p) { if (p.user_id === d.user.user_id) p.badge = next; });
+      notify(next ? BADGES[id][0] + " now shows next to your name" : "Badge taken off");
+      renderAll();
+    }).catch(function (e) { notify(humanizeError(e && e.message)); });
   }
 
   function openUser(name) {
@@ -439,7 +534,7 @@
   function humanizeError(msg) {
     var s = String(msg || "Something went wrong.");
     var idx = s.indexOf(": ");
-    if (/^(INVALID_USERNAME|USERNAME_RESERVED|USERNAME_TAKEN|ACCOUNT_BANNED|USERNAME_LOCKED|PROFILE_REQUIRED|INVALID_MARKET|DAILY_CAP_REACHED|GAME_NOT_FOUND|GAME_NOT_SCHEDULED|GAME_STARTED|INVALID_BIO|INVALID_TEAM|AVATAR_LOCKED|AVATAR_MISSING|INVALID_UNITS|INVALID_NOTE|INVALID_LINE|PICK_NOT_FOUND|INVALID_REACTION|PROTECTED_USER|QUOTE_NOT_FOUND|QUOTE_STALE|ALREADY_PICKED|FORBIDDEN):/.test(s)) {
+    if (/^(INVALID_USERNAME|USERNAME_RESERVED|USERNAME_TAKEN|ACCOUNT_BANNED|USERNAME_LOCKED|PROFILE_REQUIRED|INVALID_MARKET|DAILY_CAP_REACHED|GAME_NOT_FOUND|GAME_NOT_SCHEDULED|GAME_STARTED|INVALID_BIO|INVALID_TEAM|AVATAR_LOCKED|AVATAR_MISSING|INVALID_UNITS|INVALID_NOTE|INVALID_LINE|PICK_NOT_FOUND|INVALID_REACTION|INVALID_BADGE|PROTECTED_USER|QUOTE_NOT_FOUND|QUOTE_STALE|ALREADY_PICKED|FORBIDDEN):/.test(s)) {
       return s.slice(idx + 2);
     }
     if (s.indexOf("PRICE_CHANGED|") === 0) {
@@ -763,7 +858,7 @@
       : '<span class="comm-rx">Russdex: ' + esc(fmtLine(p.market, p.rx_side, p.rx_line)) + "</span>";
     return '<article class="comm-pick-card' + (cstate.newIds[p.id] ? " is-new" : "") + '" data-pick-id="' + esc(p.id) + '">' +
       '<div class="comm-pick-top">' +
-        '<button type="button" class="comm-user-btn" data-comm-act="filter-user" data-u="' + esc(p.username) + '">' + avatar(p) + "<span><b>" + esc(p.username) + "</b><small>" + esc(fmtRelTime(p.created_at)) + "</small></span></button>" +
+        '<button type="button" class="comm-user-btn" data-comm-act="filter-user" data-u="' + esc(p.username) + '">' + avatar(p) + "<span><b>" + esc(p.username) + (p.badge ? badgeIcon(p.badge, 3, 1, "sm") : "") + "</b><small>" + esc(fmtRelTime(p.created_at)) + "</small></span></button>" +
         '<div class="comm-pick-top-right">' +
           (!isOwn && cstate.session && cstate.profile && !cstate.route
             ? '<button type="button" class="comm-follow-btn' + (isFollowing ? " on" : "") + '" data-comm-act="toggle-follow" data-uid="' + esc(p.user_id) + '">' + (isFollowing ? "Following" : "Follow") + "</button>"
@@ -1175,6 +1270,7 @@
           (cstate.tab === "following" ? "No picks from people you follow yet." : "No community picks posted yet.") +
           '</p><p class="muted small">Open any upcoming matchup and tap <b>Post to community</b> to lock in a pregame pick.</p></section>';
       } else {
+        if (cstate.feed.some(function (p) { return p.tails != null; })) bodyHtml += '<p class="muted small comm-tail-help"><b>Tail</b> means you\'re with a pick. <b>Fade</b> means you\'re against it. Your record on both is on your profile.</p>';
         bodyHtml += '<div class="comm-feed-list">' + cstate.feed.map(renderPickCard).join("") + "</div>";
         if (cstate.feedHasMore) {
           bodyHtml += '<div class="comm-more-wrap"><button type="button" class="btn comm-more-btn" data-comm-act="load-more"' + (cstate.feedLoading ? " disabled" : "") + '>' + (cstate.feedLoading ? "Loading…" : "Load 20 more") + "</button></div>";
@@ -1322,6 +1418,7 @@
     renderCommunityRoot();
     renderPostModal();
     renderReportModal();
+    renderPeople();
     renderEditor();
   }
 
@@ -1354,6 +1451,7 @@
     }
     else if (act === "load-more") loadFeed(false);
     else if (act === "filter-user") {
+      cstate.people = null; renderPeople();
       openUser(t.getAttribute("data-u"));
     }
     else if (act === "open-game") { if (host().openGame) host().openGame(t.getAttribute("data-gid")); }
@@ -1383,6 +1481,13 @@
     else if (act === "own-off") { cstate.postOwn = null; cstate.postError = ""; renderPostModal(); }
     else if ((act === "own-sign" || act === "own-psign") && cstate.postOwn) { var sk = act === "own-sign" ? "sign" : "psign"; cstate.postOwn[sk] = -cstate.postOwn[sk]; renderPostModal(); }
     else if (act === "clear-note") clearNote(t.getAttribute("data-pid"));
+    else if (act === "people") openPeople(t.getAttribute("data-k"));
+    else if (act === "close-people") { cstate.people = null; renderPeople(); }
+    else if (act === "badge-list") cstate.badgesOpen = !cstate.badgesOpen;      // the browser opens it; this keeps it open when the page redraws
+    else if (act === "wear-badge") wearBadge(t.getAttribute("data-b"));
+    else if (act === "open-team") { if (host().openTeam) host().openTeam(t.getAttribute("data-s"), t.getAttribute("data-a")); }
+    else if (act === "drop-team" && cstate.edit) { cstate.edit.teams = cstate.edit.teams.filter(function (k) { return k !== t.getAttribute("data-k"); }); renderEditor(); }
+    else if (act === "main-team" && cstate.edit) { var mk = t.getAttribute("data-k"); cstate.edit.teams = [mk].concat(cstate.edit.teams.filter(function (k) { return k !== mk; })); renderEditor(); }
     else if (act === "react") react(t.getAttribute("data-pid"), t.getAttribute("data-kind"));
     else if (act === "ask-del-pick") { cstate.delPick = { id: t.getAttribute("data-pid"), busy: false, error: "" }; renderAll(); }
     else if (act === "keep-pick") { cstate.delPick = null; renderAll(); }
@@ -1428,7 +1533,10 @@
       cstate.reportReason = e.target.value;
     }
     if (e.target && cstate.postOwn && e.target.id === "commOwnBook") cstate.postOwn.book = e.target.value;
-    if (e.target && cstate.edit && e.target.id === "commTeam") cstate.edit.team = e.target.value;
+    if (e.target && cstate.edit && e.target.id === "commTeam") {
+      if (e.target.value && cstate.edit.teams.indexOf(e.target.value) < 0 && cstate.edit.teams.length < MAX_TEAMS) cstate.edit.teams.push(e.target.value);
+      renderEditor();
+    }
     if (e.target && cstate.edit && e.target.id === "commPhoto" && e.target.files && e.target.files[0]) choosePicture(e.target.files[0]);
   }
 
@@ -1469,7 +1577,7 @@
         var old = known[p.id];
         if (!old) return !top || p.created_at >= top.created_at;
         if (reacting[p.id]) return false;
-        if (old.status !== p.status || old.away_score !== p.away_score || old.home_score !== p.home_score || old.avatar_version !== p.avatar_version || old.note !== p.note || old.tails !== p.tails || old.fades !== p.fades) { Object.assign(old, p); changed = true; }
+        if (old.status !== p.status || old.away_score !== p.away_score || old.home_score !== p.home_score || old.avatar_version !== p.avatar_version || old.note !== p.note || old.tails !== p.tails || old.fades !== p.fades || old.badge !== p.badge) { Object.assign(old, p); changed = true; }
         return false;
       });
       // A pick missing from the newest page was deleted by its owner.
@@ -1503,6 +1611,10 @@
       if (res.error && res.error.code === "PGRST202") cstate.prof = { basic: true };      // the database update hasn't been run yet
       else if (res.error) cstate.prof = { error: humanizeError(res.error.message) };
       else cstate.prof = { data: res.data && res.data.user ? res.data : null };
+      cstate.tails = null;
+      if (cstate.prof.data && cstate.session && cstate.session.user && cstate.session.user.id === cstate.prof.data.user.user_id) {
+        cstate.client.rpc("get_my_tails").then(function (r) { if (seq === profSeq && r && !r.error && r.data && r.data.tail) { cstate.tails = r.data; renderCommunityRoot(); } }).catch(function () {});
+      }
       renderCommunityRoot();
     }).catch(function () {
       if (seq !== profSeq) return;
@@ -1546,16 +1658,18 @@
     if (!p.data) return back + '<section class="card comm-empty"><p>We couldn\'t find that profile.</p></section>';
 
     var d = p.data, u = d.user, uid = cstate.session && cstate.session.user ? cstate.session.user.id : null, own = !!uid && uid === u.user_id, you = own ? "You" : u.username, t = d.total;
-    var following = !!cstate.followingSet[u.user_id], graded = Number(t.w) + Number(t.l) + Number(t.p), team = null;
-    (host().teams ? host().teams() : []).some(function (x) { if (x.key === u.favorite_team) { team = x; return true; } return false; });
+    var following = !!cstate.followingSet[u.user_id], graded = Number(t.w) + Number(t.l) + Number(t.p), teams = myTeams(u);
     var joined = "";
     try { joined = new Intl.DateTimeFormat("en-US", { month: "short", year: "numeric" }).format(new Date(u.created_at)); } catch (e) {}
     var streak = 0, last = "";
     d.curve.slice().reverse().some(function (c) { if (c[0] === "push") return false; if (!last) last = c[0]; if (c[0] !== last) return true; streak++; return false; });
     var html = back + '<section class="card comm-prof-head"><div class="comm-prof-top">' + avatar(u, "lg") + '<div class="comm-prof-id"><h1>' + esc(u.username) + "</h1>" +
-      '<p class="muted small">' + plural(u.followers, "follower") + " · " + esc(u.following) + " following" + (joined ? " · Joined " + esc(joined) : "") + "</p>" +
-      (team ? '<p class="comm-fav">' + (host().mark ? host().mark(team.sport, team.abbr) : "") + esc(team.name) + "</p>" : "") + "</div></div>" +
-      (u.bio ? '<p class="comm-bio">' + esc(u.bio) + "</p>" : own ? '<p class="muted small">Add a picture, a short bio and your team so people know who you are.</p>' : "") +
+      '<p class="muted small">' + '<button type="button" class="text-link small" data-comm-act="people" data-k="followers">' + plural(u.followers, "follower") + '</button> <button type="button" class="text-link small" data-comm-act="people" data-k="following">' + esc(u.following) + " following</button>" + (joined ? " · Joined " + esc(joined) : "") + "</p>" +
+      (d.badges && u.badge ? '<p class="comm-worn">' + badgeIcon(u.badge, 3, 1, "sm") + esc((BADGES[u.badge] || [""])[0]) + "</p>" : "") + "</div></div>" +
+      (teams.length ? '<div class="comm-teams">' + teams.map(function (x, i) {
+        return '<button type="button" class="' + (i ? "" : "main") + '" data-comm-act="open-team" data-s="' + esc(x.sport) + '" data-a="' + esc(x.abbr) + '" aria-label="' + esc(x.name) + '">' + (host().mark ? host().mark(x.sport, x.abbr) : "") + "<span>" + esc(i ? x.abbr : x.name) + "</span></button>";
+      }).join("") + "</div>" : "") +
+      (u.bio ? '<p class="comm-bio">' + esc(u.bio) + "</p>" : own ? '<p class="muted small">Add a picture, a short bio and your teams so people know who you are.</p>' : "") +
       '<div class="comm-acct-btns">' + (own
         ? '<button type="button" class="btn primary comm-sm-btn" data-comm-act="edit-profile">Edit profile</button><button type="button" class="btn comm-sm-btn" data-comm-act="sign-out">Sign out</button><button type="button" class="btn comm-sm-btn comm-danger-btn" data-comm-act="ask-delete">Delete account</button>'
         : uid && cstate.profile
@@ -1566,7 +1680,7 @@
     if (!graded) {
       html += '<section class="card comm-empty"><p>' + (own ? "Your record starts with your first graded pick." : "No graded picks yet.") + '</p><p class="muted small">' + (Number(d.pending) ? plural(d.pending, "pick") + " waiting for a result. " : "") +
         "Then this page shows how " + (own ? "you do" : esc(u.username) + " does") + " against the books and against Russdex.</p></section>";
-      return html + picks("Picks");
+      return html + badgesHtml(u, d.badges, own) + (own ? tailsHtml() : "") + picks("Picks");
     }
 
     var b = d.books || {}, r = d.russdex || {}, diff = Number(b.w) - Number(b.expected), max = Math.max(Number(b.w), Number(b.expected), 1);
@@ -1595,13 +1709,19 @@
       return list.length ? '<table class="data comm-split"><thead><tr><th>' + title + "</th><th>Record</th><th>Units</th></tr></thead><tbody>" + list.map(function (x) { return '<tr><th scope="row">' + esc(name(x.name)) + "</th><td>" + esc(rec(x)) + '</td><td class="' + tone(x.units) + '">' + esc(fmtUnits(x.units)) + "</td></tr>"; }).join("") + "</tbody></table>" : "";
     };
     html += '<section class="card comm-prof-card"><h2>By sport and bet type</h2>' + split("Sport", d.sports, function (s) { return s === "soccer" ? "Soccer" : s.toUpperCase(); }) + split("Bet type", d.markets, function (m) { return MARKET[m] || m; }) + "</section>";
-    return html + picks("Recent picks");
+    return html + badgesHtml(u, d.badges, own) + (own ? tailsHtml() : "") + picks("Recent picks");
   }
 
   // ----- Editing your profile -----
+  // Saved teams with their names; ones we can't name right now still show by letters.
+  function myTeams(u) {
+    var all = host().teams ? host().teams() : [], keys = Array.isArray(u.favorite_teams) ? u.favorite_teams : u.favorite_team ? [u.favorite_team] : [];
+    return keys.map(function (k) { return all.filter(function (t) { return t.key === k; })[0] || { key: k, sport: k.split("/")[0], abbr: k.split("/")[1] || k, name: k.split("/")[1] || k }; });
+  }
+
   function openEditor() {
     if (!cstate.profile || !cstate.session) return;
-    cstate.edit = { bio: cstate.profile.bio || "", team: cstate.profile.favorite_team || "", blob: null, preview: "", remove: false, busy: false, error: "" };
+    cstate.edit = { bio: cstate.profile.bio || "", teams: myTeams(cstate.profile).map(function (t) { return t.key; }), blob: null, preview: "", remove: false, busy: false, error: "" };
     renderEditor();
   }
 
@@ -1614,18 +1734,27 @@
     if (e.remove) me.avatar_version = null;
     var teams = host().teams ? host().teams() : [], names = { nfl: "NFL", nba: "NBA", nhl: "NHL", mlb: "MLB", ncaaf: "College football", ncaab: "College basketball" };
     var options = Object.keys(names).map(function (s) {
-      var list = teams.filter(function (t) { return t.sport === s; }).sort(function (a, b) { return a.name < b.name ? -1 : 1; });
-      return list.length ? '<optgroup label="' + names[s] + '">' + list.map(function (t) { return '<option value="' + esc(t.key) + '"' + (t.key === e.team ? " selected" : "") + ">" + esc(t.name) + "</option>"; }).join("") + "</optgroup>" : "";
+      var list = teams.filter(function (t) { return t.sport === s && e.teams.indexOf(t.key) < 0; }).sort(function (a, b) { return a.name < b.name ? -1 : 1; });
+      return list.length ? '<optgroup label="' + names[s] + '">' + list.map(function (t) { return '<option value="' + esc(t.key) + '">' + esc(t.name) + "</option>"; }).join("") + "</optgroup>" : "";
     }).join("");
-    var known = teams.some(function (t) { return t.key === e.team; });
+    var mine = myTeams({ favorite_teams: e.teams });
+    var was = el.querySelector && el.querySelector(".comm-modal"), top = was ? was.scrollTop : 0;
     el.innerHTML = '<div class="comm-modal"><div class="comm-modal-head"><h3>Edit profile</h3><button type="button" class="comm-close-btn" data-comm-act="close-edit" aria-label="Close">✕</button></div>' +
       '<div class="comm-photo-row">' + avatar(me, "lg") + '<div class="comm-acct-btns">' + (me.avatar_locked ? '<p class="muted small">A moderator turned off pictures for this account.</p>' :
         '<label class="btn comm-sm-btn comm-file">Choose picture<input type="file" id="commPhoto" accept="image/*"></label>' + (e.preview || me.avatar_version ? '<button type="button" class="btn comm-sm-btn" data-comm-act="drop-picture">Remove</button>' : "")) + "</div></div>" +
       '<label class="comm-field" for="commBio">Bio <small><span id="commBioLeft">' + (160 - e.bio.length) + '</span> left</small></label><textarea id="commBio" maxlength="160" rows="3" placeholder="What do you follow? How do you pick?">' + esc(e.bio) + "</textarea>" +
-      '<label class="comm-field" for="commTeam">Favorite team</label><select id="commTeam"><option value="">None</option>' + (e.team && !known ? '<option value="' + esc(e.team) + '" selected>' + esc(e.team.split("/")[1]) + "</option>" : "") + options + "</select>" +
-      '<p class="muted small">Your picture, bio and team are public. No links, and no one else\'s photo.</p>' +
+      '<div class="comm-field"><label for="commTeam">Your teams</label><small>' + e.teams.length + " of " + MAX_TEAMS + "</small></div>" +
+      (mine.length ? '<ul class="comm-team-edit">' + mine.map(function (t, i) {
+        return "<li>" + (host().mark ? host().mark(t.sport, t.abbr) : "") + '<span class="comm-team-name">' + esc(t.name) + "<small>" + esc(names[t.sport] || t.sport.toUpperCase()) + "</small></span>" +
+          (i ? '<button type="button" class="text-link small" data-comm-act="main-team" data-k="' + esc(t.key) + '">Make main</button>' : '<small class="comm-main">Main</small>') +
+          '<button type="button" class="comm-close-btn" data-comm-act="drop-team" data-k="' + esc(t.key) + '" aria-label="Remove ' + esc(t.name) + '">✕</button></li>';
+      }).join("") + "</ul>" : "") +
+      (e.teams.length < MAX_TEAMS ? '<select id="commTeam"><option value="">Add a team</option>' + options + "</select>" : "") +
+      '<p class="muted small">Your picture, bio and teams are public. No links, and no one else\'s photo.</p>' +
       (e.error ? '<p class="comm-err" role="alert">' + esc(e.error) + "</p>" : "") +
       '<div class="comm-modal-actions"><button type="button" class="btn primary" data-comm-act="save-edit"' + (e.busy ? " disabled" : "") + ">" + (e.busy ? "Saving…" : "Save") + '</button><button type="button" class="btn" data-comm-act="close-edit">Cancel</button></div></div>';
+    was = el.querySelector && el.querySelector(".comm-modal");
+    if (was) was.scrollTop = top;
   }
 
   // Cropped to a small square and saved as a new image, which also drops the location a phone hides inside photos.
@@ -1660,7 +1789,10 @@
     renderEditor();
     var path = cstate.session.user.id + "/avatar.jpg", box = cstate.client.storage.from("avatars");
     var check = function (res) { if (res && res.error) throw res.error; return res; };
-    cstate.client.rpc("update_profile", { p_bio: e.bio, p_favorite_team: e.team }).then(check).then(function () {
+    cstate.client.rpc("update_profile", { p_bio: e.bio, p_favorite_teams: e.teams }).then(function (res) {
+      // Before the teams database update is run, only the main team can be saved.
+      return res.error && res.error.code === "PGRST202" && e.teams.length < 2 ? cstate.client.rpc("update_profile", { p_bio: e.bio, p_favorite_team: e.teams[0] || "" }) : res;
+    }).then(check).then(function () {
       if (e.blob) return box.upload(path, e.blob, { upsert: true, contentType: "image/jpeg", cacheControl: "31536000" }).then(check).then(function () { return cstate.client.rpc("set_avatar", { p_on: true }); }).then(check);
       if (e.remove) return cstate.client.rpc("set_avatar", { p_on: false }).then(check).then(function () { return box.remove([path]); }).then(check);
     }).then(refreshProfile).then(function () {
