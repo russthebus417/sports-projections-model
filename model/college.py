@@ -512,6 +512,12 @@ def preview(sport: str, r, today: date, now: datetime, saved: dict, state: dict,
                 c = build(sport, g, lines, oid, then, None, now, news.get(g["id"]), None, use); out.append({**c, "total_probability_order": "over_under", "line_history": [], "ahead": True})
         except Exception as e:      # that day keeps its last forecast, with its own time on it
             print(f"WARNING: no {sport} look-ahead for {day}: {e!r}"); out += [c for c in kept if when(c["start_utc"]).astimezone(ET).date() == day]
+    if sport == "ncaaf" and out:      # for the bad-weather warning only: it never touches the forecast
+        try:
+            import football_challenger
+            sky = football_challenger.fetch_weather({"slate": out}, now)
+            for c in out: c["football_challenger"] = {"weather": sky.get(f"ncaaf:{c['event_id']}") or {}, "research_only": True}
+        except Exception as e: print(f"WARNING: no weather for coming college games: {e!r}")
     same = [c for c in saved.get("games") or [] if c["sport"] != sport and when(c["start_utc"]).astimezone(ET).date() > today]
     return {"date": today.isoformat(), "checked": {**(saved.get("checked") or {}), sport: now.isoformat(timespec="seconds")}, "games": sorted({(c["sport"], c["event_id"]): c for c in same + out}.values(), key=lambda c: c["start_utc"])}
 

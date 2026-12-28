@@ -405,7 +405,7 @@ def nhl_names(props: dict) -> dict:
     return {k: v for k, v in out.items() if v}
 
 
-def build(sport: str, espn: list[str], dash: dict, saved: dict, names: dict, now: datetime, props: dict | None = None) -> dict:
+def build(sport: str, espn: list[str], dash: dict, saved: dict, names: dict, now: datetime, props: dict | None = None, history: dict | None = None) -> dict:
     day = now.astimezone(ET).date(); season = season_of(sport, day); back = {norm(sport, a): a for a in espn}
     old = {norm(sport, k): {**v, "games": [[g[0], norm(sport, g[1]), *g[2:]] for g in v.get("games") or []]} for k, v in (saved.get("teams") or {}).items()} if saved.get("season") == season else {}
     g = games(sport, merge(board_results(sport, dash), results(sport, season)), old, day.isoformat())
@@ -419,6 +419,12 @@ def build(sport: str, espn: list[str], dash: dict, saved: dict, names: dict, now
                 print(f"WARNING: no extra {sport} player logs: {e!r}")
                 extras = {norm(sport, k): v.get("extra_players") or [] for k, v in ((saved.get("teams") or {}) if saved.get("season") == season else {}).items()}
         through = f"Week {int(t['when'].max())}" if sport == "nfl" else str(t["when"].max())[:10]
+        if history is not None:
+            try:
+                import player_history
+                history[sport] = player_history.build(sport, t, espn, names, season, norm)
+            except Exception as e:   # display-only history must not stop the regular team pages
+                print(f"WARNING: no {sport} player history: {e!r}")
     def map_players(plist: list[dict]) -> list[dict]:
         mapped = []
         for pl in plist:
@@ -442,10 +448,17 @@ def main(argv=None) -> None:
     for sport in ("nfl", "nba", "nhl", "mlb"):
         try:
             f = args.out / f"{sport}.json"; saved = load(f); espn = [t["abbr"] for t in standings["sports"][sport]["teams"]]
-            page = build(sport, espn, dash, saved, names, now, props=props)
+            history = {}
+            page = build(sport, espn, dash, saved, names, now, props=props, history=history)
             if len(page["teams"]) < len(espn) * 0.8: raise RuntimeError(f"only {len(page['teams'])} teams")
             if {k: v for k, v in saved.items() if k != "generated_at"} != page:     # no commit when nothing changed
                 write(f, {"generated_at": now.isoformat(timespec="seconds"), **page}, indent=None)
+            if sport in history:
+                try:
+                    import player_history
+                    player_history.save(args.out / "history" / f"{sport}.json", history[sport])
+                except Exception as e:
+                    print(f"WARNING: no {sport} player history saved: {e!r}")
             gs = [g for t in page["teams"].values() for g in t["games"]]
             print(f"Team pages {sport}: {len(gs) // 2} games, {sum(g[6] is not None for g in gs) // 2} with lines, {sum(len(t['players']) for t in page['teams'].values())} players")
         except Exception as e:   # keep the last good copy for this sport

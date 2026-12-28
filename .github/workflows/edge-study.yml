@@ -26,5 +26,7 @@ jobs:
         working-directory: model
       - run: test -s research/data/props_nba.csv.gz || python -m research.cfb_wind
         working-directory: model
-      - run: python -m research.nfl_qb_total
+      - run: python -m research.xg_probe2
+        env:
+          PITCHAPI_API_KEY: ${{ secrets.PITCHAPI_API_KEY }}
         working-directory: model

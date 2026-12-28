@@ -111,8 +111,9 @@ def refresh(store: dict, key: str, session=None, now: float | None = None) -> in
 
 
 class Ratings:
-    def __init__(self, store: dict, today: date):
+    def __init__(self, store: dict, today: date, ridge: float = RIDGE):
         self.store, self.today, self.fits = store, today, {}
+        self.ridge = ridge
 
     def _league(self, code: str):
         if code not in self.fits:
@@ -121,8 +122,8 @@ class Ratings:
             else:
                 ix = {t: i for i, t in enumerate(sorted({m[1] for m in rows} | {m[2] for m in rows}))}; h, a = (np.array([ix[m[k]] for m in rows]) for k in (1, 2)); y = [np.array([m[g] if m[x] is None else MIX * m[x] + (1 - MIX) * m[g] for m in rows], float) for g, x in ((3, 5), (4, 6))]
                 age = np.array([(self.today - date.fromisoformat(m[0])).days for m in rows]); recent = [m for m in rows if (self.today - date.fromisoformat(m[0])).days <= 200]; played = {t: sum(t in (m[1], m[2]) for m in recent) for t in ix}
-                w = .5 ** (age / HALF); f = fit(h, a, *y, w, len(ix), RIDGE)
-                f.chances = fit(h, a, *(np.array([m[g] if m[x] is None else m[x] for m in rows], float) for g, x in ((3, 5), (4, 6))), w, len(ix), RIDGE)      # shot quality alone, to show what finishing adds
+                w = .5 ** (age / HALF); f = fit(h, a, *y, w, len(ix), self.ridge)
+                f.chances = fit(h, a, *(np.array([m[g] if m[x] is None else m[x] for m in rows], float) for g, x in ((3, 5), (4, 6))), w, len(ix), self.ridge)      # shot quality alone, to show what finishing adds
                 self.fits[code] = (f, ix, played)
         return self.fits[code]
 
@@ -162,11 +163,11 @@ class Ratings:
             if a in road and h in own: m["more"].insert(1, ["Points a match: away against home", two(road[a]), None, two(own[h]), None])
         return m
 
-    def expect(self, code: str, home: dict, away: dict) -> dict | None:
+    def expect(self, code: str, home: dict, away: dict, explain: bool = True) -> dict | None:
         """Expected goals for each side, and how much of the margin is home advantage. None when we can't rate both clubs."""
         got = self._league(code)
         if not got: return None
         f, ix, played = got; h, a = self.club(code, home), self.club(code, away)
         if h == a or h not in ix or a not in ix or min(played[h], played[a]) < MIN_GAMES: return None
         cap = lambda v: [float(np.clip(x, *l)) for x, l in zip(v, LIMITS)]; lh, la = cap(f(ix[h], ix[a])); nh, na = cap(f(ix[h], ix[a], 0.))
-        return {"home": lh, "away": la, "home_edge": (lh - la) - (nh - na), "reasons": self.reasons(code, home, away)}
+        return {"home": lh, "away": la, "home_edge": (lh - la) - (nh - na), "reasons": self.reasons(code, home, away) if explain else None}

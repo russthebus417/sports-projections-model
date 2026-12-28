@@ -18,6 +18,13 @@ REST = 0.12
 # between tonight's quarterbacks and the ones in the games it learned from. Picked on 2021-24 (research/qb_blend.py); on 2025-26 the
 # average miss fell from 9.74 to 9.63 points, and from 10.38 to 9.87 in the 85 games with a real quarterback change.
 BLEND, ELO_QB, ELO_QB_HALF = 0.5, 1.25, 5.0
+# The total: neither half sees a new quarterback on its own, so both get this many points for each point he is better or worse than the recent starters
+# (research/nfl_qb_total.py, 2,955 games 2013-26). USUAL is the average change, taken out so totals don't drift down.
+TOTAL_QB, USUAL = 0.80, -0.15
+
+
+def total_change(change: float) -> float:
+    return TOTAL_QB * (change - USUAL)
 STATE = Path(__file__).with_name("nfl_qb_state.json")              # decayed passing totals through the season named in it
 clock = lambda season, week: (season - 2020) * 22 + week
 
