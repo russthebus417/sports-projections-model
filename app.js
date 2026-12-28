@@ -2020,9 +2020,9 @@
       html = (g.ahead ? '<p class="section-note">Early forecast, made ' + esc(clock(g.snapshot_captured_at)) + ". Injuries, starters and prices can still change it. Plays are picked on game day.</p>" : "") + headsUp(g) + safely("Matchup differences", function () { return matchupDiscrepancies(g, mine, picks); }) + safely("Soccer research", function () { return soccerResearchCard(g); }) + safely("My pick", function () { return gamePickBar(g); }) + forecastComparison(g, false) + (mine.length || picks.length ? "<h3>Odds</h3>" : "") +
         (bare ? "" : oddsGrid(g)) + (isSoccer(g.sport) ? safely("Win, draw, win", function () { return soccerThreeWay(g); }) : "") +
         (quality === "good" || bare ? "" : '<p class="card-verdict warn-text">Incomplete data: ' + esc(dqText(g) || "some inputs are missing") + ".</p>") +
-        projectionExplanation(g) + (availabilityReport(g).length || (Array.isArray(g.injury_report) && !COLLEGE[g.sport]) ? injuryLine(g) : "") + safely("Injury ripple", function () { return fxRipple(g, "overview"); }) + safely("Worth knowing", function () { return notesBlock(g); });
+        projectionExplanation(g) + (availabilityReport(g).length || (Array.isArray(g.injury_report) && !COLLEGE[g.sport]) ? injuryLine(g) : "") + safely("Injury ripple", function () { return fxRipple(g, "overview"); }) + safely("Worth knowing", function () { return notesBlock(g); }) + safely("Community", function () { return communityMatchupFold(g); });
     } else if (cur === "main") {
-      html = (live ? safely("Live tracker", function () { return liveTracker(g, false); }) : "") + (ended ? finalBlock(g) + safely("Recap", function () { return postgameBlock(g); }) : g.now ? nowBlock(g) : oddsGrid(g)) + donePlays(g) + (ended ? "" : safely("Worth knowing", function () { return notesBlock(g); }));
+      html = (live ? safely("Live tracker", function () { return liveTracker(g, false); }) : "") + (ended ? finalBlock(g) + safely("Recap", function () { return postgameBlock(g); }) : g.now ? nowBlock(g) : oddsGrid(g)) + donePlays(g) + (ended ? "" : safely("Worth knowing", function () { return notesBlock(g); })) + safely("Community", function () { return communityMatchupFold(g); });
     } else if (cur === "players") html = done ? propResultsBlock(g) : safely("Injury ripple", function () { return fxRipple(g, "players"); }) + (propsBlock(g) || keyBlock(g, all));
     else if (cur === "books") html = oddsTab(g, before);
     else html = safely("Strength against weakness", function () { return versusBlock(g); }) + (safely("Matchup breakdown", function () { return matchupBreakdown(g); }) || matchup(g)) + (before && (g.scenarios || []).length ? scenarioBlock(g) : "") + safely("Compare players", function () { return fxCompare(g); }) + teamPageLinks(g) + detailBlock(g);
@@ -4278,12 +4278,17 @@
 
   function renderResults() {
     var pickCount = (state.myPicks || []).length;
-    var rTab = state.resultsTab === "picks" ? "picks" : "russdex";
+    var rTab = state.resultsTab === "picks" ? "picks" : state.resultsTab === "community" ? "community" : "russdex";
     var tabBar = '<div class="seg results-mode" role="group" aria-label="Results view">' +
       '<button type="button" data-act="results-tab" data-k="russdex" aria-pressed="' + (rTab === "russdex") + '">Russdex record</button>' +
-      '<button type="button" data-act="results-tab" data-k="picks" aria-pressed="' + (rTab === "picks") + '">My Picks' + (pickCount ? " (" + pickCount + ")" : "") + "</button></div>";
+      '<button type="button" data-act="results-tab" data-k="picks" aria-pressed="' + (rTab === "picks") + '">My Picks' + (pickCount ? " (" + pickCount + ")" : "") + "</button>" +
+      '<button type="button" data-act="results-tab" data-k="community" aria-pressed="' + (rTab === "community") + '">Community</button></div>';
     var header = '<div class="results-header"><h1>Results</h1>' + tabBar + "</div>";
     if (rTab === "picks") return '<div class="results-page">' + header + safely("My Picks", function () { return renderMyPicks(); }) + "</div>";
+    if (rTab === "community") {
+      setTimeout(function () { ensureCommunityLoaded(function (c) { c.mountResults(); }); }, 0);
+      return '<div class="results-page">' + header + '<div id="communityRoot" class="comm-root"><p class="loading">Loading community picks…</p></div></div>';
+    }
     var sport = state.resultSport, all = allFinals(), list = all.filter(function (g) { return sport === "all" || g.sport === sport; });
     var monitor = safely("Performance",function(){return resultsMonitorBlock(sport);});
     var html = '<div class="results-page">' + header + '<div class="rc-results-sports">' + pagePills("result-sport", sport, true) + "</div>" +
@@ -5203,7 +5208,8 @@
     else if (act === "slate-sort") { var ss = t.getAttribute("data-k"); state.slateSort = ss === "plays" || ss === "gap" ? ss : "time"; render(); }
     else if (act === "gap-market") { var gm = t.getAttribute("data-k"); state.gapMarket = ["spread", "total", "moneyline"].indexOf(gm) >= 0 ? gm : "all"; render(); }
     else if (act === "injury-filter") { var inf = t.getAttribute("data-k"); state.injuryFilter = inf === "questionable" || inf === "all" ? inf : "key"; render(); }
-    else if (act === "results-tab") { state.resultsTab = t.getAttribute("data-k") === "picks" ? "picks" : "russdex"; render(); }
+    else if (act === "results-tab") { var rk = t.getAttribute("data-k"); state.resultsTab = rk === "picks" ? "picks" : rk === "community" ? "community" : "russdex"; render(); }
+    else if (act === "comm-open-post") { var cgid = t.getAttribute("data-gid"); if (cgid) ensureCommunityLoaded(function (c) { c.openPost(cgid); }); }
     else if (act === "view-my-picks") { state.resultsTab = "picks"; setView("results"); }
     else if (act === "picks-filter") { var pf = t.getAttribute("data-k"); state.picksFilter = pf === "pending" || pf === "graded" ? pf : "all"; render(); }
     else if (act === "toggle-pick") { handleTogglePickBtn(t); }
@@ -7943,8 +7949,10 @@
     var gid = gameKey(g);
     var savedCount = opts.filter(function (o) { return hasMyPick(makePickId(gid, o.m, o.s, o.ln)); }).length;
     return '<section class="pick-bar-card" aria-label="Save your pick"><div class="pick-bar-head"><h3>Track your pick</h3>' +
+      '<div class="pick-bar-head-acts">' +
       (savedCount ? '<button type="button" class="text-link small" data-act="view-my-picks">View My Picks</button>' : '<span class="muted small">Saved on this device</span>') +
-      '</div><div class="pick-chips">' + opts.map(function (o) {
+      '<button type="button" class="comm-post-trigger" data-act="comm-open-post" data-gid="' + esc(gid) + '">Post to community</button>' +
+      '</div></div><div class="pick-chips">' + opts.map(function (o) {
         var id = makePickId(gid, o.m, o.s, o.ln), saved = hasMyPick(id);
         return '<button type="button" class="pick-chip' + (saved ? " saved" : "") + '" data-act="toggle-pick"' +
           ' data-id="' + esc(id) + '" data-gid="' + esc(gid) + '" data-sport="' + esc(g.sport) + '"' +
@@ -8998,6 +9006,71 @@
     state.searchOpen = false;
     renderGlobalSearch(false);
   }
+
+  // ---------- Community picks (lazy-loaded only when opened) ----------
+  var communityLoadPromise = null;
+  function ensureCommunityLoaded(cb) {
+    window.RussdexCommunityHost = { toast: showToast };
+    if (window.RussdexCommunity) {
+      if (cb) cb(window.RussdexCommunity);
+      return Promise.resolve(window.RussdexCommunity);
+    }
+    if (!communityLoadPromise) {
+      communityLoadPromise = new Promise(function (resolve, reject) {
+        if (typeof document === "undefined" || !document.createElement) return reject(new Error("No DOM"));
+        var s = document.createElement("script");
+        s.src = "./community.js?v=community-1";
+        s.async = true;
+        s.onload = function () {
+          if (window.RussdexCommunity) resolve(window.RussdexCommunity);
+          else reject(new Error("Community module failed to initialize"));
+        };
+        s.onerror = function () {
+          communityLoadPromise = null;
+          reject(new Error("Could not load community module"));
+        };
+        (document.head || document.body).appendChild(s);
+      });
+    }
+    return communityLoadPromise.then(function (mod) {
+      if (cb) cb(mod);
+      return mod;
+    }).catch(function () {
+      var root = document.getElementById && document.getElementById("communityRoot");
+      if (root) root.innerHTML = '<p class="err">Could not load community picks right now. Try refreshing.</p>';
+    });
+  }
+
+  function communityMatchupFold(g) {
+    if (!g) return "";
+    var gid = gameKey(g);
+    return '<details class="comm-matchup-fold" data-comm-game="' + esc(gid) + '">' +
+      '<summary><span>Community picks</span><small class="muted">Tap to view</small></summary>' +
+      '<div class="comm-matchup-body" data-comm-game-body="' + esc(gid) + '"><p class="muted small">Tap above to load community picks for this matchup.</p></div>' +
+    "</details>";
+  }
+
+  if (typeof document !== "undefined" && document.addEventListener) {
+    document.addEventListener("toggle", function (e) {
+      var el = e.target;
+      if (el && el.tagName === "DETAILS" && el.open && el.hasAttribute("data-comm-game")) {
+        var gid = el.getAttribute("data-comm-game");
+        if (gid) ensureCommunityLoaded(function (c) { c.loadMatchup(gid); });
+      }
+    }, true);
+  }
+
+  // If returning from Google OAuth redirect, open Results -> Community automatically
+  (function checkAuthReturn() {
+    try {
+      var h = String(window.location && window.location.hash || "");
+      var q = String(window.location && window.location.search || "");
+      if (h.indexOf("access_token=") >= 0 || q.indexOf("code=") >= 0) {
+        state.view = "results";
+        state.resultsTab = "community";
+      }
+    } catch (e) {}
+  })();
 
   if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", boot);
   else boot();
