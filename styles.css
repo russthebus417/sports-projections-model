@@ -965,7 +965,7 @@ h3 { font-size: 1.25rem; line-height: 1.12; }
 }
 @media (max-width: 370px) {
   .topbar { gap: 6px; padding-inline: 10px; }
-  main { padding-inline: 10px; }
+  main { padding-inline: 10px; --gp-edge: 10px; }
   .pills { width: calc(100% + 20px); margin-inline: -10px; padding-inline: 10px; }
   .brand { gap: 7px; }
   .brand img { width: 42px; height: 42px; border-radius: 10px; }
@@ -2163,7 +2163,7 @@ label.comm-units-h { display: block; font-weight: 700; }
 .gm, .gm-card { grid-template-columns: minmax(0, 1fr); } .gm-kick { flex-wrap: wrap; } .gm-kick .gm-who { flex: 1 1 140px; } .gm-kick .btn { width: auto; margin: 0; flex: none; }
 .gm-sides button { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 0 9px; min-height: 52px; } .gm-sides button > :first-child:not(b) { grid-row: 1 / 3; } .gm-sides button b, .gm-sides button small { grid-column: 2; margin: 0; line-height: 1.25; }
 /* Games: each has its own page and look */
-.gp-hero { position: relative; overflow: hidden; display: grid; align-content: end; gap: 6px; min-height: 250px; margin: 0 calc(50% - 50vw) 22px; padding: 62px 18px 20px; background: var(--sunk); isolation: isolate; } .gp-hero h1 { font-family: var(--display); font-size: 1.5rem; font-weight: 700; letter-spacing: 0; opacity: .92; } .gp-line { max-width: 34ch; color: #e3e9fb; line-height: 1.4; }
+.gp-hero { position: relative; overflow: hidden; display: grid; align-content: end; gap: 6px; min-height: 250px; margin: 0 calc(-1 * var(--gp-edge, 16px)) 22px; padding: 62px 18px 20px; background: var(--sunk); isolation: isolate; } .gp-hero h1 { font-family: var(--display); font-size: 1.5rem; font-weight: 700; letter-spacing: 0; opacity: .92; } .gp-line { max-width: 34ch; color: #e3e9fb; line-height: 1.4; }
 .gp-back { position: absolute; top: 14px; left: 14px; min-height: 40px; padding: 0 14px; border-radius: 999px; background: rgba(4, 8, 24, .5); color: #fff; font-weight: 650; font-size: .9rem; }
 .gp-num { display: flex; align-items: flex-end; gap: 12px; } .gp-num strong { font-family: var(--display); font-size: 7rem; line-height: .8; font-weight: 800; color: #fff; } .gp-num span { font-family: var(--display); font-size: 1.55rem; font-weight: 700; line-height: 1.05; padding-bottom: 2px; }
 .gp-art { position: absolute; z-index: -1; pointer-events: none; }
