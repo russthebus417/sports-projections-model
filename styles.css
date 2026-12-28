@@ -2362,3 +2362,50 @@ label.comm-units-h { display: block; font-weight: 700; }
   .comm-clubhouse summary small { font-size: .7rem; }
   .comm-picker-controls select { max-width: 108px; }
 }
+
+/* Community profiles: prioritize identity, teams and results on narrow screens. */
+.comm-profile-back { display: inline-flex; align-items: center; min-height: 38px; width: fit-content; gap: 6px; padding: 3px 2px; margin: 0 0 5px; font-size: .9rem; font-weight: 650; color: var(--muted); }
+.comm-profile-back:hover { color: var(--ink); }
+.comm-prof-head.comm-profile-banner { gap: 12px; padding: 16px; border-top-width: 2px; background: radial-gradient(ellipse at 90% 0, color-mix(in srgb,var(--comm-team) 19%,var(--paper)),var(--paper) 75%); }
+.comm-profile-banner .comm-prof-top { display: flex; align-items: center; gap: 12px; }
+.comm-profile-banner .comm-avatar.lg { width: 56px; height: 56px; font-size: 1.45rem; box-shadow: 0 0 0 2px color-mix(in srgb,var(--comm-team) 70%,var(--line2)); }
+.comm-profile-banner .comm-prof-id { flex: 1; min-width: 0; gap: 3px; }
+.comm-prof-name { display: flex; flex-wrap: wrap; align-items: center; gap: 2px 7px; min-width: 0; }
+.comm-profile-banner .comm-prof-name h1 { margin: 0; max-width: 100%; font-family: Archivo,system-ui,sans-serif; font-size: clamp(1.12rem,4.8vw,1.45rem); font-weight: 750; font-stretch: normal; letter-spacing: -.025em; line-height: 1.22; overflow-wrap: anywhere; }
+.comm-profile-badges { display: inline-flex; flex: none; align-items: center; gap: 4px; min-height: 32px; font-size: .78rem; font-weight: 650; color: var(--muted); }
+.comm-profile-badges .comm-badge-icon.sm { width: 22px; height: 22px; margin: 0; border-width: 1px; }
+.comm-profile-badges[aria-expanded="true"] { color: var(--blue); }
+.comm-badge-more { font-size: .72rem; font-weight: 700; }
+.comm-prof-meta { display: flex; flex-wrap: wrap; align-items: center; gap: 0 12px; font-size: .8rem; color: var(--muted); }
+.comm-prof-meta button { min-height: 27px; }
+.comm-prof-meta button b { color: var(--ink); }
+.comm-prof-meta button:hover { color: var(--blue); }
+.comm-prof-joined { font-size: .72rem; color: var(--muted); line-height: 1.25; }
+.comm-profile-banner .comm-bio { font-size: .94rem; line-height: 1.45; }
+.comm-profile-banner .comm-profile-teams { display: flex; align-items: center; gap: 6px; margin: 0; }
+.comm-profile-teams button { min-height: 34px; min-width: 34px; padding: 4px; gap: 5px; font-size: .76rem; }
+.comm-profile-teams button.main { padding: 4px 8px 4px 4px; }
+.comm-profile-teams button .comm-logo { width: 24px; height: 24px; }
+.comm-profile-actions { align-items: center; gap: 8px; }
+.comm-profile-actions:empty { display: none; }
+.comm-profile-actions > .btn { min-height: 38px; margin: 0; font-size: .8rem; padding: 0 12px; }
+.comm-profile-settings { position: relative; flex: none; }
+.comm-profile-settings summary { display: grid; place-items: center; width: 38px; height: 38px; border: 1px solid var(--line2); border-radius: 8px; cursor: pointer; color: var(--muted); list-style: none; }
+.comm-profile-settings summary::-webkit-details-marker { display: none; }
+.comm-profile-settings summary svg { width: 21px; height: 21px; fill: currentColor; }
+.comm-profile-settings > div { position: absolute; z-index: 5; right: 0; top: calc(100% + 6px); min-width: 152px; padding: 5px; background: var(--paper); border: 1px solid var(--line2); border-radius: 10px; box-shadow: 0 8px 24px #0008; }
+.comm-profile-settings > div button { display: block; width: 100%; min-height: 40px; padding: 9px; font-size: .84rem; }
+.comm-profile-settings > div button:hover { background: var(--sunk); border-radius: 6px; }
+.comm-profile-badge-panel { min-width: 0; border-top: 1px solid var(--line); padding-top: 12px; }
+.comm-profile-badge-panel[hidden] { display: none; }
+.comm-profile-badge-panel .comm-trophy { padding: 0; background: none; box-shadow: none; border: 0; margin: 0; }
+.comm-profile-badge-panel .comm-badges { grid-template-columns: repeat(auto-fit,minmax(78px,1fr)); gap: 6px; }
+.comm-profile-badge-panel .comm-badges > * { padding: 8px 4px; gap: 4px; }
+.comm-profile-badge-panel .comm-badges .comm-badge-icon { width: 34px; height: 34px; }
+@media (max-width: 360px) {
+  .comm-prof-head.comm-profile-banner { padding: 12px; gap: 10px; }
+  .comm-profile-banner .comm-avatar.lg { width: 48px; height: 48px; }
+  .comm-profile-banner .comm-prof-top { gap: 9px; }
+  .comm-profile-actions { gap: 6px; }
+  .comm-profile-actions > .btn { padding: 0 9px; }
+}

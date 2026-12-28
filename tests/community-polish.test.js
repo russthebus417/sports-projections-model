@@ -1,7 +1,7 @@
 "use strict";
 const test = require("node:test"), assert = require("node:assert/strict"), fs = require("node:fs"), path = require("node:path"), vm = require("node:vm");
 const read = f => fs.readFileSync(path.join(__dirname,"..",f),"utf8");
-const src = read("community.js").replace("  var localHost = \"\";", "  global.__test = {cstate,clubhouseHtml,loadClubhouse,feedView,renderCommunityRoot,renderPickCard,badgeStats,badgesHtml,careerHtml,profileTint,loadLeaderboard};\n  var localHost = \"\";");
+const src = read("community.js").replace("  var localHost = \"\";", "  global.__test = {cstate,clubhouseHtml,loadClubhouse,feedView,renderCommunityRoot,renderPickCard,badgeStats,badgesHtml,profileBadgeStrip,profileBadgePanel,renderProfile,careerHtml,profileTint,loadLeaderboard};\n  var localHost = \"\";");
 function setup() {
   const root = {innerHTML:""}, on={}, calls=[], route=[];
   const ctx={console, setInterval(){}, document:{hidden:false,activeElement:null,addEventListener(k,f){on[k]=f;},getElementById:id=>id==="communityRoot"?root:null,querySelector:()=>null}, RussdexCommunityHost:{go(k){route.push(k);},colors:()=>["004C54","FFFFFF"]}};
@@ -47,4 +47,31 @@ test("A leaderboard response cannot overwrite a more recent period",async()=>{
  s.client.rpc=async(_,args)=>new Promise(r=>{if(args.p_period==="week")a=r;else b=r;});
  let one=t.loadLeaderboard();await Promise.resolve();s.lbPeriod="all";let two=t.loadLeaderboard();await Promise.resolve();
  b({data:[{username:"All Time"}]});await two;a({data:[{username:"Weekly"}]});await one;assert.equal(s.leaderboard[0].username,"All Time");
+});
+
+test("Profile puts real earned badges beside the name at their actual tiers and keeps the collection collapsed",()=>{
+ const {t,s,on,ctx}=setup();
+ const badges=[{id:"founder",value:1,goals:[1]},{id:"first",value:1,goals:[1]},{id:"streak",value:5,goals:[3,5,10]},{id:"sports",value:3,goals:[2,4,6]},{id:"record",value:0,goals:[10,50,100]}];
+ s.route="Russ_The_Bus";s.prof={data:{user:{user_id:"one",username:"Russ_The_Bus",followers:1,following:1,created_at:"2026-12-28T10:00:00Z",badge:"streak",bio:"My bio",favorite_teams:["nfl/PHI","nba/PHI","nhl/PHI","mlb/PHI"]},total:{w:0,l:0,p:0},curve:[],badges,pending:0}};
+ ctx.RussdexCommunityHost.teams=()=>[{key:"nfl/PHI",sport:"nfl",abbr:"PHI",name:"Philadelphia Eagles"}];
+ ctx.RussdexCommunityHost.mark=()=>'<span class="comm-logo"></span>';
+ let html=t.renderProfile();
+ assert.match(html,/<div class="comm-prof-name"><h1>Russ_The_Bus<\/h1><button[^>]+class="comm-profile-badges"/);
+ const strip=t.profileBadgeStrip(s.prof.data.user,badges,true);
+ assert.match(strip,/comm-badge-icon silver sm.*Hot hand/);
+ assert.match(strip,/\+1/);assert.doesNotMatch(strip,/Track record/);
+ assert.match(html,/id="commProfileBadgePanel" hidden/);
+ assert.match(html,/data-comm-act="wear-badge"/);
+ assert.match(html,/<details class="comm-profile-settings">/);
+ assert.match(html,/data-comm-act="sign-out"/);
+ assert.match(html,/title="Philadelphia Eagles" aria-label="Philadelphia Eagles".*<span>Eagles<\/span>/);
+ assert.doesNotMatch(html,/class="comm-worn"/);
+ const panel={hidden:true},button={getAttribute:k=>k==="data-comm-act"?"profile-badges":null,setAttribute(k,v){this[k]=v}};
+ const orig=ctx.document.getElementById;ctx.document.getElementById=id=>id==="commProfileBadgePanel"?panel:orig(id);
+ on.click({target:{closest:()=>button}});assert.equal(panel.hidden,false);assert.equal(button["aria-expanded"],"true");
+ assert.match(t.renderProfile(),/id="commProfileBadgePanel">/);
+ on.click({target:{closest:()=>button}});assert.equal(panel.hidden,true);
+ assert.equal(t.profileBadgeStrip({},[{id:"first",value:0,goals:[1]}],false),"");
+ assert.doesNotMatch(t.profileBadgeStrip({},[{id:"first",value:0,goals:[1]}],true),/comm-badge-icon/);
+ s.prof.data.user.username="<script>";assert.doesNotMatch(t.renderProfile(),/<script>/);
 });

@@ -89,6 +89,7 @@
     authError: "",
     route: null,             // username of the profile on screen, or null for the feed
     prof: null,              // { loading, error, data, basic }
+    profileBadgesOpen: false, profileSettingsOpen: false,
     fresh: [],               // picks that arrived while reading further down
     newIds: {},
     edit: null,              // open profile editor: { bio, team, blob, preview, remove, busy, error }
@@ -345,7 +346,7 @@
       inner += '<span class="comm-tier-label ' + badgeMetal(t, b.goals.length) + '">' + (b.goals.length === 1 ? "Earned" : badgeMetal(t,b.goals.length)) + "</span>";
       return own ? '<button type="button" class="' + (on ? "on" : "") + '" data-comm-act="wear-badge" data-b="' + b.id + '" aria-pressed="' + on + '">' + inner + "</button>" : "<div>" + inner + "</div>";
     }).join("") + "</div>" : '<p class="muted small">Your first badge comes with your first graded pick.</p>');
-    if (own && got.length) html += '<p class="muted small">Tap a badge to show it next to your name. Tap it again to take it off.</p>';
+    if (own && got.length) html += '<p class="muted small">Choose a badge to show beside your name on community posts. Tap it again to take it off.</p>';
     if (own && todo.length) {
       html += '<details class="comm-badge-next"' + (cstate.badgesOpen ? " open" : "") + '><summary data-comm-act="badge-list">' + plural(todo.length, "badge") + " to go for</summary><ul>" + todo.map(function (b) {
         var goal = next(b), have = Math.max(0, Math.min(Number(b.value), goal));
@@ -353,6 +354,24 @@
       }).join("") + '</ul><p class="muted small">Badges come from graded picks. Picks with your own line don\'t count, and bigger units never help.</p></details>';
     }
     return html + "</section>";
+  }
+
+  // Only earned badges appear in the profile header. Keep the worn badge first.
+  function profileBadgeStrip(u, list, own) {
+    var progress = badgeStats(list), earned = progress.rows.filter(badgeTier);
+    if (!progress.rows.length || (!own && !earned.length)) return "";
+    earned.sort(function (a, b) {
+      return Number(b.id === u.badge) - Number(a.id === u.badge) || badgeTier(b) - badgeTier(a);
+    });
+    var label = earned.length ? plural(earned.length, "earned badge") : "Badge progress";
+    return '<button type="button" class="comm-profile-badges" data-comm-act="profile-badges" aria-label="' + esc(label) + ' · view badges" aria-expanded="' + cstate.profileBadgesOpen + '" aria-controls="commProfileBadgePanel">' +
+      (earned.length ? earned.slice(0, 3).map(function (b) { return badgeIcon(b.id, badgeTier(b), b.goals.length, "sm"); }).join("") +
+        (earned.length > 3 ? '<span class="comm-badge-more">+' + (earned.length - 3) + '</span>' : '') : '<span>Badges</span>') + '</button>';
+  }
+
+  function profileBadgePanel(u, list, own) {
+    var content = badgesHtml(u, list, own);
+    return content ? '<div class="comm-profile-badge-panel" id="commProfileBadgePanel"' + (cstate.profileBadgesOpen ? "" : " hidden") + '>' + content + '</div>' : "";
   }
 
   function wearBadge(id) {
@@ -1628,7 +1647,7 @@
     if (act && act.indexOf("mod-") === 0) { handleModerationClick(t, act); return; }
     if (act === "google-signin") signInWithGoogle();
     else if (act === "sign-out") signOut();
-    else if (act === "ask-delete") { cstate.confirmDelete = true; renderAll(); }
+    else if (act === "ask-delete") { cstate.profileSettingsOpen = false; cstate.confirmDelete = true; renderAll(); }
     else if (act === "cancel-delete") { cstate.confirmDelete = false; renderAll(); }
     else if (act === "confirm-delete") executeDeleteAccount();
     else if (act === "tab") {
@@ -1694,6 +1713,13 @@
     else if (act === "clear-note") clearNote(t.getAttribute("data-pid"));
     else if (act === "people") openPeople(t.getAttribute("data-k"));
     else if (act === "close-people") { cstate.people = null; renderPeople(); }
+    else if (act === "profile-badges") {
+      cstate.profileBadgesOpen = !cstate.profileBadgesOpen;
+      var panel = document.getElementById("commProfileBadgePanel");
+      if (panel) panel.hidden = !cstate.profileBadgesOpen;
+      t.setAttribute("aria-expanded", String(cstate.profileBadgesOpen));
+    }
+    else if (act === "profile-settings") cstate.profileSettingsOpen = !cstate.profileSettingsOpen;
     else if (act === "badge-list") cstate.badgesOpen = !cstate.badgesOpen;      // the browser opens it; this keeps it open when the page redraws
     else if (act === "game-leaders") { if (host().go) host().go("games/leaders"); }
     else if (act === "rival") { var rv = t.getAttribute("data-u"); withGames(function (m) { m.openRival(rv); }); }
@@ -1898,7 +1924,7 @@
     return typeof c === "string" && /^#[0-9a-f]{6}$/i.test(c) ? ' style="--comm-team:' + c + '"' : "";
   }
   function renderProfile() {
-    var back = '<button type="button" class="btn back-btn" data-comm-act="back-feed">‹ Community</button>', p = cstate.prof || { loading: true };
+    var back = '<button type="button" class="comm-profile-back" data-comm-act="back-feed">‹ Community</button>', p = cstate.prof || { loading: true };
     if (p.loading) return back + '<p class="loading">Loading profile…</p>';
     if (p.error) return back + '<p class="err">' + esc(p.error) + "</p>";
     var picks = function (title) {
@@ -1918,24 +1944,26 @@
     try { joined = new Intl.DateTimeFormat("en-US", { month: "short", year: "numeric" }).format(new Date(u.created_at)); } catch (e) {}
     var streak = 0, last = "";
     d.curve.slice().reverse().some(function (c) { if (c[0] === "push") return false; if (!last) last = c[0]; if (c[0] !== last) return true; streak++; return false; });
-    var html = back + '<section class="card comm-prof-head comm-profile-banner"' + profileTint(teams) + '><div class="comm-prof-top">' + avatar(u, "lg") + '<div class="comm-prof-id"><h1>' + esc(u.username) + "</h1>" +
-      '<p class="muted small">' + '<button type="button" class="text-link small" data-comm-act="people" data-k="followers">' + plural(u.followers, "follower") + '</button> <button type="button" class="text-link small" data-comm-act="people" data-k="following">' + esc(u.following) + " following</button>" + (joined ? " · Joined " + esc(joined) : "") + "</p>" +
-      (d.badges && u.badge ? '<p class="comm-worn">' + badgeIcon(u.badge, 3, 1, "sm") + esc((BADGES[u.badge] || [""])[0]) + "</p>" : "") + "</div></div>" +
-      (teams.length ? '<div class="comm-teams">' + teams.map(function (x, i) {
-        return '<button type="button" class="' + (i ? "" : "main") + '" data-comm-act="open-team" data-s="' + esc(x.sport) + '" data-a="' + esc(x.abbr) + '" aria-label="' + esc(x.name) + '">' + (host().mark ? host().mark(x.sport, x.abbr) : "") + "<span>" + esc(i ? x.abbr : x.name) + "</span></button>";
+    var badgeStrip = profileBadgeStrip(u, d.badges, own);
+    var html = back + '<section class="card comm-prof-head comm-profile-banner"' + profileTint(teams) + '><div class="comm-prof-top">' + avatar(u, "lg") + '<div class="comm-prof-id"><div class="comm-prof-name"><h1>' + esc(u.username) + "</h1>" + badgeStrip + '</div>' +
+      '<div class="comm-prof-meta"><button type="button" data-comm-act="people" data-k="followers"><b>' + esc(u.followers) + '</b> ' + (Number(u.followers) === 1 ? "follower" : "followers") + '</button><button type="button" data-comm-act="people" data-k="following"><b>' + esc(u.following) + "</b> following</button></div>" +
+      (joined ? '<small class="comm-prof-joined">Joined ' + esc(joined) + '</small>' : "") + "</div></div>" +
+      (u.bio ? '<p class="comm-bio">' + esc(u.bio) + "</p>" : "") +
+      (teams.length ? '<div class="comm-teams comm-profile-teams" aria-label="Favorite teams">' + teams.map(function (x, i) {
+        var logo = host().mark ? host().mark(x.sport, x.abbr) : "";
+        return '<button type="button" class="' + (i ? "" : "main") + '" data-comm-act="open-team" data-s="' + esc(x.sport) + '" data-a="' + esc(x.abbr) + '" title="' + esc(x.name) + '" aria-label="' + esc(x.name) + '">' + (logo || '<span>' + esc(x.abbr) + '</span>') + (i === 0 && logo ? "<span>" + esc(x.name.split(/\s+/).pop()) + "</span>" : "") + "</button>";
       }).join("") + "</div>" : "") +
-      (u.bio ? '<p class="comm-bio">' + esc(u.bio) + "</p>" : own ? '<p class="muted small">Add a picture, a short bio and your teams so people know who you are.</p>' : "") +
-      '<div class="comm-acct-btns">' + (own
-        ? '<button type="button" class="btn primary comm-sm-btn" data-comm-act="edit-profile">Edit profile</button><button type="button" class="btn comm-sm-btn" data-comm-act="recap" data-u="' + esc(u.username) + '">Your week</button><button type="button" class="btn comm-sm-btn" data-comm-act="sign-out">Sign out</button><button type="button" class="btn comm-sm-btn comm-danger-btn" data-comm-act="ask-delete">Delete account</button>'
+      '<div class="comm-acct-btns comm-profile-actions">' + (own
+        ? '<button type="button" class="btn primary comm-sm-btn" data-comm-act="edit-profile">Edit profile</button><button type="button" class="btn comm-sm-btn" data-comm-act="recap" data-u="' + esc(u.username) + '">Your week</button><details class="comm-profile-settings"' + (cstate.profileSettingsOpen ? " open" : "") + '><summary data-comm-act="profile-settings" aria-label="Account settings" title="Account settings"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="5" cy="12" r="1.6"/><circle cx="12" cy="12" r="1.6"/><circle cx="19" cy="12" r="1.6"/></svg></summary><div><button type="button" data-comm-act="sign-out">Sign out</button><button type="button" class="comm-danger-btn" data-comm-act="ask-delete">Delete account</button></div></details>'
         : uid && cstate.profile
           ? '<button type="button" class="btn comm-sm-btn' + (following ? "" : " primary") + '" data-comm-act="toggle-follow" data-uid="' + esc(u.user_id) + '">' + (following ? "Following" : "Follow") + '</button><button type="button" class="btn comm-sm-btn" data-comm-act="rival" data-u="' + esc(u.username) + '">Compare</button><button type="button" class="btn comm-sm-btn comm-danger-btn" data-comm-act="open-report" data-rtype="profile" data-rid="' + esc(u.user_id) + '" data-rlabel="@' + esc(u.username) + '">Report</button>' : "") +
         (canModerate() && !own ? (u.avatar_locked ? '<button type="button" class="btn comm-sm-btn" data-comm-act="allow-pictures" data-uid="' + esc(u.user_id) + '">Moderator: allow pictures again</button>' : '<button type="button" class="btn comm-sm-btn comm-danger-btn" data-comm-act="clear-profile" data-uid="' + esc(u.user_id) + '">Moderator: remove picture and bio</button>') : "") +
-      "</div>" + (own ? deleteConfirmHtml("@" + u.username) : "") + "</section>";
+      "</div>" + (own ? deleteConfirmHtml("@" + u.username) : "") + profileBadgePanel(u, d.badges, own) + "</section>";
 
     if (!graded) {
       html += '<section class="card comm-empty"><p>' + (own ? "Your record starts with your first graded pick." : "No graded picks yet.") + '</p><p class="muted small">' + (Number(d.pending) ? plural(d.pending, "pick") + " waiting for a result. " : "") +
         "Then this page shows how " + (own ? "you do" : esc(u.username) + " does") + " against the books and against Russdex.</p></section>";
-      return html + badgesHtml(u, d.badges, own) + (own ? tailsHtml() : "") + picks("Picks");
+      return html + (own ? tailsHtml() : "") + picks("Picks");
     }
 
     var b = d.books || {}, r = d.russdex || {}, diff = Number(b.w) - Number(b.expected), max = Math.max(Number(b.w), Number(b.expected), 1);
@@ -1946,7 +1974,7 @@
       '<p class="muted small">' + (streak > 1 ? (last === "won" ? "Won " : "Lost ") + streak + " in a row. " : "") + (Number(d.pending) ? plural(d.pending, "pick") + " waiting. " : "") + (t.units_won == null ? "Every pick counts as one unit at the odds it was posted.</p>" : "Units use the size and odds you posted.</p>".replace("you", own ? "you" : "they")) +
       (graded < 100 ? '<p class="comm-sample">' + plural(graded, "graded pick") + " so far. It takes a few hundred to tell skill from luck.</p>" : "") + "</section>";
 
-    html += careerHtml(d, own) + badgesHtml(u, d.badges, own);
+    html += careerHtml(d, own);
 
     if (Number(b.n)) {
       html += '<section class="card comm-prof-card"><h2>' + esc(you) + " vs the books</h2>" +
@@ -2105,7 +2133,7 @@
     var code = !name && ((opts && opts.join) || savedInvite());
     if (code || (opts && /^games/.test(opts.tab || ""))) cstate.tab = "games";
     else if (cstate.tab === "games" && !name) cstate.tab = "latest";
-    if (cstate.route !== (name || null)) cstate.chartRange = "all";
+    if (cstate.route !== (name || null)) { cstate.chartRange = "all"; cstate.profileBadgesOpen = false; cstate.profileSettingsOpen = false; cstate.badgesOpen = false; }
     cstate.route = name || null;
     cstate.userFilter = name || null;
     cstate.feed = [];
