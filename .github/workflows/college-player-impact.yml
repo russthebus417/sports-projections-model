@@ -5,6 +5,9 @@ on:
     branches: [main]
     paths:
       - 'model/research/college_player_impact.py'
+      - 'model/research/college_unit_impact.py'
+      - 'model/college_units.py'
+      - 'model/tests/test_college_units.py'
       - 'model/college_player_context.py'
       - 'model/tests/test_college_player_impact.py'
       - '.github/workflows/college-player-impact.yml'
@@ -27,6 +30,7 @@ jobs:
           python-version: '3.13'
       - run: pip install -r requirements.txt pyarrow
       - run: python -m tests.test_college_player_impact
+      - run: python -m tests.test_college_units
       - name: Run historical player replacement and defense audit
         run: python -m research.college_player_impact --first 2019 --last 2026 --output research/output/college-player-impact.json
       - uses: actions/upload-artifact@v4

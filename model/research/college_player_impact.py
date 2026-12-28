@@ -257,7 +257,7 @@ def evaluate(w):
 def main():
     p=argparse.ArgumentParser();p.add_argument("--first",type=int,default=2019);p.add_argument("--last",type=int,default=2026)
     p.add_argument("--output",type=Path,required=True);args=p.parse_args()
-    schedules=[]; features=[]; qb_features=[]; coverage={}
+    schedules=[]; features=[]; qb_features=[]; unit_features=[]; pace_features=[]; coverage={}; position_cache={}
     for year in range(args.first,args.last+1):
         print("Loading historical player and roster data",year,flush=True)
         schedule=ratings.tidy("ncaaf",ratings.read("ncaaf",year));schedules.append(schedule)
@@ -275,14 +275,41 @@ def main():
                 rr=read(ROSTER.format(year=year),ROSTER_COLS); r=roster_groups(rr)
                 f,c=feature_rows(schedule,b,r);coverage[str(year)].update(c);coverage[str(year)]["roster_diagnostics"]=roster_diagnostics(rr)
                 if not f.empty:features.append(f)
+                # Independent starting-lineup study: usable even when every
+                # did_not_play flag is false. Position dictionary is explicit.
+                try:
+                    import pyarrow.parquet as pq
+                    from data import http
+                    from research.college_unit_impact import position_catalog,starter_groups,unit_rows
+                    path=io.BytesIO(http.get(ROSTER.format(year=year),as_json=False,timeout=90,cache_seconds=86400))
+                    pf=pq.ParquetFile(path)
+                    cols=[c for c in ["game_id","team_id","athlete_id","starter","position_href","position_abbreviation","position_id"] if c in pf.schema_arrow.names]
+                    pos=pf.read(columns=cols).to_pandas()
+                    if coverage[str(year)]["roster_diagnostics"]["plausible_starter_counts"]>=40:
+                        if not position_cache:position_cache=position_catalog(pos)
+                        starters=starter_groups(pos,position_cache)
+                        uf=unit_rows(schedule,starters)
+                        coverage[str(year)]["starter_position_groups"]=len(starters)
+                        coverage[str(year)]["starter_continuity_matches"]=len(uf)
+                        if not uf.empty:unit_features.append(uf)
+                    else:coverage[str(year)]["starter_continuity_matches"]=0
+                except Exception as e:coverage[str(year)]["starter_continuity_error"]=str(e)
             except Exception as e:
                 coverage[str(year)]["roster_error"]=str(e);print("Roster study unavailable",year,repr(e),flush=True)
         except Exception as e:
             coverage[str(year)]={"error":str(e)}; print("Roster research unavailable",year,repr(e),flush=True)
+        try:
+            from research.college_unit_impact import pace_rows
+            from data import http
+            team_box=pd.read_csv(io.BytesIO(http.get(BASE+f"espn_cfb_team_box/team_box_{year}.csv",as_json=False,cache_seconds=86400)),low_memory=False)
+            pf=pace_rows(schedule,team_box)
+            coverage[str(year)]["pace_matches"]=len(pf)
+            if not pf.empty:pace_features.append(pf)
+        except Exception as e:coverage[str(year)]["pace_error"]=str(e)
     result={"research_only":True,"oracle_lineup":True,"live_promotion":False,
             "note":"Realized primary passer and explicit DNP are retrospective, not proof of a pregame report. No market features.",
             "coverage":coverage}
-    if features or qb_features: walk,_=ratings.walk("ncaaf",pd.concat(schedules,ignore_index=True))
+    if features or qb_features or unit_features or pace_features: walk,_=ratings.walk("ncaaf",pd.concat(schedules,ignore_index=True))
     if qb_features:
         qw=walk.merge(pd.concat(qb_features),on=["gid","season","day"],validate="one_to_one");qw=qw[qw.own].reset_index(drop=True)
         try: result["qb_evaluation"]=qb_evaluate(qw)
@@ -293,6 +320,19 @@ def main():
         try:result["evaluation"]=evaluate(w)
         except ValueError as e:result["evaluation_unavailable"]=str(e)
     else:result["evaluation_unavailable"]="No valid roster/box join"
+    if unit_features:
+        from research.college_unit_impact import evaluate as evaluate_units
+        uw=walk.merge(pd.concat(unit_features),on=["gid","season","day"],validate="one_to_one")
+        uw=uw[uw.own].reset_index(drop=True)
+        try:result["starter_continuity_evaluation"]=evaluate_units(uw)
+        except ValueError as e:result["starter_continuity_unavailable"]=str(e)
+    else:result["starter_continuity_unavailable"]="No valid position-group starter histories"
+    if pace_features:
+        from research.college_unit_impact import evaluate_pace
+        pw=walk.merge(pd.concat(pace_features),on=["gid","season","day"],validate="one_to_one")
+        try:result["pace_shift_evaluation"]=evaluate_pace(pw[pw.own].reset_index(drop=True))
+        except ValueError as e:result["pace_shift_unavailable"]=str(e)
+    else:result["pace_shift_unavailable"]="No valid pace histories"
     args.output.parent.mkdir(parents=True,exist_ok=True);args.output.write_text(json.dumps(result,indent=2,allow_nan=False)+"\n")
     print(json.dumps(result,indent=2))
 

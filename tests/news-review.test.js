@@ -59,3 +59,12 @@ test("book investigation distinguishes actual forecast gap from causal clues",()
  assert.match(h,/Remaining model–market gap/);assert.match(h,/6\.0 points/);assert.match(h,/2 current books agree/);
  assert.match(h,/clues, not proof/);assert.match(h,/&lt;book&gt;/);assert.doesNotMatch(h,/<book>/);
 });
+
+test("unit and pace context displays known vs unknown and no untested points",()=>{
+ const g=setup();g.news_review.version=5;
+ g.news_review.evidence.availability.unit_exposure={units:[{team:"D",unit:"offensive_line",label:"Offensive line",out_count:2,recent_regulars_out:1,unknown_count:1}],players:[{team:"D",unit:"offensive_line",player:"Known",coverage:"prior_starts",starts:5,covered_games:5},{team:"D",unit:"offensive_line",player:"Unknown",coverage:"partial_history"}]};
+ g.news_review.evidence.availability.pace_context={D:{prior_offensive_plays:60,recent_offensive_plays:70,prior_combined_plays:120,recent_combined_plays:140}};
+ const h=t.mdNewsReview(g,{market:"total",line:43.5});
+ assert.match(h,/Missing starters by position group/);assert.match(h,/5 of 5 recent games started/);assert.match(h,/Starting history incomplete/);
+ assert.match(h,/60\.0 → 70\.0 offensive plays\/game/);assert.match(h,/not yet included in the forecast/);
+});

@@ -18,7 +18,7 @@ from threading import Event
 from urllib.parse import urlparse, parse_qs
 from xml.etree import ElementTree as ET
 
-VERSION = 4
+VERSION = 5
 MAX_SEARCHES = 10
 MAX_REPORTS = 6
 FAIL_RETRY = timedelta(minutes=15)
@@ -173,7 +173,7 @@ def targeted_queries(g):
     news even when it isn't mentioned in the title. Keep a strict request cap."""
     sport = g["sport"]
     terms = {
-        "ncaaf":'injury OR opt-outs OR "transfer portal" OR quarterback OR "depth chart" OR coordinator',
+        "ncaaf":'injury OR opt-outs OR "transfer portal" OR quarterback OR "depth chart" OR coordinator OR "play calling" OR "head coach" OR "offensive line" OR "defensive line"',
         "nfl":'injury OR inactive OR "starting quarterback" OR "depth chart"',
         "ncaab":'injury OR suspension OR lineup OR availability',
         "nba":'injury OR resting OR lineup OR "minutes restriction"',
@@ -192,7 +192,12 @@ def known_qbs(g, side):
     if g["sport"] not in ("nfl","ncaaf"): return ""
     qbs=[str(p.get("player") or "").replace(chr(34),"")[:80] for p in g.get("injury_report") or []
          if p.get("team")==g[side].get("abbr") and (p.get("starting_qb") or p.get("position")=="QB")]
-    return "".join(f' OR "{name}"' for name in list(dict.fromkeys(qbs))[:2] if name)
+    # The newly measured recently starting linemen/defenders deserve named
+    # followup searches, not just QB headlines or aggregate injury counts.
+    ux=(g.get("availability_adjustment") or {}).get("unit_exposure") or {}
+    regulars=[str(x.get("player") or "").replace(chr(34),"")[:80] for x in ux.get("players") or []
+              if x.get("team")==g[side].get("abbr") and x.get("coverage")=="prior_starts" and x.get("start_share",0)>=.6 and x.get("unit") in ("offensive_line","defensive_line","linebackers","secondary")]
+    return "".join(f' OR "{name}"' for name in list(dict.fromkeys(qbs[:2]+regulars[:2])) if name)
 
 
 
@@ -363,7 +368,7 @@ def evidence(g):
     if coverage.get("detail"): limits.append(coverage["detail"])
     return {"availability":{"reports":players, "changes":changes,
                              "limitations":limits[:5],
-                             "forecast_captured_at":g.get("snapshot_captured_at"),"tested":audit.get("tested"),"player_context":audit.get("player_context"),"replacement_qbs":audit.get("replacement_qbs") or [],"player_impact":(audit.get("players") or [])[:20],"source":"Existing availability model"},
+                             "forecast_captured_at":g.get("snapshot_captured_at"),"tested":audit.get("tested"),"player_context":audit.get("player_context"),"replacement_qbs":audit.get("replacement_qbs") or [],"unit_exposure":audit.get("unit_exposure"),"pace_context":audit.get("pace_context"),"coaching_context":audit.get("coaching_context") or [],"player_impact":(audit.get("players") or [])[:20],"source":"Existing availability model"},
             "weather":weather}
 
 

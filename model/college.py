@@ -332,6 +332,13 @@ def build(sport: str, g: dict, lines: list[MarketLine], odds_id, r: ratings.Coll
                 pm, pt, audit = apply_replacement(g, missing, player_profiles, pm, pt, audit, now)
                 audit["player_context"] = describe(g, missing, player_profiles)
             except Exception as e: print(f"WARNING: no player context: {e!r}")
+        if player_profiles:
+            try:
+                from college_units import exposure
+                audit["unit_exposure"]=exposure(g,missing,player_profiles.get("_starter_history"))
+                audit["pace_context"]={g[side]["abbr"]:player_profiles.get("_pace",{}).get(str(g[side]["id"])) for side in ("away","home") if str(g[side]["id"]) in player_profiles.get("_pace",{})}
+            except Exception as e: print(f"WARNING: no CFB unit context: {e!r}")
+        if g.get("coaching_context"):audit["coaching_context"]=g["coaching_context"]
     else: pm,pt,audit=availability.apply(sport,g,pm,pt,missing,histories or {},now)
     audit["baseline"]["home_win_prob"]=round(phi(audit["baseline"]["margin_home"]/sd[0]),4)
     sd=tuple(math.hypot(v,audit["sd_extra"]) for v in sd)
@@ -401,8 +408,7 @@ def bowl_news(state: dict, sport: str, games: list[dict], today: date, raw: pd.D
     # with a 15-minute throttle. It does not supply any numeric adjustment.
     every=900 if moved else 3600 if near else absences.EVERY
     state["news"] = absences.refresh(state.get("news") or {}, season, [v for k, v in info.items() if k in listed], now.timestamp(), every=every)
-    if not state["news"]: return {}
-    verified={}
+    verified={}; coaching={}
     try:
         endpoint=f"{espn.SITE}/football/college-football/news"
         payload=http.get(endpoint,params={"limit":80},timeout=4,cache_seconds=900)
@@ -418,8 +424,24 @@ def bowl_news(state: dict, sport: str, games: list[dict], today: date, raw: pd.D
             for group in pool.map(extra,targets):
                 articles.extend(group)
         verified=absences.coach_news(state["news"],games,articles,now)
+        from college_units import coaching_reports
+        coaching=coaching_reports(games,articles,now)
     except Exception as e:
         print(f"WARNING: bowl coach news unavailable: {e!r}")
+    # Keep verified, game-specific reports if the rotating feed drops
+    # them, but not across rescheduled game identity or after kickoff.
+    cache=state.setdefault("bowl_coaching",{})
+    for g in games:
+        gid=str(g["id"]); ident=[g["start"].isoformat(),str(g["away"]["id"]),str(g["home"]["id"])]
+        if g["start"]<=now:cache.pop(gid,None);continue
+        old=cache.get(gid) or {}
+        rows={r["url"]:r for r in (old.get("rows") or []) if old.get("identity")==ident and now-timedelta(days=7)<=when(r["published_at"])<=now}
+        rows.update({r["url"]:r for r in coaching.get(gid,[])})
+        if rows:
+            g["coaching_context"]=sorted(rows.values(),key=lambda v:v["published_at"],reverse=True)[:4]
+            cache[gid]={"identity":ident,"rows":g["coaching_context"]}
+    # Prevent orphaned records from accumulating indefinitely.
+    state["bowl_coaching"]={k:v for k,v in cache.items() if when(v["identity"][0])>now}
     # Preview calls can cover other dates, so preserve other events' verified inputs.
     saved=state.get("espn_bowl_reports") or {}
     checked=absences.merge_coach_news(saved,verified,games,now)
@@ -641,6 +663,15 @@ def main(argv=None) -> None:
                         player_profiles = profiles(box, g, today.isoformat(), {str(x[s]["id"]) for x in games for s in ("home","away") if reports.get(x["id"])})
                     except Exception as e: print(f"WARNING: no player history context: {e!r}")
                 except Exception as e: print(f"WARNING: no football box scores: {e!r}")
+            if sport=="ncaaf" and any(x["start"]>now for x in games):
+                from college_units import fetch_history, read_pace
+                try:
+                    player_profiles["_starter_history"]=fetch_history(games,reports,g,today.isoformat(),now,player_profiles)
+                except Exception as e: print(f"WARNING: no historical starting rosters: {e!r}")
+                try:
+                    ids={str(x[s]["id"]) for x in games if x["start"]>now for s in ("away","home")}
+                    player_profiles["_pace"]=read_pace(season,g,today.isoformat(),ids)
+                except Exception as e: print(f"WARNING: no historical pace context: {e!r}")
             state[sport] = update(sport,state.get(sport) or {},games,events,r,today,now,reports,histories,use,skies(to_check(games,now),now) if sport == "ncaaf" else None,player_profiles)
             if sport == "ncaab" and hasattr(r, "on"):
                 try:
@@ -657,6 +688,14 @@ def main(argv=None) -> None:
                 done = {x["id"]: x for x in scoreboard(sport, day)}
                 for c in state[sport]["recent"]:
                     if not c.get("result") and c["event_id"] in done: settle(c, done[c["event_id"]])
+            if sport=="ncaaf":
+                from college_units import record_pregame
+                try:
+                    ledger=a.data_dir/"college_unit_study.json"
+                    previous=json.loads(ledger.read_text()) if ledger.exists() else {}
+                    study=record_pregame(previous,state[sport]["cards"],state[sport]["recent"],now)
+                    if study!=previous: write(ledger,study,indent=None)
+                except Exception as e: print(f"WARNING: no CFB unit evidence ledger: {e!r}")
             print(f"College {sport}: {len(games)} games listed, {len(state[sport]['cards'])} shown, {sum(bool(c['markets'][1]['books']) for c in state[sport]['cards'])} with spreads, {len(state[sport]['recent'])} recent")
         except Exception as e:     # the last good cards for today stay up
             print(f"WARNING: {sport} not updated: {e!r}"); errors += 1

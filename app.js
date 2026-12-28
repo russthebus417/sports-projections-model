@@ -1512,7 +1512,7 @@
   // The review is a separate evidence layer. Search results are never player-status facts.
   function mdNewsReview(g, r) {
     var n=g.news_review;
-    if(!n||[1,2,3,4].indexOf(n.version)<0||!Array.isArray(n.markets)||n.markets.indexOf(r.market)<0)return "";
+    if(!n||[1,2,3,4,5].indexOf(n.version)<0||!Array.isArray(n.markets)||n.markets.indexOf(r.market)<0)return "";
     var at=Date.parse(n.checked_at), age=(Date.now()-at)/6e4,
         fresh=n.fresh&&isFinite(age)&&age>=-1&&age<=90;
     var reports=Array.isArray(n.reports)?n.reports:[], ev=n.evidence||{}, a=ev.availability||{},
@@ -1545,6 +1545,15 @@
       var link=typeof q.url==="string"&&/^https:\/\//i.test(q.url)?'<a href="'+esc(q.url)+'" target="_blank" rel="noopener noreferrer">Coach report</a>':'Coach report';
       facts+='<p><b>Confirmed replacement · '+esc(q.name)+'</b> · '+esc(q.team)+' replaces '+esc(q.replaces)+'. '+link+' · '+fixed(q.weighted_attempts,1)+' weighted prior pass attempts. Included in the live forecast: '+fixed(q.margin_home_delta,2)+' home margin, '+fixed(q.total_delta,2)+' total points. Provisional, not yet validated in live use.</p>';
     });
+    var units=a.unit_exposure||{}, unitRows=Array.isArray(units.units)?units.units:[];
+    if(unitRows.length){
+      facts+='<details class="md-news"><summary><span><b>Missing starters by position group</b><small>Prior starting lineups · '+unitRows.reduce(function(x,u){return x+(u.recent_regulars_out||0);},0)+' recent regulars reported out</small></span></summary><div class="md-news-body"><ul class="md-news-items">'+unitRows.map(function(u){
+        return '<li><b>'+esc(u.team+' · '+u.label)+'</b><small>'+fixed(u.out_count,0)+' reported out · '+fixed(u.recent_regulars_out,0)+' recent regular starters'+(u.unknown_count?' · '+fixed(u.unknown_count,0)+' unknown history':'')+'</small>'+((units.players||[]).filter(function(p){return p.team===u.team&&p.unit===u.unit;}).map(function(p){return '<small>'+esc(p.player)+' · '+(p.coverage==="prior_starts"?fixed(p.starts,0)+' of '+fixed(p.covered_games,0)+' recent games started':'Starting history incomplete or unavailable')+'</small>';}).join(""))+'</li>';
+      }).join("")+'</ul><p class="md-news-note">Only reported absences are counted. Starts are not snap counts or point values. These group effects are not yet included in the forecast.</p></div></details>';
+    }
+    var pace=a.pace_context||{};
+    if(Object.keys(pace).length)facts+='<details class="md-news"><summary><span><b>Recent offensive play volume</b><small>Last 3 games vs previous 5</small></span></summary><div class="md-news-body">'+Object.keys(pace).map(function(team){var p=pace[team];return '<p><b>'+esc(team)+'</b> · '+fixed(p.prior_offensive_plays,1)+' → '+fixed(p.recent_offensive_plays,1)+' offensive plays/game. Combined game plays: '+fixed(p.prior_combined_plays,1)+' → '+fixed(p.recent_combined_plays,1)+'.</p>';}).join("")+'<p class="md-news-note">Actual prior play counts; game state and opponents also affect volume. Not an automatic total adjustment.</p></div></details>';
+    (a.coaching_context||[]).forEach(function(c){var url=typeof c.url==="string"&&/^https:\/\//i.test(c.url)?c.url:null;facts+='<p><b>Coaching report · '+esc(c.team)+'</b><br>'+esc(c.detail)+(url?' · <a href="'+esc(url)+'" target="_blank" rel="noopener noreferrer">Source</a>':'')+'<small> '+esc(formatET(c.published_at))+' · No point adjustment yet.</small></p>';});
     if(test&&num(test.challenger)&&num(test.baseline)&&num(test.delta)&&Math.abs(test.delta)>=.05){
       var testLabel=metric==="total"?"Weather-adjusted test total":"Weather-adjusted test home margin";
       var line=metric==="total"?r.line:((marketOf(g,"spread").consensus||{}).line);
