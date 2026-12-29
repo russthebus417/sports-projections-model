@@ -5133,12 +5133,13 @@
   }
 
   function clock(t) { try { return new Intl.DateTimeFormat("en-US", { timeZone: "America/New_York", hour: "numeric", minute: "2-digit" }).format(new Date(t)); } catch (e) { return ""; } }
+  function shortClock(t) { return clock(t).replace(/\s*[AP]M$/i, ""); }
   function updateStamp() {
     var el = $("#updated");
     if (!el) return;
     if (!state.data) { el.textContent = state.error ? "Data unavailable" : "Loading data…"; return; }
     var gen = state.data.meta && state.data.meta.generated_at_et;
-    if (state.live.at.odds > Date.parse(gen)) { el.textContent = "Odds " + clock(state.live.at.odds) + " · Our numbers " + clock(gen); return; }
+    if (state.live.at.odds > Date.parse(gen)) { el.textContent = "Odds " + shortClock(state.live.at.odds) + " · Russdex " + shortClock(gen); return; }
     el.textContent = (state.source === "live" ? (state.liveStatus === "connected" ? "Live feed · " : "Last live · ") : state.source === "automation" ? "Auto-updated " : "Published ") + formatET(gen);
   }
 
@@ -5366,9 +5367,10 @@
 
   function onClick(ev) {
     if (ev.target && ev.target.id === "globalSearch") { closeGlobalSearch(); return; }
-    var t = ev.target.closest("[data-act], .tab, #refreshBtn, #searchBtn");
+    var t = ev.target.closest("[data-act], .tab, #refreshBtn, #searchBtn, #headerAuthBtn");
     if (!t) return;
     if (t.id === "searchBtn") { openGlobalSearch(); return; }
+    if (t.id === "headerAuthBtn") { handleHeaderAuthClick(); return; }
     if (t.id === "refreshBtn" || t.getAttribute("data-act") === "refresh") {
       loadData(true); newerApp();
       return;
@@ -5580,7 +5582,31 @@
     loadData(false);
     loadImages();
     connectLive(); newerApp();
-    document.addEventListener("visibilitychange", function () { if (!document.hidden && !editingField()) newerApp(); });
+    var lastVisRefresh = 0;
+    document.addEventListener("visibilitychange", function () {
+      if (!document.hidden && !editingField()) {
+        newerApp();
+        var now = Date.now();
+        if (!state.refreshing && now - lastVisRefresh >= 45000) {
+          lastVisRefresh = now;
+          loadData(false);
+        }
+      }
+    });
+    try {
+      if (typeof localStorage !== "undefined" && localStorage.length) {
+        for (var li = 0; li < localStorage.length; li++) {
+          var lk = localStorage.key(li);
+          if (lk && /^sb-.*-auth-token$/.test(lk)) {
+            var lv = localStorage.getItem(lk) || "";
+            if (lv.indexOf("access_token") >= 0) {
+              ensureCommunityLoaded(function (c) { if (c && c.syncHeaderAuth) c.syncHeaderAuth(); });
+              break;
+            }
+          }
+        }
+      }
+    } catch (e) {}
     document.addEventListener("focusout", function () {
       if (!state.pendingLiveRender) return;
       setTimeout(function () {
@@ -9280,11 +9306,55 @@
       }).catch(function () { liveFeed.busy = false; });
   }
 
+  // ---------- Header Log in / Profile chip ----------
+  var headerAuthState = { session: null, profile: null, avatarHtml: "" };
+  function renderHeaderAuth() {
+    var btn = $("#headerAuthBtn");
+    if (!btn) return;
+    if (headerAuthState.session && headerAuthState.profile && headerAuthState.profile.username) {
+      var uname = headerAuthState.profile.username;
+      btn.className = "top-auth-btn signed-in";
+      if (btn.setAttribute) {
+        btn.setAttribute("aria-label", "Open profile for " + uname);
+        btn.setAttribute("title", "View your profile");
+      }
+      btn.innerHTML = (headerAuthState.avatarHtml || '<span class="comm-avatar xs" aria-hidden="true">' + esc(uname.slice(0, 1).toUpperCase()) + '</span>') +
+        '<span class="top-auth-name">' + esc(uname) + '</span>';
+    } else if (headerAuthState.session) {
+      btn.className = "top-auth-btn signed-in";
+      if (btn.setAttribute) {
+        btn.setAttribute("aria-label", "Finish setting up your profile");
+        btn.setAttribute("title", "Finish profile setup");
+      }
+      btn.innerHTML = '<span class="comm-avatar xs" aria-hidden="true">?</span><span class="top-auth-name">Profile</span>';
+    } else {
+      btn.className = "top-auth-btn";
+      if (btn.setAttribute) btn.setAttribute("aria-label", "Log in with Google");
+      if (btn.removeAttribute) btn.removeAttribute("title");
+      btn.textContent = "Log in";
+    }
+  }
+  function handleHeaderAuthClick() {
+    if (headerAuthState.session && headerAuthState.profile && headerAuthState.profile.username) {
+      openCommunityUser(headerAuthState.profile.username);
+      return;
+    }
+    if (headerAuthState.session) {
+      state.commUser = null;
+      setView("community");
+      return;
+    }
+    ensureCommunityLoaded(function (c) {
+      if (c && typeof c.signIn === "function") c.signIn();
+      else setView("community");
+    });
+  }
+
   // ---------- Community picks (lazy-loaded only when opened) ----------
   var communityLoadPromise = null;
   function ensureCommunityLoaded(cb) {
-    window.RussdexCommunityHost = { toast: showToast, openUser: openCommunityUser, openTeam: goTeam, tabChanged: communityTabChanged, colors: function (sport, abbr) { return (TEAM_COLORS[sport] || {})[mediaTeam(sport, abbr)] || null; }, logo: function (sport, abbr) { try { return matchLogo({ sport: sport }, { abbr: abbr }, "gp-logo"); } catch (e) { return ""; } },
-      go: function (tab) { state.commUser = null; state.commTab = tab; setView("community"); }, openGame: goGame, teams: communityTeams, gameInfo: function(id) { var g = gameFor(id); return g ? {game_id:id, sport:g.sport, away_name:g.away.name || g.away.abbr, home_name:g.home.name || g.home.abbr, away_abbr:g.away.abbr, home_abbr:g.home.abbr, start_utc:g.start_utc} : null; },
+    window.RussdexCommunityHost = { toast: showToast, openUser: openCommunityUser, openTeam: goTeam, tabChanged: communityTabChanged, authChanged: function (info) { headerAuthState = info || { session: null, profile: null, avatarHtml: "" }; renderHeaderAuth(); }, colors: function (sport, abbr) { return (TEAM_COLORS[sport] || {})[mediaTeam(sport, abbr)] || null; }, logo: function (sport, abbr) { try { return matchLogo({ sport: sport }, { abbr: abbr }, "gp-logo"); } catch (e) { return ""; } },
+      go: function (tab) { state.commUser = null; state.commTab = tab; setView("community"); }, openGame: goGame, teams: communityTeams, gameInfo: function(id) { var g = gameFor(id); return g ? {game_id:id, sport:g.sport, away_name:g.away.name || g.away.abbr, home_name:g.home.name || g.home.abbr, away_abbr:g.away.abbr, home_abbr:g.home.abbr, away_record:g.away.record || "", home_record:g.home.record || "", away_rank:g.away.rank || null, home_rank:g.home.rank || null, start_utc:g.start_utc} : null; },
       mark: function (sport, abbr) { try { return matchLogo({ sport: sport }, { abbr: abbr }, "comm-logo"); } catch (e) { return ""; } },
       allGames: function () { var seen = {}, out = []; games().concat(lateGames(), allFinals(), aheadGames()).forEach(function (g) { if (!g || !g.away || !g.home) return; var k = gameKey(g); if (!seen[k]) { seen[k] = 1; out.push(g); } }); return out; },
       liveScores: function () { return (state.live && state.live.scores) || {}; },
