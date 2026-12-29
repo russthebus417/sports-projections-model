@@ -230,7 +230,7 @@ jobs:
         working-directory: model
         env:
           RUSSDEX_PILOT_STATE: ${{ runner.temp }}/forecast-pilot.json
-          POSTED_PROPS: ${{ runner.temp }}/previous-props.json     # discovery leads only; never changes QB ratings
+          POSTED_PROPS: ${{ runner.temp }}/previous-props.json     # the NFL model switches quarterbacks when three or more books agree
         run: python automation_cycle.py --out "$RUNNER_TEMP/dashboard.json" --previous "$RUNNER_TEMP/previous-dashboard.json"
       - name: Go faster from three hours before a game until it ends
         id: pace

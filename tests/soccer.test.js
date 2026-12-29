@@ -381,3 +381,10 @@ test("three-way results count draw favorites and distinguish all outcomes, inclu
   assert.match(t.resultsDashboard("soccer"), /Draw/);
   assert.doesNotMatch(t.resultsDashboard("soccer"), /MUN won|ARS won|NaN/);
 });
+
+test("A game page says what's missing once, in plain words, with research below the forecast", () => {
+  const src = require("fs").readFileSync(require("path").join(__dirname, "..", "app.js"), "utf8");
+  const page = src.slice(src.indexOf('html = (g.ahead ? \'<p class="section-note">Early forecast, made'));
+  const at = (x) => page.indexOf(x); assert.ok(at("projectionExplanation(g, true)") > 0 && at("pilotCard(g)") > at("projectionExplanation(g, true)") && at("marketResearch(g)") > at("notesBlock(g)"));
+  assert.match(src, /gaps\.indexOf\("md-common"\) >= 0 \? ""/);
+});

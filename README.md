@@ -225,3 +225,5 @@ The corrected identity affects research estimates only; old frozen forecasts
 are preserved. These fixes do not change production model probabilities.
 
 **Big line moves** (`model/catch_up.py`): when a line moves a lot and our number stays near the old one, our number goes up to 75% of the way with it. Shown as its own piece on the game page. The forecast ledgers still score the number from before that step (`proj.before_line`).
+
+**NFL quarterbacks:** when three or more sportsbooks have passing lines on only one of a team's quarterbacks, the model treats him as the starter, unless the injury report lists him out or doubtful (`posted_starters` in `model/models/nfl.py`).

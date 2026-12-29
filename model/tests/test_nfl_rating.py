@@ -54,15 +54,16 @@ class RatingTest(unittest.TestCase):
         r = N.NFLRating(season(), PASSES, 2026, 9); m = nfl.NFLEngine.__new__(nfl.NFLEngine)
         g = season(); g["gameday"] = "2026-12-20"; m._get_games = lambda: g; m._injury_delta = lambda *a, **k: (0.0, 0.0, [])
         game = O(home=O(abbr="AAA"), away=O(abbr="CCC"), neutral_site=False)
-        def run(posted=None, status=None, full=()):
+        def run(posted=None, status=None, full=(), hurt="Al One"):
             m._margin_rating = lambda: {"rating": r, "names": {("AAA", "one"): "A1", ("AAA", "two"): "A2"}, "hurt": set(), "full": set(full), "posted": posted or {}}
-            notes = []; inj = {"AAA": [{"position": "QB", "player": "Al One", "status": status}]} if status else {}
+            notes = []; inj = {"AAA": [{"position": "QB", "player": hurt, "status": status}]} if status else {}
             return m._new_margin(game, O(injuries=inj), "AAA", "CCC", now, starters=notes)[0], notes
         base, _ = run(); out, _ = run(status="Out"); half, _ = run(status="Questionable")
         self.assertEqual(run({"AAA": "Al One"}), (base, []))                                    # same man: nothing changes
-        got, notes = run({"AAA": "Bo Two"}); self.assertAlmostEqual(got, base); self.assertIn("Bo Two", notes[0]); self.assertIn("no adjustment from props", notes[0])
+        got, notes = run({"AAA": "Bo Two"}); self.assertAlmostEqual(got, out); self.assertIn("Bo Two", notes[0]); self.assertIn(f"({1.125 * (out - base):+.1f} points)", notes[0])
         self.assertAlmostEqual(run({"AAA": "Bo Two"}, status="Out")[0], out)
-        self.assertAlmostEqual(run({"AAA": "Cy New"})[0], base)
+        self.assertAlmostEqual(run({"AAA": "Cy New"})[0], base - r.value("A1") + N.QB_NEW * N.QB_PLAYS)
+        self.assertEqual(run({"AAA": "Bo Two"}, status="Out", hurt="Bo Two")[0], base)          # books still list a man the injury report rules out
         self.assertAlmostEqual(run(status="Questionable", full=["A1"])[0], base - .1 * (base - out)); self.assertAlmostEqual(half, (base + out) / 2)
 
     def test_elo_hears_about_a_new_quarterback(self):

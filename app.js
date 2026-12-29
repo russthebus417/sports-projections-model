@@ -860,7 +860,7 @@
       '<tr><th>'+teamLink(g.sport,g.home.abbr,esc(g.home.abbr),"inline-team")+'</th><td>'+fixed(b.home_score,1)+'</td><td><b>'+fixed(q.home_score,1)+'</b></td></tr></tbody></table></div>'+
       (applied.length?'<p class="small">'+applied.length+' availability estimates included in our score, spread, total and win chance.</p>':'<p class="muted small">No additional scoring adjustment supported by current data.</p>')+
       (rows.length?'<details><summary>Player impacts</summary><ul>'+rows.map(function(x){return '<li><b>'+playerLink(g.sport,x.team,x.player,esc(x.player),"inline-player")+'</b> · '+esc(x.team)+(x.status==="estimated"?' — team scoring −'+fixed(x.offense_loss,1)+', opponent scoring +'+fixed(x.defense_loss,1):' — no extra adjustment')+'<p class="muted small">'+esc(x.reason)+'</p></li>';}).join("")+'</ul></details>':'')+
-      '<p class="muted small">'+(r.tested?"How much each kind of player matters comes from 2019-24 games, and it held up in 2025 and 2026. Those tests knew exactly who played, so expect less from news reports.":"These sizes are cautious guesses we haven't tested yet.")+(r.limitations&&r.limitations.length?" Missing: "+esc(r.limitations.join("; "))+".":"")+'</p></section>';
+      '<p class="muted small">'+(r.tested?"How much each kind of player matters comes from 2019-24 games, and it held up in 2025 and 2026. Those tests knew exactly who played, so expect less from news reports.":"These sizes are cautious guesses we haven't tested yet.")+'</p></section>';
   }
   // The pieces of our line (model/how.py), in points for the home team. They add up to it exactly.
   var HOW = {
@@ -935,7 +935,8 @@
     if(w.status==="outdoor"&&num(w.temperature_2m)&&!(g.context_chips||[]).some(function(c){return c.kind==="weather";})) t="Kickoff weather"+(w.venue?" at "+w.venue:"")+": "+fixed(w.temperature_2m,0)+"°F"+(num(w.wind_speed_10m)?", "+fixed(w.wind_speed_10m,0)+" mph wind":"")+".";
     return (t?'<p class="small how-weather">'+esc(t)+'</p>':"")+(g.sport==="nhl"&&g.how?'<p class="muted small">Scoring chance data: <a href="https://moneypuck.com/data.htm" target="_blank" rel="noopener">MoneyPuck.com</a>.</p>':"");
   }
-  function projectionExplanation(g) {
+  // told: the page above has already said what is missing.
+  function projectionExplanation(g, told) {
     var n=numbers(g), p=g.proj||{}, unit=g.sport==="nhl"?"goals":g.sport==="mlb"?"runs":"points";
     if(!num(n.margin)&&!num(n.total)&&!num(n.win)) return "";
     var rows=[];
@@ -958,7 +959,7 @@
 
       (how?"":rows.length?'<div class="explain-comparison"><div class="explain-cols"><span>Market</span><span>Russdex</span></div>'+rows.map(function(r){return '<div class="explain-row"><b>'+esc(r[0])+'</b><div class="explain-values"><span>'+esc(r[1])+'</span><strong>'+esc(r[2])+'</strong></div><small>'+esc(r[3])+'</small></div>';}).join("")+'</div>':'')+
       (drivers.length?(how?'':'<div class="driver-preview"><b>Russdex notes</b><ul>'+drivers.slice(0,2).map(function(d){return '<li>'+linkedPlayerText(g,brandText(d))+'</li>';}).join('')+'</ul></div>')+'<details class="explain-drivers"' + (state.open["m:drivers:"+gameKey(g)]?" open":"") + '><summary data-act="more" data-id="drivers:'+esc(gameKey(g))+'">All inputs noted by Russdex ('+drivers.length+')</summary><ul>'+drivers.map(function(d){return '<li>'+linkedPlayerText(g,brandText(d))+'</li>';}).join("")+'</ul></details>':'<p class="muted small">This snapshot does not include individual factor contributions.</p>')+
-      (q&&q!=="good"?'<p class="warn-text small">Incomplete inputs: '+esc(dqText(g)||"the forecast is less reliable.")+'</p>':'')+
+      (q&&q!=="good"&&!told?'<p class="warn-text small">Incomplete inputs: '+esc(dqText(g)||"the forecast is less reliable.")+'</p>':'')+
       collegeAvailabilityBlock(g) + gameSetting(g) + (how?'':'<p class="muted small">Differences are forecast comparisons, not proven edges. The background facts below are separate from Russdex adjustments.</p>') + '</section>';
   }
 
@@ -1677,7 +1678,6 @@
       }).join("")+'<p class="md-news-note">A missing box-score entry is not a confirmed missed game. These history rows alone do not change our forecast or confirm a replacement starter.</p></div></details>';
     }
     if(!facts)facts='<p class="md-news-note">No quantified new input is available for this market.</p>';
-    if((a.limitations||[]).length)facts+='<p class="md-news-note">'+esc(a.limitations.join("; "))+'</p>';
     var news=reports.length?'<ul class="md-news-items">'+reports.map(function(item){
       var title=esc(item.title||"Report"),url=typeof item.url==="string"&&/^https:\/\//i.test(item.url)?item.url:null;
       return '<li>'+(url?'<a href="'+esc(url)+'" target="_blank" rel="noopener noreferrer">'+title+'</a>':title)+'<small>'+esc(item.publisher||"News source")+(item.published_at?' · '+esc(formatET(item.published_at)):"")+(item.scope==="team"?' · Team report; check game relevance':"")+'</small></li>';
@@ -2154,10 +2154,11 @@
       var picks = allSignals().filter(function (s) { return gameKey(s) === id && verdict(s).level === "pick"; });
       var mine = plays("all").filter(function (p) { return p.g === g; });
       var bare = isUfc(g.sport) && !(g.markets || []).some(function (m) { return (m.books || []).length || num((m.consensus || {}).fair_prob_b); });      // no odds posted yet
-      html = (g.ahead ? '<p class="section-note">Early forecast, made ' + esc(clock(g.snapshot_captured_at)) + ". Injuries, starters and prices can still change it. Plays are picked on game day.</p>" : "") + headsUp(g) + safely("Matchup differences", function () { return matchupDiscrepancies(g, mine, picks); }) + safely("Live evidence adjustment", function () { return pilotCard(g); }) + safely("Soccer research", function () { return soccerResearchCard(g); }) + (!g.news_review?safely("Roster research", function () { return rosterResearchCard(g); }):"") + safely("My pick", function () { return gamePickBar(g); }) + forecastComparison(g, false) + (mine.length || picks.length ? "<h3>Odds</h3>" : "") +
+      var gaps = safely("Matchup differences", function () { return matchupDiscrepancies(g, mine, picks); });
+      html = (g.ahead ? '<p class="section-note">Early forecast, made ' + esc(clock(g.snapshot_captured_at)) + ". Injuries, starters and prices can still change it. Plays are picked on game day.</p>" : "") + headsUp(g) + gaps + safely("My pick", function () { return gamePickBar(g); }) + forecastComparison(g, false) + (mine.length || picks.length ? "<h3>Odds</h3>" : "") +
         (bare ? "" : oddsGrid(g)) + (isSoccer(g.sport) ? safely("Win, draw, win", function () { return soccerThreeWay(g); }) : "") +
-        (quality === "good" || bare ? "" : '<p class="card-verdict warn-text">Incomplete data: ' + esc(dqText(g) || "some inputs are missing") + ".</p>") +
-        projectionExplanation(g) + (availabilityReport(g).length || (Array.isArray(g.injury_report) && !COLLEGE[g.sport]) ? injuryLine(g) : "") + safely("Injury ripple", function () { return fxRipple(g, "overview"); }) + safely("Worth knowing", function () { return notesBlock(g); }) + safely("Community", function () { return communityMatchupFold(g); });
+        (quality === "good" || bare || gaps.indexOf("md-common") >= 0 ? "" : '<p class="card-verdict warn-text">Incomplete data: ' + esc(dqText(g) || "some inputs are missing") + ".</p>") +
+        projectionExplanation(g, true) + (availabilityReport(g).length || (Array.isArray(g.injury_report) && !COLLEGE[g.sport]) ? injuryLine(g) : "") + safely("Injury ripple", function () { return fxRipple(g, "overview"); }) + safely("Worth knowing", function () { return notesBlock(g); }) + safely("Live evidence adjustment", function () { return pilotCard(g); }) + safely("Soccer research", function () { return soccerResearchCard(g); }) + (!g.news_review?safely("Roster research", function () { return rosterResearchCard(g); }):"") + marketResearch(g) + safely("Community", function () { return communityMatchupFold(g); });
     } else if (cur === "main") {
       html = (live ? safely("Live tracker", function () { return liveTracker(g, false); }) : "") + (ended ? finalBlock(g) + safely("Recap", function () { return postgameBlock(g); }) : g.now ? nowBlock(g) : oddsGrid(g)) + donePlays(g) + (ended ? "" : safely("Worth knowing", function () { return notesBlock(g); })) + safely("Community", function () { return communityMatchupFold(g); });
     } else if (cur === "players") html = done ? propResultsBlock(g) : safely("Injury ripple", function () { return fxRipple(g, "players"); }) + (propsBlock(g) || keyBlock(g, all));
@@ -2353,13 +2354,19 @@
     nba_lineup_unavailable: "tonight's NBA lineups couldn't be worked out",
     league_injuries: "the injury report is missing",
     stadium_weather: "stadium weather is missing",
+    nhl_home_goalie_unconfirmed: "the home goalie isn't confirmed yet",
+    nhl_away_goalie_unconfirmed: "the away goalie isn't confirmed yet",
     mlb_schedule_match_missing: "the pitching matchup couldn't be confirmed",
     elo_insufficient_history_fallback: "not enough team rating history yet",
     equal_ensemble_weights_fallback: "using default Russdex weights",
     soccer_xg_rating_unavailable: "expected-goals ratings unavailable; using standings and scores"
   };
   function dqText(g) {
-    var r = (g && g.data_quality_reasons || []).map(function (x) { return DQ_TEXT[x] || brandText(String(x).replace(/_/g, " ")); });
+    var r = (g && g.data_quality_reasons || []).map(function (x) {
+      var n = /^(\d+) listed players have no quantified impact/.exec(x);      // college_outs.py, in everyday words
+      if (n) return n[1] + " player" + (n[1] === "1" ? "" : "s") + " on the injury report " + (n[1] === "1" ? "isn't" : "aren't") + " counted in our number, because we can't size " + (n[1] === "1" ? "his" : "their") + " effect";
+      if (/^QB absence estimate/.test(x)) return "we don't know how good the backup quarterback is";
+      return DQ_TEXT[x] || brandText(String(x).replace(/_/g, " ")); });
     return r.length ? r.join("; ") : "";
   }
 
@@ -5905,18 +5912,21 @@
     return (sky ? '<p class="heads-up"><b>Bad weather: ' + esc(sky) + ".</b> " + (num(off) && off <= -0.1 ? "We took " + fixed(-off, 1) + " points off our total for it. That's a small, careful adjustment, and books often move further." : "Our college total doesn't count weather for this game, so don't rely on it.") + "</p>" : "") + lineAhead(g);
   }
   function lineAhead(g) {
-    var pulled=((g.proj||{}).line_pull||{}), research=g.market_follow_research;
+    var pulled=((g.proj||{}).line_pull||{});
     if ((num(pulled.margin)&&Math.abs(pulled.margin)>=.1)||(num(pulled.total)&&Math.abs(pulled.total)>=.1))
       return '<p class="heads-up"><b>Earlier market-adjusted snapshot.</b> The prior method moved toward the line without confirming why it changed. Awaiting the independent refresh.</p>';
-    var bits=[];
+    return behindNews(g)?'<p class="heads-up"><b>Unexplained market move.</b> It has moved '+lineFmt(Math.abs(moveOf(g).spread))+' points and Russdex still differs. A move alone does not establish news or a model error.</p>':"";
+  }
+  // Comparisons that don't feed the forecast go below the numbers that do.
+  function marketResearch(g) {
+    var research=g.market_follow_research, bits=[];
     if(research&&research.research_only===true) ["spread","total"].forEach(function(k){
       var m=(research.metrics||{})[k];
       if(!m||!num(m.independent)||!num(m.challenger)||!num(m.market_line))return;
       var f=k==="spread"?function(v){return spreadFmt(-v);}:function(v){return fixed(v,1);};
       bits.push('<p><b>'+ (k==="spread"?"Home spread":"Total") +'</b> · Russdex '+esc(f(m.independent))+' · Market '+esc(k==="spread"?spreadFmt(m.market_line):fixed(m.market_line,1))+' · Market-following test '+esc(f(m.challenger))+'</p>');
     });
-    var warn=behindNews(g)?'<p class="heads-up"><b>Unexplained market move.</b> It has moved '+lineFmt(Math.abs(moveOf(g).spread))+' points and Russdex still differs. A move alone does not establish news or a model error.</p>':"";
-    return warn+(bits.length?foldIn("market-research:"+gameKey(g),"Market-following research (not used)",bits.join("")+'<p class="muted small">Comparison only. The live forecast, probabilities and plays do not use these numbers. No cause is assumed.</p>'):"");
+    return (bits.length?foldIn("market-research:"+gameKey(g),"Market-following research (not used)",bits.join("")+'<p class="muted small">Comparison only. The live forecast, probabilities and plays do not use these numbers. No cause is assumed.</p>'):"");
   }
   function foldIn(key, title, body) { return body ? '<details class="more game-fold"' + (state.open["m:" + key] ? " open" : "") + '><summary data-act="more" data-id="' + esc(key) + '">' + esc(title) + "</summary>" + body + "</details>" : ""; }
   function teamPageLinks(g) {
