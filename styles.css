@@ -2509,7 +2509,7 @@ label.comm-units-h { display: block; font-weight: 700; }
 .cx-game small { color: var(--muted); font-size: .76rem; }
 .cx-game.open { border-color: var(--blue); }
 .cx-quotes { margin: -2px 0 4px; }
-.cx-beats { display: grid; gap: 8px; }
+.cx-beats { display: grid; gap: 8px; margin: 0; padding: 0; list-style: none; }
 .cx-beat { display: grid; gap: 6px; padding: 10px 12px; position: relative; }
 .cx-beat.crowned { border-color: #c9973a; background: linear-gradient(150deg, rgba(240, 199, 94, .12), var(--paper) 55%); box-shadow: 0 0 22px -10px rgba(240, 199, 94, .7); }
 .cx-beat-crown { display: inline-flex; align-items: center; gap: 6px; font-size: .74rem; font-weight: 800; letter-spacing: .06em; text-transform: uppercase; color: #f0c75e; }

@@ -128,3 +128,29 @@ test("weekly crowns use Monday-to-Sunday Eastern weeks and the leaderboard minim
   assert.match(sql, /having count\(\*\) >= 10/);
   assert.match(sql, /private\.et_day/);
 });
+
+test("bad beat cards are full-width lists without default ordered-list indentation", () => {
+  assert.match(competeJs, /<ol class="cx-beats">/);
+  const rule = css.match(/\.cx-beats \{([^}]*)\}/);
+  assert.ok(rule);
+  assert.match(rule[1], /margin: 0;/);
+  assert.match(rule[1], /padding: 0;/);
+  assert.match(rule[1], /list-style: none;/);
+});
+
+test("bad beats recheck current results so corrected scores cannot leave pushes listed", () => {
+  const fix = read("supabase/migrations/20261229_4_bad_beat_current_results.sql");
+  const fns = fix.split("create or replace function ").slice(1);
+  assert.deepEqual(fns.map((f) => f.slice(0, f.indexOf("("))), [
+    "private.collect_bad_beats", "private.award_bad_beat", "public.get_bad_beats", "public.vote_bad_beat"
+  ]);
+  for (const f of fns) {
+    assert.match(f, /private\.grade_side\([^)]*\) = 'lost'/);
+    assert.match(f, /p\.status = 'lost'/);
+    assert.match(f, /security definer set search_path = ''/);
+  }
+  for (const f of fns.slice(1)) {
+    assert.match(f, /not gr\.is_void/);
+    assert.match(f, /private\.bad_beat_margin\([^)]*\) is not null/);
+  }
+});
