@@ -306,7 +306,7 @@ test("gap-size tiers use the sport and market threshold, and the Hornets-sized m
 test("cards carry a gap-size tier color and label, with a Smaller gap to Largest gap key", () => {
   const g = game(), { t } = setup(g);
   const h = t.gameDetail(g, false, false);
-  assert.match(h, /class="md-key"[^>]*aria-label="Gap size, from smaller gap in dark red to largest gap in dark green/);
+  assert.match(h, /class="md-key"[^>]*aria-label="Gap size, from smaller gap in muted green to largest gap in bright green/);
   assert.match(h, /Smaller gap<\/span>.*Largest gap<\/span>/);
   assert.match(h, /<article class="md-card md-t5" data-md-market="total" data-md-tier="5">/);
   assert.match(h, /<article class="md-card md-t3" data-md-market="moneyline" data-md-tier="3">/);

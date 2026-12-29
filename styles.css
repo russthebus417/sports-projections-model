@@ -379,8 +379,8 @@ button.pulse-item:hover, button.pulse-item:focus-visible { background: color-mix
   .pulse { padding: 12px; }
 }
 
-/* Play strength: dark red (weakest) to dark green (strongest). White text stays readable on all five. */
-:root { --s1: #8a1c1c; --s2: #b34a12; --s3: #856404; --s4: #33802f; --s5: #0a5a37; }
+/* Play strength and gap size: shades of green, softest/muted for the smallest, brightest for the largest. */
+:root { --s1: #4f7566; --s2: #3a7d62; --s3: #1f7d55; --s4: #22b866; --s5: #3ddc84; --s-on-bright: #03150d; }
 .s1 { background: var(--s1); } .s2 { background: var(--s2); } .s3 { background: var(--s3); } .s4 { background: var(--s4); } .s5 { background: var(--s5); }
 .slip-stub.s1, .slip-stub.s2, .slip-stub.s3, .slip-stub.s4, .slip-stub.s5 { color: #fff; } .slip-stub[class*=" s"] small { color: rgba(255, 255, 255, .92); }
 .slip-stub em { font-style: normal; font-weight: 700; font-size: .8rem; margin-bottom: 7px; }
@@ -1421,12 +1421,12 @@ p > .league-logo, p > .league-soccer { margin-right: 5px; }
   .md-values { gap: 5px; }
   .md-values b { font-size: .95rem; }
 }
-/* Gap-size colors reuse the play strength palette: dark red for a smaller gap, dark green for the largest. */
-.md-card.md-t1 { --md-tier: var(--s1); } .md-card.md-t2 { --md-tier: var(--s2); } .md-card.md-t3 { --md-tier: var(--s3); } .md-card.md-t4 { --md-tier: var(--s4); } .md-card.md-t5 { --md-tier: var(--s5); }
+/* Gap-size colors reuse the play strength palette: muted green for a smaller gap, brightest green for the largest. */
+.md-card.md-t1 { --md-tier: var(--s1); --md-tier-ink: #fff; } .md-card.md-t2 { --md-tier: var(--s2); --md-tier-ink: #fff; } .md-card.md-t3 { --md-tier: var(--s3); --md-tier-ink: #fff; } .md-card.md-t4 { --md-tier: var(--s4); --md-tier-ink: var(--s-on-bright); } .md-card.md-t5 { --md-tier: var(--s5); --md-tier-ink: var(--s-on-bright); }
 .md-card[class*=" md-t"] { border: 2px solid var(--md-tier); background: linear-gradient(135deg, color-mix(in srgb, var(--md-tier) 16%, var(--paper)), var(--paper)); }
-.md-card[class*=" md-t"] .md-values .md-gap b { display: inline-block; padding: 1px 7px; border-radius: 6px; background: var(--md-tier); color: #fff; }
-.md-card[class*=" md-t"] .md-values .md-gap em { color: #fff; }
-.md-tier { display: inline-block; margin-top: 4px; padding: 1px 7px; border-radius: 999px; background: var(--md-tier); color: #fff; font-size: .7rem; font-weight: 700; line-height: 1.4; }
+.md-card[class*=" md-t"] .md-values .md-gap b { display: inline-block; padding: 1px 7px; border-radius: 6px; background: var(--md-tier); color: var(--md-tier-ink, #fff); }
+.md-card[class*=" md-t"] .md-values .md-gap em { color: var(--md-tier-ink, #fff); }
+.md-tier { display: inline-block; margin-top: 4px; padding: 1px 7px; border-radius: 999px; background: var(--md-tier); color: var(--md-tier-ink, #fff); font-size: .7rem; font-weight: 700; line-height: 1.4; }
 .md-key { display: flex; align-items: center; gap: 4px; margin: 0 0 8px; color: var(--muted); font-size: .75rem; }
 .md-key i { display: block; width: 22px; height: 8px; border-radius: 3px; }
 .md-key span:first-child { margin-right: 3px; } .md-key span:last-child { margin-left: 3px; }
