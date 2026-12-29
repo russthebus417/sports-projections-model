@@ -9333,6 +9333,20 @@
     }, true);
   }
 
+  // Game-day community features (live sweat strip and community lean row) live in community-gameday.js.
+  if (typeof window !== "undefined") window.RussdexGamedayHost = {
+    games: function () { try { return games().concat(lateGames()).concat(allFinals()); } catch (e) { return []; } },
+    myPicks: function () { try { return state.myPicks || []; } catch (e) { return []; } }
+  };
+  (function loadGameday() {
+    try {
+      if (typeof document === "undefined" || !document.querySelector || !document.createElement) return;
+      var own = document.querySelector('script[src*="app.js"]'), v = own && /\?v=[a-z0-9-]+/.exec(own.getAttribute("src") || ""), s = document.createElement("script");
+      s.src = "./community-gameday.js" + (v ? v[0] : ""); s.async = true;
+      (document.head || document.body).appendChild(s);
+    } catch (e) {}
+  })();
+
   // Capture Google sign-in returns before routing or lazy loading can change the URL.
   (function checkAuthReturn() {
     try {
