@@ -416,10 +416,31 @@
     }
   }
 
+  var INIT_TIMEOUT_MS = 8000;
+  var RPC_TIMEOUT_MS = 12000;
+  function withTimeout(promise, ms, message) {
+    var timer = null;
+    return new Promise(function (resolve, reject) {
+      if (typeof global.setTimeout === "function") {
+        timer = global.setTimeout(function () {
+          timer = null;
+          reject(new Error(message || "Request timed out."));
+        }, ms);
+      }
+      Promise.resolve(promise).then(function (val) {
+        if (timer != null && typeof global.clearTimeout === "function") global.clearTimeout(timer);
+        resolve(val);
+      }, function (err) {
+        if (timer != null && typeof global.clearTimeout === "function") global.clearTimeout(timer);
+        reject(err);
+      });
+    });
+  }
+
   function loadSdk() {
     if (cstate.client) return Promise.resolve(cstate.client);
     if (cstate.sdkPromise) return cstate.sdkPromise;
-    cstate.sdkPromise = new Promise(function (resolve, reject) {
+    cstate.sdkPromise = withTimeout(new Promise(function (resolve, reject) {
       function initClient() {
         try {
           if (!global.supabase || typeof global.supabase.createClient !== "function") {
@@ -450,6 +471,9 @@
       s.onload = initClient;
       s.onerror = function () { reject(new Error("Could not load Supabase client")); };
       document.head.appendChild(s);
+    }), RPC_TIMEOUT_MS, "Could not load Supabase client").catch(function (e) {
+      cstate.sdkPromise = null;
+      throw e;
     });
     return cstate.sdkPromise;
   }
@@ -517,12 +541,13 @@
       }
       return exchange.then(function () {
         if (authReturn) authReturn.done = true;
-        return client.auth.getSession();
+        return withTimeout(client.auth.getSession(), INIT_TIMEOUT_MS, "Session check timed out.")
+          .catch(function () { return { data: { session: null } }; });
       }).then(function (res) {
         cstate.ready = true;
         cstate.session = (res && res.data && res.data.session) || null;
         if (cstate.session && cstate.session.user) {
-          return refreshProfile();
+          return withTimeout(refreshProfile(), INIT_TIMEOUT_MS, "Account sync timed out.").catch(function () {});
         }
         resetModeration();
       });
@@ -683,7 +708,7 @@
         p_game_id: null,
         p_username: cstate.userFilter || null
       };
-      return cstate.client.rpc("get_community_feed", params).then(function (res) {
+      return withTimeout(cstate.client.rpc("get_community_feed", params), RPC_TIMEOUT_MS, "Picks took too long to load. Try again.").then(function (res) {
         if (seq !== feedSeq) return;
         cstate.feedLoading = false;
         if (res.error) {
@@ -1781,6 +1806,7 @@
     else if (act === "toggle-filters") cstate.filtersOpen = !cstate.filtersOpen;
     else if (act === "toggle-note") cstate.postNoteOpen = !cstate.postNoteOpen;
     else if (act === "back-feed") openUser(null);
+    else if (act === "retry-profile" && cstate.route) { loadProfile(cstate.route); loadFeed(true); }
     else if (act === "show-fresh") { takeFresh(); renderAll(); if (global.scrollTo) global.scrollTo(0, 0); }
     else if (act === "edit-profile") openEditor();
     else if (act === "close-edit") { cstate.edit = null; renderEditor(); }
@@ -1975,21 +2001,35 @@
       renderCommunityRoot();
       return Promise.resolve();
     }
+    if (!cstate.prof || cstate.prof.error || !cstate.prof.data || !cstate.prof.data.user || cstate.prof.data.user.username !== name) {
+      cstate.prof = { loading: true };
+      renderCommunityRoot();
+    }
     return init().then(function () {
-      return cstate.client.rpc("get_profile", { p_username: name });
+      return withTimeout(
+        cstate.client.rpc("get_profile", { p_username: name }),
+        RPC_TIMEOUT_MS,
+        "This profile took too long to load."
+      );
     }).then(function (res) {
       if (seq !== profSeq) return;
-      if (res.error && res.error.code === "PGRST202") cstate.prof = { basic: true };      // the database update hasn't been run yet
+      if (!res) cstate.prof = { error: "Could not load this profile right now. Try again." };
+      else if (res.error && res.error.code === "PGRST202") cstate.prof = { basic: true };      // the database update hasn't been run yet
       else if (res.error) cstate.prof = { error: humanizeError(res.error.message) };
       else cstate.prof = { data: res.data && res.data.user ? res.data : null };
       cstate.tails = null;
       if (cstate.prof.data && cstate.session && cstate.session.user && cstate.session.user.id === cstate.prof.data.user.user_id) {
-        cstate.client.rpc("get_my_tails").then(function (r) { if (seq === profSeq && r && !r.error && r.data && r.data.tail) { cstate.tails = r.data; renderCommunityRoot(); } }).catch(function () {});
+        withTimeout(cstate.client.rpc("get_my_tails"), RPC_TIMEOUT_MS, "Tails timed out.")
+          .then(function (r) { if (seq === profSeq && r && !r.error && r.data && r.data.tail) { cstate.tails = r.data; renderCommunityRoot(); } })
+          .catch(function () {});
       }
       renderCommunityRoot();
-    }).catch(function () {
+    }).catch(function (e) {
       if (seq !== profSeq) return;
-      cstate.prof = { error: "Could not load this profile right now. Try refreshing." };
+      var msg = e && /timed out|too long/i.test(e.message || "")
+        ? "This profile took too long to load. Check your connection and try again."
+        : "Could not load this profile right now. Try again.";
+      cstate.prof = { error: msg };
       renderCommunityRoot();
     });
   }
@@ -2030,12 +2070,15 @@
     if (c && typeof c === "object") c=c.primary || c.color;
     return typeof c === "string" && /^#[0-9a-f]{6}$/i.test(c) ? ' style="--comm-team:' + c + '"' : "";
   }
+  function safeSection(fn) {
+    try { return fn() || ""; } catch (e) { return ""; }
+  }
   function renderProfile() {
     var back = '<button type="button" class="comm-profile-back" data-comm-act="back-feed">‹ Community</button>', p = cstate.prof || { loading: true };
     if (p.loading) return back + '<p class="loading">Loading profile…</p>';
-    if (p.error) return back + '<p class="err">' + esc(p.error) + "</p>";
+    if (p.error) return back + '<section class="card comm-empty"><p class="err">' + esc(p.error) + '</p><p><button type="button" class="btn comm-sm-btn" data-comm-act="retry-profile">Try again</button></p></section>';
     var picks = function (title) {
-      return '<section class="comm-prof-picks"><h2>' + title + "</h2>" + (cstate.feed.length ? '<div class="comm-feed-list">' + cstate.feed.map(renderPickCard).join("") + "</div>" : '<p class="muted small">' + (cstate.feedLoading ? "Loading picks…" : cstate.feedError ? esc(cstate.feedError) : "No picks yet.") + "</p>") +
+      return '<section class="comm-prof-picks"><h2>' + title + "</h2>" + (cstate.feed.length ? '<div class="comm-feed-list">' + cstate.feed.map(renderPickCard).join("") + "</div>" : '<p class="muted small">' + (cstate.feedLoading ? "Loading picks…" : cstate.feedError ? esc(cstate.feedError) + ' <button type="button" class="text-link small" data-comm-act="retry-profile">Try again</button>' : "No picks yet.") + "</p>") +
         (cstate.feedHasMore ? '<div class="comm-more-wrap"><button type="button" class="btn comm-more-btn" data-comm-act="load-more"' + (cstate.feedLoading ? " disabled" : "") + ">Load 20 more</button></div>" : "") + "</section>";
     };
     if (p.basic) {
@@ -2043,15 +2086,16 @@
       return back + '<section class="card comm-prof-head"><h1>' + esc(cstate.route) + '</h1><p class="muted small">Pictures and stats aren\'t on yet. They need a site database update.</p>' +
         (mine ? '<div class="comm-acct-btns"><button type="button" class="btn comm-sm-btn" data-comm-act="sign-out">Sign out</button><button type="button" class="btn comm-sm-btn comm-danger-btn" data-comm-act="ask-delete">Delete account</button></div>' + deleteConfirmHtml("@" + cstate.route) : "") + "</section>" + picks("Picks");
     }
-    if (!p.data) return back + '<section class="card comm-empty"><p>We couldn\'t find that profile.</p></section>';
+    if (!p.data || !p.data.user) return back + '<section class="card comm-empty"><p>We couldn\'t find that profile.</p></section>';
 
-    var d = p.data, u = d.user, uid = cstate.session && cstate.session.user ? cstate.session.user.id : null, own = !!uid && uid === u.user_id, you = own ? "You" : u.username, t = d.total;
-    var following = !!cstate.followingSet[u.user_id], graded = Number(t.w) + Number(t.l) + Number(t.p), teams = myTeams(u);
+    var d = p.data, u = d.user, uid = cstate.session && cstate.session.user ? cstate.session.user.id : null, own = !!uid && uid === u.user_id, you = own ? "You" : u.username, t = d.total || { w: 0, l: 0, p: 0, units: 0 };
+    var curve = Array.isArray(d.curve) ? d.curve : [];
+    var following = !!cstate.followingSet[u.user_id], graded = Number(t.w || 0) + Number(t.l || 0) + Number(t.p || 0), teams = myTeams(u);
     var joined = "";
     try { joined = new Intl.DateTimeFormat("en-US", { month: "short", year: "numeric" }).format(new Date(u.created_at)); } catch (e) {}
     var streak = 0, last = "";
-    d.curve.slice().reverse().some(function (c) { if (c[0] === "push") return false; if (!last) last = c[0]; if (c[0] !== last) return true; streak++; return false; });
-    var badgeStrip = profileBadgeStrip(u, d.badges, own);
+    curve.slice().reverse().some(function (c) { if (!Array.isArray(c) || c[0] === "push") return false; if (!last) last = c[0]; if (c[0] !== last) return true; streak++; return false; });
+    var badgeStrip = safeSection(function () { return profileBadgeStrip(u, d.badges, own); });
     var html = back + '<section class="card comm-prof-head comm-profile-banner"' + profileTint(teams) + '><div class="comm-prof-top">' + avatar(u, "lg") + '<div class="comm-prof-id"><div class="comm-prof-name"><h1>' + esc(u.username) + "</h1>" + crownMark(u.user_id) + badgeStrip + '</div>' +
       '<div class="comm-prof-meta"><button type="button" data-comm-act="people" data-k="followers"><b>' + esc(u.followers) + '</b> ' + (Number(u.followers) === 1 ? "follower" : "followers") + '</button><button type="button" data-comm-act="people" data-k="following"><b>' + esc(u.following) + "</b> following</button></div>" +
       (joined ? '<small class="comm-prof-joined">Joined ' + esc(joined) + '</small>' : "") + "</div></div>" +
@@ -2065,7 +2109,7 @@
         : uid && cstate.profile
           ? '<button type="button" class="btn comm-sm-btn' + (following ? "" : " primary") + '" data-comm-act="toggle-follow" data-uid="' + esc(u.user_id) + '">' + (following ? "Following" : "Follow") + '</button><button type="button" class="btn comm-sm-btn" data-comm-act="rival" data-u="' + esc(u.username) + '">Compare</button>' + (compete() ? compete().profileAction(u.username, own) : "") + '<button type="button" class="btn comm-sm-btn comm-danger-btn" data-comm-act="open-report" data-rtype="profile" data-rid="' + esc(u.user_id) + '" data-rlabel="@' + esc(u.username) + '">Report</button>' : "") +
         (canModerate() && !own ? (u.avatar_locked ? '<button type="button" class="btn comm-sm-btn" data-comm-act="allow-pictures" data-uid="' + esc(u.user_id) + '">Moderator: allow pictures again</button>' : '<button type="button" class="btn comm-sm-btn comm-danger-btn" data-comm-act="clear-profile" data-uid="' + esc(u.user_id) + '">Moderator: remove picture and bio</button>') : "") +
-      "</div>" + (compete() ? compete().profileHtml(u.username, u.user_id, own) : "") + (own ? deleteConfirmHtml("@" + u.username) : "") + profileBadgePanel(u, d.badges, own) + "</section>";
+      "</div>" + safeSection(function () { return compete() ? compete().profileHtml(u.username, u.user_id, own) : ""; }) + (own ? deleteConfirmHtml("@" + u.username) : "") + safeSection(function () { return profileBadgePanel(u, d.badges, own); }) + "</section>";
 
     if (!graded) {
       html += '<section class="card comm-empty"><p>' + (own ? "Your record starts with your first graded pick." : "No graded picks yet.") + '</p><p class="muted small">' + (Number(d.pending) ? plural(d.pending, "pick") + " waiting for a result. " : "") +
@@ -2081,7 +2125,7 @@
       '<p class="muted small">' + (streak > 1 ? (last === "won" ? "Won " : "Lost ") + streak + " in a row. " : "") + (Number(d.pending) ? plural(d.pending, "pick") + " waiting. " : "") + (t.units_won == null ? "Every pick counts as one unit at the odds it was posted.</p>" : "Units use the size and odds you posted.</p>".replace("you", own ? "you" : "they")) +
       (graded < 100 ? '<p class="comm-sample">' + plural(graded, "graded pick") + " so far. It takes a few hundred to tell skill from luck.</p>" : "") + "</section>";
 
-    html += careerHtml(d, own);
+    html += safeSection(function () { return careerHtml(d, own); });
 
     if (Number(b.n)) {
       html += '<section class="card comm-prof-card"><h2>' + esc(you) + " vs the books</h2>" +
@@ -2102,7 +2146,7 @@
     var MARKET = { moneyline: "To win", spread: "Spread", total: "Total" }, split = function (title, list, name) {
       return list.length ? '<table class="data comm-split"><thead><tr><th>' + title + "</th><th>Record</th><th>Units</th></tr></thead><tbody>" + list.map(function (x) { return '<tr><th scope="row">' + esc(name(x.name)) + "</th><td>" + esc(rec(x)) + '</td><td class="' + tone(x.units) + '">' + esc(fmtUnits(x.units)) + "</td></tr>"; }).join("") + "</tbody></table>" : "";
     };
-    html += '<section class="card comm-prof-card"><h2>By sport and bet type</h2>' + split("Sport", d.sports, function (s) { return s === "soccer" ? "Soccer" : s.toUpperCase(); }) + split("Bet type", d.markets, function (m) { return MARKET[m] || m; }) + "</section>";
+    html += '<section class="card comm-prof-card"><h2>By sport and bet type</h2>' + split("Sport", Array.isArray(d.sports) ? d.sports : [], function (s) { return s === "soccer" ? "Soccer" : s.toUpperCase(); }) + split("Bet type", Array.isArray(d.markets) ? d.markets : [], function (m) { return MARKET[m] || m; }) + "</section>";
     return html + (own ? tailsHtml() : "") + picks("Recent picks");
   }
 
@@ -2270,6 +2314,12 @@
     cstate.confirmDelete = false;
     cstate.prof = name ? { loading: true } : null;
     var failed = function () {
+      if (name && (cstate.route || null) === name) {
+        cstate.prof = { error: "Could not load this profile right now. Try again." };
+        cstate.feedLoading = false;
+        renderCommunityRoot();
+        return;
+      }
       var root = document.getElementById("communityRoot");
       if (root) root.innerHTML = '<p class="err">Could not load community picks right now. Try refreshing.</p>';
     };
