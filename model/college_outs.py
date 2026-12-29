@@ -27,7 +27,10 @@ SITES = {"Sports Betting Dime": lambda y: f"https://www.sportsbettingdime.com/ne
          "Covers": lambda y: "https://www.covers.com/ncaaf/bowl-game-opt-out-tracker"}
 EVERY, KEEP = 3 * 3600, 36 * 3600         # seconds between reads, and how long the last good copy of a page may stand in
 QB_MARGIN, SKILL_MARGIN, QB_TOTAL, SKILL_TOTAL, USUAL = 3.85, 8.0, -2.1, -7.8, 0.107      # USUAL: share of yards missing in an ordinary game
-VERSION = "college_absences_v1"
+# Regular defenders, by their share of recent tackles. research/college_defense_out.py: on totals the sign held (+3.6 in 2019-23, +12.3 in 2024-26) and unseen
+# games improved a little; on margins it did not settle on a sign (+6.4, then -1.4). Both get small weights on purpose: about 0.2 points for a man with a tenth of the tackles.
+DEF_MARGIN, DEF_TOTAL, DEF_USUAL, DEFENDERS = 2.0, 4.5, 0.075, 12
+VERSION = "college_absences_v2"
 FADE, QB_SHARE = 0.85, 0.40               # older games count less; the regular quarterback has at least this share of recent passes
 WEIGHT = {"Out": 1.0, "Doubtful": .75, "In portal": .75, "Questionable": 0.0}       # a judgement: most portal players sit, some don't
 COACH = re.compile(r"^(HC|OC|DC|AC|STC|GM|QBC|Co-?.*|.*coach.*)$", re.I)
@@ -293,18 +296,18 @@ BOX = "https://github.com/sportsdataverse/sportsdataverse-data/releases/download
 
 
 def usage(d: pd.DataFrame, order: dict[str, str]) -> dict:
-    """Box rows and {game id: day} -> {ESPN team id: [(name, share of recent passes, share of recent rushing and receiving yards)]}."""
+    """Box rows and {game id: day} -> {ESPN team id: [(name, share of recent passes, share of recent rushing and receiving yards, share of recent tackles)]}."""
     n = lambda c: pd.to_numeric(d[c], errors="coerce").fillna(0)
     x = pd.DataFrame({"gid": pd.to_numeric(d["game_id"], errors="coerce"), "t": pd.to_numeric(d["team_id"], errors="coerce"), "p": pd.to_numeric(d["athlete_id"], errors="coerce"), "name": d["athlete_name"],
-                      "att": pd.to_numeric(d["completions/passingAttempts"].astype(str).str.split("/").str[1], errors="coerce").fillna(0), "yds": n("rushingYards").clip(lower=0) + n("receivingYards").clip(lower=0)}).dropna(subset=["gid", "t", "p"])
+                      "att": pd.to_numeric(d["completions/passingAttempts"].astype(str).str.split("/").str[1], errors="coerce").fillna(0), "yds": n("rushingYards").clip(lower=0) + n("receivingYards").clip(lower=0), "tk": n("totalTackles") if "totalTackles" in d else 0.0}).dropna(subset=["gid", "t", "p"])
     x[["gid", "t", "p"]] = x[["gid", "t", "p"]].astype(int).astype(str); x["day"] = x["gid"].map(order); x = x.dropna(subset=["day"])
-    x = x.groupby(["t", "day", "p"], as_index=False).agg(name=("name", "last"), att=("att", "sum"), yds=("yds", "sum")); x.loc[x["att"] >= 5, "yds"] = 0      # a quarterback's own runs belong to the quarterback
+    x = x.groupby(["t", "day", "p"], as_index=False).agg(name=("name", "last"), att=("att", "sum"), yds=("yds", "sum"), tk=("tk", "sum")); x.loc[x["att"] >= 5, "yds"] = 0      # a quarterback's own runs belong to the quarterback
     out = {}
     for t, g in x.groupby("t"):
         days = sorted(g["day"].unique())
         if len(days) < 4: continue
-        w = g["day"].map({k: FADE ** (len(days) - 1 - i) for i, k in enumerate(days)}); s = g.assign(att=g["att"] * w, yds=g["yds"] * w).groupby("p").agg(name=("name", "last"), att=("att", "sum"), yds=("yds", "sum"))
-        out[t] = [(r.name_, r.a, r.y) for r in pd.DataFrame({"name_": s["name"], "a": s["att"] / max(s["att"].sum(), 1), "y": s["yds"] / max(s["yds"].sum(), 1)}).itertuples() if r.a > .02 or r.y > .01]
+        w = g["day"].map({k: FADE ** (len(days) - 1 - i) for i, k in enumerate(days)}); s = g.assign(att=g["att"] * w, yds=g["yds"] * w, tk=g["tk"] * w).groupby("p").agg(name=("name", "last"), att=("att", "sum"), yds=("yds", "sum"), tk=("tk", "sum"))
+        out[t] = [(r.name_, r.a, r.y, r.k) for r in pd.DataFrame({"name_": s["name"], "a": s["att"] / max(s["att"].sum(), 1), "y": s["yds"] / max(s["yds"].sum(), 1), "k": s["tk"] / max(s["tk"].sum(), 1)}).itertuples() if r.a > .02 or r.y > .01 or r.k > .01]
     return out
 
 
@@ -327,6 +330,16 @@ def cost(players: list[dict], use: list[tuple] | None) -> tuple[float, float, di
     return qb, skill, part
 
 
+def defense(players: list[dict], use: list[tuple] | None) -> dict[str, float]:
+    """Share of the team's recent tackles each missing regular defender made."""
+    if not use or len(use[0]) < 4: return {}
+    top = {u[0] for u in sorted(use, key=lambda u: -u[3])[:DEFENDERS] if u[3] >= .02}; out: dict[str, float] = {}
+    for x in players:
+        k = person(x["player"]); hit = [u for u in use if person(u[0]) == k]; w = weight(x["status"])
+        if w and len(hit) == 1 and hit[0][0] in top and x["player"] not in out: out[x["player"]] = w * hit[0][3]
+    return out
+
+
 weight = lambda status: {k.lower(): v for k, v in WEIGHT.items()}.get(str(status).lower(), 0.0)
 
 
@@ -339,12 +352,14 @@ def apply(game: dict, margin: float, total: float, report: list[dict] | None, us
     for side in ("home", "away"):
         t = game[side]; mine = [x for x in report or [] if x["team"] == t["abbr"]]; u = use.get(str(t["id"]))
         if any(weight(x["status"]) for x in mine) and not u: limits.append(f"no box scores to size {t['abbr']}'s absences")
-        qb, skill, part = cost(mine, u); m = QB_MARGIN * qb + SKILL_MARGIN * skill; low = -QB_TOTAL * qb - SKILL_TOTAL * max(0.0, skill - USUAL); loss[side] = ((m + low) / 2, (m - low) / 2)
+        qb, skill, part = cost(mine, u); back = defense(mine, u); gone = sum(back.values()); more = max(0.0, gone - DEF_USUAL)
+        m = QB_MARGIN * qb + SKILL_MARGIN * skill + DEF_MARGIN * gone; low = -QB_TOTAL * qb - SKILL_TOTAL * max(0.0, skill - USUAL) - DEF_TOTAL * more; loss[side] = ((m + low) / 2, (m - low) / 2)
         for x in mine:
             q, y = part.get(x["player"], (0.0, 0.0)); pm = QB_MARGIN * q + SKILL_MARGIN * y; pl = -QB_TOTAL * q - SKILL_TOTAL * (max(0.0, skill - USUAL) * y / skill if skill else 0.0)
-            coverage = "usage_estimate" if q or y else "impact_not_quantified"
-            why = ("regular quarterback; replacement-specific ability not estimated" if q else f"{y / weight(x['status']):.0%} of the team's recent rushing and receiving yards" if y else "availability listed; no tested player-impact estimate for this role") + (", counted at 75% because he may play" if (q or y) and weight(x["status"]) < 1 else "")
-            rows.append({"team": t["abbr"], "player": x["player"], "status": "estimated" if pm >= .05 else "no_extra_adjustment", "offense_loss": round((pm + pl) / 2, 2), "defense_loss": round((pm - pl) / 2, 2), "reason": why, "coverage": coverage, "position": x.get("position"), "p_out": weight(x["status"])})
+            z = back.get(x["player"], 0.0); pm += DEF_MARGIN * z; pl -= DEF_TOTAL * more * z / gone if gone else 0.0
+            coverage = "usage_estimate" if q or y or z else "impact_not_quantified"
+            why = ("regular quarterback; replacement-specific ability not estimated" if q else f"{y / weight(x['status']):.0%} of the team's recent rushing and receiving yards" if y else f"{z / weight(x['status']):.0%} of the team's recent tackles, counted lightly because tests found only a small effect" if z else "availability listed; no tested player-impact estimate for this role") + (", counted at 75% because he may play" if (q or y or z) and weight(x["status"]) < 1 else "")
+            rows.append({"team": t["abbr"], "player": x["player"], "status": "estimated" if pm >= .05 or (z and pm > 0) else "no_extra_adjustment", "offense_loss": round((pm + pl) / 2, 2), "defense_loss": round((pm - pl) / 2, 2), "reason": why, "coverage": coverage, "position": x.get("position"), "p_out": weight(x["status"])})
     uncovered = [r for r in rows if r["coverage"] == "impact_not_quantified"]
     if uncovered:
         limits.append(f"{len(uncovered)} listed players have no quantified impact (including roles not covered by QB/rushing/receiving usage). Zero extra adjustment is not evidence of zero impact; prior absences may already be in team ratings.")

@@ -64,6 +64,7 @@ on:
       - 'model/models/ice_diamond_context.py'
       - 'model/models/mlb_context.py'
       - 'model/models/nhl.py'
+      - 'model/models/nhl_skaters.py'
       - 'model/data/nhl.py'
       - 'model/models/nfl.py'
       - 'model/models/nfl_injuries.py'
@@ -181,6 +182,7 @@ jobs:
           python -m tests.test_clv_gate
           python -m tests.test_how
           python -m tests.test_nfl_injuries
+          python -m tests.test_nhl_skaters
           python -m tests.test_catch_up
           python -m tests.test_college_hoops
           python -m tests.test_soccer_xg

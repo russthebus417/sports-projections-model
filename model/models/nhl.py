@@ -251,6 +251,12 @@ class NHLEngine(ProjectionEngine):
                 pass
         return self._skater_research
 
+    def _skater_values(self) -> dict:
+        if getattr(self, "_skater_all", None) is None:
+            from models import nhl_skaters
+            self._skater_all = nhl_skaters.rows(advanced.moneypuck_skaters(self.season))
+        return self._skater_all
+
     def _research_form(self, team, tr, before):
         k=(team,before)
         if k not in self._form_research:
@@ -313,6 +319,19 @@ class NHLEngine(ProjectionEngine):
         mu_h += 0.5 * hfa
         mu_a -= 0.5 * hfa
 
+        # Missing skaters: his team scores less, and gives up more.
+        hurt = {}
+        try:
+            from models import nhl_skaters
+            men = self._skater_values()
+            if men:
+                for s, side, t, r in (("home", game.home, h_mp, hr), ("away", game.away, a_mp, ar)):
+                    hurt[s] = nhl_skaters.price(men.get(t, {}), r["games"], ctx.injuries.get(side.abbr, []), injury_miss_prob)
+                mu_h += -(hurt["home"]["margin"] + hurt["home"]["total"]) / 2 + (hurt["away"]["margin"] - hurt["away"]["total"]) / 2
+                mu_a += -(hurt["away"]["margin"] + hurt["away"]["total"]) / 2 + (hurt["home"]["margin"] - hurt["home"]["total"]) / 2
+        except Exception as e:
+            hurt = {}; print(f"NHL skaters not priced: {type(e).__name__}: {e}")
+
         def score_distribution(h, a):
             h = max(1.4, min(4.8, h))
             a = max(1.4, min(4.8, a))
@@ -349,7 +368,7 @@ class NHLEngine(ProjectionEngine):
                 aas=hockey_skater_losses(rosters.get(a_mp,{}) or {},ctx.injuries.get(game.away.abbr,[]),ar["games"],injury_miss_prob,ac)
                 research["skater_coverage"]={"home":hc,"away":ac}
                 # A partially rated absence list cannot be described as a complete test.
-                if (hs or aas) and not (hc.get("unrated") or ac.get("unrated")):
+                if not hurt and (hs or aas) and not (hc.get("unrated") or ac.get("unrated")):
                     home_delta=cap(-(hs or {}).get("offense_lost",0.)+(aas or {}).get("defense_lost",0.),.4)
                     away_delta=cap(-(aas or {}).get("offense_lost",0.)+(hs or {}).get("defense_lost",0.),.4)
                     research["skaters"]={"home":hs,"away":aas,**distribution_effect(home_delta,away_delta)}
@@ -366,6 +385,11 @@ class NHLEngine(ProjectionEngine):
         how_goals = None
         try:      # an explanation must never cost us the projection
             how_goals = self._how(tr, h_mp, a_mp, hg, ag, h_b2b, a_b2b, hfa)
+            if hurt:
+                import how
+                for s, sign in (("home", 1), ("away", -1)):
+                    how_goals["pieces"].append((f"missing_{s}", -sign * hurt[s]["margin"])); how_goals["total"]["pieces"].append((f"missing_{s}", -hurt[s]["total"] * total_slope("nhl")))
+                    how_goals["notes"][f"missing_{s}"] = how.said(*how.names(hurt[s]["players"], least=.02))
         except Exception as e:
             print(f"NHL breakdown skipped: {type(e).__name__}")
         notes = [
@@ -393,6 +417,10 @@ class NHLEngine(ProjectionEngine):
                     game.away.abbr: {"xgf60": round(ar["xgf60"], 2), "xga60": round(ar["xga60"], 2)},
                 },
                 "nhl_research": research,
+                # The scores-only half can't see injuries, so it gets the same goals.
+                **({"internal_weight_research": {"hurt_elo_margin": round(hurt["away"]["margin"] - hurt["home"]["margin"], 4), "hurt_elo_pieces": [("missing_home", -hurt["home"]["margin"]), ("missing_away", hurt["away"]["margin"])]},
+                    "shared_total": {"pieces": [(f"missing_{s}", -hurt[s]["total"]) for s in hurt], "delta": -sum(v["total"] for v in hurt.values())},
+                    "home_injury_details": hurt["home"]["players"], "away_injury_details": hurt["away"]["players"]} if hurt else {}),
                 "how": how_goals,
                 "matchup": self._matchup(tr["teams"], h_mp, a_mp, hg, ag),
                 "goalies": {game.home.abbr: hg, game.away.abbr: ag},

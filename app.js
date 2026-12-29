@@ -1565,7 +1565,7 @@
               (p.coverage==="rated"?'<small>On ice: '+fixed(p.on_xgf60,2)+' xGF/60, '+fixed(p.on_xga60,2)+' xGA/60 · Off ice: '+fixed(p.off_xgf60,2)+' xGF/60, '+fixed(p.off_xga60,2)+' xGA/60</small>':'<small>'+esc(p.coverage==="insufficient_history"?"Insufficient performance history":"No unique player / position match")+'; impact unknown.</small>')+'</li>';
           }).join("")+'</ul></div>';
       }).join("");
-      body+='<p class="md-news-note">On/off rates are observational. Only the bounded live pilot uses a fraction of the estimated change; incomplete reports withhold it. Prior absence may be in team ratings.</p>';
+      body+='<p class="md-news-note">Our number counts missing skaters by their ice time and points this season. The on-ice rates here are background.</p>';
     }
     if(!title)return "";
     return '<details class="md-news"><summary><span><b>'+title+'</b><small>'+sub+'</small></span></summary><div class="md-news-body">'+body+'</div></details>';
