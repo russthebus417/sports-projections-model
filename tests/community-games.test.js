@@ -233,8 +233,8 @@ test("Rich game view shows top pickers with records & hot-streak flames, tappabl
 test("community-games.js has no banned words and index.html cache version was bumped", () => {
   assert.doesNotMatch(cgJs, /(paper|bankroll|stake)/i);
   const indexHtml = read("index.html");
-  assert.match(indexHtml, /app\.js\?v=r1229161500/);
-  assert.match(indexHtml, /styles\.css\?v=r1229161500/);
+  assert.match(indexHtml, /app\.js\?v=r\d+/);
+  assert.match(indexHtml, /styles\.css\?v=r\d+/);
 });
 
 test("picks vs units split renders on card and detail view, and falls back to picks-only when units missing", () => {

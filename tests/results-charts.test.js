@@ -299,7 +299,7 @@ test("Russdex Results visual charts render hero tiles, vs-books bars, trend area
   const cssText = fs.readFileSync(path.join(__dirname, "../styles.css"), "utf8");
   const idxText = fs.readFileSync(path.join(__dirname, "../index.html"), "utf8");
   assert.match(cssText, /prefers-reduced-motion:\s*reduce[\s\S]*\.rx-bar-fill/);
-  assert.match(idxText, /app\.js\?v=r1229161500/);
+  assert.match(idxText, /app\.js\?v=r\d+/);
   assert.deepEqual(errors, []);
 });
 

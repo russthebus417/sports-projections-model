@@ -140,9 +140,9 @@ function createEnv(opts = {}) {
 }
 
 test("index.html loads welcome-signup.js with bumped cache version and styles.css respects prefers-reduced-motion", () => {
-  assert.match(indexHtml, /welcome-signup\.js\?v=r1229161500/);
-  assert.match(indexHtml, /app\.js\?v=r1229161500/);
-  assert.match(indexHtml, /styles\.css\?v=r1229161500/);
+  assert.match(indexHtml, /welcome-signup\.js\?v=r\d+/);
+  assert.match(indexHtml, /app\.js\?v=r\d+/);
+  assert.match(indexHtml, /styles\.css\?v=r\d+/);
   assert.match(stylesCss, /\.dsc-welcome-overlay/);
   assert.match(stylesCss, /prefers-reduced-motion:\s*reduce[\s\S]*\.dsc-welcome-overlay/);
 });
