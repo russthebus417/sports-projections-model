@@ -3817,6 +3817,118 @@ body.dsc-welcome-open { overflow: hidden; }
   .rx-sp-row { grid-template-columns: 102px minmax(0, 1fr) 42px; gap: 6px; }
 }
 
+/* Today Games list: Russdex vs the books, per market */
+.gc { display: grid; gap: 0; margin: 0 12px 2px; padding: 2px 0 4px; border-top: 1px dashed var(--line); text-align: left; }
+.gc-m { display: grid; grid-template-columns: 58px minmax(0, 1fr) minmax(0, 1fr) minmax(104px, 1.25fr); gap: 6px; align-items: center; padding: 6px 0; }
+.gc-m + .gc-m { border-top: 1px solid color-mix(in srgb, var(--line) 60%, transparent); }
+.gc-k { color: var(--muted); font-size: .76rem; font-weight: 700; }
+.gc-v { display: flex; flex-direction: column; min-width: 0; line-height: 1.15; }
+.gc-v small { color: var(--muted); font-size: .64rem; font-weight: 600; letter-spacing: .01em; }
+.gc-v b { font-size: .9rem; font-weight: 650; white-space: nowrap; font-variant-numeric: tabular-nums; }
+.gc-v.gc-rx b, b.gc-rx { color: var(--blue); }
+.gc-v.gc-bk b, b.gc-bk { color: var(--ink); }
+.gc-f { display: flex; justify-content: flex-end; min-width: 0; }
+.gc-flag { display: inline-flex; flex-direction: column; align-items: flex-end; gap: 0; max-width: 100%; padding: 3px 7px; border-radius: 8px; font-size: .7rem; line-height: 1.2; text-align: right; }
+.gc-flag b { font-weight: 750; }
+.gc-flag small { font-size: .64rem; font-weight: 600; opacity: .92; }
+.gc-agree { color: var(--muted); border: 1px solid var(--line); padding: 2px 7px; border-radius: 999px; font-weight: 600; }
+.gc-lean { color: #fff; }
+.gc-lean.gc-t1 { background: var(--s1); } .gc-lean.gc-t2 { background: var(--s2); } .gc-lean.gc-t3 { background: var(--s3); }
+.gc-lean.gc-t4 { background: var(--s4); color: var(--s-on-bright); } .gc-lean.gc-t5 { background: var(--s5); color: var(--s-on-bright); }
+.gc-lean.gc-opposite { background: transparent; color: var(--bad); border: 1.5px solid var(--bad); }
+.gc-lean.gc-opposite small { opacity: 1; }
+.gc-score { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; padding: 7px 0 5px; }
+.gc-score small { color: var(--muted); font-size: .74rem; font-weight: 700; }
+.gc-score b { font-size: .92rem; font-weight: 750; color: var(--blue); font-variant-numeric: tabular-nums; }
+.gc-3 { display: grid; margin-top: 4px; padding-top: 4px; border-top: 1px solid color-mix(in srgb, var(--line) 60%, transparent); }
+.gc-3h, .gc-3r { display: grid; grid-template-columns: minmax(0, 1fr) 72px 72px; gap: 6px; align-items: center; padding: 3px 0; }
+.gc-3h { display: none; }
+.gc-3r b { text-align: right; font-size: .9rem; font-weight: 650; font-variant-numeric: tabular-nums; }
+.gc-3f { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 5px 0 2px; }
+.gc-3f > small { color: var(--muted); font-size: .76rem; font-weight: 700; }
+.gc + .preview, .preview:has(+ .gc) { padding-bottom: 2px; }
+@media (max-width: 370px) {
+  .gc { margin-inline: 10px; }
+  .gc-m { grid-template-columns: 52px minmax(0, 1fr) minmax(0, 1fr) minmax(96px, 1.2fr); gap: 4px; }
+  .gc-flag { padding: 2px 5px; font-size: .66rem; }
+}
+
+.gc-hd { padding: 6px 0 0; border-top: 0; }
+.gc-hd span { color: var(--muted); font-size: .66rem; font-weight: 700; }
+.gc-hd + .gc-m { padding-top: 3px; }
+.gc-v small { color: var(--muted); font-size: .62rem; }
+.gc-star-only .preview-top { justify-content: flex-end; }
+.preview.slim:has(> .slim-text:empty) { justify-content: flex-end; }
+
+.gc-agree { white-space: nowrap; font-size: .66rem; padding: 2px 6px; }
+.gc-lean b { white-space: normal; }
+.gc-v small { margin-top: 1px; }
+.gc-star-only .pin { margin-left: auto; }
+.gc-star-only .preview-top { width: 100%; }
+
+/* Compact Today Games cards */
+.gc { margin: 0 12px 0; padding: 0 0 2px; }
+.gc-m { grid-template-columns: 54px minmax(0, 1fr) minmax(0, 1fr) minmax(112px, 1.35fr); gap: 6px; padding: 3px 0; min-height: 26px; }
+.gc-hd { padding: 3px 0 0; min-height: 0; }
+.gc-v b { font-size: .86rem; }
+.gc-flag { padding: 1px 6px; font-size: .66rem; line-height: 1.2; }
+.gc-lean { flex-direction: row; align-items: baseline; justify-content: flex-end; gap: 4px; flex-wrap: wrap; border-radius: 7px; }
+.gc-lean small { white-space: nowrap; }
+.gc-agree { border: 0; padding: 0; border-radius: 0; font-size: .68rem; font-weight: 600; color: var(--muted); white-space: nowrap; }
+.gc-agree i { font-style: normal; font-weight: 800; margin-right: 1px; }
+.gc-sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+.gc-card > .row-main { padding-bottom: 4px; }
+.gc-card > .gc { margin-top: -2px; }
+.gc-pin { position: absolute; right: 4px; top: 50%; transform: translateY(-50%); z-index: 2; min-width: 40px; min-height: 40px; background: transparent; }
+.gc-pin-sc { top: calc(50% + 12px); }
+.gc-card > .preview.slim { padding-top: 0; padding-bottom: 6px; }
+.gc-card > .row-main { padding-right: 44px; }
+.gc-span { grid-column: 2 / 4; flex-direction: row; align-items: baseline; gap: 6px; }
+.gc-span small { font-size: .64rem; }
+.gc-none { color: var(--muted) !important; font-weight: 500 !important; }
+.gc-3 { margin-top: 2px; padding-top: 0; border-top: 0; }
+.gc-3 .gc-hd { border-top: 1px solid color-mix(in srgb, var(--line) 60%, transparent); }
+.gc-o { display: grid; grid-template-columns: 54px repeat(3, minmax(0, 1fr)); gap: 6px; align-items: center; padding: 2px 0; }
+.gc-o b { display: flex; flex-direction: column; font-size: .86rem; font-weight: 650; font-variant-numeric: tabular-nums; line-height: 1.15; }
+.gc-o b small { color: var(--muted); font-size: .62rem; font-weight: 600; }
+.gc-o b.gc-rx { color: var(--blue); }
+.gc-3f { display: flex; justify-content: flex-end; padding: 2px 0 3px; }
+.gc-card.sc-row > .gc { padding-bottom: 6px; }
+@media (max-width: 370px) {
+  .gc-m { grid-template-columns: 48px minmax(0, 1fr) minmax(0, 1fr) minmax(104px, 1.3fr); gap: 4px; }
+  .gc-o { grid-template-columns: 48px repeat(3, minmax(0, 1fr)); gap: 4px; }
+}
+
+/* Compact fixes */
+.gc-card > .row-main, .gc-card.sc-row > .row-main { grid-template-columns: 58px minmax(0, 1fr) 40px; padding-right: 4px; }
+.gc-pin { top: 6px; right: 2px; transform: none; }
+.gc-pin-sc { top: 30px; }
+.gc-agree { flex-direction: row; align-items: baseline; gap: 2px; }
+.gc-lean { flex-wrap: nowrap; white-space: nowrap; }
+.gc-lean b { white-space: nowrap; }
+.gc-o b { flex-direction: row; align-items: baseline; gap: 4px; }
+.gc-o b small { display: none; }
+.gc-o { grid-template-columns: 54px repeat(3, minmax(0, 1fr)); }
+.gc-o b { justify-content: flex-start; }
+.gc-3 .gc-oh { display: grid; grid-template-columns: 54px repeat(3, minmax(0, 1fr)); gap: 6px; padding: 1px 0 0; }
+.gc-3 .gc-oh span { color: var(--muted); font-size: .64rem; font-weight: 700; }
+.gc-lean { flex-wrap: wrap; white-space: normal; flex-direction: column; align-items: flex-end; gap: 0; }
+.gc-lean b { white-space: normal; }
+
+/* Today Games: each game is its own card with a small gap between games. */
+.board > .sheet:not(:has(> .row-head)) {
+  display: flex; flex-direction: column; gap: 9px;
+  background: none; border: 0; box-shadow: none; overflow: visible; border-radius: 0;
+}
+.board > .sheet:not(:has(> .row-head)) > .row {
+  border: 1px solid transparent; border-radius: 12px; overflow: hidden;
+  background:
+    linear-gradient(145deg, #0e1b3c, #0a122a) padding-box,
+    linear-gradient(120deg, rgba(65,190,255,.62), rgba(105,105,220,.40) 48%, rgba(183,116,255,.62)) border-box;
+  box-shadow: 0 0 12px -5px rgba(75,130,255,.38), 0 10px 28px -20px rgba(0,0,0,.85);
+}
+.board > .sheet:not(:has(> .row-head)) > .row + .row { border-top: 1px solid transparent; }
+
 .gap-why h3 { margin: 0 0 8px; }
 .gap-why .gap-head { margin: 10px 0 6px; }
 .gap-why ul { list-style: none; margin: 0; padding: 0; }
