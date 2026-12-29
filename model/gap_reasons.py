@@ -67,6 +67,7 @@ def stamp(v):
 # A headline counts only when it says something happened to a player, not for previews or "injury report" pages.
 SAYS = re.compile(r"\b(?:out|doubtful|questionable|sidelined|miss(?:es|ing)?|won't play|will not play|will play|returns?|returning|cleared|suspended|opt(?:s|ed|ing)? out|opt[- ]outs?|upgraded|downgraded|ejected|season-ending|injures|injured)\b", re.I)
 OLD = re.compile(r"injury report|snap .{0,20}skid|look to|worth exploring|depth chart|how to|preview|prediction|odds|picks?\b|tracker|spring practice|next season|\brecap\b|best games", re.I)
+RUMOR = re.compile(r"guide|proposals?|rumou?rs?|linked to|could trade|mock", re.I)
 PRO = re.compile(r"\b(?:Nuggets|Hornets|Pistons|Celtics|76ers|Sixers|Rockets|Pacers|Grizzlies|Bucks|Timberwolves|Pelicans|Knicks|Thunder|Magic|Suns|Trail Blazers|Spurs|Raptors|Jazz|Wizards|Mavericks|Warriors|Clippers|Lakers|Heat|Nets|Bulls|Cavaliers|Hawks|Kings|Broncos|Cardinals|Falcons|Ravens|Bills|Panthers|Bears|Bengals|Browns|Cowboys|Lions|Packers|Texans|Colts|Jaguars|Chiefs|Raiders|Chargers|Rams|Dolphins|Vikings|Patriots|Saints|Giants|Jets|Eagles|Steelers|49ers|Seahawks|Buccaneers|Titans|Commanders|Ducks|Bruins|Sabres|Flames|Hurricanes|Blackhawks|Avalanche|Blue Jackets|Stars|Red Wings|Oilers|Wild|Canadiens|Predators|Devils|Islanders|Rangers|Senators|Flyers|Penguins|Sharks|Kraken|Blues|Lightning|Maple Leafs|Canucks|Golden Knights|Capitals|Mammoth)\b")
 
 
@@ -88,6 +89,27 @@ def news(g: dict, teams: list[str], now: datetime) -> dict | None:
         t = stamp(r.get("published_at"))
         if t and timedelta(0) <= now - t <= timedelta(hours=48) and "availability" in (r.get("categories") or []) and SAYS.search(r["title"]) and not OLD.search(r["title"]) and about(g, r["title"]) and set(r.get("teams") or []) & set(teams) and (not best or t > best[0]): best = (t, r)
     return {"title": best[1]["title"], "url": best[1].get("url"), "publisher": best[1].get("publisher")} if best else None
+
+
+def notable(g: dict, team: str) -> list[str]:
+    """Men reported out who matter: they move our number, or they were regulars with player props."""
+    ps = (((g.get("player_inputs") or {}).get("teams") or {}).get(team) or {}).get("players") or []; ps = [(abs(p["component_points"]), p["player"]) for p in ps if finite(p.get("component_points")) and abs(p["component_points"]) >= .25 and str(p.get("status")).lower() == "out"]
+    ps += [((p.get("offense_loss") or 0) + (p.get("defense_loss") or 0), p["player"]) for p in (g.get("availability_adjustment") or {}).get("players") or [] if p.get("team") == team and p.get("p_out", 1.) == 1. and (p.get("offense_loss") or 0) + (p.get("defense_loss") or 0) >= .5]
+    return [n for _, n in sorted(ps, reverse=True)]
+
+
+def clue(g: dict, market: str) -> str:
+    """What the line-move tracker already tied to this move, by timing."""
+    x = (((g.get("news_review") or {}).get("investigation") or {}).get(market) or {}).get("timing_clues") or []; x = [t for t in x if t and not re.match(r"Trade \(", t) and not RUMOR.search(t)]; return next((t for t in x if "went from" in t), x[0] if x else "")
+
+
+def moved(g: dict, market: str, start: str, teams: list[str], now: datetime, hurt: list[tuple[str, list[str]]]) -> tuple[str, dict]:
+    """The sentence about a line move, with the best explanation we have for it."""
+    c, h = clue(g, market), news(g, teams, now); men = [f"{names(ns, 2)} ({t})" for t, ns in hurt if ns]
+    if c: return f"{start}. {c.rstrip('.')}.", {}
+    if h: return f"{start}. The latest player news we found:", {"news": h}
+    if men: return f"{start}. The likely reason is who's out: {' and '.join(men)}.", {}
+    return f"{start}. We found no report that says why. Our best guess is a change in who's playing or heavy betting on that side.", {"level": "guess"}
 
 
 def absent(g: dict, team: str) -> tuple[list[str], list[str]]:
@@ -121,7 +143,7 @@ def spread(g: dict, rows: list, now: datetime, x: dict | None) -> dict | None:
     # the line moved their way since it opened
     mv = g.get("movement") or {}; a, b = mv.get("spread_open"), mv.get("spread_now")
     if finite(a) and finite(b) and (a - b) * sg >= 1.5:
-        h = news(g, [T, O], now); add("likely", "move", f"The line has moved {abs(a - b):g} points towards {T} since it opened, so something changed the books' minds" + (". The latest player news we found:" if h else ", but we found no report that says what."), a - b, **({"news": h} if h else {}))
+        said, k = moved(g, "spread", f"The line has moved {abs(a - b):g} points towards {T} since it opened", [T, O], now, [(O, notable(g, O))]); add(k.pop("level", "likely"), "move", said, a - b, **k)
     # men out that we couldn't put a number on
     un, maybe = absent(g, O)
     if un: add("confirmed", "unsized", f"{names(un)} ({O}) {'is' if len(un) == 1 else 'are'} listed out, and we have no way to size {'his' if len(un) == 1 else 'their'} absence. The books can.")
@@ -146,7 +168,7 @@ def total(g: dict, rows: list, now: datetime) -> dict | None:
         if left * sg >= .2 * abs(d): add("likely", "standing", f"This isn't new. In recent games the books have expected {'more' if d > 0 else 'less'} scoring from {two} than we have. We only go half of the way with them.", left)
     mv = g.get("movement") or {}; a, b = mv.get("total_open"), mv.get("total_now")
     if finite(a) and finite(b) and (b - a) * sg >= (1.5 if unit == "points" else .25):
-        h = news(g, [g["home"]["abbr"], g["away"]["abbr"]], now); add("likely", "move", f"The total has moved {'up' if b > a else 'down'} {abs(b - a):g} since it opened, so something changed the books' minds" + (". The latest player news we found:" if h else ", but we found no report that says what."), b - a, **({"news": h} if h else {}))
+        two_ = [g["home"]["abbr"], g["away"]["abbr"]]; said, k = moved(g, "total", f"The total has moved {'up' if b > a else 'down'} {abs(b - a):g} since it opened", two_, now, [(t, notable(g, t)) for t in two_] if b < a else []); add(k.pop("level", "likely"), "move", said, b - a, **k)
     w = next((v for k, v in ((g.get("how") or {}).get("total") or {}).get("pieces") or [] if k == "weather"), 0.)
     if w * sg < -.4: add("likely", "weather", f"We take off {abs(w):.1f} for the weather. The books may expect it to matter less.", w)
     if sg < 0:

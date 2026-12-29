@@ -27,8 +27,13 @@ class T(unittest.TestCase):
         rep = lambda t, h=3: {"title": t, "url": "https://x.y/z", "publisher": "P", "published_at": (NOW - timedelta(hours=h)).isoformat(), "categories": ["availability"], "teams": ["SA"]}
         g = lambda *t, **k: run(game(movement={"spread_open": 6., "spread_now": 3.5}, news_review={"reports": [rep(x) for x in t]}, **k))[0]["reasons"][0]
         self.assertEqual(g("Spurs star ruled out tonight")["news"]["title"], "Spurs star ruled out tonight")
-        for bad in ("Spurs vs Grizzlies Injury Report", "Spurs look to snap skid"): x = g(bad); self.assertNotIn("news", x); self.assertIn("no report", x["text"])
+        for bad in ("Spurs vs Grizzlies Injury Report", "Spurs look to snap skid"): x = g(bad); self.assertNotIn("news", x); self.assertIn("no report", x["text"]); self.assertEqual(x["level"], "guess")
         self.assertNotIn("news", g("Denver Nuggets guard out tonight", sport="ncaab"))
+
+    def test_move_names_who_is_out(self):
+        mv = dict(movement={"spread_open": 6., "spread_now": 3.5}); x = run(game(**mv, player_inputs={"teams": {"SA": {"players": [{"player": "Big Man", "status": "Out", "component_points": 2.4}, {"player": "Bench Guy", "status": "Out", "component_points": .1}]}}}))[0]["reasons"][0]
+        self.assertEqual(x["level"], "likely"); self.assertIn("who's out: Big Man (SA).", x["text"]); self.assertNotIn("Bench", x["text"])
+        clues = ["Trade (SA): trade guide and proposals (ESPN).", "SA G Star Man went from Out to Questionable (1.8 hr before the move)."]; self.assertIn("Star Man went from", run(game(**mv, news_review={"investigation": {"spread": {"timing_clues": clues}}}))[0]["reasons"][0]["text"])
 
     def test_standing_disagreement(self):
         rows = [["nba", str(i), f"2026-12-{1 + i // 5:02d}", *(("MEM", "SA") if i % 2 else ("X", "Y")), 6. if i % 2 else 0., 0., None] for i in range(100)]
