@@ -327,7 +327,7 @@ def explain(sport: str, g: dict, r, skip: set[str], audit: dict, pm: float, pt: 
                           f"missing_{s}": how.said(*who[:4]), f"tired_{s}": how.said("played yesterday")})
             if full and t in r.P: notes[f"pace_{s}"] = how.said(f"{r.mp + 2 * r.P[t]:.0f} possessions a game", "pace " + how.place({x: r.P[x] for x in teams}, t))
         if sky: total.append(("weather", sky[0])); notes["weather"] = {"text": sky[1]}
-        if past: margin.append(("pastlines", past["margin"])); total.append(("pastlines", past["total"])); notes["pastlines"] = {"text": past_lines.text(past["margin"], g["home"]["abbr"], g["away"]["abbr"])}
+        if past: margin.append(("pastlines", past["margin"])); total.append(("pastlines", past["total"])); notes["pastlines"] = {"text": past_lines.text(past["margin"], g["home"]["abbr"], g["away"]["abbr"], past["total"])}
         return {**how.finish(margin, round(pm, 2), {k: v for k, v in notes.items() if v}), "total": how.finish_total(start, total, round(pt, 2))}
     except Exception as e:      # an extra, never a reason to lose the card
         print(f"WARNING: no {sport} breakdown: {e!r}"); return None

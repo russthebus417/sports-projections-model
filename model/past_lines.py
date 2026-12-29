@@ -67,9 +67,11 @@ def expect(sport: str, day: str, home, away, neutral: bool = False, rows: list |
     return out if any(out.values()) else None
 
 
-def text(value: float, home: str, away: str) -> str:
-    who = home if value > 0 else away
-    return f"The books' lines for these teams' earlier games rated {who} higher than we did, so we went half of the way."
+def text(value: float, home: str, away: str, total: float = 0.) -> str:
+    """One plain sentence for the margin and one for the total."""
+    out = [f"The books' lines for these teams' earlier games rated {home if value > 0 else away} higher than we did"] if abs(value) >= .02 else []
+    if abs(total) >= .05: out.append(("their" if out else "The books'") + f" totals for these teams ran {'higher' if total > 0 else 'lower'} than ours")
+    return ", and ".join(out) + ". We went half of the way." if out else "The books' lines for these teams' earlier games were close to our numbers."
 
 
 def apply(sport: str, proj, move: dict | None, home: str, away: str) -> None:
@@ -91,7 +93,7 @@ def apply(sport: str, proj, move: dict | None, home: str, away: str) -> None:
 
 
 def explain(x: dict, dm: float, dt: float, home: str, away: str, how) -> dict:
-    out = {**x, **how.finish([p for p in x["pieces"] if p[0] != "other"] + [("pastlines", dm)], x["margin_home"] + dm, {**(x.get("notes") or {}), "pastlines": {"text": text(dm, home, away)}})} if "margin_home" in x else {**x, "pieces": list(x["pieces"]) + [("pastlines", dm)], "notes": {**(x.get("notes") or {}), "pastlines": {"text": text(dm, home, away)}}}
+    out = {**x, **how.finish([p for p in x["pieces"] if p[0] != "other"] + [("pastlines", dm)], x["margin_home"] + dm, {**(x.get("notes") or {}), "pastlines": {"text": text(dm, home, away, dt)}})} if "margin_home" in x else {**x, "pieces": list(x["pieces"]) + [("pastlines", dm)], "notes": {**(x.get("notes") or {}), "pastlines": {"text": text(dm, home, away, dt)}}}
     q = x.get("total")
     if q: out["total"] = how.finish_total(q["start"], [p for p in q["pieces"] if p[0] != "other"] + [("pastlines", dt)], q["total"] + dt) if "total" in q else {**q, "pieces": list(q["pieces"]) + [("pastlines", dt)]}
     return out
