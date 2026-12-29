@@ -28,3 +28,5 @@ jobs:
         working-directory: model
       - run: python -m research.nba_overs
         working-directory: model
+      - run: python -m research.nba_seed
+        working-directory: model

@@ -21,7 +21,7 @@ def past(z, share, decay, pull, season):
             for q, g in buf: a = st.get(q, (0., 0.)); st[q] = (a[0] * decay + g, a[1] * decay + 1)
             buf = []; day = d
         key = (season(d), pid, s); a = st.get(key); out[k] = share * a[0] / (a[1] + pull) if a else 0.
-        buf.append((key, max(-.6, min(.6, math.log((line + (p - .5) * U.W[s]) / mu)))))
+        buf.append((key, max(-.6, min(.6, math.log(max(line + (p - .5) * U.W[s], .3 * line, .2) / max(mu, .2))))))
     return out
 def picks(z, ch, ev, cap=3, lo=1.6, hi=2.6):
     r = []
@@ -36,7 +36,6 @@ def main():
     z["w"] = (z.y > z.line) * 1.; z = z.sort_values("date", kind="stable").reset_index(drop=True); U.W = {}; old, new = z.date < CUT, z.date >= CUT; sea = lambda x: int(x[:4]) + (x[5:7] >= "09")
     for s in P.STATS:      # how many units one full step of over chance is worth, so a line at 60/40 counts as a bit higher
         a = z[(z.stat == s) & old]; U.W[s] = round(float(2.5 * np.sqrt(a.mu.mean() * (1 + P.ALPHA[s] * a.mu.mean()))), 2)
-        z.loc[z.stat == s, "adj"] = float(np.log(((a.line + (a.p - .5) * U.W[s]) / a.mu)).mean())
     say("units", U.W, "rows", int(old.sum()), int(new.sum())); best = None
     e = lambda k, m: float(((np.sqrt(z.y[k]) - np.sqrt(z.mu[k] * np.exp(m[k]))) ** 2).mean())
     for dec in (.85, .93, .97):
