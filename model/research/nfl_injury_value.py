@@ -128,6 +128,11 @@ def main():
     for lab, z in (("old", d[d.season < 2021]), ("new", d[d.season >= 2021])):      # against the closing spread: the healthier side
         for cut in (1, 1.5, 2, 3):
             x = z[(z.live_fresh.abs() >= cut) & (z.lleft != 0)]; w = (x.lleft * np.sign(x.live_fresh)) > 0; say("ATS healthier team", lab, f"edge {cut}+", len(x), f"{w.mean():.1%}", x.assign(w=w).groupby("season").w.mean().round(2).to_dict())
+    # What the site really did: the injury list moved only the rating half, so half of "today" reached the published margin.
+    y = n.left.values; ref = (y - .5 * n.live.values) ** 2
+    for lab, v in (("full today", n.live.values), ("role + pay, fitted 2014-20", n[["f_all", "pay"]].values @ np.linalg.lstsq(o[["f_all", "pay"]].values, o.left.values, rcond=None)[0]), ("role + pay, final", n[["f_all", "pay"]].values @ np.array([.52, .163]))):
+        g = ref - (y - v) ** 2; lo, hi = boot(g, n.day.values); big = np.abs(v) >= 2; se = pd.Series(g).groupby(n.season.values).mean(); a0, a1 = np.abs(y - .5 * n.live.values), np.abs(y - v)
+        say(f"SITE {lab}: miss {a0.mean():.3f} -> {a1.mean():.3f}, sq gain {g.mean():+.2f} (90% {lo:+.2f} to {hi:+.2f}), seasons {(se > 0).sum()}/{len(se)}; games it moves 2+: n={big.sum()} miss {a0[big].mean():.2f} -> {a1[big].mean():.2f}")
     d["tl"] = d.t - d.ours_t; d["tll"] = d.t - d.total
     # Totals. Today: 0.35 of each player's value, down for offense and up for defense. New: two rates fitted on 2014-20.
     d["tod"] = .35 * (d.slive_d - d.slive_o); o, n = d[d.season < 2021], d[d.season >= 2021]
