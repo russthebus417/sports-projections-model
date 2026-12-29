@@ -30,9 +30,13 @@ QB_MARGIN, SKILL_MARGIN, QB_TOTAL, SKILL_TOTAL, USUAL = 3.85, 8.0, -2.1, -7.8, 0
 # Regular defenders, by their share of recent tackles. research/college_defense_out.py: on totals the sign held (+3.6 in 2019-23, +12.3 in 2024-26) and unseen
 # games improved a little; on margins it did not settle on a sign (+6.4, then -1.4). Both get small weights on purpose: about 0.2 points for a man with a tenth of the tackles.
 DEF_MARGIN, DEF_TOTAL, DEF_USUAL, DEFENDERS = 2.0, 4.5, 0.075, 12
-VERSION = "college_absences_v2"
+# Players no box score covers, by how often they started their team's last five games. research/college_starts.py: 621 games since starters were first recorded
+# (Oct 2025), so these are about half of what that small sample showed. Points of margin, then of total, for a man who had started every game.
+STARTS = {"offensive_line": (.4, -.8), "defensive_line": (.3, .3), "linebackers": (.3, .3), "secondary": (.3, .3), "skill": (.3, 0.0)}
+START_USUAL = .5      # linemen an ordinary team is missing, for the total
+VERSION = "college_absences_v3"
 FADE, QB_SHARE = 0.85, 0.40               # older games count less; the regular quarterback has at least this share of recent passes
-WEIGHT = {"Out": 1.0, "Doubtful": .75, "In portal": .75, "Questionable": 0.0}       # a judgement: most portal players sit, some don't
+WEIGHT = {"Out": 1.0, "Doubtful": .75, "In portal": .75, "Questionable": 0.3}       # a judgement: most portal players sit, some don't. NFL players listed questionable sat 31% of the time.
 COACH = re.compile(r"^(HC|OC|DC|AC|STC|GM|QBC|Co-?.*|.*coach.*)$", re.I)
 squash = lambda s: re.sub(r"[^a-z0-9]", "", str(s or "").lower())
 
@@ -343,6 +347,29 @@ def defense(players: list[dict], use: list[tuple] | None) -> dict[str, float]:
 weight = lambda status: {k.lower(): v for k, v in WEIGHT.items()}.get(str(status).lower(), 0.0)
 
 
+def apply_starts(game: dict, margin: float, total: float, audit: dict, exposure: dict | None) -> tuple[float, float, dict]:
+    """Second step, for listed-out players without a box-score value: linemen and others are sized by recent starts, and backups are marked as such."""
+    known = {(r["team"], person(r["player"])): r for r in (exposure or {}).get("players") or [] if r.get("coverage") == "prior_starts"}; lost = {"home": [0., 0.], "away": [0., 0.]}
+    for side in ("home", "away"):
+        used = 0.
+        for row in audit["players"]:
+            r = known.get((row["team"], person(row["player"])))
+            if row["team"] != game[side]["abbr"] or row.get("coverage") != "impact_not_quantified" or not r or row.get("p_out") != 1.0: continue
+            share, (m, t) = r["start_share"], STARTS.get(r["unit"], (0., 0.))
+            if share < .5 or not m:
+                row.update(coverage="not_a_regular", reason="started fewer than half of his team's last five games, so our rating already plays without him" if m else "this role isn't worth sizing"); continue
+            if r["unit"] == "offensive_line": over = max(0., used + share - START_USUAL) - max(0., used - START_USUAL); used += share
+            else: over = share
+            m, t = m * share, t * over; off, back = (m - t) / 2, (m + t) / 2; lost[side][0] += off; lost[side][1] += back
+            row.update(status="estimated", coverage="starts_estimate", offense_loss=round(off, 2), defense_loss=round(back, 2), reason=f"started {r['starts']} of his team's last {r['covered_games']} games, counted lightly because starters have only been recorded since late 2025")
+    left = [r for r in audit["players"] if r.get("coverage") == "impact_not_quantified"]
+    audit["limitations"] = [f"{len(left)} listed players have no quantified impact (including roles not covered by QB/rushing/receiving usage). Zero extra adjustment is not evidence of zero impact; prior absences may already be in team ratings." if "have no quantified impact" in x else x for x in audit["limitations"] if left or "have no quantified impact" not in x]
+    if any(sum(map(abs, v)) for v in lost.values()):
+        h, a = (total + margin) / 2 - lost["home"][0] + lost["away"][1], (total - margin) / 2 - lost["away"][0] + lost["home"][1]; margin, total = h - a, h + a
+        audit["adjusted"] = {"home_score": round(h, 2), "away_score": round(a, 2)}; audit["margin_delta"] = round(margin - audit["baseline"]["margin_home"], 2); audit["total_delta"] = round(total - audit["baseline"]["total"], 2)
+    return margin, total, audit
+
+
 def apply(game: dict, margin: float, total: float, report: list[dict] | None, use: dict) -> tuple[float, float, dict]:
     """Adjusted margin and total, with the same before-and-after record as models/college_availability.py so both are shown and graded alike.
 
@@ -358,7 +385,7 @@ def apply(game: dict, margin: float, total: float, report: list[dict] | None, us
             q, y = part.get(x["player"], (0.0, 0.0)); pm = QB_MARGIN * q + SKILL_MARGIN * y; pl = -QB_TOTAL * q - SKILL_TOTAL * (max(0.0, skill - USUAL) * y / skill if skill else 0.0)
             z = back.get(x["player"], 0.0); pm += DEF_MARGIN * z; pl -= DEF_TOTAL * more * z / gone if gone else 0.0
             coverage = "usage_estimate" if q or y or z else "impact_not_quantified"
-            why = ("regular quarterback; replacement-specific ability not estimated" if q else f"{y / weight(x['status']):.0%} of the team's recent rushing and receiving yards" if y else f"{z / weight(x['status']):.0%} of the team's recent tackles, counted lightly because tests found only a small effect" if z else "availability listed; no tested player-impact estimate for this role") + (", counted at 75% because he may play" if (q or y or z) and weight(x["status"]) < 1 else "")
+            why = ("regular quarterback; replacement-specific ability not estimated" if q else f"{y / weight(x['status']):.0%} of the team's recent rushing and receiving yards" if y else f"{z / weight(x['status']):.0%} of the team's recent tackles, counted lightly because tests found only a small effect" if z else "availability listed; no tested player-impact estimate for this role") + (f", counted at {weight(x['status']):.0%} because he may play" if (q or y or z) and weight(x["status"]) < 1 else "")
             rows.append({"team": t["abbr"], "player": x["player"], "status": "estimated" if pm >= .05 or (z and pm > 0) else "no_extra_adjustment", "offense_loss": round((pm + pl) / 2, 2), "defense_loss": round((pm - pl) / 2, 2), "reason": why, "coverage": coverage, "position": x.get("position"), "p_out": weight(x["status"])})
     uncovered = [r for r in rows if r["coverage"] == "impact_not_quantified"]
     if uncovered:

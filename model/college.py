@@ -354,6 +354,7 @@ def build(sport: str, g: dict, lines: list[MarketLine], odds_id, r: ratings.Coll
             try:
                 from college_units import exposure
                 audit["unit_exposure"]=exposure(g,missing,player_profiles.get("_starter_history"))
+                pm, pt, audit = absences.apply_starts(g, pm, pt, audit, audit["unit_exposure"])
                 audit["pace_context"]={g[side]["abbr"]:player_profiles.get("_pace",{}).get(str(g[side]["id"])) for side in ("away","home") if str(g[side]["id"]) in player_profiles.get("_pace",{})}
             except Exception as e: print(f"WARNING: no CFB unit context: {e!r}")
         if g.get("coaching_context"):audit["coaching_context"]=g["coaching_context"]
