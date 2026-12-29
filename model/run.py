@@ -19,6 +19,7 @@ from datetime import date, datetime, timedelta
 from zoneinfo import ZoneInfo
 
 import config
+import past_lines
 from data import advanced, espn, mlb, nhl, odds_sources, weather
 from data.books import display_book
 from data.quality import DataProvenance
@@ -313,10 +314,13 @@ def collect(
         qb = ((proj.adjustments or {}).get("internal_weight_research") or {}).get("qb_elo_margin") if sport == "nfl" else None
         if sport in ("nfl", "nhl"): qb = (qb or 0.0) + (((proj.adjustments or {}).get("internal_weight_research") or {}).get("hurt_elo_margin") or 0.0)      # missing players
         elo_pred, gh, ga = _live_elo_pred(sport, g, day, qb or 0.0, (proj.adjustments or {}).get("shared_total"))
+        past = None
+        try: past = past_lines.expect(sport, day.isoformat(), g.home.abbr, g.away.abbr, g.neutral_site) if pregame_only else None
+        except Exception as e: print(f"WARNING: no past lines for {g.label}: {e!r}")
         gr = run_game_pipeline(
             g, ctx, proj,
             elo_pred=elo_pred, elo_games_home=gh, elo_games_away=ga,
-            drift_downgrade=drift_downgrade, pilot_policy=pilot_policy,
+            drift_downgrade=drift_downgrade, pilot_policy=pilot_policy, past=past,
         )
         game_results.append(gr)
         alerts.extend(gr.alerts)

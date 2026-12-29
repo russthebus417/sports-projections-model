@@ -26,6 +26,7 @@ import college_rosters as rosters
 import dashboard
 import how
 import matchup
+import past_lines
 from data import espn, http, multibook_free
 from data.types import MarketLine
 from models import college_rating as ratings
@@ -312,7 +313,7 @@ def to_check(games: list[dict], now: datetime) -> list[dict]:
     return [{"sport": "ncaaf", "event_id": g["id"], "start_utc": g["start"].isoformat(), "snapshot_captured_at": now.isoformat(), "football_venue": g.get("football_venue")} for g in games if now < g["start"] <= now + timedelta(days=6.5)]
 
 
-def explain(sport: str, g: dict, r, skip: set[str], audit: dict, pm: float, pt: float, sky: tuple | None = None) -> dict | None:
+def explain(sport: str, g: dict, r, skip: set[str], audit: dict, pm: float, pt: float, sky: tuple | None = None, past: dict | None = None) -> dict | None:
     """How we got the margin and the total, one team and one factor at a time."""
     try:
         h, a = g["home"]["id"], g["away"]["id"]; margin, start, total = r.why(h, a, g["neutral"], skip); notes = {}; few = ratings.SET[sport]["few"] / 2
@@ -326,6 +327,7 @@ def explain(sport: str, g: dict, r, skip: set[str], audit: dict, pm: float, pt: 
                           f"missing_{s}": how.said(*who[:4]), f"tired_{s}": how.said("played yesterday")})
             if full and t in r.P: notes[f"pace_{s}"] = how.said(f"{r.mp + 2 * r.P[t]:.0f} possessions a game", "pace " + how.place({x: r.P[x] for x in teams}, t))
         if sky: total.append(("weather", sky[0])); notes["weather"] = {"text": sky[1]}
+        if past: margin.append(("pastlines", past["margin"])); total.append(("pastlines", past["total"])); notes["pastlines"] = {"text": past_lines.text(past["margin"], g["home"]["abbr"], g["away"]["abbr"])}
         return {**how.finish(margin, round(pm, 2), {k: v for k, v in notes.items() if v}), "total": how.finish_total(start, total, round(pt, 2))}
     except Exception as e:      # an extra, never a reason to lose the card
         print(f"WARNING: no {sport} breakdown: {e!r}"); return None
@@ -340,7 +342,11 @@ def build(sport: str, g: dict, lines: list[MarketLine], odds_id, r: ratings.Coll
         missing=[{**x,"already_in_rating":True} if (x.get("team"),availability.key(x.get("player"))) in already else x for x in missing]
         worth={(g[s]["abbr"],availability.key(n)):[v,k] for s in ("home","away") for n,v,k in getattr(r,"values",{}).get(str(g[s]["id"]),{}).values()}
         missing=[{**x,"player_value":worth[k]} if (k:=(x.get("team"),availability.key(x.get("player")))) in worth else x for x in missing]
-    pm, pt = r.predict(g["home"]["id"], g["away"]["id"], g["neutral"], **({"skip": skip} if skip else {})); sd = SPORTS[sport]["sd"]; stamp = now.isoformat(timespec="seconds")
+    pm, pt = r.predict(g["home"]["id"], g["away"]["id"], g["neutral"], **({"skip": skip} if skip else {})); past = None
+    try: past = past_lines.expect(sport, g["start"].astimezone(ZoneInfo("America/New_York")).date().isoformat(), g["home"]["id"], g["away"]["id"], g["neutral"])
+    except Exception as e: print(f"WARNING: no past lines: {e!r}")
+    if past: pm += past["margin"]; pt += past["total"]
+    sd = SPORTS[sport]["sd"]; stamp = now.isoformat(timespec="seconds")
     sky = sky_delta(weather) if sport == "ncaaf" else None; pt += sky[0] if sky else 0.
     if sport == "ncaaf":
         missing = None if missing is None else [dict(x) for x in missing]; pm, pt, audit = absences.apply(g, pm, pt, missing, use or {})
@@ -369,10 +375,10 @@ def build(sport: str, g: dict, lines: list[MarketLine], odds_id, r: ratings.Coll
         history = (history + [{"t": stamp[:16], "spread": by["spread"]["line"], "total": by["total"]["line"]}])[-12:]
     side = lambda x: {k: x[k] for k in ("abbr", "name", "short", "record", "rank", "colors")}
     delta = audit["margin_delta"]
-    why = explain(sport, g, r, skip, audit, pm, pt, sky)
+    why = explain(sport, g, r, skip, audit, pm, pt, sky, past)
     faced = versus(sport, g, r)
     limits = list(audit["limitations"])  # Missing availability is not evidence of a healthy lineup.
-    return {"sport": sport, "event_id": g["id"], "odds_id": odds_id, "model_version": getattr(r, "version", VERSIONS[sport]), "total_probability_order": "over_under", "football_venue": g.get("football_venue") if sport == "ncaaf" else None, **({"football_inputs": {"baseline_weather_delta": sky[0], "weather_note": sky[1], "weather": weather}} if sky else {}), "away": side(g["away"]), "home": side(g["home"]), "neutral": g["neutral"], "note": g["note"],
+    return {"sport": sport, "event_id": g["id"], "odds_id": odds_id, "team_ids": {"home": str(g["home"]["id"]), "away": str(g["away"]["id"])}, **({"past_lines": {"version": past_lines.VERSION, **past}} if past else {}), "model_version": getattr(r, "version", VERSIONS[sport]), "total_probability_order": "over_under", "football_venue": g.get("football_venue") if sport == "ncaaf" else None, **({"football_inputs": {"baseline_weather_delta": sky[0], "weather_note": sky[1], "weather": weather}} if sky else {}), "away": side(g["away"]), "home": side(g["home"]), "neutral": g["neutral"], "note": g["note"],
             "start_time_et": dashboard._fmt_start(g["start"].isoformat()), "start_utc": g["start"].isoformat(), "status": g["status"], "result": None,
             "data_quality_badge": "missing_odds" if not lines else "degraded" if few or limits else "good", "data_quality_reasons": ([f"only a few games to judge {' and '.join(few)} by"] if few else []) + limits,
             "top_tier": "none", "markets": ms, "alerts": [], "suspects": [], "scenarios": [], "context_chips": [], "drivers": drivers(sport, g, r, missing, audit), "how": why, "matchup": faced, "injury_report": missing, "availability_adjustment": audit,

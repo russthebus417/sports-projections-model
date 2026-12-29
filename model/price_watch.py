@@ -334,7 +334,9 @@ def unverified_early_hoops(game):
 
 def find_early(game):
     """At most one early total for a basketball game. Same rule as earlyTotal() in app.js, which only shows the NBA's."""
+    # The rule was tested on our number alone, so the part that came from the books' earlier lines is taken back out.
     opened, ours = (game.get("movement") or {}).get("total_open"), (game.get("proj") or {}).get("total")
+    if finite(ours): ours -= (game.get("past_lines") or {}).get("total") or 0.
     if game["sport"] not in EARLY_GAPS or not finite(opened) or not finite(ours) or abs(ours - opened) < EARLY_GAPS[game["sport"]] or (game.get("data_quality_badge") != "good" and not unverified_early_hoops(game)):
         return None
     k, sign = ("a", -1) if ours > opened else ("b", 1)

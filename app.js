@@ -864,6 +864,7 @@
   }
   // The pieces of our line (model/how.py), in points for the home team. They add up to it exactly.
   var HOW = {
+    pastlines: ["Books' earlier lines", "How the sportsbooks priced these teams' last games, compared with our numbers."],
     evidencepilot: ["Verified data pilot", "Limited adjustment from verified player or lineup input."],
     team: ["Results this season", "Who they beat, who they lost to and by how much. Recent games count more."], attack_away: ["attack", "Chances made, against an average club."], attack_home: ["attack", "Chances made, against an average club."], defense_away: ["defense", "Chances allowed, against an average club."], defense_home: ["defense", "Chances allowed, against an average club."], goals: ["Finishing and saves", "Goals scored and allowed, against what the chances were worth."], chances: ["Chances and goals", "How many good chances each side creates and allows, and how many goals follow."], talent: ["Players", "How good each regular rotation is, beyond what the results show."],
     missing: ["Injuries", "Players listed out or questionable."], qb: ["Quarterbacks", "How each has played, runs included. New starters count for more."], shots: ["Shot quality", "Scoring chances made and allowed at even strength."],
@@ -1089,7 +1090,8 @@
   }
   function earlyTotal(g) {
     if (pausedKind("early:" + g.sport)) return null;
-    var opened = (g.movement || {}).total_open, ours = (g.proj || {}).total, m = marketOf(g, "total"), age = g.pricedAt ? (Date.now() - g.pricedAt) / 6e4 : snapshotAge();
+    var opened = (g.movement || {}).total_open, ours = (g.proj || {}).total, m = marketOf(g, "total"), past = (g.past_lines || {}).total, age = g.pricedAt ? (Date.now() - g.pricedAt) / 6e4 : snapshotAge();
+    if (num(ours) && num(past)) ours -= past;      // the rule was tested on our number alone
     if (!(g.sport === "nba" || (g.sport === "ncaab" && earnedKind("early:ncaab"))) || started(g) || isFinal(g) || g.carried_snapshot || !num(opened) || !num(ours) || Math.abs(ours - opened) < (g.sport === "ncaab" ? 5 : EARLY.gap) || g.data_quality_badge !== "good" || age == null || age > WATCH.age || !totalOrderKnown(m)) return null;
     var over = ours > opened, best = null;
     (m.books || []).forEach(function (q) {
