@@ -37,7 +37,13 @@ class T(unittest.TestCase):
             q = Projection(sport=sport, event_id="1", model_name="x", proj_margin_home=m, proj_total=t, home_win_prob=p, proj_home_score=(t + m) / 2, proj_away_score=(t - m) / 2, adjustments={"how_final": {**how.finish([("home", m)], m), "total": how.finish_total(t - 1, [("home", 1.)], t)}})
             P.apply(sport, q, mv, "AAA", "BBB"); self.assertGreater(q.home_win_prob, p); self.assertGreater(q.proj_margin_home, m); self.assertAlmostEqual(q.proj_total, t + mv["total"], 2); self.assertAlmostEqual(q.proj_home_score + q.proj_away_score, q.proj_total, delta=.011)
             h = q.adjustments["how_final"]; self.assertAlmostEqual(sum(v for _, v in h["pieces"]), q.proj_margin_home, delta=.02); self.assertAlmostEqual(h["total"]["start"] + sum(v for _, v in h["total"]["pieces"]), q.proj_total, delta=.02); self.assertIn("pastlines", dict(h["pieces"]))
-            if sport == "nhl": self.assertAlmostEqual(P.logit(q.home_win_prob) - P.logit(p), .2, delta=.02)
+            if sport == "nhl": self.assertAlmostEqual(P.logit(q.home_win_prob), 1.2 * (P.logit(p) + .2), delta=.02); self.assertAlmostEqual(q.adjustments["past_lines"]["win"], P.logit(q.home_win_prob) - P.logit(p), delta=.01); self.assertIn("stretch", dict(h["pieces"]))
+
+    def test_win_chances_lean_to_the_better_team(self):
+        f = lambda sport, p, m, t: Projection(sport=sport, event_id="1", model_name="x", proj_margin_home=m, proj_total=t, home_win_prob=p, proj_home_score=(t + m) / 2, proj_away_score=(t - m) / 2, adjustments={}, uncertainty={"home_win_prob_ci80": [.2, .5]})
+        q = f("nhl", .4, -.4, 6.); P.apply("nhl", q, None, "A", "B"); self.assertLess(q.home_win_prob, .4); self.assertLess(q.proj_margin_home, -.4); self.assertEqual(q.proj_total, 6.)
+        q = f("nba", .7, 6., 220.); P.apply("nba", q, None, "A", "B"); self.assertEqual(q.proj_margin_home, 6.); P.surer("nba", q); self.assertAlmostEqual(q.home_win_prob, .724, 2); self.assertEqual(q.proj_margin_home, 6.); self.assertEqual(q.uncertainty["home_win_prob_ci80"][1], .5)
+        q = f("nba", .5, 0., 220.); P.surer("nba", q); self.assertEqual(q.home_win_prob, .5)
 
     def test_record_compares_our_own_number(self):
         g = P.record({"slate": [card(past={"margin": 1., "total": 2., "win": .1})]}, {}, NOW)["games"]["nba:1"]; self.assertEqual(g, ["2026-12-29", "AAA", "BBB", 3., 6., None])

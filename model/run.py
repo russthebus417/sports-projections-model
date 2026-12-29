@@ -320,7 +320,7 @@ def collect(
         gr = run_game_pipeline(
             g, ctx, proj,
             elo_pred=elo_pred, elo_games_home=gh, elo_games_away=ga,
-            drift_downgrade=drift_downgrade, pilot_policy=pilot_policy, past=past,
+            drift_downgrade=drift_downgrade, pilot_policy=pilot_policy, past=past, live=pregame_only,
         )
         game_results.append(gr)
         alerts.extend(gr.alerts)

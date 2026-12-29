@@ -129,7 +129,7 @@ class PropTests(unittest.TestCase):
         t = props.top_props({"Up": row()})
         self.assertEqual([(x["player"], x["side"], x["price"], x["book"]) for x in t], [("Up", "over", 100, "A")])
         self.assertEqual(props.top_props({"Down": row(proj=20.0, books=[quote("A", -120, 100), quote("B", -110, -110), quote("C", -108, -112)])})[0]["side"], "under")
-        for bad in (row(proj=26.8), row(n=9), row(books=fair[:2]), row(sit=0.5), row(books=[quote(b, -135, -105) for b in "ABC"]),
+        for bad in (row(proj=26.0), row(n=9), row(books=fair[:2]), row(sit=0.5), row(books=[quote(b, -135, -105) for b in "ABC"]),
                     {k: v for k, v in row().items() if k != "minutes"}):
             self.assertEqual(props.top_props({"X": bad}), [], bad)
         self.assertEqual(len(props.top_props({str(i): row(proj=29 + i) for i in range(5)})), 3)
@@ -166,11 +166,11 @@ class PropTests(unittest.TestCase):
     def test_strength_is_saved_once_and_matches_the_app(self):
         import re
         nba = lambda gap: {"ours": .5 + gap, "market": .5, "price": -110}; nhl = lambda ev: {"chance": (1 + ev) / 2, "price": 100, "ours": .5, "market": .5}
-        self.assertEqual([props.strength(nba(x)) for x in (.04, .0601, .15, .1601)], [2, 3, 3, 5]); self.assertEqual([props.strength(nhl(x)) for x in (.021, .0251, .0301, .0401, .0601)], [1, 2, 3, 4, 5]); self.assertIsNone(props.strength({"price": 100}))
+        self.assertEqual([props.strength(nba(x)) for x in (.04, .0601, .15, .1601)], [2, 3, 3, 3]); self.assertEqual([props.strength(nhl(x)) for x in (.021, .0251, .0301, .0401, .0601)], [1, 2, 3, 4, 5]); self.assertIsNone(props.strength({"price": 100}))
         app = (Path(props.__file__).parent.parent / "app.js").read_text(); rule = app[app.index("function strength(p)"):app.index("function strengthNote")]
-        self.assertEqual(re.findall(r">= ([0-9.]+) \? (\d)", rule), [("0.06", "5"), ("0.04", "4"), ("0.03", "3"), ("0.025", "2"), ("0.16", "5"), ("0.06", "3")])
+        self.assertEqual(re.findall(r">= ([0-9.]+) \? (\d)", rule), [("0.06", "5"), ("0.04", "4"), ("0.03", "3"), ("0.025", "2"), ("0.06", "3")])
         p = {"player": "A", "stat": "pts", "side": "over", "line": 9.5, "price": -110, "ours": .7, "market": .5}; g = {}
-        props.track_prop_prices(g, {}, [p], NOW, "nba:x"); props.track_prop_prices(g, {}, [{**p, "ours": .54}], NOW, "nba:x"); self.assertEqual(g["clv_picks"]["A:pts:over"]["strength"], 5)
+        props.track_prop_prices(g, {}, [p], NOW, "nba:x"); props.track_prop_prices(g, {}, [{**p, "ours": .54}], NOW, "nba:x"); self.assertEqual(g["clv_picks"]["A:pts:over"]["strength"], 3)
         old = json.loads(props.EARLIER.read_text()); key, plays = next(iter(old.items())); name, n = next(iter(plays.items())); g = {"clv_picks": {k: {"player": "q", "stat": "pts", "side": "over", "line": 1, "price": 100} for k in (name, "Z:pts:over")}}
         props.track_prop_prices(g, {}, [], NOW, key); self.assertEqual((g["clv_picks"][name]["strength"], g["clv_picks"]["Z:pts:over"]["strength"]), (n, None))
 
