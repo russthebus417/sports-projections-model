@@ -3945,3 +3945,9 @@ body.dsc-welcome-open { overflow: hidden; }
 .fives-in small { display: inline-block; min-width: 22px; color: var(--muted, #8a8f98); }
 
 .comm-live-tag { display: inline-block; padding: 1px 7px; border-radius: 6px; background: #c81e3a; color: #fff; font-size: .72rem; font-style: normal; font-weight: 700; }
+
+/* The community / Russdex / books strip: long text wraps inside its own column, and columns drop to a new line before they ever overlap. */
+.gd-lean { flex-wrap: wrap; }
+.gd-lean-cell.wide { flex: 1 1 74px; }
+.gd-lean-none { white-space: normal; line-height: 1.2; }
+.subtabs .share-game { min-height: 36px; margin-bottom: 0; border: 1px solid var(--line2); }
