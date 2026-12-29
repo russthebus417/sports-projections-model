@@ -2623,3 +2623,33 @@ span.gd-lean-mk { cursor: default; }
   .brand-name .bw-main { font-size: .96rem; letter-spacing: .02em; }
   .brand-name .bw-sub { font-size: .5rem; letter-spacing: .3em; }
 }
+
+/* ---------- Russdex branding on the Results page ---------- */
+.results-header h1.rx-title {
+  display: flex; align-items: center; gap: 8px; min-width: 0;
+  font-family: "Barlow Condensed", Archivo, system-ui, sans-serif;
+  font-style: italic; font-weight: 800; text-transform: uppercase; letter-spacing: .02em; line-height: 1;
+}
+.rx-title .rx-mark {
+  width: 34px; height: 34px; flex: none; border-radius: 9px;
+  box-shadow: 0 0 0 1px rgba(150, 130, 255, .45), 0 0 14px rgba(120, 80, 255, .4);
+}
+.rx-title .rx-word {
+  background: linear-gradient(90deg, #f4f8ff 0%, #bceaff 48%, #c7a8ff 100%);
+  -webkit-background-clip: text; background-clip: text; color: transparent;
+  padding-right: .06em;
+}
+/* Option B: text-only styled wordmark (add class "rx-text" to h1.rx-title and remove the img). The bottom tab label is in index.html. */
+.results-header h1.rx-title.rx-text { gap: 7px; font-size: 2.35rem; }
+.rx-title.rx-text .rx-word { filter: drop-shadow(0 0 10px rgba(140, 110, 255, .45)); }
+@media (max-width: 420px) {
+  .results-header { flex-wrap: nowrap; gap: 6px; }
+  .results-header h1.rx-title { font-size: 1.7rem; gap: 6px; }
+  .rx-title .rx-mark { width: 30px; height: 30px; border-radius: 8px; }
+  .results-header h1.rx-title.rx-text { font-size: 1.95rem; }
+}
+@media (max-width: 370px) {
+  .results-header h1.rx-title { font-size: 1.5rem; gap: 5px; }
+  .rx-title .rx-mark { width: 26px; height: 26px; border-radius: 7px; }
+  .results-header .results-mode button { padding-inline: 7px; font-size: .86rem; }
+}

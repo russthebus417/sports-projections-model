@@ -169,7 +169,7 @@ const finished = (h, a) => game({start_utc: new Date(Date.now() - 4 * HOUR).toIS
   // Damaged data in one section never stops Results from opening.
   for (const bad of [{performance: {updated_at: "x"}}, {price_watch: {latest: [null], all: null}}]) {
     const x = await launch(snap([game()], [], bad)); x.click(view("results"));
-    assert.match(x.html(), /<h1>Results<\/h1>/); assert.match(x.html(), /How Russdex did on past seasons/);
+    assert.match(x.html(), /<h1 class="rx-title"><img class="rx-mark"[^>]*><span class="rx-word">Russdex<\/span><\/h1>/); assert.match(x.html(), /How Russdex did on past seasons/);
   }
 
   // Yesterday's games stay available, with projections, below today's.
@@ -196,7 +196,7 @@ const finished = (h, a) => game({start_utc: new Date(Date.now() - 4 * HOUR).toIS
   assert.ok(!res.html().includes('data-game="nfl:1"') && !res.html().includes('data-game="nfl:51"')); assert.match(res.html(), /<details class="more fold"><summary data-act="more" data-id="plays"/);
   const shut = res.html().match(/data-act="day" data-id="day[\d-]+" data-k="1"/g);
   res.click({"data-act": "day", "data-id": shut[shut.length - 1].match(/day[\d-]+/g).pop(), "data-k": "1"}); assert.ok(res.html().includes('data-game="nfl:51"'));
-  assert.match((await launch(snap([game()], []), {}, "#perf")).html(), /<h1>Results<\/h1>/);
+  assert.match((await launch(snap([game()], []), {}, "#perf")).html(), /<h1 class="rx-title"><img class="rx-mark"[^>]*><span class="rx-word">Russdex<\/span><\/h1>/);
 
   const metric = {n: 20, w: 12, l: 8, model_error: 3.2, market_error: 4.5};
   const lifetime = {games: 25, graded: 20, pending: 5, spread: metric, total: metric, winner: {...metric, model_error: .19, market_error: .22}};
@@ -231,7 +231,7 @@ const finished = (h, a) => game({start_utc: new Date(Date.now() - 4 * HOUR).toIS
     assert.doesNotMatch(x.html(), /Log a bet|My bets|paper|bankroll|stake|<img\s+src=x/i, h); assert.equal(x.storage.spm_bets_v1, mine);
   }
   const pause = {spm_guard_v1: JSON.stringify({coolUntil: Date.now() + HOUR})};
-  assert.match((await launch(snap([game()], []), pause)).html(), /on a break until/); assert.match((await launch(snap([game()], []), pause, "#results")).html(), /<h1>Results/);
+  assert.match((await launch(snap([game()], []), pause)).html(), /on a break until/); assert.match((await launch(snap([game()], []), pause, "#results")).html(), /<h1 class="rx-title">/);
 
   // Upcoming games come before ones that have started or finished.
   const order = (await launch(snap([finished(24, 20), game({event_id: "9"})], []))).html();
