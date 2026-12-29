@@ -1,6 +1,6 @@
 """What is a missing NHL skater worth? Box-score value (points and ice time) instead of on/off numbers.
 
-Decided before looking: fitted on seasons 2017-18 to 2022-23, judged on 2023-24 onward. A player's value uses only earlier games this season (points shrunk
+Decided before looking: fitted on seasons 2018-19 to 2022-23, judged on 2023-24 onward. A player's value uses only earlier games this season (points shrunk
 toward his position's average). A missing man counts by the share of the season he had played, because our season-long ratings already know the rest; men coming
 back count the same way. Bar: smaller miss than no adjustment in 95% of reshuffles, same sign in both halves. Uses who really dressed, so it is a ceiling for live reports."""
 import time, traceback
@@ -13,25 +13,35 @@ S = requests.Session(); S.headers["User-Agent"] = "Mozilla/5.0"
 URL = "https://api.nhle.com/stats/rest/en/skater/summary"
 
 
-def page(season, start, limit=100):
-    q = {"isAggregate": "false", "isGame": "true", "start": start, "limit": limit, "sort": '[{"property":"gameId","direction":"ASC"},{"property":"playerId","direction":"ASC"}]', "cayenneExp": f"gameTypeId=2 and seasonId={season}"}
-    for k in range(6):
+def one(gid):
+    for k in range(5):
         try:
-            r = S.get(URL, params=q, timeout=40)
-            if r.status_code == 200: return r.json()
+            r = S.get(f"https://api-web.nhle.com/v1/gamecenter/{gid}/boxscore", timeout=25)
+            if r.status_code == 404: return None
+            if r.status_code == 200:
+                j = r.json(); out = []
+                if j.get("gameState") not in ("OFF", "FINAL"): return []
+                y = int(str(gid)[:4])
+                for s, o in (("homeTeam", "awayTeam"), ("awayTeam", "homeTeam")):
+                    b = (j.get("playerByGameStats") or {}).get(s) or {}
+                    for q in ("forwards", "defense"):
+                        for x in b.get(q) or []:
+                            mm, ss = (x.get("toi") or "0:0").split(":"); out.append((y, j["gameDate"], gid, "H" if s == "homeTeam" else "R", j[s]["abbrev"], j[o]["abbrev"], x["playerId"], x["name"]["default"], "D" if q == "defense" else "F", x.get("goals") or 0, x.get("points") or 0, x.get("powerPlayGoals") or 0, x.get("sog") or 0, int(mm) * 60 + int(ss)))
+                return out
         except Exception: pass
-        time.sleep(1.5 * (k + 1))
-    return {}
+        time.sleep(1 + 2 * k)
+    return []
 
 
 def logs():
-    p = D / "nhl_logs.csv.gz"
+    p = D / "nhl_box.csv.gz"
     if p.exists(): return pd.read_csv(p)
-    out = []
-    for y in range(2017, 2027):
-        se = f"{y}{y + 1}"; n = page(se, 0).get("total", 0)
-        with ThreadPoolExecutor(8) as ex: got = [r for j in ex.map(lambda s: page(se, s), range(0, n, 100)) for r in j.get("data") or []]
-        say("season", se, "rows", n, "got", len(got)); out += [(y, r["gameDate"], r["gameId"], r["homeRoad"], r["teamAbbrev"], r["opponentTeamAbbrev"], r["playerId"], r["skaterFullName"], r["positionCode"], r["goals"], r["points"], r["ppPoints"], r["shots"], r["timeOnIcePerGame"]) for r in got]
+    out = []; t0 = time.time()
+    for y in range(2026, 2017, -1):
+        top = {2020: 868, 2018: 1271, 2019: 1271, 2026: 640}.get(y, 1312)
+        with ThreadPoolExecutor(16) as ex: got = list(ex.map(one, [y * 1000000 + 20000 + k for k in range(1, top + 1)]))
+        out += [r for g in got if g for r in g]; say("season", y, "games", sum(bool(g) for g in got), "of", top, round(time.time() - t0), "s")
+        if time.time() - t0 > 2300: break
     d = pd.DataFrame(out, columns=["season", "day", "gid", "side", "t", "opp", "pid", "name", "pos", "g", "p", "pp", "sh", "toi"]).drop_duplicates(["gid", "pid"]); d.to_csv(p, index=False); return d
 
 
