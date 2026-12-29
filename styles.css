@@ -1,16 +1,16 @@
 /* Projections. Plays are betting slips; everything else stays quiet. Green means "you can act on this". */
 @font-face { font-family: Archivo; src: url("./fonts/archivo.woff") format("woff"); font-weight: 400 800; font-stretch: 75% 100%; font-display: swap; }
 :root {
-  color-scheme: light dark;
-  --ground: #e8edef; --paper: #ffffff; --sunk: #f3f6f7; --ink: #13212a; --muted: #56666f; --line: #d9e0e4; --line2: #b9c4ca;
-  --green: #0d6b4f; --on-green: #ffffff; --stub-soft: #cfe6dc; --wash: #e3f1ea; --good: #0d6b4f; --bad: #b3322b; --warn: #855300; --warn-wash: #fbf0d9; --blue: #1f5f99;
+  color-scheme: dark;
   --nav: 62px;
-}
-@media (prefers-color-scheme: dark) {
-  :root {
-    --ground: #0e1619; --paper: #172226; --sunk: #111b1f; --ink: #e9eff1; --muted: #9aabb3; --line: #27363c; --line2: #44565e;
-    --green: #17805f; --on-green: #ffffff; --stub-soft: #c9eadc; --wash: #15332a; --good: #56c79b; --bad: #f0857c; --warn: #e9b959; --warn-wash: #2e2614; --blue: #7db7ea;
-  }
+  --ground: #050a1c; --paper: #0c1530; --sunk: #080f25; --ink: #f1f5ff; --muted: #aab7d6;
+  --line: #23325a; --line2: #3b4d7c;
+  --blue: #62c8ff; --violet: #b794ff; --accent: #62c8ff; --accent-2: #b794ff;
+  --away-c: #b794ff; --home-c: #43bfff;
+  --green: #176b50; --on-green: #ffffff; --stub-soft: #e0e7ff; --wash: #102d32;
+  --good: #62dda8; --bad: #ff8e9d; --warn: #f2cf70; --warn-wash: #302a20;
+  --card-shadow: 0 12px 32px -20px rgba(0,0,0,.85);
+  --display: "Barlow Condensed", Archivo, system-ui, sans-serif;
 }
 * { box-sizing: border-box; }
 html, body { margin: 0; }
@@ -266,8 +266,6 @@ table { width: 100%; border-collapse: collapse; } th { font-weight: 500; color: 
 .calibrated-card {border-top:1px solid var(--line);margin-top:12px;padding:10px 0;}
 .calibrated-card h4 {margin-bottom:8px;}
 .calibrated-card p {margin-top:7px;}
-<<<<<<< HEAD
-=======
 
 /* ---------- Grok redesign: editorial sports desk ---------- */
 :root { --accent: #62c8ff; --accent-2: #b794ff; --away-c: #b794ff; --home-c: #43bfff; --card-shadow: 0 1px 0 rgba(0,0,0,.04), 0 8px 24px -18px rgba(10,30,40,.45); }
@@ -2457,4 +2455,3 @@ label.comm-units-h { display: block; font-weight: 700; }
 .comm-pick-card .comm-pick-meta .comm-report-link { min-height: 28px; }
 .comm-pick-card .comm-attribution { padding: 0; font-size: .72rem; }
 .comm-pick-card .comm-react-sum { margin: 0; }
->>>>>>> origin/main

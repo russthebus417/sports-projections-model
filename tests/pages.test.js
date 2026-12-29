@@ -104,10 +104,10 @@ const finished = (h, a) => game({start_utc: new Date(Date.now() - 4 * HOUR).toIS
   // Upcoming cards: best price per side, our number above the market's, and the opening line only if it moved.
   const upCard = async o => openGame(await launch(snap([game(o)], [])), "nfl:1");
   let uc = await upCard({movement: {spread_open: -2.5, spread_now: -3.5, total_open: 45.5, total_now: 45.5}});
-  assert.match(uc, /<b>−3\.5<\/b><small>-105/); assert.match(uc, /Our number<\/th><td>CHI −4<\/td><td>44<\/td><td>CHI 60%/);
+  assert.match(uc, /<b>−3\.5<\/b><small>-105/); assert.match(uc, /Russdex<\/th><td>CHI −4<\/td><td>44<\/td><td>CHI 60%/);
   assert.match(uc, /Line now<\/th><td>CHI −3\.5<\/td><td>45\.5<\/td><td>CHI 58%/); assert.match(uc, /Opened<\/th><td>CHI −2\.5/);
   assert.doesNotMatch(await upCard({}), /Opened/);
-  assert.match(await upCard({markets: []}), /Our number<\/th><td>CHI −4/);
+  assert.match(await upCard({markets: []}), /Russdex<\/th><td>CHI −4/);
 
   // Finished cards: score, our score, what covered, and whether our side won. We had CHI by 4 and 44 against −3.5 and 45.5.
   const fin = async (h, a) => openGame(await launch(snap([finished(h, a)], [])), "nfl:1");
@@ -121,10 +121,10 @@ const finished = (h, a) => game({start_utc: new Date(Date.now() - 4 * HOUR).toIS
 
   // The board shows line, our number, score and marks without opening anything.
   let bd = (await launch(snap([game()], []))).html();
-  assert.match(bd, /<b>CHI −3\.5<\/b><b>45\.5<\/b><\/span><span class="cell us"><b>CHI −4<\/b><b>44<\/b>/); assert.doesNotMatch(bd, /row-detail/);
+  assert.match(bd, /<b>CHI −4<\/b><b>44<\/b><\/span><span class="cell us"><b>CHI −3\.5<\/b><b>45\.5<\/b>/); assert.doesNotMatch(bd, /row-detail/);
   bd = (await launch(snap([finished(27, 20)], []))).html();
   assert.match(bd, /score second"><b>20<\/b><b>27<\/b>/); assert.equal(bd.match(/class="mark hit"/g).length, 2); assert.equal(bd.match(/class="mark miss"/g).length, 1);
-  assert.match((await launch(snap([game()], []))).html(), /No plays right now/);
+  assert.match((await launch(snap([game()], []))).html(), /No tested plays right now/);
 
   // Early NBA totals: only while a book still has the opening number at a fair price.
   const nba = (o = {}) => { const p = Object.assign({ours: 228, open: 233.5, line: 233.5, price: -110}, o), q = (book, line, a, b) => ({book, a: {line, price: a}, b: {line, price: b}, stale: false});
@@ -169,7 +169,7 @@ const finished = (h, a) => game({start_utc: new Date(Date.now() - 4 * HOUR).toIS
   // Damaged data in one section never stops Results from opening.
   for (const bad of [{performance: {updated_at: "x"}}, {price_watch: {latest: [null], all: null}}]) {
     const x = await launch(snap([game()], [], bad)); x.click(view("results"));
-    assert.match(x.html(), /<h1>Results<\/h1>/); assert.match(x.html(), /How the model did on past seasons/);
+    assert.match(x.html(), /<h1>Results<\/h1>/); assert.match(x.html(), /How Russdex did on past seasons/);
   }
 
   // Yesterday's games stay available, with projections, below today's.
@@ -236,6 +236,14 @@ const finished = (h, a) => game({start_utc: new Date(Date.now() - 4 * HOUR).toIS
   // Upcoming games come before ones that have started or finished.
   const order = (await launch(snap([finished(24, 20), game({event_id: "9"})], []))).html();
   assert.ok(order.indexOf('data-game="nfl:9"') < order.indexOf('data-game="nfl:1"')); assert.ok(order.indexOf(">Games<") < order.indexOf(">Final<"));
+
+  // Best lines: one box per game with both sides of every market, using this person's books.
+  const q = (a, b, la, lb) => ({a: {line: la, price: a}, b: {line: lb, price: b}, stale: false}), two = game();
+  two.markets[0].books = [{book: "DraftKings", ...q(150, -170, null, null)}, {book: "FanDuel", ...q(155, -165, null, null)}];
+  two.markets[2].books = [{book: "DraftKings", ...q(-110, -110, 45, 45)}, {book: "FanDuel", ...q(-110, -110, 45, 45)}, {book: "BetMGM", ...q(-105, -115, 45.5, 45.5)}];
+  const bl = await launch(snap([two, game({event_id: "2", away: {abbr: "KC", name: "Chiefs"}, home: {abbr: "LV", name: "Raiders"}})], [])); bl.click({"data-act": "pulse-view", "data-k": "lines"});
+  const box = bl.html().match(/class="bl-card"[\s\S]*?<\/button>/g); assert.equal(box.length, 2);
+  const flat = box[0].replace(/<[^>]+>/g, "|").replace(/\|+/g, "|"); assert.match(flat, /Packers\|\+3\.5\|-105\|BetMGM\|O 45\|-110\|DK, FD\|\+155\|FanDuel/); assert.match(flat, /Bears\|−3\.5\|-105\|FanDuel\|U 45\.5\|-115\|BetMGM\|-165\|FanDuel/);
 
   console.log("Page tests passed: cards, results, sport tabs, badges, line comparison, changes, price watch, breaks, no bet logging.");
 })().catch(e => { console.error(e); process.exitCode = 1; });

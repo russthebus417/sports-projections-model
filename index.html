@@ -3,21 +3,10 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<meta name="theme-color" content="#e8edef" media="(prefers-color-scheme: light)">
-<meta name="theme-color" content="#0e1619" media="(prefers-color-scheme: dark)">
-<meta name="description" content="Tested plays, projections, odds and results for the NFL, NBA, NHL and MLB.">
+<meta name="theme-color" content="#050a1c">
+<meta name="description" content="Tested plays, projections, odds and results for the NFL, NBA, NHL, MLB, NCAAF, NCAAB and UFC.">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="mobile-web-app-capable" content="yes">
-<<<<<<< HEAD
-<meta name="apple-mobile-web-app-status-bar-style" content="default">
-<meta name="apple-mobile-web-app-title" content="Projections">
-<title>Sports Projections</title>
-<link rel="manifest" href="./manifest.json">
-<link rel="icon" href="./icon.svg" type="image/svg+xml">
-<link rel="apple-touch-icon" href="./apple-touch-icon.png">
-<link rel="preload" href="./fonts/archivo.woff" as="font" type="font/woff" crossorigin>
-<link rel="stylesheet" href="./styles.css?v=college-4">
-=======
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <meta name="apple-mobile-web-app-title" content="The Russdex">
 <title>The Russdex</title>
@@ -27,27 +16,14 @@
 <link rel="preconnect" href="https://raw.githubusercontent.com" crossorigin>
 <link rel="preconnect" href="https://a.espncdn.com" crossorigin>
 <link rel="preload" href="./fonts/archivo.woff" as="font" type="font/woff" crossorigin>
-<<<<<<< HEAD
-<link rel="stylesheet" href="./styles.css?v=r1228200116">
->>>>>>> origin/main
-=======
 <link rel="stylesheet" href="./styles.css?v=r1229113716">
->>>>>>> origin/main
 </head>
 <body>
 <header class="topbar">
   <div class="brand">
-<<<<<<< HEAD
-<<<<<<< HEAD
-    <img src="./icon.svg" alt="" width="32" height="32">
-=======
-    <img src="./icon-192.png?v=r1228200116" alt="" width="52" height="52">
->>>>>>> origin/main
-=======
     <img src="./icon-192.png?v=r1229113716" alt="" width="52" height="52">
->>>>>>> origin/main
     <div>
-      <h1>Projections</h1>
+      <h1>The Russdex</h1>
       <div class="sub" id="updated">Loading data…</div>
     </div>
   </div>
@@ -56,6 +32,7 @@
     <button id="refreshBtn" type="button" aria-label="Get the latest scores, odds and props">Refresh</button>
   </div>
 </header>
+<div id="linesTicker" class="lines-ticker" role="region" aria-label="Current betting lines" hidden></div>
 
 <nav class="tabs" aria-label="Views">
   <button class="tab active" data-view="slate" type="button"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6h16v4a2 2 0 0 0 0 4v4H4v-4a2 2 0 0 0 0-4z"/><path d="M14 6v12" stroke-dasharray="2 2.6"/></svg>Today</button>
@@ -75,14 +52,6 @@
 <div id="shareToast" class="share-toast" role="status" aria-live="polite" hidden></div>
 
 <noscript><p style="padding:16px">This app needs JavaScript to show the projections.</p></noscript>
-<<<<<<< HEAD
-<<<<<<< HEAD
-<script src="./app.js?v=college-4"></script>
-=======
-<script src="./app.js?v=r1228200116"></script>
->>>>>>> origin/main
-=======
 <script src="./app.js?v=r1229113716"></script>
->>>>>>> origin/main
 </body>
 </html>

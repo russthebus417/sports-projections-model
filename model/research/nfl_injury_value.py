@@ -111,8 +111,7 @@ def main():
     for c in names: H = [F.get((y, w, h), {}).get(c, 0.) for y, w, h in zip(d.season, d.week, d.h)]; A = [F.get((y, w, a), {}).get(c, 0.) for y, w, a in zip(d.season, d.week, d.a)]; d[c] = np.array(A) - np.array(H); d["s" + c] = np.array(A) + np.array(H)
     d["left"] = d.y - d.ours; d["lleft"] = d.y - d.line; d = d[(d.season > 2014) | (d.week > 4)]; o, n = d[d.season < 2021], d[d.season >= 2021]; say("games", len(o), len(n), "average side today's rule charges", round(float(d.slive.mean() / 2), 2))
     allin = lambda z, p: z[[p + g for g in ALL]].sum(axis=1)
-    for z in (d,): 
-        for p in ("m_", "f_", "back_"): z[p + "all"] = allin(z, p)
+    for p in ("m_", "f_", "back_"): d[p + "all"] = allin(d, p); d["s" + p + "all"] = d[["s" + p + g for g in ALL]].sum(axis=1)
     o, n = d[d.season < 2021], d[d.season >= 2021]
     for c in ("live", "live_true", "live_fresh", "m_all", "f_all", "back_all", "pay"):
         (b, t), (b2, t2), (b3, t3) = ols(o[[c]], o.left), ols(n[[c]], n.left), ols(n[[c]], n.lleft); say(f"SLOPE {c:11s} old {b[0]:+.2f} (t {t[0]:+.1f}) new {b2[0]:+.2f} (t {t2[0]:+.1f}) | past the line, new {b3[0]:+.2f} (t {t3[0]:+.1f}) | side avg {d['s' + c].mean() / 2:.2f}")
@@ -126,6 +125,9 @@ def main():
     y = n.left.values; ref = (y - M["today"]) ** 2
     for k, v in M.items():
         g = ref - (y - v) ** 2; lo, hi = boot(g, n.day.values); big = np.abs(n.live.values) >= 1.5; se = pd.Series(g).groupby(n.season.values).mean(); say(f"JUDGE {k:22s} miss {np.abs(y - v).mean():.3f} rmse {np.sqrt(((y - v) ** 2).mean()):.3f} | sq gain over today {g.mean():+.2f} (90% {lo:+.2f} to {hi:+.2f}) better in {(se > 0).sum()}/{len(se)} | lopsided injuries n={big.sum()} miss {np.abs((y - v)[big]).mean():.2f} | avg move {np.abs(v).mean():.2f}")
+    for lab, z in (("old", d[d.season < 2021]), ("new", d[d.season >= 2021])):      # against the closing spread: the healthier side
+        for cut in (1, 1.5, 2, 3):
+            x = z[(z.live_fresh.abs() >= cut) & (z.lleft != 0)]; w = (x.lleft * np.sign(x.live_fresh)) > 0; say("ATS healthier team", lab, f"edge {cut}+", len(x), f"{w.mean():.1%}", x.assign(w=w).groupby("season").w.mean().round(2).to_dict())
     d["tl"] = d.t - d.ours_t; d["tll"] = d.t - d.total
     for lab, z in (("old", d[d.season < 2021]), ("new", d[d.season >= 2021])):
         for y_ in ("tl", "tll"): b, t = ols(z[["sfo_", "sfd_"]], z[y_]); say("TOTAL", lab, "ours" if y_ == "tl" else "line", f"offense out {b[0]:+.2f}({t[0]:+.1f}) defense out {b[1]:+.2f}({t[1]:+.1f})")

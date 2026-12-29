@@ -5,8 +5,6 @@ on:
     branches: [main]
     paths:
       - '.github/workflows/free-projections.yml'
-<<<<<<< HEAD
-=======
       - 'model/forecast_tracker.py'
       - 'model/props.py'
       - 'model/research/cbb_mismatch_study.py'
@@ -82,7 +80,6 @@ on:
       - 'model/models/nba_lineup.py'
       - 'model/models/nba.py'
       - 'model/tests/test_nba_challenger.py'
->>>>>>> origin/main
   schedule:
     - cron: '7,22,37,52 15-23,0-5 * * *'  # every 15 minutes, about 10 AM to 1 AM Eastern
     - cron: '37 6-14 * * *'                # hourly overnight
@@ -149,6 +146,7 @@ jobs:
           python -m tests.test_alerts
           python -m tests.test_props
           python -m tests.test_team_stats
+          python -m tests.test_nba_neutral
           python -m tests.test_team_pages
           python -m tests.test_player_history
           python -m tests.test_questionable_players
@@ -158,8 +156,6 @@ jobs:
           python -m tests.test_auto_calibration
           python -m tests.test_nba_lineup
           python -m tests.test_college
-<<<<<<< HEAD
-=======
           python -m tests.test_college_availability
           python -m tests.test_college_basketball_health
           python -m tests.test_college_player_impact
@@ -221,7 +217,6 @@ jobs:
           git fetch --no-tags --depth=1 origin "$good"
           git checkout --force --detach "$good"
           echo "::warning::Tests failed on $GITHUB_SHA, so this update runs on $good"
->>>>>>> origin/main
       - name: Get previous public dashboard for safe fallback
         shell: bash
         run: |
@@ -284,11 +279,6 @@ jobs:
             git -C "$dest" switch --orphan model-data
           fi
           # Optional extra: a failure here must not block fresh projections or touch the saved record.
-<<<<<<< HEAD
-          (cd model && timeout 200 python college.py --dashboard "$RUNNER_TEMP/dashboard.json" --data-dir "$dest") || echo "::warning::College games did not update"
-          python model/price_watch.py --dashboard "$RUNNER_TEMP/dashboard.json" --data-dir "$dest" --outbox "$RUNNER_TEMP/alerts.json" || echo "::warning::Price watch did not update"
-          cp "$RUNNER_TEMP/dashboard.json" "$dest/dashboard.json"
-=======
           (cd model && timeout 300 python college.py --dashboard "$RUNNER_TEMP/dashboard.json" --data-dir "$dest") || echo "::warning::College games did not update"
           (cd model && timeout 180 python ufc.py --dashboard "$RUNNER_TEMP/dashboard.json" --data-dir "$dest") || echo "::warning::UFC fights did not update"
           (cd model && PITCHAPI_API_KEY="$SOCCER_XG_KEY" timeout 240 python soccer.py --dashboard "$RUNNER_TEMP/dashboard.json" --data-dir "$dest") || echo "::warning::Soccer matches did not update"
@@ -303,7 +293,6 @@ jobs:
           python model/weight_challenger.py --dashboard "$RUNNER_TEMP/dashboard.json" --ledger "$dest/weight_challenger.json" --historical data/nfl_weight_audit.json --park-historical data/mlb_park_audit.json || echo "::warning::Weight research did not update"
           python model/ice_diamond_challenger.py --dashboard "$RUNNER_TEMP/dashboard.json" --ledger "$dest/ice_diamond_challenger.json" || echo "::warning::NHL/MLB research challenger did not update"
           python model/nba_challenger.py --dashboard "$RUNNER_TEMP/dashboard.json" --ledger "$dest/nba_challenger.json" || echo "::warning::NBA research challenger did not update"
->>>>>>> origin/main
           # Also optional. The last props file stays up if this one fails, and the app hides games that have started.
           (cd model && timeout 240 python props.py --dashboard "$RUNNER_TEMP/dashboard.json" --out "$dest/props.json" --results "$dest/prop_results.json") || echo "::warning::Player props did not update"
           python model/price_watch.py --dashboard "$RUNNER_TEMP/dashboard.json" --data-dir "$dest" --props "$dest/props.json" --prop-results "$dest/prop_results.json" --outbox "$RUNNER_TEMP/alerts.json" || echo "::warning::Price watch did not update"
@@ -322,9 +311,6 @@ jobs:
           (cd model && timeout 90 python team_stats.py --out "$dest/teams.json") || echo "::warning::Team stats did not update"
           (cd model && timeout 150 python team_pages.py --teams "$dest/teams.json" --dashboard "$dest/dashboard.json" --props "$dest/props.json" --out "$dest/teams") || echo "::warning::Team pages did not update"
           (cd model && timeout 120 python college.py --teams --dashboard "$dest/dashboard.json" --data-dir "$dest") || echo "::warning::College team pages did not update"
-<<<<<<< HEAD
-          git -C "$dest" add -A -- dashboard.json $(cd "$dest" && ls -d college.json price_watch.json prices props.json prop_results.json teams.json teams 2>/dev/null || true)
-=======
           (cd model && timeout 120 python ufc.py --teams --dashboard "$dest/dashboard.json" --data-dir "$dest") || echo "::warning::UFC fighter pages did not update"
           (cd model && timeout 120 python soccer.py --teams --dashboard "$dest/dashboard.json" --data-dir "$dest") || echo "::warning::Soccer club pages did not update"
           # Display-only rosters and fight histories. Saved files are reused for days, and failures keep the last copy.
@@ -340,7 +326,6 @@ jobs:
           fi
           git rev-parse HEAD > "$dest/code_version.txt"
           git -C "$dest" add -A -- dashboard.json $(cd "$dest" && ls -d $(cat "$GITHUB_WORKSPACE/.github/published-files.txt") 2>/dev/null || true)
->>>>>>> origin/main
           if ! git -C "$dest" diff --cached --quiet; then
             git -C "$dest" commit -m "Update automated projection snapshot"
             git -C "$dest" push origin HEAD:refs/heads/model-data
