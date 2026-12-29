@@ -437,6 +437,80 @@
     });
   }
 
+  // Bypass browser navigator.locks so frozen background tabs (e.g. Android Chrome) cannot deadlock auth/RPC calls.
+  // gotrue-js still serializes auth operations in-process via lockAcquired / pendingInLock.
+  function inProcessAuthLock(_name, _acquireTimeout, fn) {
+    return fn();
+  }
+
+  function timedSupabaseFetch(url, options) {
+    var baseFetch = global.fetch;
+    if (typeof baseFetch !== "function") return Promise.reject(new Error("fetch unavailable"));
+    if (typeof global.AbortController !== "function" || typeof global.setTimeout !== "function") {
+      return baseFetch(url, options);
+    }
+    var ctrl = new global.AbortController();
+    var opts = {};
+    if (options && typeof options === "object") {
+      for (var k in options) {
+        if (Object.prototype.hasOwnProperty.call(options, k)) opts[k] = options[k];
+      }
+    }
+    var outerSignal = opts.signal;
+    var onOuterAbort = null;
+    if (outerSignal) {
+      if (outerSignal.aborted) ctrl.abort();
+      else if (typeof outerSignal.addEventListener === "function") {
+        onOuterAbort = function () { ctrl.abort(); };
+        outerSignal.addEventListener("abort", onOuterAbort, { once: true });
+      }
+    }
+    opts.signal = ctrl.signal;
+    var timer = global.setTimeout(function () { ctrl.abort(); }, RPC_TIMEOUT_MS);
+    var cleanup = function () {
+      if (typeof global.clearTimeout === "function") global.clearTimeout(timer);
+      if (outerSignal && onOuterAbort && typeof outerSignal.removeEventListener === "function") {
+        outerSignal.removeEventListener("abort", onOuterAbort);
+      }
+    };
+    return Promise.resolve().then(function () {
+      return baseFetch(url, opts);
+    }).then(function (res) { cleanup(); return res; }, function (err) { cleanup(); throw err; });
+  }
+
+  function fetchPublicRpc(fnName, params) {
+    if (typeof global.fetch !== "function") return Promise.reject(new Error("fetch unavailable"));
+    return timedSupabaseFetch(SUPABASE_URL + "/rest/v1/rpc/" + encodeURIComponent(fnName), {
+      method: "POST",
+      headers: {
+        apikey: SUPABASE_PUBLISHABLE_KEY,
+        Authorization: "Bearer " + SUPABASE_PUBLISHABLE_KEY,
+        "Content-Type": "application/json"
+      },
+      body: JSON.stringify(params || {})
+    }).then(function (r) {
+      return r.text().then(function (txt) {
+        var body = null;
+        try { body = txt ? JSON.parse(txt) : null; } catch (e) {}
+        if (!r.ok) {
+          return { error: { code: (body && body.code) || ("HTTP_" + r.status), message: (body && body.message) || ("HTTP " + r.status) } };
+        }
+        return { data: body, error: null };
+      });
+    });
+  }
+
+  function formatProfDetail(err) {
+    if (!err) return "";
+    var raw = "";
+    if (typeof err === "string") raw = err;
+    else if (err.code && err.message) raw = String(err.code) + ": " + String(err.message);
+    else if (err.message) raw = String(err.message);
+    else raw = String(err);
+    raw = raw.replace(/\s+/g, " ").trim();
+    return raw.length > 180 ? raw.slice(0, 177) + "…" : raw;
+  }
+
   function loadSdk() {
     if (cstate.client) return Promise.resolve(cstate.client);
     if (cstate.sdkPromise) return cstate.sdkPromise;
@@ -446,14 +520,19 @@
           if (!global.supabase || typeof global.supabase.createClient !== "function") {
             return reject(new Error("Supabase client unavailable"));
           }
-          cstate.client = global.supabase.createClient(SUPABASE_URL, SUPABASE_PUBLISHABLE_KEY, {
+          var clientOpts = {
             auth: {
               persistSession: true,
               autoRefreshToken: true,
               detectSessionInUrl: false,
-              flowType: "pkce"
+              flowType: "pkce",
+              lock: inProcessAuthLock
             }
-          });
+          };
+          if (typeof global.fetch === "function") {
+            clientOpts.global = { fetch: timedSupabaseFetch };
+          }
+          cstate.client = global.supabase.createClient(SUPABASE_URL, SUPABASE_PUBLISHABLE_KEY, clientOpts);
           resolve(cstate.client);
         } catch (e) {
           reject(e);
@@ -2005,17 +2084,31 @@
       cstate.prof = { loading: true };
       renderCommunityRoot();
     }
-    return init().then(function () {
+    var primaryReq = init().then(function () {
       return withTimeout(
         cstate.client.rpc("get_profile", { p_username: name }),
         RPC_TIMEOUT_MS,
-        "This profile took too long to load."
+        "get_profile timed out after " + Math.round(RPC_TIMEOUT_MS / 1000) + "s."
       );
+    });
+    return primaryReq.then(function (res) {
+      if (res && res.error && res.error.code !== "PGRST202" && /jwt|token|401|auth/i.test(String(res.error.message || "") + " " + String(res.error.code || "")) && typeof global.fetch === "function") {
+        return withTimeout(fetchPublicRpc("get_profile", { p_username: name }), RPC_TIMEOUT_MS, "Public profile fallback timed out.");
+      }
+      return res;
+    }, function (primaryErr) {
+      if (typeof global.fetch === "function") {
+        return withTimeout(fetchPublicRpc("get_profile", { p_username: name }), RPC_TIMEOUT_MS, "Public profile fallback timed out.")
+          .catch(function (fbErr) {
+            throw new Error(formatProfDetail(primaryErr) + " | fallback: " + formatProfDetail(fbErr));
+          });
+      }
+      throw primaryErr;
     }).then(function (res) {
       if (seq !== profSeq) return;
-      if (!res) cstate.prof = { error: "Could not load this profile right now. Try again." };
+      if (!res) cstate.prof = { error: "Could not load this profile right now. Try again.", detail: "Empty response from get_profile." };
       else if (res.error && res.error.code === "PGRST202") cstate.prof = { basic: true };      // the database update hasn't been run yet
-      else if (res.error) cstate.prof = { error: humanizeError(res.error.message) };
+      else if (res.error) cstate.prof = { error: humanizeError(res.error.message), detail: formatProfDetail(res.error) };
       else cstate.prof = { data: res.data && res.data.user ? res.data : null };
       cstate.tails = null;
       if (cstate.prof.data && cstate.session && cstate.session.user && cstate.session.user.id === cstate.prof.data.user.user_id) {
@@ -2029,7 +2122,7 @@
       var msg = e && /timed out|too long/i.test(e.message || "")
         ? "This profile took too long to load. Check your connection and try again."
         : "Could not load this profile right now. Try again.";
-      cstate.prof = { error: msg };
+      cstate.prof = { error: msg, detail: formatProfDetail(e) };
       renderCommunityRoot();
     });
   }
@@ -2076,7 +2169,7 @@
   function renderProfile() {
     var back = '<button type="button" class="comm-profile-back" data-comm-act="back-feed">‹ Community</button>', p = cstate.prof || { loading: true };
     if (p.loading) return back + '<p class="loading">Loading profile…</p>';
-    if (p.error) return back + '<section class="card comm-empty"><p class="err">' + esc(p.error) + '</p><p><button type="button" class="btn comm-sm-btn" data-comm-act="retry-profile">Try again</button></p></section>';
+    if (p.error) return back + '<section class="card comm-empty"><p class="err">' + esc(p.error) + '</p><p><button type="button" class="btn comm-sm-btn" data-comm-act="retry-profile">Try again</button></p>' + (p.detail ? '<p class="muted small comm-prof-diag">' + esc(p.detail) + "</p>" : "") + "</section>";
     var picks = function (title) {
       return '<section class="comm-prof-picks"><h2>' + title + "</h2>" + (cstate.feed.length ? '<div class="comm-feed-list">' + cstate.feed.map(renderPickCard).join("") + "</div>" : '<p class="muted small">' + (cstate.feedLoading ? "Loading picks…" : cstate.feedError ? esc(cstate.feedError) + ' <button type="button" class="text-link small" data-comm-act="retry-profile">Try again</button>' : "No picks yet.") + "</p>") +
         (cstate.feedHasMore ? '<div class="comm-more-wrap"><button type="button" class="btn comm-more-btn" data-comm-act="load-more"' + (cstate.feedLoading ? " disabled" : "") + ">Load 20 more</button></div>" : "") + "</section>";
@@ -2313,9 +2406,9 @@
     cstate.newIds = {};
     cstate.confirmDelete = false;
     cstate.prof = name ? { loading: true } : null;
-    var failed = function () {
+    var failed = function (e) {
       if (name && (cstate.route || null) === name) {
-        cstate.prof = { error: "Could not load this profile right now. Try again." };
+        cstate.prof = { error: "Could not load this profile right now. Try again.", detail: formatProfDetail(e) };
         cstate.feedLoading = false;
         renderCommunityRoot();
         return;
