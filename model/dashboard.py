@@ -559,6 +559,8 @@ def build_card(con, g: dict, snap: dict | None, downgrade: bool, results: dict) 
         }
     if adj.get("live_pilot"):
         card["live_pilot"] = adj["live_pilot"]
+    if adj.get("past_lines"):
+        card["past_lines"] = adj["past_lines"]
     if adj.get("matchup"):
         card["matchup"] = adj["matchup"]
     if (adj.get("how_final") or adj.get("how")) and isinstance(proj.get("proj_margin_home"), (int, float)):

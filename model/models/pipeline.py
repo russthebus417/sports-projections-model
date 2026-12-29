@@ -196,6 +196,7 @@ def run_game_pipeline(
     model_revision: str = MODEL_REVISION,
     param_revision: str | None = None,
     pilot_policy: dict | None = None,
+    past: dict | None = None,
 ) -> GamePipelineResult:
     """Authoritative single-game pipeline (identical for live scans and historical replay)."""
     prev = param_revision or parameter_revision()
@@ -205,6 +206,12 @@ def run_game_pipeline(
                 game.sport, p, elo_pred, weights_sport,
                 elo_games_home=elo_games_home, elo_games_away=elo_games_away,
             )
+        if past and p.is_ready:      # live only: what the books' lines for earlier games say (past_lines.py)
+            import past_lines
+            before = deepcopy(p)
+            try: past_lines.apply(game.sport, p, past, game.home.abbr, game.away.abbr)
+            except Exception as exc:
+                print(f"WARNING: past lines skipped: {exc!r}"); p = before
         if p.is_ready:
             attach_simulation(game, p, ctx, n_sims=n_sims)
         return p

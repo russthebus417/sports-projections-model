@@ -40,6 +40,9 @@ on:
       - 'model/soccer.py'
       - 'model/soccer_xg.py'
       - 'model/soccer_players.py'
+      - 'model/past_lines.py'
+      - 'model/models/past_lines_seed.json'
+      - 'model/tests/test_past_lines.py'
       - 'model/tests/test_soccer_players.py'
       - 'model/soccer_availability.py'
       - 'model/soccer_challenger.py'
@@ -186,6 +189,7 @@ jobs:
           python -m tests.test_nfl_injuries
           python -m tests.test_nhl_skaters
           python -m tests.test_soccer_players
+          python -m tests.test_past_lines
           python -m tests.test_catch_up
           python -m tests.test_college_hoops
           python -m tests.test_soccer_xg
@@ -237,6 +241,7 @@ jobs:
             git fetch --no-tags origin refs/heads/model-data
             git show FETCH_HEAD:dashboard.json > "$RUNNER_TEMP/previous-dashboard.json"
             git show FETCH_HEAD:props.json > "$RUNNER_TEMP/previous-props.json" || true
+            git show FETCH_HEAD:past_lines.json > "$RUNNER_TEMP/past-lines.json" || true
           fi
           # Only initialize when the data branch has never contained a ledger.
           # A corrupt/unreadable existing ledger must not silently re-enable a rollback.
@@ -253,6 +258,7 @@ jobs:
         working-directory: model
         env:
           RUSSDEX_PILOT_STATE: ${{ runner.temp }}/forecast-pilot.json
+          PAST_LINES: ${{ runner.temp }}/past-lines.json
           POSTED_PROPS: ${{ runner.temp }}/previous-props.json     # the NFL model switches quarterbacks when three or more books agree
         run: python automation_cycle.py --out "$RUNNER_TEMP/dashboard.json" --previous "$RUNNER_TEMP/previous-dashboard.json"
       - name: Go faster from three hours before a game until it ends
@@ -290,7 +296,7 @@ jobs:
             git -C "$dest" switch --orphan model-data
           fi
           # Optional extra: a failure here must not block fresh projections or touch the saved record.
-          (cd model && timeout 300 python college.py --dashboard "$RUNNER_TEMP/dashboard.json" --data-dir "$dest") || echo "::warning::College games did not update"
+          (cd model && PAST_LINES="$dest/past_lines.json" timeout 300 python college.py --dashboard "$RUNNER_TEMP/dashboard.json" --data-dir "$dest") || echo "::warning::College games did not update"
           (cd model && timeout 180 python ufc.py --dashboard "$RUNNER_TEMP/dashboard.json" --data-dir "$dest") || echo "::warning::UFC fights did not update"
           (cd model && PITCHAPI_API_KEY="$SOCCER_XG_KEY" timeout 300 python soccer.py --dashboard "$RUNNER_TEMP/dashboard.json" --data-dir "$dest") || echo "::warning::Soccer matches did not update"
           # Cards carried over from the last update go back to our own number first, so every ledger below scores that and not the line.
@@ -315,9 +321,11 @@ jobs:
           python model/results_monitor.py --dashboard "$RUNNER_TEMP/dashboard.json" --data-dir "$dest" || echo "::warning::Results monitor did not update"
           # Last, after every ledger: attach a research-only market comparison.
           python model/catch_up.py "$RUNNER_TEMP/dashboard.json" || echo "::warning::Market-following research did not update"
+          # How far today's lines sit from our own numbers, for judging these teams' next games.
+          python model/past_lines.py --dashboard "$RUNNER_TEMP/dashboard.json" --ledger "$dest/past_lines.json" || echo "::warning::Past lines were not saved"
           cp "$RUNNER_TEMP/dashboard.json" "$dest/dashboard.json"
           # Forecasts for the coming days, for the day picker. Separate from the record; the last file stays up if this fails.
-          (cd model && POSTED_PROPS="$dest/props.json" timeout 420 python ahead.py --dashboard "$dest/dashboard.json" --out "$dest/ahead.json") || echo "::warning::Coming days did not update"
+          (cd model && PAST_LINES="$dest/past_lines.json" POSTED_PROPS="$dest/props.json" timeout 420 python ahead.py --dashboard "$dest/dashboard.json" --out "$dest/ahead.json") || echo "::warning::Coming days did not update"
           python model/catch_up.py "$dest/ahead.json" "$dest/college_ahead.json" || echo "::warning::Market-following research did not update for the coming days"
           (cd model && timeout 90 python team_stats.py --out "$dest/teams.json") || echo "::warning::Team stats did not update"
           (cd model && timeout 150 python team_pages.py --teams "$dest/teams.json" --dashboard "$dest/dashboard.json" --props "$dest/props.json" --out "$dest/teams") || echo "::warning::Team pages did not update"

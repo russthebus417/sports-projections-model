@@ -22,6 +22,7 @@ soccer.json
 soccer_challenger.json
 soccer_xg.json
 soccer_players.json
+past_lines.json
 teams
 teams.json
 timing_review.json
