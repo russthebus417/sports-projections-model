@@ -44,6 +44,7 @@ def study(sport):
         b0, b1, b2 = fit(e, [o]), fit(e, [o, "r"]), fit(l, [o, "r"]); f0, f1 = X(l, [o]) @ b0, X(l, [o, "r"]) @ b1; g = loss(l, f0) - loss(l, f1); lo, hi = boot(g.values, l.date.values); m = lambda f: round(float(np.sqrt(loss(l, f).mean())) if nm != "win" else float(loss(l, f).mean()), 4)
         ll = l.assign(f=f1); bc = fit(l, [c, "r"]); bo = fit(l, [c, "f"] if False else [c, o]) if nm != "win" else fit(l, [c, o])
         say(sport, nm, "half", half, "pull", lam, "| judged", len(l), "from", cut, "| ours", m(l[o].values), "rescaled", m(f0), "with past lines", m(f1), "past lines alone", m(l.r.values), "close", m(l[c].values), "| weights old", np.round(b1, 2), "new", np.round(b2, 2), f"| gain {g.mean():+.4f} (90% {lo:+.4f} to {hi:+.4f})", "by year", g.groupby(l.date.str[:4]).mean().round(3).to_dict())
-for s in ("nfl", "nba", "nhl", "mlb"):
-    try: study(s)
-    except Exception: say(s, "ERROR", traceback.format_exc()[-900:].replace("\n", " / "))
+if __name__ == "__main__":
+  for s in ("nfl", "nba", "nhl", "mlb"):
+      try: study(s)
+      except Exception: say(s, "ERROR", traceback.format_exc()[-900:].replace("\n", " / "))
