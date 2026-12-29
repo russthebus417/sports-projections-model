@@ -1189,6 +1189,122 @@
 
   // ---------- The board: one line per game, detail on tap ----------
   function mark(r) { return !r || r.hit == null ? '<i class="mark none">–</i>' : '<i class="mark ' + (r.hit ? "hit" : "miss") + '" role="img" aria-label="' + (r.hit ? "Our side won" : "Our side lost") + '">' + (r.hit ? "✓" : "✗") + "</i>"; }
+  // ----- Today "Games" list: Russdex vs the books, spelled out per market (presentation only) -----
+  // Reuses the matchup page's gap thresholds (MD_THRESHOLDS, MD_PROB_GAP) and gap-size tiers (mdGapTier).
+  function gcSideLine(g, home, homeLine) {
+    var t = home ? g.home : g.away, line = home ? homeLine : -homeLine;
+    return t.abbr + " " + (Math.abs(line) < 0.05 ? "PK" : spreadFmt(line));
+  }
+  function gcGapText(v, unit) {
+    var s = fixed(Math.abs(v), 1);
+    return s + " " + (s === "1.0" ? unit.replace(/s$/, "") : unit);
+  }
+  function gcPts(v) { var s = fixed(Math.abs(v) * 100, 0); return s + (s === "1" ? " pt" : " pts"); }
+  function gcThreshold(g, k) { return (MD_THRESHOLDS[g.sport] || { total: 2.5, spread: 2.5 })[k]; }
+  function gcSpreadRow(g, n) {
+    var sp = marketOf(g, "spread"), label = g.sport === "nhl" ? "Puck line" : g.sport === "mlb" ? "Run line" : g.sport === "soccer" ? "Handicap" : "Spread";
+    if (!num(n.line)) return null;
+    if (g.sport === "nhl" || g.sport === "mlb") {
+      // Fixed 1.5 lines: compare each side's chance to cover, like the matchup page.
+      var sm = sp.model || {}, sc = sp.consensus || {}, best = null;
+      ["a", "b"].forEach(function (k) {
+        var a = sm["prob_" + k], b = sc["fair_prob_" + k];
+        if (!mdProb(a) || !mdProb(b)) return;
+        if (!best || a - b > best.gap) best = { k: k, a: a, b: b, gap: a - b };
+      });
+      if (!best) return null;
+      var home = best.k === "b", side = gcSideLine(g, home, n.line);
+      var row = { label: label, rx: side, bk: side, rxSub: pct(best.a, 0) + " cover", bkSub: pct(best.b, 0) + " cover" };
+      if (best.gap + 1e-9 < MD_PROB_GAP) row.agree = true;
+      else { row.lean = side; row.gap = gcPts(best.gap); row.tier = mdGapTier(best.gap / MD_PROB_GAP); }
+      return row;
+    }
+    if (!num(n.margin)) return null;
+    var r = { label: label, rx: favLine(g, -n.margin), bk: favLine(g, n.line) };
+    var sd = n.margin + n.line, th = gcThreshold(g, "spread");
+    var rxHome = n.margin > 0.05, bkHome = n.line < -0.05, rxAway = n.margin < -0.05, bkAway = n.line > 0.05;
+    var opposite = (rxHome && bkAway) || (rxAway && bkHome);
+    if (Math.abs(sd) < 0.05 || (Math.abs(sd) + 1e-9 < th && !opposite)) r.agree = true;
+    else {
+      var leanHome = sd > 0;
+      r.lean = gcSideLine(g, leanHome, n.line); r.gap = gcGapText(sd, unitOf(g.sport)); r.tier = Math.max(1, mdGapTier(Math.abs(sd) / th));
+      r.opposite = opposite;
+    }
+    return r;
+  }
+  function gcTotalRow(g, n) {
+    if (!num(n.total) && !num(n.tline)) return null;
+    var r = { label: "Total", rx: projTotalFmt(g.sport, n.total), bk: num(n.tline) ? lineFmt(n.tline) : "—" };
+    if (!num(n.total) || !num(n.tline)) return r;
+    var td = n.total - n.tline, th = gcThreshold(g, "total");
+    if (Math.abs(td) + 1e-9 < th) r.agree = true;
+    else { r.lean = td > 0 ? "Over " + lineFmt(n.tline) : "Under " + lineFmt(n.tline); r.gap = gcGapText(td, unitOf(g.sport)); r.tier = mdGapTier(Math.abs(td) / th); }
+    return r;
+  }
+  function gcWinRow(g, n) {
+    if (!num(n.win) && !num(n.mwin)) return null;
+    var r = { label: "Win", rx: favChance(g, n.win), bk: favChance(g, n.mwin) };
+    if (!num(n.win) || !num(n.mwin)) return r;
+    var d = n.win - n.mwin, side = d > 0 ? g.home : g.away;
+    var opposite = (n.win - 0.5) * (n.mwin - 0.5) < 0;
+    if (Math.abs(d) < 0.005 || (Math.abs(d) + 1e-9 < MD_PROB_GAP && !opposite)) r.agree = true;
+    else { r.lean = side.abbr + " to win"; r.gap = gcPts(d); r.tier = Math.max(1, mdGapTier(Math.abs(d) / MD_PROB_GAP)); r.opposite = opposite; r.price = true; }
+    return r;
+  }
+  function gcLeanHtml(r) {
+    if (r.agree) return '<span class="gc-flag gc-agree" title="Agrees with books"><i aria-hidden="true">✓</i> Agrees</span>';
+    if (!r.lean) return "";
+    var t = r.tier || 1;
+    return '<span class="gc-flag gc-lean gc-t' + t + (r.opposite ? " gc-opposite" : "") + '" title="Russdex lean ' + esc(r.lean) + '"><b><span class="gc-sr">Russdex </span>Lean ' + esc(r.lean) + "</b><small>" + esc(r.gap) + (r.price ? " higher" : "") + "</small></span>";
+  }
+  function gcRowHtml(r) {
+    if (!r) return "";
+    return '<span class="gc-m" role="row"><span class="gc-k">' + esc(r.label) + '</span><span class="gc-v gc-rx">' + "<b>" + esc(r.rx) + '</b>' + (r.rxSub ? '<small>' + esc(r.rxSub) + '</small>' : '') + '</span><span class="gc-v gc-bk">' + "<b>" + esc(r.bk) + '</b>' + (r.bkSub ? '<small>' + esc(r.bkSub) + '</small>' : '') + '</span><span class="gc-f">' + gcLeanHtml(r) + "</span></span>";
+  }
+  function gcSoccerHtml(g, n) {
+    var p = g.proj || {}, html = "";
+    var head = '<span class="gc-m gc-hd" aria-hidden="true"><span class="gc-k"></span><span>Russdex</span><span>Books</span><span></span></span>';
+    if (num(p.away_score) && num(p.home_score)) html += '<span class="gc-m gc-score" role="row"><span class="gc-k">Score</span><span class="gc-v gc-rx gc-span"><b>' + esc(g.away.abbr) + " " + fixed(p.away_score, 1) + " – " + esc(g.home.abbr) + " " + fixed(p.home_score, 1) + '</b><small>projected</small></span><span class="gc-v gc-bk"></span><span class="gc-f"></span></span>';
+    var tot = gcTotalRow(g, n);
+    if (tot) { tot.label = "Goals"; if (num(n.total)) tot.rx = fixed(n.total, 2) + " xG"; }
+    html += head + gcRowHtml(tot);
+    var w = soccerWinnerProbs(g), rx = w[0], bk = w[1];
+    if (rx || bk) {
+      var names = [g.home.abbr, "Draw", g.away.abbr], order = [2, 1, 0];
+      var flag = "";
+      if (rx && bk) {
+        var best = null;
+        [0, 1, 2].forEach(function (i) { if (best == null || rx[i] - bk[i] > rx[best] - bk[best]) best = i; });
+        var gap = rx[best] - bk[best], rp = soccerPick(rx), bp = soccerPick(bk), opposite = rp != null && bp != null && rp !== bp;
+        if (gap < 0.005 || (gap + 1e-9 < MD_PROB_GAP && !opposite)) flag = '<span class="gc-flag gc-agree" title="Agrees with books"><i aria-hidden="true">✓</i> Agrees</span>';
+        else { var t = Math.max(1, mdGapTier(gap / MD_PROB_GAP)); flag = '<span class="gc-flag gc-lean gc-t' + t + (opposite ? " gc-opposite" : "") + '" title="Russdex lean ' + esc(best === 1 ? "Draw" : names[best] + " win") + '"><b><span class="gc-sr">Russdex </span>Lean ' + esc(best === 1 ? "Draw" : names[best] + " win") + "</b><small>" + esc(gcPts(gap)) + " higher</small></span>"; }
+      }
+      function line(label, arr, cls) {
+        return '<span class="gc-o"><span class="gc-k">' + label + "</span>" + order.map(function (i) {
+          return '<b class="' + cls + '"><small>' + (i === 1 ? "Draw" : esc(names[i])) + "</small>" + (arr ? pct(arr[i], 0) : "—") + "</b>";
+        }).join("") + "</span>";
+      }
+      html += '<span class="gc-3"><span class="gc-oh" aria-hidden="true"><span class="gc-k">Result</span>' + order.map(function (i) { return "<span>" + (i === 1 ? "Draw" : esc(names[i])) + "</span>"; }).join("") + "</span>" +
+        line("Russdex", rx, "gc-rx") + line("Books", bk, "gc-bk") +
+        (flag ? '<span class="gc-3f">' + flag + "</span>" : "") + "</span>";
+    }
+    return html;
+  }
+  function gcStar(g, label) {
+    if (!upcomingOnly(g) || !gamesCompare(g)) return "";
+    var saved = !!state.saved[gameKey(g)];
+    return '<button type="button" class="pin gc-pin' + (isSoccer(g.sport) ? " gc-pin-sc" : "") + '" data-act="save" data-id="' + esc(gameKey(g)) + '" aria-pressed="' + saved + '" aria-label="' + (label || (saved ? "Remove from watchlist: " : "Add to watchlist: ") + esc(matchupName(g))) + '">' + (saved ? "★" : "☆") + "</button>";
+  }
+  function gamesCompare(g) {
+    if (!upcomingOnly(g)) return "";
+    var n = numbers(g), body;
+    if (isSoccer(g.sport)) body = gcSoccerHtml(g, n);
+    else if (isUfc(g.sport)) body = gcRowHtml(gcWinRow(g, n)) + gcRowHtml(gcTotalRow(g, n));
+    else body = gcRowHtml(gcSpreadRow(g, n)) + gcRowHtml(gcTotalRow(g, n)) + gcRowHtml(gcWinRow(g, n));
+    if (!body) return "";
+    return '<span class="gc" role="table" aria-label="Russdex vs the books">' + (isSoccer(g.sport) ? "" : '<span class="gc-m gc-hd" aria-hidden="true"><span class="gc-k"></span><span>Russdex</span><span>Books</span><span></span></span>') + body + "</span>";
+  }
+
   function boardRow(g) {
     if (isUfc(g.sport)) return ufcBoardRow(g);
     if (isSoccer(g.sport)) return soccerBoardRow(g);
@@ -1201,8 +1317,9 @@
       cells = pair(g.result.away_score, g.result.home_score, "score" + (g.result.home_score > g.result.away_score ? " second" : g.result.home_score < g.result.away_score ? " first" : "")) + '<span class="cell marks">' + mark(by.spread) + mark(by.total) + mark(by.win) + "</span>";
     } else {
       cells = live ? (g.now ? pair(g.now.a, g.now.h, "score" + (g.now.h > g.now.a ? " second" : g.now.h < g.now.a ? " first" : "")) : pair("–", "–", "score")) + pair(esc(favLine(g, n.line)), lineFmt(n.tline)) : pair(esc(favLine(g, num(n.margin) ? -n.margin : null)), projTotalFmt(g.sport, n.total), "model-main") + pair(esc(favLine(g, n.line)), lineFmt(n.tline), "us");
+      if (upcomingOnly(g)) cells = "";
     }
-    return '<article class="row' + (open ? " open" : "") + (live ? " live" : "") + '" data-game="' + esc(id) + '"><button class="row-main" type="button" data-act="toggle" data-id="' + esc(id) + '" aria-expanded="' + open + '"><span class="row-time"><b>' + esc(time) + "</b>" + rowLeague(g) + (count ? '<em>' + count + (count === 1 ? " play" : " plays") + "</em>" : "") + '</span><span class="row-teams">' + [g.away, g.home].map(function (t) { return "<span>" + teamLink(g.sport, t.abbr, matchLogo(g, t, "row-logo") + (t.rank ? '<i class="rank" aria-label="Ranked ' + esc(t.rank) + '">' + esc(t.rank) + "</i>" : "") + "<b>" + esc(nick(g.sport, t)) + "</b>", "row-team") + "</span>"; }).join("") + "</span>" + cells + "</button>" + (open ? gameDetail(g, ended, live) : "") + (open ? "" : safely("Preview", function () { return previewStrip(g); })) + (open || !live ? "" : safely("Live tracker", function () { return liveTracker(g, true); })) + "</article>";
+    return '<article class="row' + (open ? " open" : "") + (live ? " live" : "") + (!open && gamesCompare(g) ? " gc-card" : "") + '" data-game="' + esc(id) + '"><button class="row-main" type="button" data-act="toggle" data-id="' + esc(id) + '" aria-expanded="' + open + '"><span class="row-time"><b>' + esc(time) + "</b>" + rowLeague(g) + (count ? '<em>' + count + (count === 1 ? " play" : " plays") + "</em>" : "") + '</span><span class="row-teams">' + [g.away, g.home].map(function (t) { return "<span>" + teamLink(g.sport, t.abbr, matchLogo(g, t, "row-logo") + (t.rank ? '<i class="rank" aria-label="Ranked ' + esc(t.rank) + '">' + esc(t.rank) + "</i>" : "") + "<b>" + esc(nick(g.sport, t)) + "</b>", "row-team") + "</span>"; }).join("") + "</span>" + cells + "</button>" + (open ? gameDetail(g, ended, live) : "") + (open ? "" : safely("Russdex vs books", function () { return gamesCompare(g); })) + (open ? "" : gcStar(g)) + (open ? "" : safely("Preview", function () { return previewStrip(g); })) + (open || !live ? "" : safely("Live tracker", function () { return liveTracker(g, true); })) + "</article>";
   }
   function clubCrest(t, large) {
     var name = (t && (t.name || t.abbr)) || "?";
@@ -1232,14 +1349,15 @@
       else col1 = '<span class="cell model-main sc-cell"><b>' + esc(xgTxt) + "</b><small>" + (num(n.total) ? fixed(n.total, 2) + " xG" : "—") + "</small></span>";
       var favBest = [bestMap[g.home.abbr], bestMap[g.away.abbr]].filter(Boolean).sort(function (a, b) { return a.price - b.price; })[0];
       col2 = '<span class="cell us sc-cell"><b>' + (num(n.tline) ? "O/U " + lineFmt(n.tline) : "TBD") + "</b><small>" + (favBest ? esc(favBest.side) + " " + american(favBest.price) : "3-way") + "</small></span>";
+      if (upcomingOnly(g)) { col1 = ""; col2 = ""; }
     }
     var metaBar = '<div class="sc-meta-line">' + (sc.league_code ? '<span class="sc-lg-pill">' + (gameSoccerLogo(g) || soccerBall()) + esc(sc.league_code) + "</span>" : "") + (sc.venue ? "<span>" + esc(sc.venue) + "</span>" : "") + (sc.broadcast ? "<span>· " + esc(sc.broadcast) + "</span>" : "") + "</div>";
-    return '<article class="row sc-row' + (open ? " open" : "") + (live ? " live" : "") + '" data-game="' + esc(id) + '">' + metaBar + '<button class="row-main" type="button" data-act="toggle" data-id="' + esc(id) + '" aria-expanded="' + open + '"><span class="row-time"><b>' + esc(time) + "</b>" + (sc.league_code ? esc(sc.league_code) : rowLeague(g)) + '</span><span class="row-teams">' +
+    return '<article class="row sc-row' + (open ? " open" : "") + (live ? " live" : "") + (!open && gamesCompare(g) ? " gc-card" : "") + '" data-game="' + esc(id) + '">' + metaBar + '<button class="row-main" type="button" data-act="toggle" data-id="' + esc(id) + '" aria-expanded="' + open + '"><span class="row-time"><b>' + esc(time) + "</b>" + (sc.league_code ? esc(sc.league_code) : rowLeague(g)) + '</span><span class="row-teams">' +
       [g.away, g.home].map(function (t) {
         return "<span>" + teamLink(g.sport, t.abbr, clubCrest(t, false) + '<span class="sc-tname"><b>' + esc(t.short_name || t.name || t.abbr) + "</b>" + (t.record ? '<span class="sc-rec">' + (t.rank ? "#" + t.rank + " · " : "") + esc(t.record) + "</span>" : "") + "</span>", "row-team") + "</span>";
       }).join("") + "</span>" + col1 + col2 + "</button>" +
       (open ? gameDetail(g, ended, live) : "") +
-      (open ? "" : safely("Preview", function () { return soccerPreviewStrip(g); })) + "</article>";
+      (open ? "" : safely("Russdex vs books", function () { return gamesCompare(g); })) + (open ? "" : gcStar(g, "Save fixture")) + (open ? "" : safely("Preview", function () { return soccerPreviewStrip(g); })) + "</article>";
   }
   function soccerPreviewStrip(g) {
     var p = g.proj || {}, ml = (g.markets || []).filter(function (m) { return m.market === "moneyline"; })[0];
@@ -1269,8 +1387,10 @@
         "</div>" +
               "</div>";
     }
-    return '<div class="preview" style="--sport:' + sportStyle("soccer")[1] + '"><div class="preview-top">' + bar +
-      '<button type="button" class="pin" data-act="save" data-id="' + esc(gameKey(g)) + '" aria-pressed="' + (!!state.saved[gameKey(g)]) + '" aria-label="Save fixture">' + (state.saved[gameKey(g)] ? "★" : "☆") + "</button></div></div>";
+    if (bar && gamesCompare(g)) bar = "";
+    if (!bar && gamesCompare(g)) return "";
+    return '<div class="preview' + (bar ? "" : " slim gc-star-only") + '" style="--sport:' + sportStyle("soccer")[1] + '"><div class="preview-top">' + bar +
+      (gamesCompare(g) ? "" : '<button type="button" class="pin" data-act="save" data-id="' + esc(gameKey(g)) + '" aria-pressed="' + (!!state.saved[gameKey(g)]) + '" aria-label="Save fixture">' + (state.saved[gameKey(g)] ? "★" : "☆") + "</button>") + "</div></div>";
   }
   function soccerLeagueStrip(list, active, actName) {
     var counts = {};
@@ -1303,6 +1423,7 @@
       col1 = '<span class="cell model-main ufc-cell"><b>' + (favSide ? pct(favP, 0) : "—") + "</b><small>" + (favSide ? esc(favSide.abbr) : "") + (num(n.total) ? " · " + fixed(n.total, 1) + "r" : "") + "</small></span>";
       var favMl = bestA && bestB && num(bestA.price) && num(bestB.price) ? (bestB.price < bestA.price ? [g.home.abbr, american(bestB.price)] : [g.away.abbr, american(bestA.price)]) : null;
       col2 = '<span class="cell us ufc-cell"><b>' + (favMl ? esc(favMl[1]) : "TBD") + "</b><small>" + (favMl ? esc(favMl[0]) : u.scheduled_rounds ? u.scheduled_rounds + " Rnd" : "—") + "</small></span>";
+      if (upcomingOnly(g)) { col1 = ""; col2 = ""; }
     }
     var metaBar = '<div class="ufc-meta-line">' + (u.card_segment ? '<span class="ufc-seg">' + esc(u.card_segment) + "</span>" : "") + (u.weight_class ? "<span>" + esc(u.weight_class) + "</span>" : "") + (u.event_name ? "<span>· " + esc(u.event_name) + "</span>" : "") + "</div>";
     return '<article class="row ufc-row' + (open ? " open" : "") + (live ? " live" : "") + '" data-game="' + esc(id) + '">' + metaBar + '<button class="row-main" type="button" data-act="toggle" data-id="' + esc(id) + '" aria-expanded="' + open + '"><span class="row-time"><b>' + esc(time) + "</b>" + rowLeague(g) + "</span>" +
@@ -1310,7 +1431,7 @@
         return "<span>" + teamLink(g.sport, t.abbr, fighterAvatar(t, false) + '<span class="ufc-fname"><b>' + esc(t.name || t.abbr) + "</b>" + (t.record ? '<span class="ufc-rec">' + esc(t.record) + "</span>" : "") + "</span>", "row-team") + "</span>";
       }).join("") + "</span>" + col1 + col2 + "</button>" +
       (open ? gameDetail(g, ended, live) : "") +
-      (open ? "" : safely("Preview", function () { return ufcPreviewStrip(g); })) + "</article>";
+      (open ? "" : safely("Russdex vs books", function () { return gamesCompare(g); })) + (open ? "" : safely("Preview", function () { return ufcPreviewStrip(g); })) + "</article>";
   }
   function ufcPreviewStrip(g) {
     if (!upcomingOnly(g)) return "";
@@ -1326,7 +1447,7 @@
     if (list.length && list.every(function (g) { return isUfc(g.sport); })) list = list.slice().sort(function (a, b) { return ((a.ufc || {}).card_order ?? 99) - ((b.ufc || {}).card_order ?? 99); });
     var allUfc = list.length && list.every(function (g) { return isUfc(g.sport); });
     var heads = allUfc ? ({ Upcoming: ["Russdex", "Odds"], Live: ["Bout", "Odds"], Final: ["Winner", '<span class="three"><i>Rnd</i><i>Win</i></span>'] }[kind]) : ({ Upcoming: ["Russdex", "Market"], Live: ["Score", "Line"], Final: ["Score", '<span class="three"><i>Spr</i><i>Tot</i><i>Win</i></span>'] }[kind]);
-    return '<section class="board">' + (title ? "<h2>" + title + "</h2>" : "") + (kind === "Final" ? finalsSummary(list) : "") + '<div class="sheet"><div class="row-head" aria-hidden="true"><span></span><span></span><span>' + heads[0] + "</span><span>" + heads[1] + "</span></div>" + list.map(boardRow).join("") + "</div></section>";
+    return '<section class="board">' + (title ? "<h2>" + title + "</h2>" : "") + (kind === "Final" ? finalsSummary(list) : "") + '<div class="sheet">' + (kind === "Upcoming" ? "" : '<div class="row-head" aria-hidden="true"><span></span><span></span><span>' + heads[0] + "</span><span>" + heads[1] + "</span></div>") + list.map(boardRow).join("") + "</div></section>";
   }
   // A long college list opens on the ranked teams, with the rest one tap away.
   function longBoard(title, list, kind) {
@@ -6241,8 +6362,9 @@
     if (!upcomingOnly(g)) return "";
     var saved = !!state.saved[gameKey(g)], n = numbers(g);
     var wins = [["Russdex", n.win], ["Books", n.mwin]].filter(function (x) { return num(x[1]); }).map(function (x) { return '<span class="' + (x[0] === "Russdex" ? "model-main" : "") + '">' + x[0] + " <b>" + esc(favChance(g, x[1])) + "</b></span>"; }).join("");
-    return '<div class="preview slim" style="--sport:' + sportStyle(g.sport)[1] + '"><div class="slim-text">' + (wins ? '<p class="slim-win">' + wins + "</p>" : "") + tagsHtml(g) + "</div>" +
-      '<button type="button" class="pin" data-act="save" data-id="' + esc(gameKey(g)) + '" aria-pressed="' + saved + '" aria-label="' + (saved ? "Remove from watchlist: " : "Add to watchlist: ") + esc(matchupName(g)) + '">' + (saved ? "★" : "☆") + "</button></div>";
+    if (gamesCompare(g) && !tagsHtml(g)) return "";
+    return '<div class="preview slim" style="--sport:' + sportStyle(g.sport)[1] + '"><div class="slim-text">' + (wins && !gamesCompare(g) ? '<p class="slim-win">' + wins + "</p>" : "") + tagsHtml(g) + "</div>" +
+      (gamesCompare(g) ? "" : '<button type="button" class="pin" data-act="save" data-id="' + esc(gameKey(g)) + '" aria-pressed="' + saved + '" aria-label="' + (saved ? "Remove from watchlist: " : "Add to watchlist: ") + esc(matchupName(g)) + '">' + (saved ? "★" : "☆") + "</button>") + "</div>";
   }
 
   // ----- Quantile math: piecewise-linear interpolation of the published simulated quantiles -----

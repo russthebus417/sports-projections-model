@@ -121,7 +121,7 @@ const finished = (h, a) => game({start_utc: new Date(Date.now() - 4 * HOUR).toIS
 
   // The board shows line, our number, score and marks without opening anything.
   let bd = (await launch(snap([game()], []))).html();
-  assert.match(bd, /<b>CHI −4<\/b><b>44<\/b><\/span><span class="cell us"><b>CHI −3\.5<\/b><b>45\.5<\/b>/); assert.doesNotMatch(bd, /row-detail/);
+  assert.match(bd, /<span class="gc-k">Spread<\/span><span class="gc-v gc-rx"><b>CHI −4<\/b><\/span><span class="gc-v gc-bk"><b>CHI −3\.5<\/b>/); assert.match(bd, /<span class="gc-k">Total<\/span><span class="gc-v gc-rx"><b>44<\/b><\/span><span class="gc-v gc-bk"><b>45\.5<\/b>/); assert.doesNotMatch(bd, /row-detail/);
   bd = (await launch(snap([finished(27, 20)], []))).html();
   assert.match(bd, /score second"><b>20<\/b><b>27<\/b>/); assert.equal(bd.match(/class="mark hit"/g).length, 2); assert.equal(bd.match(/class="mark miss"/g).length, 1);
   assert.match((await launch(snap([game()], []))).html(), /No tested plays right now/);
