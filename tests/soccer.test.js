@@ -3,6 +3,8 @@ const fs = require("node:fs");
 const path = require("node:path");
 const test = require("node:test");
 const vm = require("node:vm");
+// The sample games have real dates, so the clock stands still before they start.
+const Date = require("./fixed-clock")("2026-12-28T17:00:00Z");
 
 function loadApp() {
   const src = fs.readFileSync(path.join(__dirname, "..", "app.js"), "utf8");
