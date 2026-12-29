@@ -2474,7 +2474,8 @@ label.comm-units-h { display: block; font-weight: 700; }
 .cx-duel-main b { display: flex; align-items: center; min-width: 0; overflow-wrap: anywhere; }
 .cx-duel-main small { color: var(--muted); font-size: .78rem; }
 .cx-duel-row em { color: var(--muted); font-style: normal; font-size: 1.2rem; }
-.cx-score { font-weight: 800; font-size: 1.05rem; color: var(--blue); }
+.cx-score { display: grid; justify-items: end; text-align: right; font-weight: 800; font-size: .95rem; color: var(--blue); white-space: nowrap; }
+.cx-score small, .cx-vs small.cx-wl { color: var(--muted); font-size: .74rem; font-weight: 650; }
 .cx-record { margin: 0 0 8px; font-size: .88rem; color: var(--muted); }
 .cx-record b { color: var(--ink); }
 .cx-msg { margin: 0 0 8px; padding: 8px 12px; border-radius: 8px; background: var(--sunk); border: 1px solid var(--line); font-size: .88rem; }

@@ -130,6 +130,8 @@
   function myPicks(d) { var me = sideOf(d, "me"); return (d.picks || []).filter(function (p) { return p.user_id === me.user_id; }); }
   function theirPicks(d) { var t = sideOf(d, "them"); return (d.picks || []).filter(function (p) { return p.user_id === t.user_id; }); }
   function wins(list) { return list.filter(function (p) { return p.status === "won"; }).length; }
+  function losses(list) { return list.filter(function (p) { return p.status === "lost"; }).length; }
+  function wl(list) { return wins(list) + "–" + losses(list); }
   function netOf(list) { return list.reduce(function (a, p) { return a + Number(p.net_units || 0); }, 0); }
 
   function statusText(d) {
@@ -146,7 +148,7 @@
 
   function duelRow(d) {
     var them = sideOf(d, "them"), mine = myPicks(d), theirs = theirPicks(d);
-    var score = d.status === "done" || d.status === "active" ? '<span class="cx-score">' + wins(mine) + "–" + wins(theirs) + "</span>" : "";
+    var score = d.status === "done" || d.status === "active" ? '<span class="cx-score"><b>' + esc(units(netOf(mine))) + " · " + esc(units(netOf(theirs))) + '</b><small>' + wl(mine) + " · " + wl(theirs) + "</small></span>" : "";
     var needs = (d.status === "pending" && d.role === "opponent") || ((d.status === "active" || (d.status === "pending" && d.role === "challenger")) && mine.length < 3);
     return '<button type="button" class="cx-duel-row' + (needs ? " needs" : "") + '" data-cx-act="open-duel" data-id="' + esc(d.id) + '">' +
       kit.avatar(them, "sm") + '<span class="cx-duel-main"><b>' + esc(them.username) + crown(them.user_id) + '</b><small>' + esc(dayName(d.day)) + " · " + esc(statusText(d)) +
@@ -157,10 +159,10 @@
     if (x.open) { var d = findDuel(x.open); if (d) return duelDetail(d); x.open = null; }
     var html = "";
     if (!signedIn()) {
-      return '<section class="card comm-empty"><h2 class="cx-h">Head-to-head duels</h2><p>Challenge someone to a duel on a day\'s slate. You each lock in 3 picks, and the most wins takes it.</p><p class="muted small">Sign in with Google to send or accept a duel.</p></section>' + myRecordHtml();
+      return '<section class="card comm-empty"><h2 class="cx-h">Head-to-head duels</h2><p>Challenge someone to a duel on a day\'s slate. You each lock in 3 picks, and the most net units takes it.</p><p class="muted small">Sign in with Google to send or accept a duel.</p></section>' + myRecordHtml();
     }
     if (x.duelsMissing) return '<section class="card comm-empty"><p>Duels need a site database update.</p></section>';
-    html += '<div class="cx-head"><div><h2 class="cx-h">Head-to-head duels</h2><p class="muted small">Each of you locks in 3 picks from one day\'s slate. Most wins takes it, net units breaks a tie.</p></div>' +
+    html += '<div class="cx-head"><div><h2 class="cx-h">Head-to-head duels</h2><p class="muted small">Each of you locks in 3 picks from one day\'s slate. Each pick risks 1 unit at its locked price, so a win pays its odds. The most net units takes it, and wins break a tie.</p></div>' +
       '<button type="button" class="btn primary cx-sm" data-cx-act="new-duel">Challenge</button></div>';
     html += myRecordHtml();
     if (x.duelsLoading && !x.duels) return html + '<p class="loading">Loading duels…</p>';
@@ -202,9 +204,8 @@
     var live = d.status === "active" || d.status === "pending";
     var canPick = (d.status === "active" || (d.status === "pending" && d.role === "challenger")) && mine.length < 3;
     var html = '<button type="button" class="comm-profile-back" data-cx-act="close-duel">‹ Duels</button>';
-    html += '<section class="card cx-duel"><div class="cx-vs"><div>' + kit.avatar(me) + "<b>You</b><strong>" + wins(mine) + "</strong></div><span>VS</span><div>" + kit.avatar(them) + "<b>" + esc(them.username) + crown(them.user_id) + "</b><strong>" + wins(theirs) + "</strong></div></div>" +
+    html += '<section class="card cx-duel"><div class="cx-vs"><div>' + kit.avatar(me) + "<b>You</b><strong>" + esc(units(netOf(mine))) + "</strong><small class=\"cx-wl\">" + wl(mine) + "</small></div><span>VS</span><div>" + kit.avatar(them) + "<b>" + esc(them.username) + crown(them.user_id) + "</b><strong>" + esc(units(netOf(theirs))) + "</strong><small class=\"cx-wl\">" + wl(theirs) + "</small></div></div>" +
       '<p class="cx-status">' + esc(dayName(d.day)) + " slate · " + esc(statusText(d)) + (d.status === "pending" ? ' · <span class="muted">expires ' + esc(timeName(d.expires_at)) + "</span>" : "") + "</p>";
-    if (d.status === "done" && d.outcome !== "void") html += '<p class="muted small cx-center">Net units: you ' + esc(units(netOf(mine))) + ", " + esc(them.username) + " " + esc(units(netOf(theirs))) + "</p>";
     if (d.status === "pending" && d.role === "opponent") {
       html += '<div class="cx-actions"><button type="button" class="btn primary cx-sm" data-cx-act="accept" data-id="' + esc(d.id) + '"' + (x.busy ? " disabled" : "") + '>Accept</button>' +
         '<button type="button" class="btn cx-sm" data-cx-act="decline" data-id="' + esc(d.id) + '"' + (x.busy ? " disabled" : "") + ">Decline</button></div>";

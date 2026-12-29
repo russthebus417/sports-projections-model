@@ -154,3 +154,27 @@ test("bad beats recheck current results so corrected scores cannot leave pushes 
     assert.match(f, /private\.bad_beat_margin\([^)]*\) is not null/);
   }
 });
+
+test("duel scoring: highest net units wins, wins break a tie, then a draw", () => {
+  const fix = read("supabase/migrations/20261229_4_duel_scoring.sql");
+  const fns = fix.split("create or replace function ").slice(1);
+  assert.deepEqual(fns.map((f) => f.slice(0, f.indexOf("("))), ["private.settle_duels"]);
+  assert.match(fix, /security definer set search_path = ''/);
+  assert.match(fix, /revoke all on function private\.settle_duels\(\) from public, anon, authenticated;/);
+  const unitsFirst = fix.indexOf("elsif a.u <> b.u then");
+  const winsSecond = fix.indexOf("elsif a.w <> b.w then");
+  assert.ok(unitsFirst > 0 && winsSecond > unitsFirst);
+  assert.match(fix, /coalesce\(sum\(net_units\), 0\) u/);
+  // Grading already pays each win at its locked price, one unit risked.
+  assert.match(sql, /net_units = private\.price_units\(x\.new_status, dp\.price\)/);
+  const priceUnits = read("supabase/migrations/20261228_4_profiles.sql");
+  assert.match(priceUnits, /when 'won' then round\(case when p_price > 0 then p_price \/ 100\.0 else 100\.0 \/ \(-p_price\) end, 4\) when 'lost' then -1 when 'push' then 0/);
+});
+
+test("duel scores show net units with the W-L record underneath", () => {
+  assert.match(competeJs, /<strong>" \+ esc\(units\(netOf\(mine\)\)\)/);
+  assert.match(competeJs, /<small class=\\"cx-wl\\">" \+ wl\(mine\)/);
+  assert.match(competeJs, /function wl\(list\) \{ return wins\(list\)/);
+  assert.match(competeJs, /The most net units takes it, and wins break a tie\./);
+  assert.doesNotMatch(competeJs, /Most wins takes it/);
+});
