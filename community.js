@@ -59,6 +59,7 @@
     postGameId: null,        // open post-to-community modal for gameId
     postQuotes: [],
     postSelectedKey: "",
+    postMarket: "",
     postUnits: "1",
     postDecimal: false,
     postRulesLoading: false,
@@ -180,7 +181,21 @@
     var risk = document.getElementById("commRisk"), units = document.getElementById("commUnits"), button = document.getElementById("commSubmitPick");
     if (risk) risk.textContent = riskText();
     if (units && units.setAttribute) units.setAttribute("aria-invalid", String(validUnits() === null));
-    if (button) { button.disabled = postDisabled(); button.textContent = cstate.postSubmitting ? "Posting…" : "Post pick" + (validUnits() === null ? "" : " · " + validUnits() + "u"); }
+    if (button) {
+      var cq = chosenQuote();
+      var pickLbl = cq ? " · " + fmtLine(cq.market, cq.side, cq.line) : "";
+      button.disabled = postDisabled();
+      button.textContent = cstate.postSubmitting ? "Posting…" : "Post pick" + pickLbl + (validUnits() === null ? "" : " · " + validUnits() + "u");
+    }
+    if (typeof document !== "undefined" && document.querySelectorAll) {
+      var curU = String(cstate.postUnits || "").trim();
+      var pills = document.querySelectorAll(".comm-unit-pill");
+      for (var pi = 0; pi < pills.length; pi++) {
+        var isSel = pills[pi].getAttribute("data-u") === curU;
+        if (pills[pi].classList) pills[pi].classList.toggle("selected", isSel);
+        if (pills[pi].setAttribute) pills[pi].setAttribute("aria-pressed", String(isSel));
+      }
+    }
   }
 
   function canDelete(p) {
@@ -315,6 +330,18 @@
   }
 
   function host() { return global.RussdexCommunityHost || {}; }
+  function notifyHeaderAuth() {
+    var h = host();
+    if (typeof h.authChanged === "function") {
+      try {
+        h.authChanged({
+          session: cstate.session || null,
+          profile: cstate.profile || null,
+          avatarHtml: cstate.profile ? avatar(cstate.profile, "xs") : ""
+        });
+      } catch (e) {}
+    }
+  }
 
   function avatar(p, size) {
     var name = String(p.username || "?"), hue = 0;
@@ -925,6 +952,7 @@
     cstate.postRulesError = false;
     cstate.postNote = "";
     cstate.postNoteOpen = false;
+    cstate.postMarket = "";
     cstate.postOwn = null;
     cstate.postError = "";
     cstate.postMessage = "";
@@ -976,7 +1004,9 @@
     });
     if (!rows.length) return '<p class="muted small">No matchups with current lines match your search.</p>';
     return rows.map(function(g) {
-      return '<button type="button" class="comm-pick-game" data-comm-act="choose-post-game" data-gid="' + esc(g.game_id) + '"><span><b>' + esc((g.away_name || g.away_abbr) + " vs " + (g.home_name || g.home_abbr)) + '</b><small>' + esc(sportName(g.sport) + " · " + startLabel(g.start_utc)) + '</small></span><span aria-hidden="true">›</span></button>';
+      var aLogo = composerLogoHtml(g.sport, g.away_abbr, g.away_name, "sm");
+      var hLogo = composerLogoHtml(g.sport, g.home_abbr, g.home_name, "sm");
+      return '<button type="button" class="comm-pick-game" data-comm-act="choose-post-game" data-gid="' + esc(g.game_id) + '"><span class="comm-pick-game-logos">' + aLogo + hLogo + '</span><span class="comm-pick-game-info"><b>' + esc((g.away_name || g.away_abbr) + " @ " + (g.home_name || g.home_abbr)) + '</b><small>' + esc(sportName(g.sport) + " · " + startLabel(g.start_utc)) + '</small></span><span class="comm-pick-game-chev" aria-hidden="true">›</span></button>';
     }).join("");
   }
 
@@ -1015,6 +1045,8 @@
       }
       // Two alternatives on a three-way moneyline require an explicit choice.
       if (cstate.postQuotes.length === 1 || (!source && cstate.postQuotes.length)) cstate.postSelectedKey = quoteKey(cstate.postQuotes[0]);
+      var firstSel = chosenQuote() || cstate.postQuotes[0];
+      cstate.postMarket = firstSel ? firstSel.market : "";
       renderPostModal();
     }
 
@@ -1715,6 +1747,85 @@
     return el;
   }
 
+  function composerLogoHtml(sport, abbr, name, size) {
+    var h = host(), raw = "";
+    if (abbr && typeof h.mark === "function") {
+      try { raw = h.mark(sport, abbr) || ""; } catch (e) { raw = ""; }
+    }
+    var cls = "comm-tile-logo" + (size ? " " + size : "");
+    if (raw) return '<span class="' + cls + '" aria-hidden="true">' + raw + "</span>";
+    var label = String(abbr || name || "?").replace(/[^A-Za-z0-9]/g, "").slice(0, 4).toUpperCase() || "?";
+    return '<span class="' + cls + ' comm-tile-mono" aria-hidden="true">' + esc(label) + "</span>";
+  }
+
+  function composerGameInfo(game) {
+    if (!game) return null;
+    var extra = (game.game_id && host().gameInfo) ? host().gameInfo(game.game_id) : null;
+    if (!extra) return game;
+    return {
+      game_id: game.game_id || extra.game_id,
+      sport: game.sport || extra.sport,
+      away_name: game.away_name || extra.away_name || game.away_abbr || extra.away_abbr,
+      home_name: game.home_name || extra.home_name || game.home_abbr || extra.home_abbr,
+      away_abbr: game.away_abbr || extra.away_abbr || "",
+      home_abbr: game.home_abbr || extra.home_abbr || "",
+      away_record: game.away_record || extra.away_record || "",
+      home_record: game.home_record || extra.home_record || "",
+      away_rank: game.away_rank || extra.away_rank || null,
+      home_rank: game.home_rank || extra.home_rank || null,
+      start_utc: game.start_utc || extra.start_utc
+    };
+  }
+
+  function composerRecLabel(rank, rec) {
+    var bits = [];
+    if (rank) bits.push("#" + rank);
+    if (rec) bits.push(rec);
+    return bits.join(" · ");
+  }
+
+  function composerTileHtml(q, g, sel) {
+    var k = quoteKey(q);
+    var check = sel ? '<span class="comm-tile-check" aria-hidden="true"><svg viewBox="0 0 20 20"><path d="M5 10.5l3.2 3.2L15 7"/></svg></span>' : "";
+    var priceLine = '<span class="comm-tile-meta">' + esc(fmtPrice(q.price) + (q.book ? " · " + q.book : "")) + "</span>";
+    if (q.market === "total") {
+      var isUnder = String(q.side || "").toLowerCase() === "under";
+      var arrow = isUnder
+        ? '<span class="comm-total-arrow under" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M12 5v14M6 13l6 6 6-6"/></svg></span>'
+        : '<span class="comm-total-arrow over" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M12 19V5M6 11l6-6 6 6"/></svg></span>';
+      return '<button type="button" class="comm-pick-tile comm-total-tile comm-quote-opt' + (sel ? " selected" : "") + '" data-comm-act="select-quote" data-qk="' + esc(k) + '" aria-pressed="' + sel + '">' +
+        check + arrow +
+        '<span class="comm-total-dir">' + (isUnder ? "UNDER" : "OVER") + '</span>' +
+        '<b class="comm-tile-line">' + esc(q.line != null ? String(q.line) : "") + '</b>' +
+        priceLine +
+      "</button>";
+    }
+    var sideUp = String(q.side || "").toUpperCase();
+    var isDraw = sideUp === "DRAW";
+    var awayUp = String((g && g.away_abbr) || "").toUpperCase();
+    var homeUp = String((g && g.home_abbr) || "").toUpperCase();
+    var isAway = !isDraw && awayUp && sideUp === awayUp;
+    var isHome = !isDraw && homeUp && sideUp === homeUp;
+    var teamName = isDraw ? "Draw" : isAway ? (g.away_name || g.away_abbr) : isHome ? (g.home_name || g.home_abbr) : String(q.side || "");
+    var rec = isAway ? composerRecLabel(g.away_rank, g.away_record) : isHome ? composerRecLabel(g.home_rank, g.home_record) : "";
+    var logo = isDraw
+      ? '<span class="comm-tile-logo comm-tile-mono" aria-hidden="true">TIE</span>'
+      : composerLogoHtml(g && g.sport, isAway ? g.away_abbr : isHome ? g.home_abbr : q.side, teamName);
+    var bigVal = q.market === "spread"
+      ? (Number(q.line) > 0 ? "+" + Number(q.line) : String(q.line))
+      : (isDraw ? fmtPrice(q.price) : "ML " + fmtPrice(q.price));
+    var subMeta = q.market === "spread"
+      ? esc(fmtPrice(q.price) + (q.book ? " · " + q.book : ""))
+      : esc(q.book || "Moneyline");
+    return '<button type="button" class="comm-pick-tile comm-quote-opt' + (sel ? " selected" : "") + '" data-comm-act="select-quote" data-qk="' + esc(k) + '" aria-pressed="' + sel + '">' +
+      check + logo +
+      '<span class="comm-tile-team">' + esc(teamName) + '</span>' +
+      (rec ? '<span class="comm-tile-rec">' + esc(rec) + '</span>' : "") +
+      '<b class="comm-tile-line">' + esc(bigVal) + '</b>' +
+      '<span class="comm-tile-meta">' + subMeta + '</span>' +
+    "</button>";
+  }
+
   function renderPostModal() {
     var el = document.getElementById("commPostOverlay");
     if (!cstate.postGameId && !cstate.postPicker) {
@@ -1743,7 +1854,19 @@
     } else if (cstate.postMessage) {
       inner += '<div class="comm-post-success" role="status"><b>✓ Pick posted</b><p>' + esc(cstate.postMessage) + '</p></div><div class="comm-modal-actions"><button type="button" class="btn primary" data-comm-act="find-game">Add another pick</button><button type="button" class="btn" data-comm-act="close-post">Done</button></div>';
     } else {
-      if (game) inner += '<div class="comm-compose-game"><div><b>' + esc((game.away_name || game.away_abbr || "") + " vs " + (game.home_name || game.home_abbr || "")) + '</b><small>' + esc(sportName(game.sport) + " · " + startLabel(game.start_utc)) + '</small></div>' + (source ? "" : '<button type="button" class="text-link small" data-comm-act="find-game">Change</button>') + '</div>';
+      var gInfo = composerGameInfo(game);
+      if (gInfo) {
+        var aRec = composerRecLabel(gInfo.away_rank, gInfo.away_record);
+        var hRec = composerRecLabel(gInfo.home_rank, gInfo.home_record);
+        inner += '<div class="comm-compose-matchup">' +
+          '<div class="comm-compose-teams">' +
+            '<div class="comm-compose-side">' + composerLogoHtml(gInfo.sport, gInfo.away_abbr, gInfo.away_name, "sm") + '<div><b>' + esc(gInfo.away_abbr || gInfo.away_name || "") + '</b>' + (aRec ? '<small>' + esc(aRec) + '</small>' : "") + '</div></div>' +
+            '<span class="comm-compose-at" aria-hidden="true">@</span>' +
+            '<div class="comm-compose-side">' + composerLogoHtml(gInfo.sport, gInfo.home_abbr, gInfo.home_name, "sm") + '<div><b>' + esc(gInfo.home_abbr || gInfo.home_name || "") + '</b>' + (hRec ? '<small>' + esc(hRec) + '</small>' : "") + '</div></div>' +
+          '</div>' +
+          '<div class="comm-compose-meta"><small>' + esc(sportName(gInfo.sport) + " · " + startLabel(gInfo.start_utc)) + '</small>' + (source ? "" : '<button type="button" class="text-link small" data-comm-act="find-game">Change</button>') + '</div>' +
+        '</div>';
+      }
       if (source) inner += '<div class="comm-source-preview"><b>' + (source.kind === "tail" ? "Tailing " : "Fading ") + '@' + esc(source.username) + '</b><span>Original: ' + esc(fmtLine(source.market, source.side, source.line) + " (" + fmtPrice(source.price) + ")") + '</span><small>Choose the current ' + (source.kind === "tail" ? "matching" : "opposing") + ' line below. Your pick is graded at your posted line.</small></div>';
       if (!cstate.session && !cstate.demoData) {
         inner += '<p class="muted small">Sign in with Google to post your pick publicly.</p><button type="button" class="btn primary comm-google-btn" data-comm-act="google-signin">Continue with Google</button>';
@@ -1754,20 +1877,31 @@
       } else if (!cstate.postQuotes.length) {
         inner += '<p class="muted small">' + (cstate.postError ? esc(cstate.postError) : source ? "No current matching line is available for this pick." : "No active synced lines are available for this game yet.") + '</p><div class="comm-modal-actions"><button type="button" class="btn primary" data-comm-act="retry-post-lines">Retry lines</button>' + (source ? "" : '<button type="button" class="btn" data-comm-act="find-game">Choose another matchup</button>') + '</div>';
       } else {
-        var groups = [["moneyline","Moneyline"],["spread","Spread"],["total","Total"]];
-        inner += '<div class="comm-market-groups">';
-        groups.forEach(function(g) {
-          var quotes = cstate.postQuotes.filter(function(q){return q.market === g[0];});
-          if (!quotes.length) return;
-          inner += '<section><h4>' + g[1] + '</h4><div class="comm-quote-grid">';
-          quotes.forEach(function(q) {
-            var k = quoteKey(q), sel = k === cstate.postSelectedKey;
-            inner += '<button type="button" class="comm-quote-opt' + (sel ? " selected" : "") + '" data-comm-act="select-quote" data-qk="' + esc(k) + '" aria-pressed="' + sel + '"><b>' + esc(fmtLine(q.market,q.side,q.line)) + '</b><span>' + esc(fmtPrice(q.price) + " · " + q.book) + '</span></button>';
+        var marketOrder = [["spread","Spread"],["total","Total"],["moneyline","Moneyline"]];
+        var availMarkets = marketOrder.filter(function(g) {
+          return cstate.postQuotes.some(function(q) { return q.market === g[0]; });
+        });
+        var chosen = chosenQuote(), own = cstate.postOwn;
+        var activeMarket = availMarkets.some(function(g) { return g[0] === cstate.postMarket; })
+          ? cstate.postMarket
+          : (chosen && availMarkets.some(function(g) { return g[0] === chosen.market; }) ? chosen.market : (availMarkets[0] ? availMarkets[0][0] : ""));
+        if (availMarkets.length > 1) {
+          inner += '<div class="comm-market-tabs" role="tablist" aria-label="Betting market">';
+          availMarkets.forEach(function(g) {
+            var isAct = g[0] === activeMarket;
+            var hasPicked = chosen && chosen.market === g[0];
+            inner += '<button type="button" role="tab" class="comm-market-tab' + (isAct ? " active" : "") + '" data-comm-act="post-market" data-m="' + g[0] + '" aria-selected="' + isAct + '">' + g[1] + (hasPicked ? '<span class="comm-market-dot" aria-hidden="true"></span>' : "") + '</button>';
           });
-          inner += '</div></section>';
+          inner += '</div>';
+        }
+        var activeQuotes = cstate.postQuotes.filter(function(q) { return !activeMarket || q.market === activeMarket; });
+        var tileCols = activeQuotes.length === 3 ? " cols-3" : "";
+        inner += '<div class="comm-pick-tiles' + tileCols + '">';
+        activeQuotes.forEach(function(q) {
+          var k = quoteKey(q), sel = k === cstate.postSelectedKey;
+          inner += composerTileHtml(q, gInfo, sel);
         });
         inner += '</div>';
-        var chosen = chosenQuote(), own = cstate.postOwn;
         if (chosen && !own) inner += '<button type="button" class="text-link small comm-own-link" data-comm-act="own-line">Edit line or odds</button>';
         if (chosen && own) {
           var signed = function (id, label, act, sign, value) {
@@ -1776,11 +1910,28 @@
           inner += '<div class="comm-own"><div class="comm-own-row">' + (chosen.market === "moneyline" ? "" : "<div>" + signed("commOwnLine", "Your line", chosen.market === "spread" ? "own-sign" : "", own.sign, own.line) + "</div>") + "<div>" + signed("commOwnPrice", "Your odds", "own-psign", own.psign, own.price) + "</div></div>" +
             '<label for="commOwnBook">Sportsbook</label><select id="commOwnBook">' + BOOKS.map(function (b) { return "<option" + (b === own.book ? " selected" : "") + ">" + esc(b) + "</option>"; }).join("") + '</select><p class="muted small">Own lines don’t count on the leaderboard. <button type="button" class="text-link small" data-comm-act="own-off">Use current line</button></p></div>';
         }
-        inner += '<div class="comm-unit-row"><div><label for="commUnits">Units</label><small>' + esc(unitsHint()) + '</small></div><div class="comm-unit-input"><input id="commUnits" type="text" inputmode="decimal" maxlength="5" autocomplete="off" value="' + esc(cstate.postUnits) + '" aria-describedby="commRisk" aria-invalid="' + (validUnits() === null) + '"><span>u</span></div></div><p class="comm-risk" id="commRisk" aria-live="polite">' + esc(riskText()) + '</p>' +
-          '<details class="comm-note-fold"' + (cstate.postNoteOpen || cstate.postNote ? " open" : "") + '><summary data-comm-act="toggle-note">Add a reason <span class="muted small">Optional</span></summary><label class="offscreen" for="commNote">Why this pick?</label><textarea id="commNote" maxlength="280" rows="2" placeholder="Matchup, injury, price…">' + esc(cstate.postNote) + '</textarea><small class="muted"><span id="commNoteLeft">' + (280-cstate.postNote.length) + '</span> characters left</small></details>';
+        var presets = ["0.5", "1", "2", "3", "5"];
+        inner += '<div class="comm-unit-section">' +
+          '<div class="comm-unit-head"><label for="commUnits">Units</label><small>' + esc(unitsHint()) + '</small></div>' +
+          '<div class="comm-unit-controls">' +
+            '<div class="comm-unit-pills" role="group" aria-label="Quick units">' +
+              presets.map(function(u) {
+                var actU = String(cstate.postUnits || "").trim() === u;
+                return '<button type="button" class="comm-unit-pill' + (actU ? " selected" : "") + '" data-comm-act="pick-units" data-u="' + u + '" aria-pressed="' + actU + '">' + u + 'u</button>';
+              }).join("") +
+            '</div>' +
+            '<div class="comm-unit-input"><input id="commUnits" type="text" inputmode="decimal" maxlength="5" autocomplete="off" value="' + esc(cstate.postUnits) + '" aria-describedby="commRisk" aria-invalid="' + (validUnits() === null) + '"><span>u</span></div>' +
+          '</div>' +
+          '<p class="comm-risk" id="commRisk" aria-live="polite">' + esc(riskText()) + '</p>' +
+        '</div>' +
+        '<div class="comm-note-box">' +
+          '<div class="comm-note-head"><label for="commNote">Add a note <span class="comm-note-opt">Optional</span></label><span id="commNoteLeft" class="comm-note-count">' + cstate.postNote.length + '/280</span></div>' +
+          '<textarea id="commNote" maxlength="280" rows="2" placeholder="Write something about this pick… (matchup, injury, line value)">' + esc(cstate.postNote) + '</textarea>' +
+        '</div>';
         if (source && !cstate.postDecimal) inner += cstate.postRulesLoading ? '<p class="muted small">Checking whether attributed picks are available…</p>' : '<p class="comm-err">Attributed picks are not verified as available. You can review the line or retry.</p><button type="button" class="text-link" data-comm-act="retry-post-lines">Retry lines</button>';
         if (cstate.postError) inner += '<p class="comm-err" role="alert">' + esc(cstate.postError) + '</p>';
-        inner += '<div class="comm-modal-actions comm-composer-footer"><button type="button" id="commSubmitPick" class="btn primary" data-comm-act="submit-post"' + (postDisabled() ? " disabled" : "") + '>' + (cstate.postSubmitting ? "Posting…" : "Post pick" + (validUnits() === null ? "" : " · " + validUnits() + "u")) + '</button><small class="muted">Public pick · Deletion locks when line or odds move</small></div>';
+        var submitPickLabel = chosen ? " · " + fmtLine(chosen.market, chosen.side, chosen.line) : "";
+        inner += '<div class="comm-modal-actions comm-composer-footer"><button type="button" id="commSubmitPick" class="btn primary comm-submit-btn" data-comm-act="submit-post"' + (postDisabled() ? " disabled" : "") + '>' + (cstate.postSubmitting ? "Posting…" : "Post pick" + submitPickLabel + (validUnits() === null ? "" : " · " + validUnits() + "u")) + '</button><small class="muted">Public pick · Deletion locks when line or odds move</small></div>';
       }
     }
     inner += "</div>";
@@ -1824,6 +1975,7 @@
   }
 
   function renderAll() {
+    notifyHeaderAuth();
     renderCommunityRoot();
     renderPostModal();
     renderReportModal();
@@ -1897,7 +2049,9 @@
       loadFeed(true);
     }
     else if (act === "toggle-follow") toggleFollow(t.getAttribute("data-uid"));
-    else if (act === "select-quote") { cstate.postSelectedKey = t.getAttribute("data-qk") || ""; cstate.postOwn = null; cstate.postMessage = ""; cstate.postError = ""; renderPostModal(); }
+    else if (act === "post-market") { cstate.postMarket = t.getAttribute("data-m") || ""; renderPostModal(); }
+    else if (act === "pick-units") { cstate.postUnits = t.getAttribute("data-u") || "1"; renderPostModal(); }
+    else if (act === "select-quote") { cstate.postSelectedKey = t.getAttribute("data-qk") || ""; var sq = chosenQuote(); if (sq) cstate.postMarket = sq.market; cstate.postOwn = null; cstate.postMessage = ""; cstate.postError = ""; renderPostModal(); }
     else if (act === "own-line") {
       var oq = chosenQuote();
       if (oq) cstate.postOwn = { sign: Number(oq.line) < 0 ? -1 : 1, line: oq.line == null ? "" : String(Math.abs(oq.line)), psign: oq.price < 0 ? -1 : 1, price: String(Math.abs(oq.price)), book: BOOKS.indexOf(oq.book) >= 0 ? oq.book : "Other" };
@@ -1958,7 +2112,7 @@
     if (e.target && e.target.id === "commNote") {
       cstate.postNote = e.target.value;
       var room = document.getElementById("commNoteLeft");
-      if (room) room.textContent = 280 - e.target.value.length;
+      if (room) room.textContent = e.target.value.length + "/280";
     }
     if (e.target && cstate.postOwn && (e.target.id === "commOwnLine" || e.target.id === "commOwnPrice")) {
       cstate.postOwn[e.target.id === "commOwnLine" ? "line" : "price"] = e.target.value.trim();
@@ -2460,6 +2614,8 @@
     _kit: { competeKit: competeKit, withCompete: withCompete, state: cstate, esc: esc, notify: notify, humanizeError: humanizeError, host: host, avatar: avatar, badgeIcon: badgeIcon, overlay: ensureOverlay, canModerate: canModerate, init: init, fmtRelTime: fmtRelTime, fmtLine: fmtLine, fmtPrice: fmtPrice, fmtUnits: fmtUnits, render: function () { if (!cstate.route && cstate.tab === "games") renderCommunityRoot(); } },
     openPost: function (gameId) { openPostModal(gameId); },
     openPicker: openPostPicker,
+    signIn: signInWithGoogle,
+    syncHeaderAuth: function () { return init().then(notifyHeaderAuth).catch(function () {}); },
     loadMatchup: function (gameId) {
       loadGameFeed(gameId);
     },
