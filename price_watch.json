@@ -285,7 +285,7 @@
     "line": 2.5,
     "p": 0.5924,
     "books": 4,
-    "captured_at": "2026-12-29T04:42:11+00:00"
+    "captured_at": "2026-12-29T05:02:18+00:00"
    },
    "held": true,
    "why": "untested"
@@ -310,7 +310,7 @@
     "line": 2.5,
     "p": 0.4865,
     "books": 2,
-    "captured_at": "2026-12-29T04:42:11+00:00"
+    "captured_at": "2026-12-29T05:02:18+00:00"
    },
    "held": true,
    "why": "untested"
@@ -335,7 +335,7 @@
     "line": 2.5,
     "p": 0.5408,
     "books": 3,
-    "captured_at": "2026-12-29T04:42:11+00:00"
+    "captured_at": "2026-12-29T05:02:18+00:00"
    },
    "held": true,
    "why": "untested"
@@ -360,7 +360,7 @@
     "line": 2.5,
     "p": 0.5699,
     "books": 5,
-    "captured_at": "2026-12-29T04:42:11+00:00"
+    "captured_at": "2026-12-29T05:02:18+00:00"
    },
    "held": true,
    "why": "untested"
@@ -414,7 +414,7 @@
     "line": 2.5,
     "p": 0.5285,
     "books": 3,
-    "captured_at": "2026-12-29T04:42:11+00:00"
+    "captured_at": "2026-12-29T05:02:18+00:00"
    },
    "held": true,
    "why": "untested"
@@ -631,7 +631,7 @@
     "line": 2.5,
     "p": 0.5755,
     "books": 5,
-    "captured_at": "2026-12-29T04:42:11+00:00"
+    "captured_at": "2026-12-29T05:02:18+00:00"
    },
    "held": true,
    "why": "untested"
@@ -749,9 +749,117 @@
    "held": true,
    "why": "untested",
    "score": "STET 77, CARK 79"
+  },
+  {
+   "game": "ncaab:401920361",
+   "sport": "ncaab",
+   "matchup": "HARV @ BRY",
+   "start_utc": "2026-12-29T19:00:00+00:00",
+   "flagged_at": "2026-12-29T05:02:29+00:00",
+   "market": "moneyline",
+   "side": "HARV",
+   "k": "a",
+   "price": -115,
+   "ev": 0.0134,
+   "line": null,
+   "book": "BetMGM",
+   "p": 0.542,
+   "others": 2,
+   "exact_others": 2,
+   "interp_others": 0,
+   "rule_version": "pw_v2",
+   "status": "open",
+   "close": {
+    "line": null,
+    "p": 0.5344,
+    "books": 3,
+    "captured_at": "2026-12-29T05:02:00+00:00"
+   },
+   "held": true,
+   "why": "untested"
+  },
+  {
+   "game": "nhl:401893021",
+   "sport": "nhl",
+   "matchup": "NSH @ TB",
+   "start_utc": "2026-12-30T00:00:00+00:00",
+   "flagged_at": "2026-12-29T05:02:29+00:00",
+   "market": "spread",
+   "side": "NSH",
+   "k": "a",
+   "price": -180,
+   "ev": 0.0124,
+   "line": 1.5,
+   "book": "DraftKings",
+   "p": 0.6508,
+   "others": 2,
+   "exact_others": 2,
+   "interp_others": 0,
+   "rule_version": "pw_v2",
+   "status": "open",
+   "close": {
+    "line": 1.5,
+    "p": 0.6408,
+    "books": 3,
+    "captured_at": "2026-12-29T05:01:36+00:00"
+   }
+  },
+  {
+   "game": "nba:401910215",
+   "sport": "nba",
+   "matchup": "SA @ MEM",
+   "start_utc": "2026-12-30T01:00:00+00:00",
+   "flagged_at": "2026-12-29T05:02:29+00:00",
+   "market": "moneyline",
+   "side": "SA",
+   "k": "a",
+   "price": -168,
+   "ev": 0.016,
+   "line": null,
+   "book": "FanDuel",
+   "p": 0.6369,
+   "others": 2,
+   "exact_others": 2,
+   "interp_others": 0,
+   "rule_version": "pw_v2",
+   "status": "open",
+   "close": {
+    "line": null,
+    "p": 0.6259,
+    "books": 3,
+    "captured_at": "2026-12-29T05:01:36+00:00"
+   }
+  },
+  {
+   "game": "ncaab:401919743",
+   "sport": "ncaab",
+   "matchup": "CHST @ NU",
+   "start_utc": "2026-12-30T01:00:00+00:00",
+   "flagged_at": "2026-12-29T05:02:29+00:00",
+   "market": "moneyline",
+   "side": "NU",
+   "k": "b",
+   "price": -1300,
+   "ev": 0.0111,
+   "line": null,
+   "book": "DraftKings",
+   "p": 0.9389,
+   "others": 2,
+   "exact_others": 2,
+   "interp_others": 0,
+   "rule_version": "pw_v2",
+   "status": "open",
+   "close": {
+    "line": null,
+    "p": 0.9325,
+    "books": 3,
+    "captured_at": "2026-12-29T05:02:00+00:00"
+   },
+   "held": true,
+   "why": "untested"
   }
  ],
- "updated_at": "2026-12-29T04:42:14+00:00",
+ "updated_at": "2026-12-29T05:02:29+00:00",
  "started_at": "2026-12-25T16:53:44+00:00",
  "alerts_on": false,
  "performance_since": "2026-12-26T06:40:56+00:00",
@@ -1842,23 +1950,23 @@
     ]
    },
    "last": {
-    "captured_at": "2026-12-29T04:42:11+00:00",
+    "captured_at": "2026-12-29T05:02:18+00:00",
     "margin": -0.03,
     "total": 2.43,
     "win": 0.3447,
     "draw": 0.296,
     "spread": 0.5,
     "total_line": 2.5,
-    "market_win": 0.21,
+    "market_win": 0.2085,
     "model3": [
      0.3447,
      0.296,
      0.3593
     ],
     "market3": [
-     0.21,
-     0.2671,
-     0.5229
+     0.2085,
+     0.2667,
+     0.5248
     ]
    }
   },
@@ -1886,23 +1994,23 @@
     ]
    },
    "last": {
-    "captured_at": "2026-12-29T04:42:11+00:00",
+    "captured_at": "2026-12-29T05:02:18+00:00",
     "margin": -0.26,
     "total": 2.46,
     "win": 0.2946,
     "draw": 0.2903,
     "spread": 0.5,
     "total_line": 2.5,
-    "market_win": 0.3327,
+    "market_win": 0.3234,
     "model3": [
      0.2946,
      0.2903,
      0.4151
     ],
     "market3": [
-     0.3327,
-     0.2818,
-     0.3855
+     0.3234,
+     0.2807,
+     0.3959
     ]
    }
   },
@@ -1930,7 +2038,7 @@
     ]
    },
    "last": {
-    "captured_at": "2026-12-29T04:42:11+00:00",
+    "captured_at": "2026-12-29T05:02:18+00:00",
     "margin": -0.62,
     "total": 2.96,
     "win": 0.24,
@@ -1974,7 +2082,7 @@
     ]
    },
    "last": {
-    "captured_at": "2026-12-29T04:42:11+00:00",
+    "captured_at": "2026-12-29T05:02:18+00:00",
     "margin": -0.56,
     "total": 3.16,
     "win": 0.2607,
@@ -2018,7 +2126,7 @@
     ]
    },
    "last": {
-    "captured_at": "2026-12-29T04:42:11+00:00",
+    "captured_at": "2026-12-29T05:02:18+00:00",
     "margin": -0.18,
     "total": 3.22,
     "win": 0.3372,
@@ -2062,18 +2170,18 @@
     ]
    },
    "last": {
-    "captured_at": "2026-12-29T04:42:11+00:00",
+    "captured_at": "2026-12-29T05:02:18+00:00",
     "margin": -0.75,
     "total": 2.51,
-    "win": 0.1927,
+    "win": 0.1928,
     "draw": 0.2655,
     "spread": 1.5,
     "total_line": 2.5,
     "market_win": 0.1485,
     "model3": [
-     0.1927,
+     0.1928,
      0.2655,
-     0.5418
+     0.5417
     ],
     "market3": [
      0.1485,
@@ -2106,7 +2214,7 @@
     ]
    },
    "last": {
-    "captured_at": "2026-12-29T04:42:11+00:00",
+    "captured_at": "2026-12-29T05:02:18+00:00",
     "margin": 0.74,
     "total": 3.02,
     "win": 0.5382,
@@ -2150,7 +2258,7 @@
     ]
    },
    "last": {
-    "captured_at": "2026-12-29T04:42:11+00:00",
+    "captured_at": "2026-12-29T05:02:18+00:00",
     "margin": 0.31,
     "total": 2.75,
     "win": 0.4345,
@@ -2194,7 +2302,7 @@
     ]
    },
    "last": {
-    "captured_at": "2026-12-29T04:42:11+00:00",
+    "captured_at": "2026-12-29T05:02:18+00:00",
     "margin": 0.02,
     "total": 2.98,
     "win": 0.3735,
@@ -2238,18 +2346,18 @@
     ]
    },
    "last": {
-    "captured_at": "2026-12-29T04:42:11+00:00",
+    "captured_at": "2026-12-29T05:02:18+00:00",
     "margin": -0.59,
     "total": 3.29,
-    "win": 0.2602,
+    "win": 0.2603,
     "draw": 0.2365,
     "spread": 0.5,
     "total_line": 2.5,
     "market_win": 0.1919,
     "model3": [
-     0.2602,
+     0.2603,
      0.2365,
-     0.5033
+     0.5032
     ],
     "market3": [
      0.1919,
@@ -2282,7 +2390,7 @@
     ]
    },
    "last": {
-    "captured_at": "2026-12-29T04:42:11+00:00",
+    "captured_at": "2026-12-29T05:02:18+00:00",
     "margin": 0.02,
     "total": 2.18,
     "win": 0.3493,
@@ -2326,18 +2434,18 @@
     ]
    },
    "last": {
-    "captured_at": "2026-12-29T04:42:11+00:00",
+    "captured_at": "2026-12-29T05:02:18+00:00",
     "margin": -0.22,
     "total": 2.8,
-    "win": 0.3149,
+    "win": 0.315,
     "draw": 0.2697,
     "spread": 0.5,
     "total_line": 2.5,
     "market_win": 0.2113,
     "model3": [
-     0.3149,
+     0.315,
      0.2697,
-     0.4154
+     0.4153
     ],
     "market3": [
      0.2113,
@@ -2370,7 +2478,7 @@
     ]
    },
    "last": {
-    "captured_at": "2026-12-29T04:42:11+00:00",
+    "captured_at": "2026-12-29T05:02:18+00:00",
     "margin": 0.0,
     "total": 2.76,
     "win": 0.3629,
@@ -2414,7 +2522,7 @@
     ]
    },
    "last": {
-    "captured_at": "2026-12-29T04:42:11+00:00",
+    "captured_at": "2026-12-29T05:02:18+00:00",
     "margin": 0.24,
     "total": 2.76,
     "win": 0.4185,
@@ -2458,7 +2566,7 @@
     ]
    },
    "last": {
-    "captured_at": "2026-12-29T04:42:11+00:00",
+    "captured_at": "2026-12-29T05:02:18+00:00",
     "margin": 0.12,
     "total": 2.68,
     "win": 0.3885,
@@ -2502,7 +2610,7 @@
     ]
    },
    "last": {
-    "captured_at": "2026-12-29T04:42:11+00:00",
+    "captured_at": "2026-12-29T05:02:18+00:00",
     "margin": 0.22,
     "total": 3.34,
     "win": 0.4251,
@@ -2546,7 +2654,7 @@
     ]
    },
    "last": {
-    "captured_at": "2026-12-29T04:42:11+00:00",
+    "captured_at": "2026-12-29T05:02:18+00:00",
     "margin": 1.26,
     "total": 4.3,
     "win": 0.6385,
@@ -2590,7 +2698,7 @@
     ]
    },
    "last": {
-    "captured_at": "2026-12-29T04:42:11+00:00",
+    "captured_at": "2026-12-29T05:02:18+00:00",
     "margin": 0.5,
     "total": 3.04,
     "win": 0.4833,
@@ -2634,7 +2742,7 @@
     ]
    },
    "last": {
-    "captured_at": "2026-12-29T04:42:11+00:00",
+    "captured_at": "2026-12-29T05:02:18+00:00",
     "margin": -0.24,
     "total": 2.94,
     "win": 0.3153,
@@ -2678,7 +2786,7 @@
     ]
    },
    "last": {
-    "captured_at": "2026-12-29T04:42:11+00:00",
+    "captured_at": "2026-12-29T05:02:18+00:00",
     "margin": -1.25,
     "total": 3.33,
     "win": 0.152,
@@ -2722,7 +2830,7 @@
     ]
    },
    "last": {
-    "captured_at": "2026-12-29T04:42:11+00:00",
+    "captured_at": "2026-12-29T05:02:18+00:00",
     "margin": 0.85,
     "total": 3.11,
     "win": 0.5634,
@@ -2766,7 +2874,7 @@
     ]
    },
    "last": {
-    "captured_at": "2026-12-29T04:42:11+00:00",
+    "captured_at": "2026-12-29T05:02:18+00:00",
     "margin": 0.84,
     "total": 2.52,
     "win": 0.565,
@@ -2810,7 +2918,7 @@
     ]
    },
    "last": {
-    "captured_at": "2026-12-29T04:42:11+00:00",
+    "captured_at": "2026-12-29T05:02:18+00:00",
     "margin": 1.0,
     "total": 2.62,
     "win": 0.6025,
@@ -2854,7 +2962,7 @@
     ]
    },
    "last": {
-    "captured_at": "2026-12-29T04:42:11+00:00",
+    "captured_at": "2026-12-29T05:02:18+00:00",
     "margin": 0.06,
     "total": 3.38,
     "win": 0.3903,
@@ -2898,18 +3006,18 @@
     ]
    },
    "last": {
-    "captured_at": "2026-12-29T04:42:11+00:00",
+    "captured_at": "2026-12-29T05:02:18+00:00",
     "margin": 1.86,
     "total": 3.86,
     "win": 0.7531,
-    "draw": 0.1494,
+    "draw": 0.1495,
     "spread": -1.5,
     "total_line": 3.5,
     "market_win": 0.7666,
     "model3": [
      0.7531,
-     0.1494,
-     0.0975
+     0.1495,
+     0.0974
     ],
     "market3": [
      0.7666,
@@ -2942,18 +3050,18 @@
     ]
    },
    "last": {
-    "captured_at": "2026-12-29T04:42:11+00:00",
+    "captured_at": "2026-12-29T05:02:18+00:00",
     "margin": 0.85,
     "total": 2.81,
-    "win": 0.5655,
+    "win": 0.5654,
     "draw": 0.2442,
     "spread": -0.5,
     "total_line": 2.5,
     "market_win": 0.4921,
     "model3": [
-     0.5655,
+     0.5654,
      0.2442,
-     0.1903
+     0.1904
     ],
     "market3": [
      0.4921,
@@ -2986,7 +3094,7 @@
     ]
    },
    "last": {
-    "captured_at": "2026-12-29T04:42:11+00:00",
+    "captured_at": "2026-12-29T05:02:18+00:00",
     "margin": -0.02,
     "total": 2.84,
     "win": 0.362,
@@ -3030,18 +3138,18 @@
     ]
    },
    "last": {
-    "captured_at": "2026-12-29T04:42:11+00:00",
+    "captured_at": "2026-12-29T05:02:18+00:00",
     "margin": 1.32,
     "total": 2.7,
-    "win": 0.6764,
+    "win": 0.6763,
     "draw": 0.2133,
     "spread": -1.5,
     "total_line": 3.5,
     "market_win": 0.7359,
     "model3": [
-     0.6764,
+     0.6763,
      0.2133,
-     0.1103
+     0.1104
     ],
     "market3": [
      0.7359,
@@ -3074,7 +3182,7 @@
     ]
    },
    "last": {
-    "captured_at": "2026-12-29T04:42:11+00:00",
+    "captured_at": "2026-12-29T05:02:18+00:00",
     "margin": -0.44,
     "total": 2.96,
     "win": 0.2759,
@@ -3118,17 +3226,17 @@
     ]
    },
    "last": {
-    "captured_at": "2026-12-29T04:42:11+00:00",
+    "captured_at": "2026-12-29T05:02:18+00:00",
     "margin": 1.66,
     "total": 2.72,
-    "win": 0.7521,
-    "draw": 0.1794,
+    "win": 0.752,
+    "draw": 0.1795,
     "spread": -2.5,
     "total_line": 3.5,
     "market_win": 0.8599,
     "model3": [
-     0.7521,
-     0.1794,
+     0.752,
+     0.1795,
      0.0685
     ],
     "market3": [
@@ -3162,7 +3270,7 @@
     ]
    },
    "last": {
-    "captured_at": "2026-12-29T04:42:11+00:00",
+    "captured_at": "2026-12-29T05:02:18+00:00",
     "margin": 0.52,
     "total": 2.76,
     "win": 0.4852,
@@ -3206,7 +3314,7 @@
     ]
    },
    "last": {
-    "captured_at": "2026-12-29T04:42:11+00:00",
+    "captured_at": "2026-12-29T05:02:18+00:00",
     "margin": 0.92,
     "total": 2.84,
     "win": 0.5817,
@@ -3250,7 +3358,7 @@
     ]
    },
    "last": {
-    "captured_at": "2026-12-29T04:42:11+00:00",
+    "captured_at": "2026-12-29T05:02:18+00:00",
     "margin": -0.91,
     "total": 2.37,
     "win": 0.1544,
@@ -3284,7 +3392,7 @@
     "market_win": null
    },
    "last": {
-    "captured_at": "2026-12-29T04:42:11+00:00",
+    "captured_at": "2026-12-29T05:02:18+00:00",
     "margin": -0.09,
     "total": 2.81,
     "win": 0.3435,
@@ -3324,18 +3432,18 @@
     ]
    },
    "last": {
-    "captured_at": "2026-12-29T04:42:11+00:00",
+    "captured_at": "2026-12-29T05:02:18+00:00",
     "margin": -0.6,
     "total": 3.5,
     "win": 0.2649,
-    "draw": 0.2279,
+    "draw": 0.228,
     "spread": 0.5,
     "total_line": 3.5,
     "market_win": 0.2286,
     "model3": [
      0.2649,
-     0.2279,
-     0.5072
+     0.228,
+     0.5071
     ],
     "market3": [
      0.2286,
@@ -3368,18 +3476,18 @@
     ]
    },
    "last": {
-    "captured_at": "2026-12-29T04:42:11+00:00",
+    "captured_at": "2026-12-29T05:02:18+00:00",
     "margin": -0.31,
     "total": 3.27,
-    "win": 0.3128,
+    "win": 0.3129,
     "draw": 0.2448,
     "spread": 0.5,
     "total_line": 3.5,
     "market_win": 0.2038,
     "model3": [
-     0.3128,
+     0.3129,
      0.2448,
-     0.4424
+     0.4423
     ],
     "market3": [
      0.2038,
@@ -3412,7 +3520,7 @@
     ]
    },
    "last": {
-    "captured_at": "2026-12-29T04:42:11+00:00",
+    "captured_at": "2026-12-29T05:02:18+00:00",
     "margin": -0.45,
     "total": 2.41,
     "win": 0.2482,
@@ -3456,18 +3564,18 @@
     ]
    },
    "last": {
-    "captured_at": "2026-12-29T04:42:11+00:00",
+    "captured_at": "2026-12-29T05:02:18+00:00",
     "margin": 0.53,
     "total": 2.43,
-    "win": 0.4842,
+    "win": 0.4841,
     "draw": 0.2825,
     "spread": -0.5,
     "total_line": 2.5,
     "market_win": 0.5038,
     "model3": [
-     0.4842,
+     0.4841,
      0.2825,
-     0.2333
+     0.2334
     ],
     "market3": [
      0.5038,
@@ -3490,7 +3598,7 @@
     "market_win": null
    },
    "last": {
-    "captured_at": "2026-12-29T04:42:11+00:00",
+    "captured_at": "2026-12-29T05:02:18+00:00",
     "margin": 0.36,
     "total": 2.92,
     "win": 0.4498,
@@ -3530,7 +3638,7 @@
     ]
    },
    "last": {
-    "captured_at": "2026-12-29T04:42:11+00:00",
+    "captured_at": "2026-12-29T05:02:18+00:00",
     "margin": -0.09,
     "total": 2.69,
     "win": 0.3409,
@@ -3574,7 +3682,7 @@
     ]
    },
    "last": {
-    "captured_at": "2026-12-29T04:42:11+00:00",
+    "captured_at": "2026-12-29T05:02:18+00:00",
     "margin": -0.84,
     "total": 3.14,
     "win": 0.2082,
@@ -3618,7 +3726,7 @@
     ]
    },
    "last": {
-    "captured_at": "2026-12-29T04:42:11+00:00",
+    "captured_at": "2026-12-29T05:02:18+00:00",
     "margin": 0.59,
     "total": 2.83,
     "win": 0.5046,
@@ -4446,7 +4554,7 @@
     ]
    },
    "last": {
-    "captured_at": "2026-12-29T04:42:11+00:00",
+    "captured_at": "2026-12-29T05:02:18+00:00",
     "margin": 0.65,
     "total": 2.69,
     "win": 0.5189,
@@ -4490,7 +4598,7 @@
     ]
    },
    "last": {
-    "captured_at": "2026-12-29T04:42:11+00:00",
+    "captured_at": "2026-12-29T05:02:18+00:00",
     "margin": 1.11,
     "total": 2.65,
     "win": 0.628,
@@ -4534,9 +4642,9 @@
     ]
    },
    "last": {
-    "captured_at": "2026-12-29T04:42:11+00:00",
-    "margin": 0.17,
-    "total": 3.69,
+    "captured_at": "2026-12-29T05:02:18+00:00",
+    "margin": 0.16,
+    "total": 3.68,
     "win": 0.4177,
     "draw": 0.2293,
     "spread": -0.5,
@@ -4578,7 +4686,7 @@
     ]
    },
    "last": {
-    "captured_at": "2026-12-29T04:42:11+00:00",
+    "captured_at": "2026-12-29T05:02:18+00:00",
     "margin": 0.3,
     "total": 2.2,
     "win": 0.4213,
@@ -4622,18 +4730,18 @@
     ]
    },
    "last": {
-    "captured_at": "2026-12-29T04:42:11+00:00",
+    "captured_at": "2026-12-29T05:02:18+00:00",
     "margin": -0.23,
     "total": 2.79,
     "win": 0.3125,
-    "draw": 0.2705,
+    "draw": 0.2706,
     "spread": 0.5,
     "total_line": 3.5,
     "market_win": 0.2978,
     "model3": [
      0.3125,
-     0.2705,
-     0.417
+     0.2706,
+     0.4169
     ],
     "market3": [
      0.2978,
@@ -4666,18 +4774,18 @@
     ]
    },
    "last": {
-    "captured_at": "2026-12-29T04:42:11+00:00",
+    "captured_at": "2026-12-29T05:02:18+00:00",
     "margin": -0.6,
     "total": 3.2,
-    "win": 0.253,
+    "win": 0.2531,
     "draw": 0.2395,
     "spread": 0.5,
     "total_line": 3.5,
     "market_win": 0.3239,
     "model3": [
-     0.253,
+     0.2531,
      0.2395,
-     0.5075
+     0.5074
     ],
     "market3": [
      0.3239,
@@ -5364,6 +5472,10 @@
     "spread": -16.5,
     "total_line": 163.5,
     "market_win": 0.9414
+   },
+   "result": {
+    "home": 85,
+    "away": 64
    }
   },
   "nba:401910210": {
@@ -5416,7 +5528,7 @@
     ]
    },
    "last": {
-    "captured_at": "2026-12-29T04:42:11+00:00",
+    "captured_at": "2026-12-29T05:02:18+00:00",
     "margin": 0.75,
     "total": 3.33,
     "win": 0.5402,
@@ -5461,18 +5573,18 @@
     ]
    },
    "last": {
-    "captured_at": "2026-12-29T04:42:11+00:00",
+    "captured_at": "2026-12-29T05:02:18+00:00",
     "margin": 1.83,
     "total": 3.17,
     "win": 0.7681,
-    "draw": 0.1588,
+    "draw": 0.1589,
     "spread": -2.5,
     "total_line": 3.5,
     "market_win": 0.8004,
     "model3": [
      0.7681,
-     0.1588,
-     0.0731
+     0.1589,
+     0.073
     ],
     "market3": [
      0.8004,
@@ -5506,7 +5618,7 @@
     ]
    },
    "last": {
-    "captured_at": "2026-12-29T04:42:11+00:00",
+    "captured_at": "2026-12-29T05:02:18+00:00",
     "margin": 0.8,
     "total": 3.3,
     "win": 0.55,
@@ -5551,18 +5663,18 @@
     ]
    },
    "last": {
-    "captured_at": "2026-12-29T04:42:11+00:00",
+    "captured_at": "2026-12-29T05:02:18+00:00",
     "margin": 1.45,
     "total": 3.33,
-    "win": 0.6882,
+    "win": 0.6881,
     "draw": 0.1873,
     "spread": -1.5,
     "total_line": 3.5,
     "market_win": 0.7398,
     "model3": [
-     0.6882,
+     0.6881,
      0.1873,
-     0.1245
+     0.1246
     ],
     "market3": [
      0.7398,
@@ -5596,7 +5708,7 @@
     ]
    },
    "last": {
-    "captured_at": "2026-12-29T04:42:11+00:00",
+    "captured_at": "2026-12-29T05:02:18+00:00",
     "margin": 0.48,
     "total": 2.64,
     "win": 0.4764,
@@ -5641,7 +5753,7 @@
     ]
    },
    "last": {
-    "captured_at": "2026-12-29T04:42:11+00:00",
+    "captured_at": "2026-12-29T05:02:18+00:00",
     "margin": 0.13,
     "total": 2.31,
     "win": 0.3809,
@@ -5686,7 +5798,7 @@
     ]
    },
    "last": {
-    "captured_at": "2026-12-29T04:42:11+00:00",
+    "captured_at": "2026-12-29T05:02:18+00:00",
     "margin": 0.43,
     "total": 3.13,
     "win": 0.4691,
@@ -5703,6 +5815,2021 @@
      0.4281,
      0.2591,
      0.3128
+    ]
+   }
+  },
+  "ncaab:401918095": {
+   "sport": "ncaab",
+   "start": "2026-12-29T17:00:00+00:00",
+   "matchup": "UVA @ CLEM",
+   "first": {
+    "captured_at": "2026-12-29T05:02:00+00:00",
+    "margin": -8.39,
+    "total": 137.59,
+    "win": 0.2414,
+    "draw": null,
+    "spread": 10.5,
+    "total_line": 140.5,
+    "market_win": 0.1705
+   },
+   "last": {
+    "captured_at": "2026-12-29T05:02:00+00:00",
+    "margin": -8.39,
+    "total": 137.59,
+    "win": 0.2414,
+    "draw": null,
+    "spread": 10.5,
+    "total_line": 140.5,
+    "market_win": 0.1705
+   }
+  },
+  "ncaaf:401874424": {
+   "sport": "ncaaf",
+   "start": "2026-12-29T19:00:00+00:00",
+   "matchup": "ECU @ SC",
+   "first": {
+    "captured_at": "2026-12-29T05:02:00+00:00",
+    "margin": 13.91,
+    "total": 44.85,
+    "win": 0.8077,
+    "draw": null,
+    "spread": -14.0,
+    "total_line": 47.5,
+    "market_win": 0.8424
+   },
+   "last": {
+    "captured_at": "2026-12-29T05:02:00+00:00",
+    "margin": 13.91,
+    "total": 44.85,
+    "win": 0.8077,
+    "draw": null,
+    "spread": -14.0,
+    "total_line": 47.5,
+    "market_win": 0.8424
+   }
+  },
+  "ncaab:401919046": {
+   "sport": "ncaab",
+   "start": "2026-12-29T19:00:00+00:00",
+   "matchup": "HCU @ OKST",
+   "first": {
+    "captured_at": "2026-12-29T05:02:00+00:00",
+    "margin": 23.98,
+    "total": 159.21,
+    "win": 0.9775,
+    "draw": null,
+    "spread": -23.5,
+    "total_line": 157.5,
+    "market_win": 0.9836
+   },
+   "last": {
+    "captured_at": "2026-12-29T05:02:00+00:00",
+    "margin": 23.98,
+    "total": 159.21,
+    "win": 0.9775,
+    "draw": null,
+    "spread": -23.5,
+    "total_line": 157.5,
+    "market_win": 0.9836
+   }
+  },
+  "ncaab:401919855": {
+   "sport": "ncaab",
+   "start": "2026-12-29T19:00:00+00:00",
+   "matchup": "STO @ DART",
+   "first": {
+    "captured_at": "2026-12-29T05:02:00+00:00",
+    "margin": 7.96,
+    "total": 143.68,
+    "win": 0.747,
+    "draw": null,
+    "spread": -7.5,
+    "total_line": 140.5,
+    "market_win": 0.7449
+   },
+   "last": {
+    "captured_at": "2026-12-29T05:02:00+00:00",
+    "margin": 7.96,
+    "total": 143.68,
+    "win": 0.747,
+    "draw": null,
+    "spread": -7.5,
+    "total_line": 140.5,
+    "market_win": 0.7449
+   }
+  },
+  "ncaab:401920361": {
+   "sport": "ncaab",
+   "start": "2026-12-29T19:00:00+00:00",
+   "matchup": "HARV @ BRY",
+   "first": {
+    "captured_at": "2026-12-29T05:02:00+00:00",
+    "margin": 1.16,
+    "total": 129.0,
+    "win": 0.5386,
+    "draw": null,
+    "spread": 1.5,
+    "total_line": 131.5,
+    "market_win": 0.4681
+   },
+   "last": {
+    "captured_at": "2026-12-29T05:02:00+00:00",
+    "margin": 1.16,
+    "total": 129.0,
+    "win": 0.5386,
+    "draw": null,
+    "spread": 1.5,
+    "total_line": 131.5,
+    "market_win": 0.4681
+   }
+  },
+  "ncaab:401925102": {
+   "sport": "ncaab",
+   "start": "2026-12-29T19:00:00+00:00",
+   "matchup": "AMCC @ HOU",
+   "first": {
+    "captured_at": "2026-12-29T05:02:00+00:00",
+    "margin": 33.07,
+    "total": 139.5,
+    "win": 0.9971,
+    "draw": null,
+    "spread": -35.5,
+    "total_line": 138.5,
+    "market_win": null
+   },
+   "last": {
+    "captured_at": "2026-12-29T05:02:00+00:00",
+    "margin": 33.07,
+    "total": 139.5,
+    "win": 0.9971,
+    "draw": null,
+    "spread": -35.5,
+    "total_line": 138.5,
+    "market_win": null
+   }
+  },
+  "ncaab:401921752": {
+   "sport": "ncaab",
+   "start": "2026-12-29T22:00:00+00:00",
+   "matchup": "BCU @ CIN",
+   "first": {
+    "captured_at": "2026-12-29T05:02:00+00:00",
+    "margin": 21.72,
+    "total": 143.16,
+    "win": 0.9653,
+    "draw": null,
+    "spread": -24.5,
+    "total_line": 148.5,
+    "market_win": 0.985
+   },
+   "last": {
+    "captured_at": "2026-12-29T05:02:00+00:00",
+    "margin": 21.72,
+    "total": 143.16,
+    "win": 0.9653,
+    "draw": null,
+    "spread": -24.5,
+    "total_line": 148.5,
+    "market_win": 0.985
+   }
+  },
+  "ncaaf:401874425": {
+   "sport": "ncaaf",
+   "start": "2026-12-29T22:30:00+00:00",
+   "matchup": "OKST @ CLEM",
+   "first": {
+    "captured_at": "2026-12-29T05:02:00+00:00",
+    "margin": -2.67,
+    "total": 50.88,
+    "win": 0.4337,
+    "draw": null,
+    "spread": -3.0,
+    "total_line": 50.5,
+    "market_win": 0.5832
+   },
+   "last": {
+    "captured_at": "2026-12-29T05:02:00+00:00",
+    "margin": -2.67,
+    "total": 50.88,
+    "win": 0.4337,
+    "draw": null,
+    "spread": -3.0,
+    "total_line": 50.5,
+    "market_win": 0.5832
+   }
+  },
+  "ncaab:401906778": {
+   "sport": "ncaab",
+   "start": "2026-12-29T23:00:00+00:00",
+   "matchup": "LIU @ FLA",
+   "first": {
+    "captured_at": "2026-12-29T05:02:00+00:00",
+    "margin": 40.84,
+    "total": 153.43,
+    "win": 0.9997,
+    "draw": null,
+    "spread": -42.5,
+    "total_line": 148.5,
+    "market_win": null
+   },
+   "last": {
+    "captured_at": "2026-12-29T05:02:00+00:00",
+    "margin": 40.84,
+    "total": 153.43,
+    "win": 0.9997,
+    "draw": null,
+    "spread": -42.5,
+    "total_line": 148.5,
+    "market_win": null
+   }
+  },
+  "ncaab:401911318": {
+   "sport": "ncaab",
+   "start": "2026-12-29T23:00:00+00:00",
+   "matchup": "ME @ BRWN",
+   "first": {
+    "captured_at": "2026-12-29T05:02:00+00:00",
+    "margin": 9.71,
+    "total": 135.31,
+    "win": 0.7915,
+    "draw": null,
+    "spread": -9.5,
+    "total_line": 135.5,
+    "market_win": 0.83
+   },
+   "last": {
+    "captured_at": "2026-12-29T05:02:00+00:00",
+    "margin": 9.71,
+    "total": 135.31,
+    "win": 0.7915,
+    "draw": null,
+    "spread": -9.5,
+    "total_line": 135.5,
+    "market_win": 0.83
+   }
+  },
+  "ncaab:401918093": {
+   "sport": "ncaab",
+   "start": "2026-12-29T23:00:00+00:00",
+   "matchup": "SYR @ FSU",
+   "first": {
+    "captured_at": "2026-12-29T05:02:00+00:00",
+    "margin": 2.06,
+    "total": 157.04,
+    "win": 0.5684,
+    "draw": null,
+    "spread": 1.5,
+    "total_line": 154.5,
+    "market_win": 0.46
+   },
+   "last": {
+    "captured_at": "2026-12-29T05:02:00+00:00",
+    "margin": 2.06,
+    "total": 157.04,
+    "win": 0.5684,
+    "draw": null,
+    "spread": 1.5,
+    "total_line": 154.5,
+    "market_win": 0.46
+   }
+  },
+  "ncaab:401921092": {
+   "sport": "ncaab",
+   "start": "2026-12-29T23:00:00+00:00",
+   "matchup": "COPP @ UMBC",
+   "first": {
+    "captured_at": "2026-12-29T05:02:00+00:00",
+    "margin": 6.16,
+    "total": 133.76,
+    "win": 0.6967,
+    "draw": null,
+    "spread": -5.5,
+    "total_line": 136.5,
+    "market_win": 0.6734
+   },
+   "last": {
+    "captured_at": "2026-12-29T05:02:00+00:00",
+    "margin": 6.16,
+    "total": 133.76,
+    "win": 0.6967,
+    "draw": null,
+    "spread": -5.5,
+    "total_line": 136.5,
+    "market_win": 0.6734
+   }
+  },
+  "ncaab:401921824": {
+   "sport": "ncaab",
+   "start": "2026-12-29T23:00:00+00:00",
+   "matchup": "SCST @ SC",
+   "first": {
+    "captured_at": "2026-12-29T05:02:00+00:00",
+    "margin": 26.34,
+    "total": 141.24,
+    "win": 0.9862,
+    "draw": null,
+    "spread": -25.5,
+    "total_line": 141.5,
+    "market_win": 0.9925
+   },
+   "last": {
+    "captured_at": "2026-12-29T05:02:00+00:00",
+    "margin": 26.34,
+    "total": 141.24,
+    "win": 0.9862,
+    "draw": null,
+    "spread": -25.5,
+    "total_line": 141.5,
+    "market_win": 0.9925
+   }
+  },
+  "ncaab:401926137": {
+   "sport": "ncaab",
+   "start": "2026-12-29T23:00:00+00:00",
+   "matchup": "DSU @ RUTG",
+   "first": {
+    "captured_at": "2026-12-29T05:02:00+00:00",
+    "margin": 30.2,
+    "total": 149.7,
+    "win": 0.9942,
+    "draw": null,
+    "spread": -28.5,
+    "total_line": 148.5,
+    "market_win": 0.9879
+   },
+   "last": {
+    "captured_at": "2026-12-29T05:02:00+00:00",
+    "margin": 30.2,
+    "total": 149.7,
+    "win": 0.9942,
+    "draw": null,
+    "spread": -28.5,
+    "total_line": 148.5,
+    "market_win": 0.9879
+   }
+  },
+  "ncaab:401916302": {
+   "sport": "ncaab",
+   "start": "2026-12-29T23:30:00+00:00",
+   "matchup": "RAD @ MD",
+   "first": {
+    "captured_at": "2026-12-29T05:02:00+00:00",
+    "margin": 17.54,
+    "total": 146.44,
+    "win": 0.9286,
+    "draw": null,
+    "spread": -20.5,
+    "total_line": 144.5,
+    "market_win": 0.9717
+   },
+   "last": {
+    "captured_at": "2026-12-29T05:02:00+00:00",
+    "margin": 17.54,
+    "total": 146.44,
+    "win": 0.9286,
+    "draw": null,
+    "spread": -20.5,
+    "total_line": 144.5,
+    "market_win": 0.9717
+   }
+  },
+  "ncaab:401923321": {
+   "sport": "ncaab",
+   "start": "2026-12-29T23:30:00+00:00",
+   "matchup": "COLU @ UALB",
+   "first": {
+    "captured_at": "2026-12-29T05:02:00+00:00",
+    "margin": -7.39,
+    "total": 149.83,
+    "win": 0.2685,
+    "draw": null,
+    "spread": 6.5,
+    "total_line": 149.5,
+    "market_win": 0.2899
+   },
+   "last": {
+    "captured_at": "2026-12-29T05:02:00+00:00",
+    "margin": -7.39,
+    "total": 149.83,
+    "win": 0.2685,
+    "draw": null,
+    "spread": 6.5,
+    "total_line": 149.5,
+    "market_win": 0.2899
+   }
+  },
+  "nba:401910211": {
+   "sport": "nba",
+   "start": "2026-12-30T00:00:00+00:00",
+   "matchup": "CHI @ ATL",
+   "first": {
+    "captured_at": "2026-12-29T05:01:36+00:00",
+    "margin": 6.07,
+    "total": 227.74,
+    "win": 0.6624,
+    "draw": null,
+    "spread": -5.5,
+    "total_line": 231.5,
+    "market_win": 0.6498
+   },
+   "last": {
+    "captured_at": "2026-12-29T05:01:36+00:00",
+    "margin": 6.07,
+    "total": 227.74,
+    "win": 0.6624,
+    "draw": null,
+    "spread": -5.5,
+    "total_line": 231.5,
+    "market_win": 0.6498
+   }
+  },
+  "nba:401910212": {
+   "sport": "nba",
+   "start": "2026-12-30T00:00:00+00:00",
+   "matchup": "ORL @ CHA",
+   "first": {
+    "captured_at": "2026-12-29T05:01:36+00:00",
+    "margin": -2.93,
+    "total": 211.25,
+    "win": 0.4237,
+    "draw": null,
+    "spread": -1.5,
+    "total_line": 205.5,
+    "market_win": 0.5094
+   },
+   "last": {
+    "captured_at": "2026-12-29T05:01:36+00:00",
+    "margin": -2.93,
+    "total": 211.25,
+    "win": 0.4237,
+    "draw": null,
+    "spread": -1.5,
+    "total_line": 205.5,
+    "market_win": 0.5094
+   }
+  },
+  "nba:401910213": {
+   "sport": "nba",
+   "start": "2026-12-30T00:00:00+00:00",
+   "matchup": "LAC @ IND",
+   "first": {
+    "captured_at": "2026-12-29T05:01:36+00:00",
+    "margin": 7.97,
+    "total": 221.32,
+    "win": 0.7035,
+    "draw": null,
+    "spread": -6.5,
+    "total_line": 224.5,
+    "market_win": 0.7157
+   },
+   "last": {
+    "captured_at": "2026-12-29T05:01:36+00:00",
+    "margin": 7.97,
+    "total": 221.32,
+    "win": 0.7035,
+    "draw": null,
+    "spread": -6.5,
+    "total_line": 224.5,
+    "market_win": 0.7157
+   }
+  },
+  "nhl:401893019": {
+   "sport": "nhl",
+   "start": "2026-12-30T00:00:00+00:00",
+   "matchup": "CBJ @ MTL",
+   "first": {
+    "captured_at": "2026-12-29T05:01:36+00:00",
+    "margin": 0.44,
+    "total": 5.98,
+    "win": 0.5715,
+    "draw": null,
+    "spread": -1.5,
+    "total_line": 5.5,
+    "market_win": 0.5778
+   },
+   "last": {
+    "captured_at": "2026-12-29T05:01:36+00:00",
+    "margin": 0.44,
+    "total": 5.98,
+    "win": 0.5715,
+    "draw": null,
+    "spread": -1.5,
+    "total_line": 5.5,
+    "market_win": 0.5778
+   }
+  },
+  "nhl:401893020": {
+   "sport": "nhl",
+   "start": "2026-12-30T00:00:00+00:00",
+   "matchup": "DAL @ OTT",
+   "first": {
+    "captured_at": "2026-12-29T05:01:36+00:00",
+    "margin": -0.01,
+    "total": 5.86,
+    "win": 0.4996,
+    "draw": null,
+    "spread": -1.5,
+    "total_line": 5.5,
+    "market_win": 0.5732
+   },
+   "last": {
+    "captured_at": "2026-12-29T05:01:36+00:00",
+    "margin": -0.01,
+    "total": 5.86,
+    "win": 0.4996,
+    "draw": null,
+    "spread": -1.5,
+    "total_line": 5.5,
+    "market_win": 0.5732
+   }
+  },
+  "nhl:401893021": {
+   "sport": "nhl",
+   "start": "2026-12-30T00:00:00+00:00",
+   "matchup": "NSH @ TB",
+   "first": {
+    "captured_at": "2026-12-29T05:01:36+00:00",
+    "margin": 0.31,
+    "total": 6.04,
+    "win": 0.5516,
+    "draw": null,
+    "spread": -1.5,
+    "total_line": 6.0,
+    "market_win": 0.587
+   },
+   "last": {
+    "captured_at": "2026-12-29T05:01:36+00:00",
+    "margin": 0.31,
+    "total": 6.04,
+    "win": 0.5516,
+    "draw": null,
+    "spread": -1.5,
+    "total_line": 6.0,
+    "market_win": 0.587
+   }
+  },
+  "nhl:401893022": {
+   "sport": "nhl",
+   "start": "2026-12-30T00:00:00+00:00",
+   "matchup": "DET @ NYR",
+   "first": {
+    "captured_at": "2026-12-29T05:01:36+00:00",
+    "margin": 0.42,
+    "total": 5.96,
+    "win": 0.5716,
+    "draw": null,
+    "spread": -1.5,
+    "total_line": 5.75,
+    "market_win": 0.5901
+   },
+   "last": {
+    "captured_at": "2026-12-29T05:01:36+00:00",
+    "margin": 0.42,
+    "total": 5.96,
+    "win": 0.5716,
+    "draw": null,
+    "spread": -1.5,
+    "total_line": 5.75,
+    "market_win": 0.5901
+   }
+  },
+  "nhl:401893023": {
+   "sport": "nhl",
+   "start": "2026-12-30T00:00:00+00:00",
+   "matchup": "CAR @ PIT",
+   "first": {
+    "captured_at": "2026-12-29T05:01:36+00:00",
+    "margin": -0.74,
+    "total": 6.23,
+    "win": 0.3864,
+    "draw": null,
+    "spread": 1.5,
+    "total_line": 6.5,
+    "market_win": 0.3342
+   },
+   "last": {
+    "captured_at": "2026-12-29T05:01:36+00:00",
+    "margin": -0.74,
+    "total": 6.23,
+    "win": 0.3864,
+    "draw": null,
+    "spread": 1.5,
+    "total_line": 6.5,
+    "market_win": 0.3342
+   }
+  },
+  "ncaab:401906790": {
+   "sport": "ncaab",
+   "start": "2026-12-30T00:00:00+00:00",
+   "matchup": "UNF @ UGA",
+   "first": {
+    "captured_at": "2026-12-29T05:02:00+00:00",
+    "margin": 26.14,
+    "total": 164.94,
+    "win": 0.9856,
+    "draw": null,
+    "spread": -25.5,
+    "total_line": 167.5,
+    "market_win": 0.9882
+   },
+   "last": {
+    "captured_at": "2026-12-29T05:02:00+00:00",
+    "margin": 26.14,
+    "total": 164.94,
+    "win": 0.9856,
+    "draw": null,
+    "spread": -25.5,
+    "total_line": 167.5,
+    "market_win": 0.9882
+   }
+  },
+  "ncaab:401906859": {
+   "sport": "ncaab",
+   "start": "2026-12-30T00:00:00+00:00",
+   "matchup": "NORF @ TENN",
+   "first": {
+    "captured_at": "2026-12-29T05:02:00+00:00",
+    "margin": 33.78,
+    "total": 141.18,
+    "win": 0.9976,
+    "draw": null,
+    "spread": -31.5,
+    "total_line": 144.5,
+    "market_win": null
+   },
+   "last": {
+    "captured_at": "2026-12-29T05:02:00+00:00",
+    "margin": 33.78,
+    "total": 141.18,
+    "win": 0.9976,
+    "draw": null,
+    "spread": -31.5,
+    "total_line": 144.5,
+    "market_win": null
+   }
+  },
+  "ncaab:401909758": {
+   "sport": "ncaab",
+   "start": "2026-12-30T00:00:00+00:00",
+   "matchup": "MVSU @ BAY",
+   "first": {
+    "captured_at": "2026-12-29T05:02:00+00:00",
+    "margin": 33.95,
+    "total": 142.92,
+    "win": 0.9977,
+    "draw": null,
+    "spread": -38.5,
+    "total_line": 146.5,
+    "market_win": 0.9877
+   },
+   "last": {
+    "captured_at": "2026-12-29T05:02:00+00:00",
+    "margin": 33.95,
+    "total": 142.92,
+    "win": 0.9977,
+    "draw": null,
+    "spread": -38.5,
+    "total_line": 146.5,
+    "market_win": 0.9877
+   }
+  },
+  "ncaab:401913534": {
+   "sport": "ncaab",
+   "start": "2026-12-30T00:00:00+00:00",
+   "matchup": "SEA @ ILL",
+   "first": {
+    "captured_at": "2026-12-29T05:02:00+00:00",
+    "margin": 27.6,
+    "total": 163.55,
+    "win": 0.9895,
+    "draw": null,
+    "spread": -28.5,
+    "total_line": 167.5,
+    "market_win": 0.9879
+   },
+   "last": {
+    "captured_at": "2026-12-29T05:02:00+00:00",
+    "margin": 27.6,
+    "total": 163.55,
+    "win": 0.9895,
+    "draw": null,
+    "spread": -28.5,
+    "total_line": 167.5,
+    "market_win": 0.9879
+   }
+  },
+  "ncaab:401920929": {
+   "sport": "ncaab",
+   "start": "2026-12-30T00:00:00+00:00",
+   "matchup": "MRST @ MSM",
+   "first": {
+    "captured_at": "2026-12-29T05:02:00+00:00",
+    "margin": 0.11,
+    "total": 126.13,
+    "win": 0.5036,
+    "draw": null,
+    "spread": 1.5,
+    "total_line": 125.5,
+    "market_win": 0.4823
+   },
+   "last": {
+    "captured_at": "2026-12-29T05:02:00+00:00",
+    "margin": 0.11,
+    "total": 126.13,
+    "win": 0.5036,
+    "draw": null,
+    "spread": 1.5,
+    "total_line": 125.5,
+    "market_win": 0.4823
+   }
+  },
+  "ncaab:401921196": {
+   "sport": "ncaab",
+   "start": "2026-12-30T00:00:00+00:00",
+   "matchup": "IONA @ MRMK",
+   "first": {
+    "captured_at": "2026-12-29T05:02:00+00:00",
+    "margin": 5.41,
+    "total": 129.27,
+    "win": 0.6746,
+    "draw": null,
+    "spread": -3.5,
+    "total_line": 127.5,
+    "market_win": 0.6095
+   },
+   "last": {
+    "captured_at": "2026-12-29T05:02:00+00:00",
+    "margin": 5.41,
+    "total": 129.27,
+    "win": 0.6746,
+    "draw": null,
+    "spread": -3.5,
+    "total_line": 127.5,
+    "market_win": 0.6095
+   }
+  },
+  "ncaab:401922521": {
+   "sport": "ncaab",
+   "start": "2026-12-30T00:00:00+00:00",
+   "matchup": "DRKE @ INST",
+   "first": {
+    "captured_at": "2026-12-29T05:02:00+00:00",
+    "margin": -0.65,
+    "total": 140.84,
+    "win": 0.4784,
+    "draw": null,
+    "spread": 4.5,
+    "total_line": 139.5,
+    "market_win": 0.3745
+   },
+   "last": {
+    "captured_at": "2026-12-29T05:02:00+00:00",
+    "margin": -0.65,
+    "total": 140.84,
+    "win": 0.4784,
+    "draw": null,
+    "spread": 4.5,
+    "total_line": 139.5,
+    "market_win": 0.3745
+   }
+  },
+  "ncaab:401922524": {
+   "sport": "ncaab",
+   "start": "2026-12-30T00:00:00+00:00",
+   "matchup": "UNI @ BEL",
+   "first": {
+    "captured_at": "2026-12-29T05:02:00+00:00",
+    "margin": 8.23,
+    "total": 141.63,
+    "win": 0.7541,
+    "draw": null,
+    "spread": -5.5,
+    "total_line": 144.5,
+    "market_win": 0.6998
+   },
+   "last": {
+    "captured_at": "2026-12-29T05:02:00+00:00",
+    "margin": 8.23,
+    "total": 141.63,
+    "win": 0.7541,
+    "draw": null,
+    "spread": -5.5,
+    "total_line": 144.5,
+    "market_win": 0.6998
+   }
+  },
+  "ncaab:401924767": {
+   "sport": "ncaab",
+   "start": "2026-12-30T00:00:00+00:00",
+   "matchup": "SIE @ FAIR",
+   "first": {
+    "captured_at": "2026-12-29T05:02:00+00:00",
+    "margin": -0.69,
+    "total": 160.28,
+    "win": 0.4772,
+    "draw": null,
+    "spread": 3.5,
+    "total_line": 166.5,
+    "market_win": 0.3912
+   },
+   "last": {
+    "captured_at": "2026-12-29T05:02:00+00:00",
+    "margin": -0.69,
+    "total": 160.28,
+    "win": 0.4772,
+    "draw": null,
+    "spread": 3.5,
+    "total_line": 166.5,
+    "market_win": 0.3912
+   }
+  },
+  "ncaab:401924864": {
+   "sport": "ncaab",
+   "start": "2026-12-30T00:00:00+00:00",
+   "matchup": "QUIN @ RID",
+   "first": {
+    "captured_at": "2026-12-29T05:02:00+00:00",
+    "margin": -1.23,
+    "total": 144.87,
+    "win": 0.4592,
+    "draw": null,
+    "spread": 5.5,
+    "total_line": 141.5,
+    "market_win": 0.308
+   },
+   "last": {
+    "captured_at": "2026-12-29T05:02:00+00:00",
+    "margin": -1.23,
+    "total": 144.87,
+    "win": 0.4592,
+    "draw": null,
+    "spread": 5.5,
+    "total_line": 141.5,
+    "market_win": 0.308
+   }
+  },
+  "ncaab:401928839": {
+   "sport": "ncaab",
+   "start": "2026-12-30T00:00:00+00:00",
+   "matchup": "FDU @ VILL",
+   "first": {
+    "captured_at": "2026-12-29T05:02:00+00:00",
+    "margin": 24.96,
+    "total": 143.29,
+    "win": 0.9815,
+    "draw": null,
+    "spread": -25.5,
+    "total_line": 144.5,
+    "market_win": 0.9904
+   },
+   "last": {
+    "captured_at": "2026-12-29T05:02:00+00:00",
+    "margin": 24.96,
+    "total": 143.29,
+    "win": 0.9815,
+    "draw": null,
+    "spread": -25.5,
+    "total_line": 144.5,
+    "market_win": 0.9904
+   }
+  },
+  "ncaab:401925082": {
+   "sport": "ncaab",
+   "start": "2026-12-30T00:30:00+00:00",
+   "matchup": "NWST @ SFA",
+   "first": {
+    "captured_at": "2026-12-29T05:02:00+00:00",
+    "margin": 9.8,
+    "total": 141.04,
+    "win": 0.7936,
+    "draw": null,
+    "spread": -6.5,
+    "total_line": 138.5,
+    "market_win": 0.7145
+   },
+   "last": {
+    "captured_at": "2026-12-29T05:02:00+00:00",
+    "margin": 9.8,
+    "total": 141.04,
+    "win": 0.7936,
+    "draw": null,
+    "spread": -6.5,
+    "total_line": 138.5,
+    "market_win": 0.7145
+   }
+  },
+  "nba:401910214": {
+   "sport": "nba",
+   "start": "2026-12-30T01:00:00+00:00",
+   "matchup": "MIA @ DAL",
+   "first": {
+    "captured_at": "2026-12-29T05:01:36+00:00",
+    "margin": -0.13,
+    "total": 233.14,
+    "win": 0.4963,
+    "draw": null,
+    "spread": 1.5,
+    "total_line": 231.5,
+    "market_win": 0.4833
+   },
+   "last": {
+    "captured_at": "2026-12-29T05:01:36+00:00",
+    "margin": -0.13,
+    "total": 233.14,
+    "win": 0.4963,
+    "draw": null,
+    "spread": 1.5,
+    "total_line": 231.5,
+    "market_win": 0.4833
+   }
+  },
+  "nba:401910215": {
+   "sport": "nba",
+   "start": "2026-12-30T01:00:00+00:00",
+   "matchup": "SA @ MEM",
+   "first": {
+    "captured_at": "2026-12-29T05:01:36+00:00",
+    "margin": -3.12,
+    "total": 215.74,
+    "win": 0.4188,
+    "draw": null,
+    "spread": 4.5,
+    "total_line": 217.5,
+    "market_win": 0.3741
+   },
+   "last": {
+    "captured_at": "2026-12-29T05:01:36+00:00",
+    "margin": -3.12,
+    "total": 215.74,
+    "win": 0.4188,
+    "draw": null,
+    "spread": 4.5,
+    "total_line": 217.5,
+    "market_win": 0.3741
+   }
+  },
+  "nba:401910216": {
+   "sport": "nba",
+   "start": "2026-12-30T01:00:00+00:00",
+   "matchup": "MIL @ OKC",
+   "first": {
+    "captured_at": "2026-12-29T05:01:36+00:00",
+    "margin": 11.18,
+    "total": 225.97,
+    "win": 0.7798,
+    "draw": null,
+    "spread": -12.5,
+    "total_line": 224.5,
+    "market_win": 0.8484
+   },
+   "last": {
+    "captured_at": "2026-12-29T05:01:36+00:00",
+    "margin": 11.18,
+    "total": 225.97,
+    "win": 0.7798,
+    "draw": null,
+    "spread": -12.5,
+    "total_line": 224.5,
+    "market_win": 0.8484
+   }
+  },
+  "nhl:401893024": {
+   "sport": "nhl",
+   "start": "2026-12-30T01:00:00+00:00",
+   "matchup": "VGK @ CHI",
+   "first": {
+    "captured_at": "2026-12-29T05:01:36+00:00",
+    "margin": -0.41,
+    "total": 6.21,
+    "win": 0.4365,
+    "draw": null,
+    "spread": 1.5,
+    "total_line": 6.5,
+    "market_win": 0.3695
+   },
+   "last": {
+    "captured_at": "2026-12-29T05:01:36+00:00",
+    "margin": -0.41,
+    "total": 6.21,
+    "win": 0.4365,
+    "draw": null,
+    "spread": 1.5,
+    "total_line": 6.5,
+    "market_win": 0.3695
+   }
+  },
+  "nhl:401893025": {
+   "sport": "nhl",
+   "start": "2026-12-30T01:00:00+00:00",
+   "matchup": "SJ @ CGY",
+   "first": {
+    "captured_at": "2026-12-29T05:01:36+00:00",
+    "margin": 0.17,
+    "total": 6.3,
+    "win": 0.528,
+    "draw": null,
+    "spread": -1.5,
+    "total_line": 6.5,
+    "market_win": 0.5359
+   },
+   "last": {
+    "captured_at": "2026-12-29T05:01:36+00:00",
+    "margin": 0.17,
+    "total": 6.3,
+    "win": 0.528,
+    "draw": null,
+    "spread": -1.5,
+    "total_line": 6.5,
+    "market_win": 0.5359
+   }
+  },
+  "ncaab:401906875": {
+   "sport": "ncaab",
+   "start": "2026-12-30T01:00:00+00:00",
+   "matchup": "ETAM @ TEX",
+   "first": {
+    "captured_at": "2026-12-29T05:02:00+00:00",
+    "margin": 37.32,
+    "total": 156.91,
+    "win": 0.9991,
+    "draw": null,
+    "spread": -37.5,
+    "total_line": 154.5,
+    "market_win": null
+   },
+   "last": {
+    "captured_at": "2026-12-29T05:02:00+00:00",
+    "margin": 37.32,
+    "total": 156.91,
+    "win": 0.9991,
+    "draw": null,
+    "spread": -37.5,
+    "total_line": 154.5,
+    "market_win": null
+   }
+  },
+  "ncaab:401909770": {
+   "sport": "ncaab",
+   "start": "2026-12-30T01:00:00+00:00",
+   "matchup": "DEN @ COLO",
+   "first": {
+    "captured_at": "2026-12-29T05:02:00+00:00",
+    "margin": 16.58,
+    "total": 144.53,
+    "win": 0.9171,
+    "draw": null,
+    "spread": -16.5,
+    "total_line": 144.5,
+    "market_win": 0.9456
+   },
+   "last": {
+    "captured_at": "2026-12-29T05:02:00+00:00",
+    "margin": 16.58,
+    "total": 144.53,
+    "win": 0.9171,
+    "draw": null,
+    "spread": -16.5,
+    "total_line": 144.5,
+    "market_win": 0.9456
+   }
+  },
+  "ncaab:401909782": {
+   "sport": "ncaab",
+   "start": "2026-12-30T01:00:00+00:00",
+   "matchup": "UNH @ ISU",
+   "first": {
+    "captured_at": "2026-12-29T05:02:00+00:00",
+    "margin": 34.39,
+    "total": 134.14,
+    "win": 0.998,
+    "draw": null,
+    "spread": -36.5,
+    "total_line": 133.5,
+    "market_win": null
+   },
+   "last": {
+    "captured_at": "2026-12-29T05:02:00+00:00",
+    "margin": 34.39,
+    "total": 134.14,
+    "win": 0.998,
+    "draw": null,
+    "spread": -36.5,
+    "total_line": 133.5,
+    "market_win": null
+   }
+  },
+  "ncaab:401909795": {
+   "sport": "ncaab",
+   "start": "2026-12-30T01:00:00+00:00",
+   "matchup": "NOLA @ KU",
+   "first": {
+    "captured_at": "2026-12-29T05:02:00+00:00",
+    "margin": 39.87,
+    "total": 160.0,
+    "win": 0.9996,
+    "draw": null,
+    "spread": -38.5,
+    "total_line": 157.5,
+    "market_win": null
+   },
+   "last": {
+    "captured_at": "2026-12-29T05:02:00+00:00",
+    "margin": 39.87,
+    "total": 160.0,
+    "win": 0.9996,
+    "draw": null,
+    "spread": -38.5,
+    "total_line": 157.5,
+    "market_win": null
+   }
+  },
+  "ncaab:401909806": {
+   "sport": "ncaab",
+   "start": "2026-12-30T01:00:00+00:00",
+   "matchup": "OMA @ KSU",
+   "first": {
+    "captured_at": "2026-12-29T05:02:00+00:00",
+    "margin": 20.66,
+    "total": 147.31,
+    "win": 0.9579,
+    "draw": null,
+    "spread": -17.5,
+    "total_line": 148.5,
+    "market_win": 0.9542
+   },
+   "last": {
+    "captured_at": "2026-12-29T05:02:00+00:00",
+    "margin": 20.66,
+    "total": 147.31,
+    "win": 0.9579,
+    "draw": null,
+    "spread": -17.5,
+    "total_line": 148.5,
+    "market_win": 0.9542
+   }
+  },
+  "ncaab:401916312": {
+   "sport": "ncaab",
+   "start": "2026-12-30T01:00:00+00:00",
+   "matchup": "UTSA @ MINN",
+   "first": {
+    "captured_at": "2026-12-29T05:02:00+00:00",
+    "margin": 21.99,
+    "total": 145.83,
+    "win": 0.967,
+    "draw": null,
+    "spread": -21.5,
+    "total_line": 147.5,
+    "market_win": 0.9806
+   },
+   "last": {
+    "captured_at": "2026-12-29T05:02:00+00:00",
+    "margin": 21.99,
+    "total": 145.83,
+    "win": 0.967,
+    "draw": null,
+    "spread": -21.5,
+    "total_line": 147.5,
+    "market_win": 0.9806
+   }
+  },
+  "ncaab:401919055": {
+   "sport": "ncaab",
+   "start": "2026-12-30T01:00:00+00:00",
+   "matchup": "ORU @ TCU",
+   "first": {
+    "captured_at": "2026-12-29T05:02:00+00:00",
+    "margin": 24.52,
+    "total": 152.65,
+    "win": 0.9798,
+    "draw": null,
+    "spread": -23.5,
+    "total_line": 152.5,
+    "market_win": 0.9861
+   },
+   "last": {
+    "captured_at": "2026-12-29T05:02:00+00:00",
+    "margin": 24.52,
+    "total": 152.65,
+    "win": 0.9798,
+    "draw": null,
+    "spread": -23.5,
+    "total_line": 152.5,
+    "market_win": 0.9861
+   }
+  },
+  "ncaab:401919743": {
+   "sport": "ncaab",
+   "start": "2026-12-30T01:00:00+00:00",
+   "matchup": "CHST @ NU",
+   "first": {
+    "captured_at": "2026-12-29T05:02:00+00:00",
+    "margin": 16.82,
+    "total": 135.56,
+    "win": 0.9201,
+    "draw": null,
+    "spread": -16.5,
+    "total_line": 135.5,
+    "market_win": 0.9324
+   },
+   "last": {
+    "captured_at": "2026-12-29T05:02:00+00:00",
+    "margin": 16.82,
+    "total": 135.56,
+    "win": 0.9201,
+    "draw": null,
+    "spread": -16.5,
+    "total_line": 135.5,
+    "market_win": 0.9324
+   }
+  },
+  "ncaab:401920815": {
+   "sport": "ncaab",
+   "start": "2026-12-30T01:00:00+00:00",
+   "matchup": "PV @ TA&M",
+   "first": {
+    "captured_at": "2026-12-29T05:02:00+00:00",
+    "margin": 30.37,
+    "total": 161.77,
+    "win": 0.9944,
+    "draw": null,
+    "spread": -36.5,
+    "total_line": 162.5,
+    "market_win": null
+   },
+   "last": {
+    "captured_at": "2026-12-29T05:02:00+00:00",
+    "margin": 30.37,
+    "total": 161.77,
+    "win": 0.9944,
+    "draw": null,
+    "spread": -36.5,
+    "total_line": 162.5,
+    "market_win": null
+   }
+  },
+  "ncaab:401921190": {
+   "sport": "ncaab",
+   "start": "2026-12-30T01:00:00+00:00",
+   "matchup": "PENN @ MSU",
+   "first": {
+    "captured_at": "2026-12-29T05:02:00+00:00",
+    "margin": 25.14,
+    "total": 151.41,
+    "win": 0.9822,
+    "draw": null,
+    "spread": -24.5,
+    "total_line": 151.5,
+    "market_win": 0.985
+   },
+   "last": {
+    "captured_at": "2026-12-29T05:02:00+00:00",
+    "margin": 25.14,
+    "total": 151.41,
+    "win": 0.9822,
+    "draw": null,
+    "spread": -24.5,
+    "total_line": 151.5,
+    "market_win": 0.985
+   }
+  },
+  "ncaab:401921830": {
+   "sport": "ncaab",
+   "start": "2026-12-30T01:00:00+00:00",
+   "matchup": "ALCN @ VAN",
+   "first": {
+    "captured_at": "2026-12-29T05:02:00+00:00",
+    "margin": 52.25,
+    "total": 164.27,
+    "win": 1.0,
+    "draw": null,
+    "spread": -49.5,
+    "total_line": 166.5,
+    "market_win": null
+   },
+   "last": {
+    "captured_at": "2026-12-29T05:02:00+00:00",
+    "margin": 52.25,
+    "total": 164.27,
+    "win": 1.0,
+    "draw": null,
+    "spread": -49.5,
+    "total_line": 166.5,
+    "market_win": null
+   }
+  },
+  "ncaab:401922522": {
+   "sport": "ncaab",
+   "start": "2026-12-30T01:00:00+00:00",
+   "matchup": "ILST @ EVAN",
+   "first": {
+    "captured_at": "2026-12-29T05:02:00+00:00",
+    "margin": -5.11,
+    "total": 147.44,
+    "win": 0.3346,
+    "draw": null,
+    "spread": 7.5,
+    "total_line": 145.5,
+    "market_win": 0.2649
+   },
+   "last": {
+    "captured_at": "2026-12-29T05:02:00+00:00",
+    "margin": -5.11,
+    "total": 147.44,
+    "win": 0.3346,
+    "draw": null,
+    "spread": 7.5,
+    "total_line": 145.5,
+    "market_win": 0.2649
+   }
+  },
+  "ncaab:401922523": {
+   "sport": "ncaab",
+   "start": "2026-12-30T01:00:00+00:00",
+   "matchup": "UIC @ MUR",
+   "first": {
+    "captured_at": "2026-12-29T05:02:00+00:00",
+    "margin": 15.15,
+    "total": 149.6,
+    "win": 0.8973,
+    "draw": null,
+    "spread": -12.5,
+    "total_line": 149.5,
+    "market_win": 0.8901
+   },
+   "last": {
+    "captured_at": "2026-12-29T05:02:00+00:00",
+    "margin": 15.15,
+    "total": 149.6,
+    "win": 0.8973,
+    "draw": null,
+    "spread": -12.5,
+    "total_line": 149.5,
+    "market_win": 0.8901
+   }
+  },
+  "ncaab:401925111": {
+   "sport": "ncaab",
+   "start": "2026-12-30T01:00:00+00:00",
+   "matchup": "RGV @ ARK",
+   "first": {
+    "captured_at": "2026-12-29T05:02:00+00:00",
+    "margin": 22.41,
+    "total": 147.95,
+    "win": 0.9695,
+    "draw": null,
+    "spread": -23.5,
+    "total_line": 144.5,
+    "market_win": 0.9865
+   },
+   "last": {
+    "captured_at": "2026-12-29T05:02:00+00:00",
+    "margin": 22.41,
+    "total": 147.95,
+    "win": 0.9695,
+    "draw": null,
+    "spread": -23.5,
+    "total_line": 144.5,
+    "market_win": 0.9865
+   }
+  },
+  "ncaab:401920731": {
+   "sport": "ncaab",
+   "start": "2026-12-30T01:30:00+00:00",
+   "matchup": "SDAK @ IOWA",
+   "first": {
+    "captured_at": "2026-12-29T05:02:00+00:00",
+    "margin": 26.08,
+    "total": 140.9,
+    "win": 0.9854,
+    "draw": null,
+    "spread": -22.5,
+    "total_line": 135.5,
+    "market_win": 0.9844
+   },
+   "last": {
+    "captured_at": "2026-12-29T05:02:00+00:00",
+    "margin": 26.08,
+    "total": 140.9,
+    "win": 0.9854,
+    "draw": null,
+    "spread": -22.5,
+    "total_line": 135.5,
+    "market_win": 0.9844
+   }
+  },
+  "ncaab:401920805": {
+   "sport": "ncaab",
+   "start": "2026-12-30T01:30:00+00:00",
+   "matchup": "MORG @ AUB",
+   "first": {
+    "captured_at": "2026-12-29T05:02:00+00:00",
+    "margin": 40.4,
+    "total": 153.26,
+    "win": 0.9996,
+    "draw": null,
+    "spread": -38.5,
+    "total_line": 155.5,
+    "market_win": null
+   },
+   "last": {
+    "captured_at": "2026-12-29T05:02:00+00:00",
+    "margin": 40.4,
+    "total": 153.26,
+    "win": 0.9996,
+    "draw": null,
+    "spread": -38.5,
+    "total_line": 155.5,
+    "market_win": null
+   }
+  },
+  "nhl:401893026": {
+   "sport": "nhl",
+   "start": "2026-12-30T02:00:00+00:00",
+   "matchup": "STL @ COL",
+   "first": {
+    "captured_at": "2026-12-29T05:01:36+00:00",
+    "margin": 0.3,
+    "total": 6.49,
+    "win": 0.548,
+    "draw": null,
+    "spread": -1.5,
+    "total_line": 6.5,
+    "market_win": 0.6577
+   },
+   "last": {
+    "captured_at": "2026-12-29T05:01:36+00:00",
+    "margin": 0.3,
+    "total": 6.49,
+    "win": 0.548,
+    "draw": null,
+    "spread": -1.5,
+    "total_line": 6.5,
+    "market_win": 0.6577
+   }
+  },
+  "nhl:401893027": {
+   "sport": "nhl",
+   "start": "2026-12-30T02:00:00+00:00",
+   "matchup": "NJ @ UTA",
+   "first": {
+    "captured_at": "2026-12-29T05:01:36+00:00",
+    "margin": -0.14,
+    "total": 6.38,
+    "win": 0.4808,
+    "draw": null,
+    "spread": 1.5,
+    "total_line": 6.5,
+    "market_win": 0.4897
+   },
+   "last": {
+    "captured_at": "2026-12-29T05:01:36+00:00",
+    "margin": -0.14,
+    "total": 6.38,
+    "win": 0.4808,
+    "draw": null,
+    "spread": 1.5,
+    "total_line": 6.5,
+    "market_win": 0.4897
+   }
+  },
+  "ncaaf:401874426": {
+   "sport": "ncaaf",
+   "start": "2026-12-30T02:00:00+00:00",
+   "matchup": "HOU @ ORE",
+   "first": {
+    "captured_at": "2026-12-29T05:02:00+00:00",
+    "margin": 11.91,
+    "total": 54.44,
+    "win": 0.7717,
+    "draw": null,
+    "spread": -3.5,
+    "total_line": 60.5,
+    "market_win": 0.6205
+   },
+   "last": {
+    "captured_at": "2026-12-29T05:02:00+00:00",
+    "margin": 11.91,
+    "total": 54.44,
+    "win": 0.7717,
+    "draw": null,
+    "spread": -3.5,
+    "total_line": 60.5,
+    "market_win": 0.6205
+   }
+  },
+  "ncaab:401917592": {
+   "sport": "ncaab",
+   "start": "2026-12-30T02:00:00+00:00",
+   "matchup": "PAC @ USU",
+   "first": {
+    "captured_at": "2026-12-29T05:02:00+00:00",
+    "margin": 23.97,
+    "total": 149.01,
+    "win": 0.9775,
+    "draw": null,
+    "spread": -22.5,
+    "total_line": 152.5,
+    "market_win": 0.9835
+   },
+   "last": {
+    "captured_at": "2026-12-29T05:02:00+00:00",
+    "margin": 23.97,
+    "total": 149.01,
+    "win": 0.9775,
+    "draw": null,
+    "spread": -22.5,
+    "total_line": 152.5,
+    "market_win": 0.9835
+   }
+  },
+  "ncaab:401920958": {
+   "sport": "ncaab",
+   "start": "2026-12-30T02:00:00+00:00",
+   "matchup": "SIU @ ASU",
+   "first": {
+    "captured_at": "2026-12-29T05:02:00+00:00",
+    "margin": 15.42,
+    "total": 146.84,
+    "win": 0.9012,
+    "draw": null,
+    "spread": -17.5,
+    "total_line": 147.5,
+    "market_win": 0.9528
+   },
+   "last": {
+    "captured_at": "2026-12-29T05:02:00+00:00",
+    "margin": 15.42,
+    "total": 146.84,
+    "win": 0.9012,
+    "draw": null,
+    "spread": -17.5,
+    "total_line": 147.5,
+    "market_win": 0.9528
+   }
+  },
+  "ncaab:401922525": {
+   "sport": "ncaab",
+   "start": "2026-12-30T02:00:00+00:00",
+   "matchup": "VAL @ BRAD",
+   "first": {
+    "captured_at": "2026-12-29T05:02:00+00:00",
+    "margin": -2.3,
+    "total": 138.56,
+    "win": 0.4237,
+    "draw": null,
+    "spread": 4.5,
+    "total_line": 138.5,
+    "market_win": 0.3447
+   },
+   "last": {
+    "captured_at": "2026-12-29T05:02:00+00:00",
+    "margin": -2.3,
+    "total": 138.56,
+    "win": 0.4237,
+    "draw": null,
+    "spread": 4.5,
+    "total_line": 138.5,
+    "market_win": 0.3447
+   }
+  },
+  "ncaab:401925019": {
+   "sport": "ncaab",
+   "start": "2026-12-30T02:00:00+00:00",
+   "matchup": "LAM @ BOIS",
+   "first": {
+    "captured_at": "2026-12-29T05:02:00+00:00",
+    "margin": 14.79,
+    "total": 164.65,
+    "win": 0.8918,
+    "draw": null,
+    "spread": -18.5,
+    "total_line": 171.5,
+    "market_win": 0.955
+   },
+   "last": {
+    "captured_at": "2026-12-29T05:02:00+00:00",
+    "margin": 14.79,
+    "total": 164.65,
+    "win": 0.8918,
+    "draw": null,
+    "spread": -18.5,
+    "total_line": 171.5,
+    "market_win": 0.955
+   }
+  },
+  "ncaab:401929183": {
+   "sport": "ncaab",
+   "start": "2026-12-30T02:00:00+00:00",
+   "matchup": "FRES @ UCI",
+   "first": {
+    "captured_at": "2026-12-29T05:02:00+00:00",
+    "margin": 12.61,
+    "total": 149.09,
+    "win": 0.8541,
+    "draw": null,
+    "spread": -11.5,
+    "total_line": 149.5,
+    "market_win": 0.8719
+   },
+   "last": {
+    "captured_at": "2026-12-29T05:02:00+00:00",
+    "margin": 12.61,
+    "total": 149.09,
+    "win": 0.8541,
+    "draw": null,
+    "spread": -11.5,
+    "total_line": 149.5,
+    "market_win": 0.8719
+   }
+  },
+  "nhl:401893028": {
+   "sport": "nhl",
+   "start": "2026-12-30T02:40:00+00:00",
+   "matchup": "PHI @ SEA",
+   "first": {
+    "captured_at": "2026-12-29T05:01:36+00:00",
+    "margin": -0.04,
+    "total": 6.41,
+    "win": 0.4954,
+    "draw": null,
+    "spread": 1.5,
+    "total_line": 6.5,
+    "market_win": 0.4599
+   },
+   "last": {
+    "captured_at": "2026-12-29T05:01:36+00:00",
+    "margin": -0.04,
+    "total": 6.41,
+    "win": 0.4954,
+    "draw": null,
+    "spread": 1.5,
+    "total_line": 6.5,
+    "market_win": 0.4599
+   }
+  },
+  "nba:401910217": {
+   "sport": "nba",
+   "start": "2026-12-30T03:00:00+00:00",
+   "matchup": "BKN @ POR",
+   "first": {
+    "captured_at": "2026-12-29T05:01:36+00:00",
+    "margin": 6.04,
+    "total": 216.93,
+    "win": 0.6628,
+    "draw": null,
+    "spread": -6.0,
+    "total_line": 221.5,
+    "market_win": 0.6844
+   },
+   "last": {
+    "captured_at": "2026-12-29T05:01:36+00:00",
+    "margin": 6.04,
+    "total": 216.93,
+    "win": 0.6628,
+    "draw": null,
+    "spread": -6.0,
+    "total_line": 221.5,
+    "market_win": 0.6844
+   }
+  },
+  "nba:401910218": {
+   "sport": "nba",
+   "start": "2026-12-30T03:00:00+00:00",
+   "matchup": "PHI @ SAC",
+   "first": {
+    "captured_at": "2026-12-29T05:01:36+00:00",
+    "margin": -5.85,
+    "total": 221.69,
+    "win": 0.3437,
+    "draw": null,
+    "spread": 8.5,
+    "total_line": 227.5,
+    "market_win": 0.243
+   },
+   "last": {
+    "captured_at": "2026-12-29T05:01:36+00:00",
+    "margin": -5.85,
+    "total": 221.69,
+    "win": 0.3437,
+    "draw": null,
+    "spread": 8.5,
+    "total_line": 227.5,
+    "market_win": 0.243
+   }
+  },
+  "nhl:401893029": {
+   "sport": "nhl",
+   "start": "2026-12-30T03:00:00+00:00",
+   "matchup": "TOR @ ANA",
+   "first": {
+    "captured_at": "2026-12-29T05:01:36+00:00",
+    "margin": -0.01,
+    "total": 6.43,
+    "win": 0.5011,
+    "draw": null,
+    "spread": -1.5,
+    "total_line": 6.5,
+    "market_win": 0.5239
+   },
+   "last": {
+    "captured_at": "2026-12-29T05:01:36+00:00",
+    "margin": -0.01,
+    "total": 6.43,
+    "win": 0.5011,
+    "draw": null,
+    "spread": -1.5,
+    "total_line": 6.5,
+    "market_win": 0.5239
+   }
+  },
+  "ncaab:401906768": {
+   "sport": "ncaab",
+   "start": "2026-12-30T03:00:00+00:00",
+   "matchup": "SAM @ ALA",
+   "first": {
+    "captured_at": "2026-12-29T05:02:00+00:00",
+    "margin": 25.32,
+    "total": 169.97,
+    "win": 0.9829,
+    "draw": null,
+    "spread": -25.5,
+    "total_line": 168.5,
+    "market_win": 0.9896
+   },
+   "last": {
+    "captured_at": "2026-12-29T05:02:00+00:00",
+    "margin": 25.32,
+    "total": 169.97,
+    "win": 0.9829,
+    "draw": null,
+    "spread": -25.5,
+    "total_line": 168.5,
+    "market_win": 0.9896
+   }
+  },
+  "ncaab:401911344": {
+   "sport": "ncaab",
+   "start": "2026-12-30T03:00:00+00:00",
+   "matchup": "AF @ UTAH",
+   "first": {
+    "captured_at": "2026-12-29T05:02:00+00:00",
+    "margin": 13.59,
+    "total": 157.24,
+    "win": 0.8721,
+    "draw": null,
+    "spread": -12.5,
+    "total_line": 162.5,
+    "market_win": 0.8791
+   },
+   "last": {
+    "captured_at": "2026-12-29T05:02:00+00:00",
+    "margin": 13.59,
+    "total": 157.24,
+    "win": 0.8721,
+    "draw": null,
+    "spread": -12.5,
+    "total_line": 162.5,
+    "market_win": 0.8791
+   }
+  },
+  "ncaab:401911464": {
+   "sport": "ncaab",
+   "start": "2026-12-30T03:00:00+00:00",
+   "matchup": "SDST @ NEV",
+   "first": {
+    "captured_at": "2026-12-29T05:02:00+00:00",
+    "margin": 17.4,
+    "total": 149.26,
+    "win": 0.9271,
+    "draw": null,
+    "spread": -19.5,
+    "total_line": 149.5,
+    "market_win": 0.9632
+   },
+   "last": {
+    "captured_at": "2026-12-29T05:02:00+00:00",
+    "margin": 17.4,
+    "total": 149.26,
+    "win": 0.9271,
+    "draw": null,
+    "spread": -19.5,
+    "total_line": 149.5,
+    "market_win": 0.9632
+   }
+  },
+  "ncaab:401917591": {
+   "sport": "ncaab",
+   "start": "2026-12-30T03:00:00+00:00",
+   "matchup": "PRIN @ SMC",
+   "first": {
+    "captured_at": "2026-12-29T05:02:00+00:00",
+    "margin": 16.83,
+    "total": 151.28,
+    "win": 0.9203,
+    "draw": null,
+    "spread": -14.5,
+    "total_line": 153.5,
+    "market_win": 0.9239
+   },
+   "last": {
+    "captured_at": "2026-12-29T05:02:00+00:00",
+    "margin": 16.83,
+    "total": 151.28,
+    "win": 0.9203,
+    "draw": null,
+    "spread": -14.5,
+    "total_line": 153.5,
+    "market_win": 0.9239
+   }
+  },
+  "ncaab:401917594": {
+   "sport": "ncaab",
+   "start": "2026-12-30T03:00:00+00:00",
+   "matchup": "PEPP @ LMU",
+   "first": {
+    "captured_at": "2026-12-29T05:02:00+00:00",
+    "margin": 2.19,
+    "total": 146.49,
+    "win": 0.5727,
+    "draw": null,
+    "spread": 2.5,
+    "total_line": 145.5,
+    "market_win": 0.4537
+   },
+   "last": {
+    "captured_at": "2026-12-29T05:02:00+00:00",
+    "margin": 2.19,
+    "total": 146.49,
+    "win": 0.5727,
+    "draw": null,
+    "spread": 2.5,
+    "total_line": 145.5,
+    "market_win": 0.4537
+   }
+  },
+  "ncaab:401921070": {
+   "sport": "ncaab",
+   "start": "2026-12-30T03:00:00+00:00",
+   "matchup": "YALE @ SF",
+   "first": {
+    "captured_at": "2026-12-29T05:02:00+00:00",
+    "margin": 5.44,
+    "total": 135.95,
+    "win": 0.6754,
+    "draw": null,
+    "spread": -6.5,
+    "total_line": 134.5,
+    "market_win": 0.6955
+   },
+   "last": {
+    "captured_at": "2026-12-29T05:02:00+00:00",
+    "margin": 5.44,
+    "total": 135.95,
+    "win": 0.6754,
+    "draw": null,
+    "spread": -6.5,
+    "total_line": 134.5,
+    "market_win": 0.6955
+   }
+  },
+  "ncaab:401926140": {
+   "sport": "ncaab",
+   "start": "2026-12-30T03:00:00+00:00",
+   "matchup": "SDSU @ UCLA",
+   "first": {
+    "captured_at": "2026-12-29T05:02:00+00:00",
+    "margin": 8.17,
+    "total": 147.93,
+    "win": 0.7527,
+    "draw": null,
+    "spread": -9.5,
+    "total_line": 148.5,
+    "market_win": 0.8094
+   },
+   "last": {
+    "captured_at": "2026-12-29T05:02:00+00:00",
+    "margin": 8.17,
+    "total": 147.93,
+    "win": 0.7527,
+    "draw": null,
+    "spread": -9.5,
+    "total_line": 148.5,
+    "market_win": 0.8094
+   }
+  },
+  "nba:401910219": {
+   "sport": "nba",
+   "start": "2026-12-30T03:30:00+00:00",
+   "matchup": "HOU @ LAL",
+   "first": {
+    "captured_at": "2026-12-29T05:01:36+00:00",
+    "margin": -3.29,
+    "total": 227.02,
+    "win": 0.4135,
+    "draw": null,
+    "spread": 2.5,
+    "total_line": 225.5,
+    "market_win": 0.4559
+   },
+   "last": {
+    "captured_at": "2026-12-29T05:01:36+00:00",
+    "margin": -3.29,
+    "total": 227.02,
+    "win": 0.4135,
+    "draw": null,
+    "spread": 2.5,
+    "total_line": 225.5,
+    "market_win": 0.4559
+   }
+  },
+  "soccer:401884691": {
+   "sport": "soccer",
+   "start": "2027-01-08T19:30:00+00:00",
+   "matchup": "M05 @ DOR",
+   "first": {
+    "captured_at": "2026-12-29T05:02:18+00:00",
+    "margin": 0.87,
+    "total": 3.13,
+    "win": 0.5677,
+    "draw": 0.2302,
+    "spread": -0.5,
+    "total_line": 3.5,
+    "market_win": 0.5733,
+    "model3": [
+     0.5677,
+     0.2302,
+     0.2021
+    ],
+    "market3": [
+     0.5733,
+     0.2198,
+     0.2069
+    ]
+   },
+   "last": {
+    "captured_at": "2026-12-29T05:02:18+00:00",
+    "margin": 0.87,
+    "total": 3.13,
+    "win": 0.5677,
+    "draw": 0.2302,
+    "spread": -0.5,
+    "total_line": 3.5,
+    "market_win": 0.5733,
+    "model3": [
+     0.5677,
+     0.2302,
+     0.2021
+    ],
+    "market3": [
+     0.5733,
+     0.2198,
+     0.2069
+    ]
+   }
+  },
+  "soccer:401882742": {
+   "sport": "soccer",
+   "start": "2027-01-08T20:00:00+00:00",
+   "matchup": "GET @ ELC",
+   "first": {
+    "captured_at": "2026-12-29T05:02:18+00:00",
+    "margin": 0.36,
+    "total": 2.0,
+    "win": 0.4307,
+    "draw": 0.3231,
+    "spread": -0.5,
+    "total_line": 2.5,
+    "market_win": 0.3921,
+    "model3": [
+     0.4307,
+     0.3231,
+     0.2462
+    ],
+    "market3": [
+     0.3921,
+     0.3012,
+     0.3067
+    ]
+   },
+   "last": {
+    "captured_at": "2026-12-29T05:02:18+00:00",
+    "margin": 0.36,
+    "total": 2.0,
+    "win": 0.4307,
+    "draw": 0.3231,
+    "spread": -0.5,
+    "total_line": 2.5,
+    "market_win": 0.3921,
+    "model3": [
+     0.4307,
+     0.3231,
+     0.2462
+    ],
+    "market3": [
+     0.3921,
+     0.3012,
+     0.3067
     ]
    }
   }
@@ -5922,7 +8049,12 @@
    "ours": 163.6,
    "rule_version": "pw_v2",
    "status": "open",
-   "close": null,
+   "close": {
+    "line": 167.5,
+    "p": 0.4948,
+    "books": 3,
+    "captured_at": "2026-12-29T05:02:00+00:00"
+   },
    "held": true,
    "why": "untested",
    "coverage_warning": "no verified player availability report"
@@ -5944,7 +8076,12 @@
    "ours": 160.3,
    "rule_version": "pw_v2",
    "status": "open",
-   "close": null,
+   "close": {
+    "line": 166.5,
+    "p": 0.4986,
+    "books": 2,
+    "captured_at": "2026-12-29T05:02:00+00:00"
+   },
    "held": true,
    "why": "untested",
    "coverage_warning": "no verified player availability report"
@@ -5966,7 +8103,12 @@
    "ours": 140.8,
    "rule_version": "pw_v2",
    "status": "open",
-   "close": null,
+   "close": {
+    "line": 135.5,
+    "p": 0.506,
+    "books": 3,
+    "captured_at": "2026-12-29T05:02:00+00:00"
+   },
    "held": true,
    "why": "untested",
    "coverage_warning": "no verified player availability report"
@@ -5988,7 +8130,12 @@
    "ours": 157.2,
    "rule_version": "pw_v2",
    "status": "open",
-   "close": null,
+   "close": {
+    "line": 162.5,
+    "p": 0.498,
+    "books": 3,
+    "captured_at": "2026-12-29T05:02:00+00:00"
+   },
    "held": true,
    "why": "untested",
    "coverage_warning": "no verified player availability report"
@@ -6010,10 +8157,87 @@
    "ours": 164.7,
    "rule_version": "pw_v2",
    "status": "open",
-   "close": null,
+   "close": {
+    "line": 171.5,
+    "p": 0.4965,
+    "books": 4,
+    "captured_at": "2026-12-29T05:02:00+00:00"
+   },
    "held": true,
    "why": "untested",
    "coverage_warning": "no verified player availability report"
+  },
+  {
+   "game": "nba:401910211",
+   "sport": "nba",
+   "matchup": "CHI @ ATL",
+   "start_utc": "2026-12-30T00:00:00+00:00",
+   "flagged_at": "2026-12-29T05:02:29+00:00",
+   "kind": "early_total",
+   "market": "total",
+   "side": "under",
+   "k": "b",
+   "price": -105,
+   "line": 231.5,
+   "book": "FanDuel",
+   "open": 231.5,
+   "ours": 227.7,
+   "rule_version": "pw_v2",
+   "status": "open",
+   "close": {
+    "line": 231.5,
+    "p": 0.4958,
+    "books": 4,
+    "captured_at": "2026-12-29T05:01:36+00:00"
+   }
+  },
+  {
+   "game": "nba:401910212",
+   "sport": "nba",
+   "matchup": "ORL @ CHA",
+   "start_utc": "2026-12-30T00:00:00+00:00",
+   "flagged_at": "2026-12-29T05:02:29+00:00",
+   "kind": "early_total",
+   "market": "total",
+   "side": "over",
+   "k": "a",
+   "price": -113,
+   "line": 204.5,
+   "book": "DraftKings",
+   "open": 205.5,
+   "ours": 211.2,
+   "rule_version": "pw_v2",
+   "status": "open",
+   "close": {
+    "line": 205.5,
+    "p": 0.497,
+    "books": 3,
+    "captured_at": "2026-12-29T05:01:36+00:00"
+   }
+  },
+  {
+   "game": "nba:401910218",
+   "sport": "nba",
+   "matchup": "PHI @ SAC",
+   "start_utc": "2026-12-30T03:00:00+00:00",
+   "flagged_at": "2026-12-29T05:02:29+00:00",
+   "kind": "early_total",
+   "market": "total",
+   "side": "under",
+   "k": "b",
+   "price": -110,
+   "line": 227.5,
+   "book": "BetMGM",
+   "open": 227.5,
+   "ours": 221.7,
+   "rule_version": "pw_v2",
+   "status": "open",
+   "close": {
+    "line": 227.5,
+    "p": 0.5014,
+    "books": 4,
+    "captured_at": "2026-12-29T05:01:36+00:00"
+   }
   }
  ],
  "prop_bets": [
