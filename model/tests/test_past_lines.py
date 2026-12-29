@@ -42,7 +42,7 @@ class T(unittest.TestCase):
     def test_win_chances_lean_to_the_better_team(self):
         f = lambda sport, p, m, t: Projection(sport=sport, event_id="1", model_name="x", proj_margin_home=m, proj_total=t, home_win_prob=p, proj_home_score=(t + m) / 2, proj_away_score=(t - m) / 2, adjustments={}, uncertainty={"home_win_prob_ci80": [.2, .5]})
         q = f("nhl", .4, -.4, 6.); P.apply("nhl", q, None, "A", "B"); self.assertLess(q.home_win_prob, .4); self.assertLess(q.proj_margin_home, -.4); self.assertEqual(q.proj_total, 6.)
-        q = f("nba", .7, 6., 220.); P.apply("nba", q, None, "A", "B"); self.assertEqual(q.proj_margin_home, 6.); P.surer("nba", q); self.assertAlmostEqual(q.home_win_prob, .724, 2); self.assertEqual(q.proj_margin_home, 6.); self.assertEqual(q.uncertainty["home_win_prob_ci80"][1], .5)
+        q = f("nba", .7, 6., 220.); P.apply("nba", q, None, "A", "B"); self.assertEqual(q.proj_margin_home, 6.); P.surer("nba", q); self.assertAlmostEqual(q.home_win_prob, .734, 2); self.assertEqual(q.proj_margin_home, 6.); self.assertEqual(q.uncertainty["home_win_prob_ci80"][1], .5)
         q = f("nba", .5, 0., 220.); P.surer("nba", q); self.assertEqual(q.home_win_prob, .5)
 
     def test_record_compares_our_own_number(self):

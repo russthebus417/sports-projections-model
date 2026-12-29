@@ -200,25 +200,30 @@ def nhl_games(box: pd.DataFrame, norm=lambda t: t) -> list[tuple]:
     return [(*k, *games[k]) for k in sorted(games) if len(games[k][0]) == 2]
 
 
-PAST_STATS = ("pass_yds", "rush_yds", "rec", "rec_yds")      # touchdown passes got worse, so they are left out
+# How each player's prop lines have compared with our projections this season. fade: what an older game keeps each time a new one comes in.
+# pull: games' worth of "no difference" mixed in. Half of what is left is used. Touchdown passes got worse, so they are left out.
+# NBA: unit is how much a lopsided price adds to the line (research/overs_agree.py; better on all five stats before and after 2026-03-16).
+PAST = {"nfl": {"stats": ("pass_yds", "rush_yds", "rec", "rec_yds"), "fade": 0.8, "pull": 1, "cap": 0.7},
+        "nba": {"stats": ("pts", "reb", "ast", "fg3m", "pra"), "fade": 0.85, "pull": 2, "cap": 0.6, "unit": {"pts": 15.82, "reb": 6.74, "ast": 5.48, "fg3m": 3.74, "pra": 22.21}}}
 
 
-def past_gap(stat: str, line: float, p_over: float, ours: float) -> float:
+def past_gap(stat: str, line: float, p_over: float, ours: float, sport: str = "nfl") -> float:
     """How far a prop line sat from our projection, as a log ratio."""
-    g = math.log((line + 0.5) / (max(ours, 0.0) + 0.5)) if stat.endswith("yds") else math.log(max(line + (p_over - 0.5) * 1.2 + 0.3, 0.1) / (max(ours, 0.0) + 0.3))
-    return max(-0.7, min(0.7, g))
+    if sport == "nba": g = math.log(max(line + (p_over - 0.5) * PAST["nba"]["unit"][stat], 0.3 * line, 0.2) / max(ours, 0.2))
+    else: g = math.log((line + 0.5) / (max(ours, 0.0) + 0.5)) if stat.endswith("yds") else math.log(max(line + (p_over - 0.5) * 1.2 + 0.3, 0.1) / (max(ours, 0.0) + 0.3))
+    return max(-PAST[sport]["cap"], min(PAST[sport]["cap"], g))
 
 
-def past_add(men: dict, name: str, stat: str, gap: float) -> None:
-    """One more game: older games fade by a fifth each time."""
-    a = men.setdefault(name, {}).get(stat) or [0.0, 0.0]
-    men[name][stat] = [round(a[0] * 0.8 + gap, 3), round(a[1] * 0.8 + 1, 3)]
+def past_add(men: dict, name: str, stat: str, gap: float, sport: str = "nfl") -> None:
+    """One more game for him."""
+    a, f = men.setdefault(name, {}).get(stat) or [0.0, 0.0], PAST[sport]["fade"]
+    men[name][stat] = [round(a[0] * f + gap, 3), round(a[1] * f + 1, 3)]
 
 
-def past_factor(men: dict, name: str, stat: str) -> float:
+def past_factor(men: dict, name: str, stat: str, sport: str = "nfl") -> float:
     """Half of the way towards how the books have priced him this season."""
     a = (men.get(name) or {}).get(stat)
-    return math.exp(0.5 * a[0] / (a[1] + 1)) if a and stat in PAST_STATS else 1.0
+    return math.exp(0.5 * a[0] / (a[1] + PAST[sport]["pull"])) if a and stat in PAST[sport]["stats"] else 1.0
 
 
 def mean(coef, x) -> float:

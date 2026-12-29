@@ -198,15 +198,16 @@ def top_props(rows: dict) -> list[dict]:
         found = []
         for stat, m in r["stats"].items():
             at = [b for b in m["books"] if b["line"] == m["line"]]
-            if len(at) < 3 or "proj" not in m or len(m.get("l10") or []) < 10:
+            # Every book on the same line: overs lost 3% to 11% in testing when one book's line was different, and broke even when none was.
+            if len(at) < 3 or len(at) < len(m["books"]) or "proj" not in m or len(m.get("l10") or []) < 10:
                 continue
-            ours = over_chance(stat, m["proj"], m["line"])
+            ours, again = over_chance(stat, m.get("own", m["proj"]), m["line"]), over_chance(stat, m["proj"], m["line"])      # our number alone, as tested; then with his past lines
             for side, sign in (("over", 1), ("under", -1)):
                 b = max(at, key=lambda q: dec(q[side]))
                 rest = logit_mean([(1 / dec(q["over"])) / (1 / dec(q["over"]) + 1 / dec(q["under"])) for q in at if q is not b])
                 chance = lambda p: p if sign > 0 else 1 - p
                 gap, o = chance(ours) - chance(m["p_over"]), dec(b[side])
-                if gap > 0.03 and 1.6 <= o <= 2.6 and chance(rest) * o - 1 > -0.01:
+                if gap > 0.03 and chance(again) >= chance(m["p_over"]) and 1.6 <= o <= 2.6 and chance(rest) * o - 1 > -0.01:
                     found.append({"player": name, "team": r["team"], "stat": stat, "side": side, "line": m["line"], "price": b[side], "book": b["book"],
                                   "market": round(chance(m["p_over"]), 3), "ours": round(chance(ours), 3), "proj": m["proj"], "gap": round(gap, 4)})
         if found:
@@ -340,13 +341,17 @@ def build(dash: dict, now: datetime, get=fetch, projector=NbaProjector, history=
             drop_leftovers(out["games"].get(key, {}))
         if sport == "nba" and any(k in out["games"] for k in info):
             try:
-                model = projector(today)
+                from models.skill_props import past_factor
+                model = projector(today); men = ((past or {}).get("nba") or {}).get("men") or {}
                 for key, (away, home, start) in info.items():
                     rows = out["games"].get(key, {})
                     for name, f in model.game(away, home, start, {n: r["team"] for n, r in rows.items()}).items():
                         rows[name].update({k: f[k] for k in ("minutes", "sit") if k in f})
                         for stat, m in rows[name]["stats"].items():
                             m.update(f.get(stat, {}))
+                            k = past_factor(men, norm_name(name), stat, "nba")
+                            if k != 1.0 and "proj" in m:
+                                m["own"], m["proj"] = m["proj"], round(m["proj"] * k, 2)
                     out["top"][key] = top_props(rows)
             except Exception as e:
                 print(f"WARNING: NBA prop projections unavailable: {e!r}")
@@ -547,24 +552,37 @@ def grade_posted(saved, key, game, sport):
 
 
 def past_lines(saved: dict, now: datetime) -> dict:
-    """NFL: how each player's prop lines have compared with our projections this season. Each game counts once, after it starts."""
+    """NFL and NBA: how each player's prop lines have compared with our projections this season. Each game counts once, after it starts."""
     from models import skill_props as K
-    day = now.astimezone(ET).date(); season = day.year - (day.month < 8); x = (saved.get("past_props") or {}).get("nfl")
-    if not x:
-        try: x = json.loads(PAST.read_text())["nfl"]
-        except (OSError, ValueError, KeyError): x = None
-    if not x or x.get("season") != season: x = {"season": season, "men": {}, "done": []}
-    for key, g in sorted((saved.get("games") or {}).items(), key=lambda kv: str(kv[1].get("start"))):
-        start = when(g.get("start"))
-        if not key.startswith("nfl:") or key in x["done"] or not start or start > now: continue
-        for name, p in g["players"].items():
-            for s, (line, chance) in p.get("close", {}).items():
-                ours = p.get("own", {}).get(s, p.get("proj", {}).get(s))
-                if s in K.PAST_STATS and isinstance(ours, (int, float)) and isinstance(line, (int, float)) and isinstance(chance, (int, float)):
-                    K.past_add(x["men"], norm_name(name), s, K.past_gap(s, line, chance, ours))
-        x["done"] = (x["done"] + [key])[-60:]
-    saved.setdefault("past_props", {})["nfl"] = x
-    return saved["past_props"]
+    day = now.astimezone(ET).date(); every = saved.setdefault("past_props", {})
+    for sport, rule in K.PAST.items():
+        season = day.year - (day.month < 8); x = every.get(sport)
+        if not x:
+            try: x = json.loads(PAST.read_text())[sport]
+            except (OSError, ValueError, KeyError): x = None
+        if not x or x.get("season") != season: x = {"season": season, "men": {}, "done": []}
+        for key, g in sorted((saved.get("games") or {}).items(), key=lambda kv: str(kv[1].get("start"))):
+            start = when(g.get("start"))
+            if not key.startswith(sport + ":") or key in x["done"] or not start or start > now: continue
+            for name, p in g["players"].items():
+                for s, (line, chance) in p.get("close", {}).items():
+                    ours = p.get("own", {}).get(s, p.get("proj", {}).get(s))
+                    if s in rule["stats"] and isinstance(ours, (int, float)) and isinstance(line, (int, float)) and isinstance(chance, (int, float)):
+                        K.past_add(x["men"], norm_name(name), s, K.past_gap(s, line, chance, ours, sport), sport)
+            x["done"] = (x["done"] + [key])[-300:]      # more than two weeks of games, which is all the detail we keep
+        every[sport] = x
+    return every
+
+
+def count_splits(saved: dict, g: dict, sport: str) -> None:
+    """For testing only: how overs and unders did when one book's line was lower or higher than the rest. Past data mixed in lines from after the start, so this has to be learned live."""
+    for name, p in g["players"].items():
+        r = (g.get("final") or {}).get(name)
+        for s, (low, high) in p.get("lines", {}).items():
+            c = p.get("close", {}).get(s)
+            if not isinstance(r, dict) or s not in r or not c or r[s] == c[0]: continue
+            k = "lower" if low < c[0] <= high == c[0] else "higher" if low == c[0] < high else "same" if low == high == c[0] else "both"
+            x = saved.setdefault("line_splits", {}).setdefault(sport, {}).setdefault(k, {"n": 0, "over": 0, "expected": 0.0}); x["n"] += 1; x["over"] += r[s] > c[0]; x["expected"] = round(x["expected"] + c[1], 3)
 
 
 def update_results(saved: dict, board: dict, dash: dict, now: datetime, summary) -> dict:
@@ -583,6 +601,7 @@ def update_results(saved: dict, board: dict, dash: dict, now: datetime, summary)
         for name, r in rows.items():
             p = g["players"].setdefault(name, {"team": r["team"], "close": {}})
             p["close"].update({s: [m["line"], m["p_over"]] for s, m in r["stats"].items()})
+            p.setdefault("lines", {}).update({s: [min(b["line"] for b in m["books"]), max(b["line"] for b in m["books"])] for s, m in r["stats"].items() if len(m.get("books") or []) >= 3})
             # Quote and projection must be from the same snapshot; don't pair old projections with new lines.
             projections = p.setdefault("proj", {})
             for stat, m in r["stats"].items():
@@ -640,6 +659,7 @@ def update_results(saved: dict, board: dict, dash: dict, now: datetime, summary)
                 for x in (record, record.setdefault("by_sport", {}).setdefault(sport, {"w": 0, "l": 0, "p": 0, "units": 0.0})):
                     x[t["status"].lower()] += 1
                     x["units"] = round(x["units"] + (dec(t["price"]) - 1 if diff > 0 else -1 if diff < 0 else 0), 4)
+            count_splits(saved, g, sport)
             grade_prop_prices(saved, g, sport)
             grade_posted(saved, key, g, sport)
             # Keep the graded picks indefinitely, separate from recent detailed player box scores.

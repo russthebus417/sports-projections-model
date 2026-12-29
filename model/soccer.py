@@ -582,9 +582,10 @@ def score_matrix(lam_h: float, lam_a: float, rho: float = DC_RHO) -> list[list[f
     return [[p / z for p in row] for row in grid]
 
 
-def goal_reasons(home: dict, away: dict, rated: dict | None, base: tuple, h: tuple, a: tuple, margin: float, total: float, out: dict | None = None) -> dict | None:
+def goal_reasons(home: dict, away: dict, rated: dict | None, base: tuple, h: tuple, a: tuple, margin: float, total: float, out: dict | None = None, more: float = 0.0) -> dict | None:
     """The pieces of our margin and total, from whichever of the two methods made them."""
     gone = [("missing_home", -out["cost"]["home"]), ("missing_away", out["cost"]["away"])] if out else []
+    if more: gone = gone + [("stretch", more)]
     try:
         if rated:
             w = rated.get("reasons")
@@ -629,8 +630,9 @@ def project_match(away: dict, home: dict, league: dict, rated: dict | None = Non
 
     if rated:
         lam_h, lam_a = rated["home"], rated["away"]
-    if out:
-        lam_h, lam_a = soccer_players.shifted(lam_h, lam_a, out)
+    more = (lam_h - lam_a + (out["margin"] if out else 0.0)) * (soccer_players.STRETCH - 1) if rated else 0.0
+    if out or rated:
+        lam_h, lam_a = soccer_players.shifted(lam_h, lam_a, out, soccer_players.STRETCH if rated else 1.0)
     grid = score_matrix(lam_h, lam_a)
     p_home = sum(grid[i][j] for i in range(MAX_GOALS + 1) for j in range(MAX_GOALS + 1) if i > j)
     p_draw = sum(grid[i][i] for i in range(MAX_GOALS + 1))
@@ -671,7 +673,7 @@ def project_match(away: dict, home: dict, league: dict, rated: dict | None = Non
         "away_win_prob": r_away,
         "grid": grid,
         "drivers": drivers,
-        "how": goal_reasons(home, away, rated, (base_h, base_a), (att_h, def_h, form_h), (att_a, def_a, form_a), exp_margin, exp_tot, out),
+        "how": goal_reasons(home, away, rated, (base_h, base_a), (att_h, def_h, form_h), (att_a, def_a, form_a), exp_margin, exp_tot, out, more),
     }
 
 

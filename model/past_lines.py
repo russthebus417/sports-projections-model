@@ -22,7 +22,7 @@ VERSION = "past_lines_v1"
 # Win chances that ran too close to 50-50 (model/research/underdogs2.py). NHL and MLB: log odds times this, which moves the score too.
 # NBA and NFL: spreads were right on average, but the same spread should mean a slightly higher win chance.
 STRETCH = {"nhl": 1.2, "mlb": 1.15}
-SURER = {"nba": 1.14, "nfl": 1.05}
+SURER = {"nba": 1.2, "nfl": 1.05}
 finite = lambda v: isinstance(v, (int, float)) and not isinstance(v, bool) and math.isfinite(v)
 logit = lambda p: math.log(p / (1 - p))
 expit = lambda x: 1 / (1 + math.exp(-x))

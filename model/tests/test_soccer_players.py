@@ -56,7 +56,7 @@ class T(unittest.TestCase):
         t = lambda n: {"name": n, "short_name": n, "abbr": n, "gp": 10, "gf": 14, "ga": 12, "points": 15}; lg = soccer.LEAGUE_BY_SLUG["eng.1"]; out = {"margin": .2, "cost": {"home": 0., "away": .2}, "notes": {}}
         for rated in (None, {"home": 1.5, "away": 1.2, "home_edge": .3, "reasons": None}):
             a, b = soccer.project_match(t("X"), t("Y"), lg, rated), soccer.project_match(t("X"), t("Y"), lg, rated, out)
-            self.assertAlmostEqual(b["margin_home"] - a["margin_home"], .2, delta=.02); self.assertAlmostEqual(a["total"], b["total"], delta=.02); self.assertAlmostEqual(dict(b["how"]["pieces"])["missing_away"], .2, delta=.01)
+            self.assertAlmostEqual(b["margin_home"] - a["margin_home"], .23 if rated else .2, delta=.02); self.assertAlmostEqual(a["total"], b["total"], delta=.02); self.assertAlmostEqual(dict(b["how"]["pieces"])["missing_away"], .2, delta=.01)
             self.assertAlmostEqual(sum(v for _, v in b["how"]["pieces"]), b["margin_home"], delta=.03)
 
 if __name__ == "__main__": unittest.main()

@@ -136,10 +136,13 @@ def check(store: dict, match: dict, now: datetime, get) -> dict | None:
             "players": {s: men[s][:8] for s in men}, "notes": {f"missing_{s}": {"text": said(men[s], known)} for s in men if men[s]}}
 
 
-def shifted(home: float, away: float, info: dict | None) -> tuple[float, float]:
-    """Half the change goes to each side: totals showed no effect in testing."""
-    m = float((info or {}).get("margin") or 0) / 2
-    return max(.3, home + m), max(.25, away - m)
+STRETCH = 1.15      # our goal margins sat too close to even: the real margin ran 1.08 (older half) and 1.14 (newer) times ours over 2,609 matches
+
+
+def shifted(home: float, away: float, info: dict | None, stretch: float = STRETCH) -> tuple[float, float]:
+    """Missing players, then the stretch. Half the change goes to each side: totals showed no effect in testing."""
+    m = (home - away + float((info or {}).get("margin") or 0)) * stretch; t = home + away
+    return max(.3, (t + m) / 2), max(.25, (t - m) / 2)
 
 
 def load(path: Path) -> dict:

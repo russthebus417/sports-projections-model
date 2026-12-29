@@ -253,6 +253,19 @@ class PropTests(unittest.TestCase):
 
 
 class PastPropLines(unittest.TestCase):
+    def test_nba_picks_need_one_line_and_a_second_look(self):
+        import props as M
+        q = lambda b, l=25.5, o=100, u=-120: {"book": b, "line": l, "over": o, "under": u}; row = lambda books, **k: {"X": {"team": "GSW", "minutes": 34, "sit": 0, "stats": {"pts": {"line": 25.5, "p_over": .49, "books": books, "proj": 29., "l10": [20] * 10, **k}}}}
+        same = [q("A", o=105, u=-125), q("B", o=-105, u=-115), q("C", o=-105, u=-115)]; self.assertEqual([t["side"] for t in M.top_props(row(same))], ["over"])
+        self.assertEqual(M.top_props(row(same + [q("D", 24.5)])), [])                      # one book sees it differently
+        self.assertEqual(M.top_props(row(same, proj=22., own=29.)), [])                    # his past lines say otherwise
+        self.assertEqual(M.top_props(row(same, proj=29., own=25.6)), [])                   # the tested rule uses our number alone
+
+    def test_line_splits_are_counted(self):
+        import props as M
+        saved = {}; g = {"players": {"A": {"close": {"pts": [20.5, .5]}, "lines": {"pts": [19.5, 20.5]}}, "B": {"close": {"pts": [10.5, .45]}, "lines": {"pts": [10.5, 10.5]}}, "C": {"close": {"pts": [5.5, .5]}, "lines": {"pts": [5.5, 6.5]}}}, "final": {"A": {"pts": 15}, "B": {"pts": 11}, "C": "dnp"}}
+        M.count_splits(saved, g, "nba"); self.assertEqual(saved["line_splits"]["nba"], {"lower": {"n": 1, "over": 0, "expected": .5}, "same": {"n": 1, "over": 1, "expected": .45}})
+
     def test_each_game_counts_once_after_it_starts(self):
         from datetime import datetime, timedelta, timezone
         import props as M
