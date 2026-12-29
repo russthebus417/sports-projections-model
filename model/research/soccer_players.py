@@ -20,7 +20,7 @@ def get(u):
         time.sleep(1 + k)
     return {}
 def fetch():
-    p, q = D / "soccer_lineups.csv.gz", D / "soccer_games.csv.gz"
+    p, q = D / "soccer_lineups2.csv.gz", D / "soccer_games2.csv.gz"
     if p.exists(): return pd.read_csv(p, dtype={"gid": str, "t": str, "p": str}), pd.read_csv(q, dtype={"gid": str, "h": str, "a": str})
     jobs = []
     for lg in LG:
@@ -30,7 +30,7 @@ def fetch():
                 if a <= dt.date(2026, 12, 28): jobs.append((lg, y, a, b))
     def month(j):
         lg, y, a, b = j; out = []
-        for e in get(f"{B}{lg}/scoreboard?dates={a:%Y%m%d}-{b:%Y%m%d}&limit=300").get("events") or []:
+        for e in get(f"{B}{lg}/scoreboard?dates={a:%Y%m}&limit=400").get("events") or []:
             c = e["competitions"][0]
             if c["status"]["type"].get("completed"):
                 t = {x["homeAway"]: x for x in c["competitors"]}; out.append((e["id"], lg, y, e["date"][:10], e["date"], t["home"]["team"]["id"], t["away"]["team"]["id"], int(t["home"].get("score") or 0), int(t["away"].get("score") or 0)))
