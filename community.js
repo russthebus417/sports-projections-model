@@ -326,7 +326,7 @@
   }
 
   function badgeTier(b) { return (Array.isArray(b.goals) ? b.goals : []).filter(function (g) { return Number(g) > 0 && Number(b.value) >= Number(g); }).length; }
-  function badgeMetal(tier, goals) { return !tier ? "none" : goals === 1 || tier >= 3 ? "gold" : tier === 2 ? "silver" : "bronze"; }
+  function badgeMetal(tier, goals) { return !tier ? "none" : goals !== 1 && tier >= 3 ? "holo" : goals === 1 || tier >= 3 ? "gold" : tier === 2 ? "silver" : "bronze"; }
   function badgeStats(list) {
     var rows = (Array.isArray(list) ? list : []).filter(function (b) {
       return b && Object.prototype.hasOwnProperty.call(BADGES, b.id) && Array.isArray(b.goals) && b.goals.length && b.goals.every(function (v) { return Number(v) > 0 && isFinite(Number(v)); }) && isFinite(Number(b.value));
@@ -2278,6 +2278,15 @@
     _fmtUnits: fmtUnits,
     _humanizeError: humanizeError
   };
+  // Badge finishes, hot streak flames and brag cards live in their own file. The community works without it.
+  if (typeof document !== "undefined" && typeof document.createElement === "function" && (document.head || document.body)) {
+    try {
+      var flairOwn = document.querySelector && document.querySelector('script[src*="community.js"]'), flairV = flairOwn && /\?v=[a-z0-9-]+/.exec(flairOwn.getAttribute("src") || ""), flairJs = document.createElement("script");
+      flairJs.src = "./community-flair.js" + (flairV ? flairV[0] : ""); flairJs.async = true;
+      (document.head || document.body).appendChild(flairJs);
+    } catch (e) {}
+  }
+
   var localHost = "";
   try { localHost = String(global.location && global.location.hostname || "").toLowerCase(); } catch (e) {}
   if (localHost === "localhost" || localHost === "127.0.0.1" || localHost === "[::1]") {

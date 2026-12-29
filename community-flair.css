@@ -1,0 +1,156 @@
+/* ===== Community flair: collectible badges, team frames, hot streak flames, brag cards =====
+   Loaded by community-flair.js. Metallic finishes only; green and red stay reserved for results. */
+
+/* --- Badge medals --- */
+.comm-badge-icon { position: relative; overflow: hidden; isolation: isolate; }
+.comm-badge-icon > svg { position: relative; z-index: 1; }
+.comm-badge-icon.bronze, .comm-badge-icon.silver, .comm-badge-icon.gold, .comm-badge-icon.holo {
+  border: 2px solid transparent;
+  box-shadow: inset 0 1px 0 rgba(255,255,255,.55), inset 0 -2px 3px rgba(0,0,0,.35), 0 1px 3px rgba(0,0,0,.45);
+}
+.comm-badge-icon.bronze {
+  color: #3b1d0b;
+  background:
+    radial-gradient(circle at 32% 24%, rgba(255,236,214,.85), rgba(255,236,214,0) 42%) padding-box,
+    linear-gradient(145deg, #6e3b1c 0%, #d9905a 26%, #f6c9a2 44%, #b86a38 62%, #7a4222 82%, #e2a273 100%) padding-box,
+    linear-gradient(145deg, #f3c39c, #7a4222 50%, #eab58c) border-box;
+}
+.comm-badge-icon.silver {
+  color: #1f2740;
+  background:
+    radial-gradient(circle at 32% 24%, rgba(255,255,255,.95), rgba(255,255,255,0) 42%) padding-box,
+    linear-gradient(145deg, #6f7a96 0%, #dfe6f4 26%, #ffffff 44%, #aab6d0 62%, #707c99 82%, #d6deee 100%) padding-box,
+    linear-gradient(145deg, #ffffff, #7c88a6 50%, #e6ecf8) border-box;
+}
+.comm-badge-icon.gold {
+  color: #3a2404;
+  background:
+    radial-gradient(circle at 32% 24%, rgba(255,250,220,.95), rgba(255,250,220,0) 42%) padding-box,
+    linear-gradient(145deg, #7a4e0b 0%, #e8b53a 24%, #fff1b0 42%, #d49a22 58%, #8a5a0e 78%, #f4d36a 100%) padding-box,
+    linear-gradient(145deg, #fff3bd, #8a5a0e 50%, #f6dc82) border-box;
+}
+.comm-badge-icon.holo {
+  color: #1c1240;
+  background:
+    radial-gradient(circle at 32% 24%, rgba(255,255,255,.35), rgba(255,255,255,0) 40%) padding-box,
+    conic-gradient(from 200deg, #ffb3ea, #9fe8ff, #c9b3ff, #fff0a0, #a8f5c4, #ffc9a3, #ffb3ea) padding-box,
+    linear-gradient(145deg, #ffffff, #b9a6ff 35%, #8fe6ff 65%, #ffd1f3) border-box;
+}
+.comm-badge-icon.bronze > svg, .comm-badge-icon.silver > svg, .comm-badge-icon.gold > svg, .comm-badge-icon.holo > svg { stroke-width: 2.1; filter: drop-shadow(0 1px 0 rgba(255,255,255,.35)); }
+.comm-badge-icon.none { border-style: dashed; }
+
+/* Holo film over gold and silver top finishes, so the foil shifts color across the medal. */
+.comm-badge-icon.holo::before {
+  background: linear-gradient(115deg, rgba(255,90,200,.35), rgba(80,200,255,.4) 30%, rgba(255,255,255,.45) 48%, rgba(170,110,255,.4) 66%, rgba(255,210,90,.35));
+  background-size: 220% 220%;
+  mix-blend-mode: multiply;
+}
+.comm-badge-icon.gold::before {
+  content: ""; position: absolute; inset: 0; border-radius: inherit; pointer-events: none; z-index: 0;
+  background: linear-gradient(120deg, rgba(255,120,220,.0) 10%, rgba(120,220,255,.38) 30%, rgba(255,255,255,.25) 45%, rgba(190,140,255,.38) 60%, rgba(255,220,120,.0) 85%);
+  background-size: 220% 220%;
+  mix-blend-mode: screen;
+}
+.comm-badge-icon.gold::before { opacity: .55; }
+
+/* Shimmer sweep: transform only, and only on the larger badge displays. */
+.comm-badge-icon::after {
+  content: ""; position: absolute; top: -30%; bottom: -30%; left: 0; width: 45%; pointer-events: none; z-index: 2;
+  background: linear-gradient(100deg, rgba(255,255,255,0), rgba(255,255,255,.75), rgba(255,255,255,0));
+  transform: translateX(-160%) skewX(-18deg); opacity: 0;
+}
+.comm-badge-icon.sm::after, .comm-badge-icon.sm::before, .comm-badge-icon.none::after { display: none; }
+@keyframes flair-shimmer {
+  0%, 62% { transform: translateX(-160%) skewX(-18deg); opacity: 0; }
+  66% { opacity: .9; }
+  88% { transform: translateX(330%) skewX(-18deg); opacity: .9; }
+  92%, 100% { transform: translateX(330%) skewX(-18deg); opacity: 0; }
+}
+@keyframes flair-foil {
+  0%, 100% { background-position: 0% 50%; }
+  50% { background-position: 100% 50%; }
+}
+@media (prefers-reduced-motion: no-preference) {
+  .comm-profile-badge-panel .comm-badge-icon:not(.sm):not(.none)::after,
+  .comm-trophy .comm-badge-icon:not(.sm):not(.none)::after,
+  .comm-badge-next .comm-badge-icon:not(.none)::after,
+  .comm-milestone .comm-badge-icon:not(.sm)::after { animation: flair-shimmer 5.2s ease-in-out infinite; }
+  .comm-profile-badge-panel .comm-badges > :nth-child(2n) .comm-badge-icon::after { animation-delay: .7s; }
+  .comm-profile-badge-panel .comm-badges > :nth-child(3n) .comm-badge-icon::after { animation-delay: 1.4s; }
+  .comm-profile-badge-panel .comm-badge-icon.holo::before,
+  .comm-profile-badge-panel .comm-badge-icon.gold::before { animation: flair-foil 7s ease-in-out infinite; }
+  .comm-badges > :hover .comm-badge-icon:not(.sm)::after, .comm-badges > :focus-visible .comm-badge-icon:not(.sm)::after { animation: flair-shimmer 1.4s ease-out 1; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .comm-badge-icon::after { display: none; }
+}
+
+/* Tier labels in metallic text */
+.comm-tier-label.bronze { color: #e7ad87; }
+.comm-tier-label.silver { color: #dbe3f3; }
+.comm-tier-label.gold { background: linear-gradient(90deg, #c8901f, #fff1b0 45%, #e0aa2e 70%, #fff6cc); -webkit-background-clip: text; background-clip: text; color: transparent; }
+.comm-tier-label.holo { background: linear-gradient(90deg, #ffd1f3, #bdf2ff 35%, #fff4b8 65%, #d9c8ff); -webkit-background-clip: text; background-clip: text; color: transparent; font-weight: 800; letter-spacing: .02em; }
+.comm-badges > .flair-card-holo { border-color: rgba(200,180,255,.55); box-shadow: inset 0 0 18px rgba(170,150,255,.12); }
+.comm-badges > .flair-card-gold { border-color: rgba(232,190,90,.5); }
+
+/* Small inline badge beside a name: crisp metal, no motion */
+.comm-badge-icon.sm { box-shadow: inset 0 1px 0 rgba(255,255,255,.5), 0 0 0 1px rgba(0,0,0,.25); }
+.comm-badge-icon.sm.bronze, .comm-badge-icon.sm.silver, .comm-badge-icon.sm.gold, .comm-badge-icon.sm.holo { border-width: 1px; }
+
+/* --- Favorite team badges: foil frame around the untouched logo --- */
+.comm-profile-teams button {
+  position: relative; overflow: hidden; isolation: isolate;
+  border: 1.5px solid transparent;
+  background: linear-gradient(var(--sunk), var(--sunk)) padding-box,
+    linear-gradient(120deg, #8fdcff, #d9c8ff 30%, #ffffff 48%, #ffd1f3 66%, #8fdcff) border-box;
+  box-shadow: inset 0 1px 0 rgba(255,255,255,.08), 0 1px 4px rgba(0,0,0,.35);
+}
+.comm-profile-teams button.main {
+  background: linear-gradient(135deg, color-mix(in srgb, #e8b53a 14%, var(--sunk)), var(--sunk)) padding-box,
+    linear-gradient(135deg, #7a4e0b, #fff1b0 28%, #d49a22 50%, #fff6cc 70%, #8a5a0e) border-box;
+  box-shadow: inset 0 1px 0 rgba(255,241,176,.18), 0 0 10px -4px rgba(232,181,58,.55);
+}
+.comm-profile-teams button::after {
+  content: ""; position: absolute; top: -40%; bottom: -40%; left: 0; width: 35%; pointer-events: none;
+  background: linear-gradient(100deg, rgba(255,255,255,0), rgba(255,255,255,.35), rgba(255,255,255,0));
+  transform: translateX(-200%) skewX(-18deg);
+}
+@media (prefers-reduced-motion: no-preference) {
+  .comm-profile-teams button:hover::after, .comm-profile-teams button:focus-visible::after, .comm-profile-teams button:active::after { animation: flair-shimmer 1.2s ease-out 1; }
+}
+
+/* --- Hot streak flame --- */
+.flair-flame {
+  display: inline-flex; align-items: center; gap: 1px; flex: none; margin-left: 4px; padding: 0 5px 0 3px; height: 17px;
+  border-radius: 999px; font: 800 .7rem/1 var(--display); letter-spacing: .01em; vertical-align: middle;
+  color: #ffe2b0; background: linear-gradient(135deg, rgba(255,150,40,.28), rgba(255,90,120,.16));
+  border: 1px solid rgba(255,176,84,.55); white-space: nowrap;
+}
+.flair-flame svg { width: 12px; height: 12px; display: block; }
+.flair-flame.hot { color: #fff3d6; border-color: rgba(255,214,120,.85); background: linear-gradient(135deg, rgba(255,170,50,.42), rgba(255,110,60,.26)); box-shadow: 0 0 8px -2px rgba(255,160,60,.7); }
+.comm-prof-name .flair-flame { height: 20px; font-size: .8rem; }
+.comm-prof-name .flair-flame svg { width: 14px; height: 14px; }
+
+/* --- Share icon on your own winning picks --- */
+.flair-share-btn {
+  display: inline-grid; place-items: center; width: 30px; height: 30px; margin-left: auto; padding: 0; flex: none;
+  border: 1px solid var(--line2); border-radius: 999px; background: var(--sunk); color: var(--muted); cursor: pointer;
+}
+.flair-share-btn svg { width: 15px; height: 15px; fill: none; stroke: currentColor; stroke-width: 1.9; stroke-linecap: round; stroke-linejoin: round; }
+.flair-share-btn:hover, .flair-share-btn:focus-visible { color: #f6dc82; border-color: rgba(232,190,90,.6); }
+.comm-pick-meta { align-items: center; }
+
+/* --- Brag card preview --- */
+.flair-overlay { position: fixed; inset: 0; z-index: 1200; display: grid; place-items: center; padding: 16px; background: rgba(3,6,18,.78); }
+.flair-overlay[hidden] { display: none; }
+.flair-dialog { width: min(100%, 360px); max-height: calc(100dvh - 32px); overflow: auto; display: grid; gap: 12px; padding: 14px; border-radius: 18px;
+  background: linear-gradient(160deg, #0c1530, #080f25); border: 1px solid rgba(232,190,90,.45); box-shadow: 0 20px 60px rgba(0,0,0,.6); }
+.flair-dialog-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.flair-dialog-head h3 { margin: 0; font-size: 1.05rem; }
+.flair-dialog img { display: block; width: 100%; height: auto; border-radius: 12px; }
+.flair-dialog .comm-modal-actions { display: flex; gap: 8px; justify-content: flex-end; }
+
+/* Feed names: keep the flame on the name's line, and let a long name shorten instead. */
+.comm-user-btn b .flair-flame { margin-left: 5px; }
+.comm-user-btn b .flair-flame + .comm-badge-icon.sm { margin-left: 4px; }
+.comm-pick-name { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
