@@ -233,8 +233,8 @@ test("Rich game view shows top pickers with records & hot-streak flames, tappabl
 test("community-games.js has no banned words and index.html cache version was bumped", () => {
   assert.doesNotMatch(cgJs, /(paper|bankroll|stake)/i);
   const indexHtml = read("index.html");
-  assert.match(indexHtml, /app\.js\?v=r1229152500/);
-  assert.match(indexHtml, /styles\.css\?v=r1229152500/);
+  assert.match(indexHtml, /app\.js\?v=r1229161500/);
+  assert.match(indexHtml, /styles\.css\?v=r1229161500/);
 });
 
 test("picks vs units split renders on card and detail view, and falls back to picks-only when units missing", () => {
@@ -377,4 +377,69 @@ test("following picks appear on game card and detail view when signed in, and hi
   assert.doesNotMatch(sOut.CG.html(), /cg-fol-strip/);
   sOut.CG.openGame("nba:7001", false);
   assert.doesNotMatch(sOut.CG.html(), /People you follow/);
+});
+
+test("Community game view shows market-specific Russdex projection on Spread, Total, and Moneyline tabs, and honest fallback when missing", () => {
+  const g = makeGame({
+    event_id: "8001",
+    away: { abbr: "CLEM", name: "Clemson Tigers", short: "Clemson", record: "7-5" },
+    home: { abbr: "SC", name: "South Carolina Gamecocks", short: "South Carolina", record: "9-3" },
+    proj: { margin_home: 13.7, total: 49.2, home_win_prob: 0.88 },
+    markets: [
+      { market: "spread", side_labels: { a: "CLEM", b: "SC" }, consensus: { line: -14 }, model: { prob_a: 0.52, prob_b: 0.48 } },
+      { market: "total", side_labels: { a: "over", b: "under" }, consensus: { line: 47.5 }, model: { line: 49.2, prob_a: 0.45, prob_b: 0.55 } },
+      { market: "moneyline", side_labels: { a: "CLEM", b: "SC" }, consensus: { fair_prob_a: 0.15, fair_prob_b: 0.85 }, model: { prob_a: 0.12, prob_b: 0.88 } }
+    ]
+  });
+  const s = setup({
+    demoData: {
+      boardGames: [g],
+      splits: { "nba:8001": { spread: { total: 5, sides: { SC: 4, CLEM: 1 } } } }
+    }
+  });
+
+  // Spread tab
+  s.CG.openGame("nba:8001", false);
+  const spreadHtml = s.CG.html();
+  assert.match(spreadHtml, /<small>Russdex proj<\/small><b>SC by 13\.7<\/b>/);
+  assert.match(spreadHtml, /<small>Books<\/small><b[^>]*>SC −14<\/b>/);
+  assert.match(spreadHtml, /class="cg-differs"/);
+
+  // Switch to Total tab: must show Total 49.2 and Over, NOT spread margin "SC by 13.7"
+  s.tap({ "data-cg-act": "market", "data-gid": "nba:8001", "data-k": "total" });
+  const totalHtml = s.CG.html();
+  assert.match(totalHtml, /<small>Russdex side<\/small><b>Over<\/b>/);
+  assert.match(totalHtml, /<small>Books<\/small><b[^>]*>O\/U 47\.5<\/b>/);
+  assert.match(totalHtml, /<small>Russdex proj<\/small><b>Total 49\.2<\/b>/);
+  assert.doesNotMatch(totalHtml, /SC by 13\.7/);
+
+  // Switch to Moneyline tab: must show SC 88% (win prob), NOT spread margin "SC by 13.7"
+  s.tap({ "data-cg-act": "market", "data-gid": "nba:8001", "data-k": "moneyline" });
+  const mlHtml = s.CG.html();
+  assert.match(mlHtml, /<small>Russdex side<\/small><b>SC<\/b>/);
+  assert.match(mlHtml, /<small>Books<\/small><b[^>]*>SC 85%<\/b>/);
+  assert.match(mlHtml, /<small>Russdex proj<\/small><b>SC 88%<\/b>/);
+  assert.doesNotMatch(mlHtml, /SC by 13\.7/);
+
+  // Missing market projection falls back honestly instead of showing spread
+  const gPartial = makeGame({
+    event_id: "8002",
+    proj: { margin_home: 7.5 },
+    markets: [
+      { market: "spread", side_labels: { a: "DEN", b: "MIN" }, consensus: { line: -6.5 }, model: { prob_a: 0.45, prob_b: 0.55 } },
+      { market: "total", side_labels: { a: "over", b: "under" }, consensus: { line: 228.5 }, model: {} },
+      { market: "moneyline", side_labels: { a: "DEN", b: "MIN" }, consensus: { fair_prob_a: 0.60, fair_prob_b: 0.40 }, model: {} }
+    ]
+  });
+  const s2 = setup({ demoData: { boardGames: [gPartial], splits: {} } });
+  s2.CG.openGame("nba:8002", false);
+  s2.tap({ "data-cg-act": "market", "data-gid": "nba:8002", "data-k": "total" });
+  const missingTot = s2.CG.html();
+  assert.match(missingTot, /No Russdex number for this market/);
+  assert.doesNotMatch(missingTot, /MIN by 7\.5/);
+
+  s2.tap({ "data-cg-act": "market", "data-gid": "nba:8002", "data-k": "moneyline" });
+  const missingMl = s2.CG.html();
+  assert.match(missingMl, /No Russdex number for this market/);
+  assert.doesNotMatch(missingMl, /MIN by 7\.5/);
 });

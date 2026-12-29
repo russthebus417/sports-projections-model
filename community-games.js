@@ -243,11 +243,22 @@
     var mod = m.model || {};
     var L = m.side_labels || { a: g.away.abbr, b: g.home.abbr };
     if (market === "total") {
-      var po = toNum(mod.prob_a), pu = toNum(mod.prob_b);
-      if (po != null && pu != null && po !== pu) return po > pu ? (L.a || "Over") : (L.b || "Under");
-      var projT = g.proj && toNum(g.proj.total);
+      var projT = (g.proj && toNum(g.proj.total) != null) ? toNum(g.proj.total) : toNum(mod.line);
       var lineT = m.consensus && toNum(m.consensus.line);
       if (projT != null && lineT != null && projT !== lineT) return projT > lineT ? "Over" : "Under";
+      var po = toNum(mod.prob_a), pu = toNum(mod.prob_b);
+      if (po != null && pu != null && po !== pu) return po > pu ? (L.a || "Over") : (L.b || "Under");
+      return null;
+    }
+    if (market === "moneyline") {
+      var md = toNum(mod.prob_draw != null ? mod.prob_draw : (g.proj && g.proj.draw_prob));
+      var ma = toNum(mod.prob_a != null ? mod.prob_a : (g.proj && g.proj.away_win_prob));
+      var mb = toNum(mod.prob_b != null ? mod.prob_b : (g.proj && g.proj.home_win_prob));
+      if (mb != null && ma == null && md == null) ma = 1 - mb;
+      if (ma != null && mb != null) {
+        if (md != null && md > ma && md > mb) return "DRAW";
+        if (ma !== mb) return ma > mb ? (L.a || g.away.abbr) : (L.b || g.home.abbr);
+      }
       return null;
     }
     var pa = toNum(mod.prob_a), pb = toNum(mod.prob_b);
@@ -256,9 +267,35 @@
       var edge = Number(g.proj.margin_home) + Number(m.consensus.line);
       if (Math.abs(edge) >= 0.2) return edge > 0 ? (L.b || g.home.abbr) : (L.a || g.away.abbr);
     }
-    if (market === "moneyline" && g.proj && toNum(g.proj.home_win_prob) != null) {
-      var hw = Number(g.proj.home_win_prob);
-      if (Math.abs(hw - 0.5) >= 0.01) return hw > 0.5 ? (L.b || g.home.abbr) : (L.a || g.away.abbr);
+    return null;
+  }
+
+  function russdexProjText(g, market) {
+    var m = marketOf(g, market);
+    var mod = (m && m.model) || {};
+    var L = (m && m.side_labels) || { a: g.away.abbr, b: g.home.abbr };
+    if (market === "spread") {
+      var mh = g.proj ? toNum(g.proj.margin_home) : null;
+      if (mh == null && toNum(mod.proj_value) != null) mh = toNum(mod.proj_value);
+      if (mh == null && toNum(mod.line) != null) mh = -toNum(mod.line);
+      if (mh == null) return null;
+      if (Math.abs(mh) < 0.05) return "Even";
+      return (mh > 0 ? (L.b || g.home.abbr) : (L.a || g.away.abbr)) + " by " + fmtDec(Math.abs(mh));
+    }
+    if (market === "total") {
+      var pt = (g.proj && toNum(g.proj.total) != null) ? toNum(g.proj.total) : toNum(mod.line);
+      if (pt == null) return null;
+      return "Total " + fmtDec(pt);
+    }
+    if (market === "moneyline") {
+      var md = toNum(mod.prob_draw != null ? mod.prob_draw : (g.proj && g.proj.draw_prob));
+      var ma = toNum(mod.prob_a != null ? mod.prob_a : (g.proj && g.proj.away_win_prob));
+      var mb = toNum(mod.prob_b != null ? mod.prob_b : (g.proj && g.proj.home_win_prob));
+      if (mb != null && ma == null && md == null) ma = 1 - mb;
+      if (ma == null || mb == null) return null;
+      if (md != null && md >= ma && md >= mb) return "Draw " + Math.round(100 * md) + "%";
+      var fav = ma >= mb ? (L.a || g.away.abbr) : (L.b || g.home.abbr);
+      return fav + " " + Math.round(100 * Math.max(ma, mb)) + "%";
     }
     return null;
   }
@@ -1185,16 +1222,29 @@
         }).join("") + "</div>"
       : "";
 
-    var projBits = [];
-    if (g.proj) {
-      if (toNum(g.proj.margin_home) != null) {
-        var mh = Number(g.proj.margin_home);
-        projBits.push((mh >= 0 ? g.home.abbr : g.away.abbr) + " by " + fmtDec(Math.abs(mh)));
+    var rxProj = russdexProjText(g, curMarket);
+    var booksTxt = curMarket === "total" ? (consensusTotalText(g) || "\u2014")
+      : curMarket === "moneyline" ? (consensusMlText(g) || "\u2014")
+      : (consensusSpreadText(g) || "\u2014");
+    var booksDisagree = false;
+    if (curMarket === "moneyline" && rx) {
+      var mlM = marketOf(g, "moneyline");
+      var mlC = mlM && mlM.consensus;
+      if (mlC && toNum(mlC.fair_prob_a) != null && toNum(mlC.fair_prob_b) != null && mlC.fair_prob_a !== mlC.fair_prob_b) {
+        var mlL = mlM.side_labels || { a: g.away.abbr, b: g.home.abbr };
+        var bkFav = mlC.fair_prob_a > mlC.fair_prob_b ? (mlL.a || g.away.abbr) : (mlL.b || g.home.abbr);
+        if (sideLabel(bkFav).toLowerCase() !== sideLabel(rx).toLowerCase()) booksDisagree = true;
       }
-      if (toNum(g.proj.total) != null) projBits.push("Total " + fmtDec(g.proj.total));
-      if (toNum(g.proj.home_win_prob) != null) {
-        var hp = Number(g.proj.home_win_prob);
-        projBits.push((hp >= 0.5 ? g.home.abbr : g.away.abbr) + " " + Math.round(100 * Math.max(hp, 1 - hp)) + "%");
+    }
+    var crowdDisagree = false;
+    if (rx) {
+      var spCur = splitFor(gid);
+      var msCur = spCur && spCur[curMarket];
+      if (msCur && Number(msCur.total) >= MIN_SPLIT_PICKS && msCur.sides) {
+        var sKeys = Object.keys(msCur.sides).sort(function (a, b) { return (msCur.sides[b] || 0) - (msCur.sides[a] || 0) || a.localeCompare(b); });
+        if (sKeys.length && (sKeys.length === 1 || msCur.sides[sKeys[0]] > msCur.sides[sKeys[1]])) {
+          if (sideLabel(sKeys[0]).toLowerCase() !== sideLabel(rx).toLowerCase()) crowdDisagree = true;
+        }
       }
     }
 
@@ -1216,14 +1266,16 @@
       : "";
 
     var marketCardHtml = '<section class="card cg-panel">' +
-      '<div class="cg-panel-head"><h3>Community split &amp; Russdex</h3>' + (totalPicksFor(gid) ? '<span class="cg-pick-cnt">' + totalPicksFor(gid) + ' total</span>' : "") + "</div>" +
+      '<div class="cg-panel-head"><h3>Community split &amp; Russdex</h3>' +
+        (crowdDisagree ? '<span class="cg-differs" title="Community lean differs from Russdex">Differs</span>' : "") +
+        (totalPicksFor(gid) ? '<span class="cg-pick-cnt">' + totalPicksFor(gid) + ' total</span>' : "") + "</div>" +
       marketTabsHtml +
       splitBarHtml(g, curMarket, false) +
       detailRlmHtml +
       '<div class="cg-rx-row">' +
         '<div><small>Russdex side</small><b>' + esc(rx ? sideLabel(rx) : "\u2014") + "</b></div>" +
-        '<div><small>Books</small><b>' + esc(curMarket === "total" ? (consensusTotalText(g) || "\u2014") : curMarket === "moneyline" ? (consensusMlText(g) || "\u2014") : (consensusSpreadText(g) || "\u2014")) + "</b></div>" +
-        (projBits.length ? '<div><small>Russdex proj</small><b>' + esc(projBits[0]) + "</b></div>" : "") +
+        '<div><small>Books</small><b' + (booksDisagree ? ' class="cg-disagree" title="Books favor the other side"' : "") + '>' + esc(booksTxt) + "</b></div>" +
+        '<div><small>Russdex proj</small><b' + (rxProj ? "" : ' class="muted"') + '>' + esc(rxProj || "No Russdex number for this market") + "</b></div>" +
       "</div>" +
       movementHtml +
     "</section>";
@@ -1471,6 +1523,7 @@
       gamePhase: gamePhase,
       lineMovementInfo: lineMovementInfo,
       russdexSide: russdexSide,
+      russdexProjText: russdexProjText,
       filterGames: filterGames,
       groupGames: groupGames,
       rankPickItems: rankPickItems,
