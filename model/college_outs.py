@@ -357,7 +357,7 @@ def apply_starts(game: dict, margin: float, total: float, audit: dict, exposure:
             if row["team"] != game[side]["abbr"] or row.get("coverage") != "impact_not_quantified" or not r or row.get("p_out") != 1.0: continue
             share, (m, t) = r["start_share"], STARTS.get(r["unit"], (0., 0.))
             if share < .5 or not m:
-                row.update(coverage="not_a_regular", reason="started fewer than half of his team's last five games, so our rating already plays without him" if m else "this role isn't worth sizing"); continue
+                row.update(coverage="not_a_regular", reason="started fewer than half of his team's last five games, so our rating already plays without him" if m else "he hasn't been a regular lately, so our rating already plays without him" if str(row.get("position")) == "QB" else "this role isn't worth sizing"); continue
             if r["unit"] == "offensive_line": over = max(0., used + share - START_USUAL) - max(0., used - START_USUAL); used += share
             else: over = share
             m, t = m * share, t * over; off, back = (m - t) / 2, (m + t) / 2; lost[side][0] += off; lost[side][1] += back

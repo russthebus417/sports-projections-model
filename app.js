@@ -867,6 +867,7 @@
   // The pieces of our line (model/how.py), in points for the home team. They add up to it exactly.
   var HOW = {
     stretch: ["Favorites win more", "Our win chances used to sit too close to 50-50, so we lean a bit further towards the better team."],
+    propstell: ["Player props", "Props the books pulled or set low tonight hint at who will play and how much."],
     pastlines: ["Books' earlier lines", "How the sportsbooks priced these teams' last games, compared with our numbers."],
     evidencepilot: ["Verified data pilot", "Limited adjustment from verified player or lineup input."],
     team: ["Results this season", "Who they beat, who they lost to and by how much. Recent games count more."], attack_away: ["attack", "Chances made, against an average club."], attack_home: ["attack", "Chances made, against an average club."], defense_away: ["defense", "Chances allowed, against an average club."], defense_home: ["defense", "Chances allowed, against an average club."], goals: ["Finishing and saves", "Goals scored and allowed, against what the chances were worth."], chances: ["Chances and goals", "How many good chances each side creates and allows, and how many goals follow."], talent: ["Players", "How good each regular rotation is, beyond what the results show."],
@@ -940,6 +941,17 @@
     return (t?'<p class="small how-weather">'+esc(t)+'</p>':"")+(g.sport==="nhl"&&g.how?'<p class="muted small">Scoring chance data: <a href="https://moneypuck.com/data.htm" target="_blank" rel="noopener">MoneyPuck.com</a>.</p>':"");
   }
   // told: the page above has already said what is missing.
+  // Why we and the books disagree (model/gap_reasons.py). Each reason says how sure we are.
+  function gapReasons(g) {
+    var list = g.gap_reasons; if (!Array.isArray(list) || !list.length || started(g) || isFinal(g)) return "";
+    var tag = { confirmed: ["Confirmed", "good"], likely: ["Likely", "mid"], guess: ["Best guess", "low"] };
+    return '<section class="analysis-card gap-why"><h3>Why we differ from the books</h3>' + list.map(function (x) {
+      return '<p class="gap-head"><b>' + esc(x.head) + "</b></p><ul>" + (x.reasons || []).map(function (r) {
+        var t = tag[r.level] || tag.guess, link = r.news && /^https:\/\//.test(r.news.url || "") ? ' <a class="text-link" href="' + esc(r.news.url) + '" target="_blank" rel="noopener noreferrer">' + esc(r.news.title) + "</a>" + (r.news.publisher ? " <small>(" + esc(r.news.publisher) + ")</small>" : "") : "";
+        return '<li><span class="gap-tag ' + t[1] + '">' + t[0] + "</span><span>" + esc(r.text) + link + "</span></li>";
+      }).join("") + "</ul>" + (x.trust ? '<p class="muted small">' + esc(x.trust) + "</p>" : "");
+    }).join("") + "</section>";
+  }
   function projectionExplanation(g, told) {
     var n=numbers(g), p=g.proj||{}, unit=g.sport==="nhl"?"goals":g.sport==="mlb"?"runs":"points";
     if(!num(n.margin)&&!num(n.total)&&!num(n.win)) return "";
@@ -2168,7 +2180,7 @@
       html = (g.ahead ? '<p class="section-note">Early forecast, made ' + esc(clock(g.snapshot_captured_at)) + ". Injuries, starters and prices can still change it. Plays are picked on game day.</p>" : "") + headsUp(g) + gaps + safely("My pick", function () { return gamePickBar(g); }) + forecastComparison(g, false) + (mine.length || picks.length ? "<h3>Odds</h3>" : "") +
         (bare ? "" : oddsGrid(g)) + (isSoccer(g.sport) ? safely("Win, draw, win", function () { return soccerThreeWay(g); }) : "") +
         (quality === "good" || bare || gaps.indexOf("md-common") >= 0 ? "" : '<p class="card-verdict warn-text">Incomplete data: ' + esc(dqText(g) || "some inputs are missing") + ".</p>") +
-        projectionExplanation(g, true) + (availabilityReport(g).length || (Array.isArray(g.injury_report) && !COLLEGE[g.sport]) ? injuryLine(g) : "") + safely("Injury ripple", function () { return fxRipple(g, "overview"); }) + safely("Worth knowing", function () { return notesBlock(g); }) + safely("Live evidence adjustment", function () { return pilotCard(g); }) + safely("Soccer research", function () { return soccerResearchCard(g); }) + (!g.news_review?safely("Roster research", function () { return rosterResearchCard(g); }):"") + marketResearch(g) + safely("Community", function () { return communityMatchupFold(g); });
+        safely("Why we differ", function () { return gapReasons(g); }) + projectionExplanation(g, true) + (availabilityReport(g).length || (Array.isArray(g.injury_report) && !COLLEGE[g.sport]) ? injuryLine(g) : "") + safely("Injury ripple", function () { return fxRipple(g, "overview"); }) + safely("Worth knowing", function () { return notesBlock(g); }) + safely("Live evidence adjustment", function () { return pilotCard(g); }) + safely("Soccer research", function () { return soccerResearchCard(g); }) + (!g.news_review?safely("Roster research", function () { return rosterResearchCard(g); }):"") + marketResearch(g) + safely("Community", function () { return communityMatchupFold(g); });
     } else if (cur === "main") {
       html = (live ? safely("Live tracker", function () { return liveTracker(g, false); }) : "") + (ended ? finalBlock(g) + safely("Recap", function () { return postgameBlock(g); }) : g.now ? nowBlock(g) : oddsGrid(g)) + donePlays(g) + (ended ? "" : safely("Worth knowing", function () { return notesBlock(g); })) + safely("Community", function () { return communityMatchupFold(g); });
     } else if (cur === "players") html = done ? propResultsBlock(g) : safely("Injury ripple", function () { return fxRipple(g, "players"); }) + (propsBlock(g) || keyBlock(g, all));

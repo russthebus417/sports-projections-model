@@ -198,6 +198,8 @@ def run_game_pipeline(
     pilot_policy: dict | None = None,
     past: dict | None = None,
     live: bool = False,
+    shift: float = 0.0,
+    shift_note: str = "",
 ) -> GamePipelineResult:
     """Authoritative single-game pipeline (identical for live scans and historical replay)."""
     prev = (param_revision or parameter_revision()) + ("-chance2" if live else "")      # records of win chances start over
@@ -207,6 +209,9 @@ def run_game_pipeline(
                 game.sport, p, elo_pred, weights_sport,
                 elo_games_home=elo_games_home, elo_games_away=elo_games_away,
             )
+        if shift and p.is_ready:      # NBA player props that are missing or low (gap_reasons.py)
+            import past_lines
+            p.adjustments = dict(p.adjustments or {}); past_lines.nudge(game.sport, p, shift, "propstell", shift_note)
         if (past or live) and p.is_ready:      # live only: what the books' lines for earlier games say (past_lines.py)
             import past_lines
             before = deepcopy(p)
