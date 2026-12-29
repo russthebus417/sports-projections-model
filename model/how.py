@@ -57,11 +57,11 @@ def settle(how: dict, final: float, total: float | None = None) -> dict:
     return out
 
 
-def combine(how: dict, weight: float, elo: dict, per_unit: float, qb: tuple[float, float], final: float, total: tuple[float, float] | None = None) -> dict:
-    """total: (this model's share of the total, the published total). qb: Elo's quarterback change for (home, away)."""
+def combine(how: dict, weight: float, elo: dict, per_unit: float, qb: tuple[float, float], final: float, total: tuple[float, float] | None = None, extra=()) -> dict:
+    """extra: other pieces Elo was given. total: (this model's share of the total, the published total). qb: Elo's quarterback change for (home, away)."""
     rest, key = 1 - weight, how.get("results", "results")
     pieces = [(k, weight * v) for k, v in how["pieces"]] + [(f"{key}_home", rest * (elo["elo_home"] - 1500) / per_unit), (f"{key}_away", -rest * (elo["elo_away"] - 1500) / per_unit),
-              ("home", rest * (elo["elo_diff"] - elo["elo_home"] + elo["elo_away"]) / per_unit), ("qb_home", rest * qb[0]), ("qb_away", -rest * qb[1])]
+              ("home", rest * (elo["elo_diff"] - elo["elo_home"] + elo["elo_away"]) / per_unit), ("qb_home", rest * qb[0]), ("qb_away", -rest * qb[1])] + [(k, rest * v) for k, v in extra]
     out = finish(pieces, final, how.get("notes")); mine, theirs = how.get("total"), elo.get("total_parts")
     if mine and theirs and total:
         w = total[0]

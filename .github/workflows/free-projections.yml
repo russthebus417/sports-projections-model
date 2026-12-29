@@ -66,6 +66,8 @@ on:
       - 'model/models/nhl.py'
       - 'model/data/nhl.py'
       - 'model/models/nfl.py'
+      - 'model/models/nfl_injuries.py'
+      - 'model/models/nfl_pay.json'
       - 'model/dashboard.py'
       - 'model/line_insights.py'
       - 'model/tests/test_line_insights.py'
@@ -178,6 +180,7 @@ jobs:
           python -m tests.test_pregame
           python -m tests.test_clv_gate
           python -m tests.test_how
+          python -m tests.test_nfl_injuries
           python -m tests.test_catch_up
           python -m tests.test_college_hoops
           python -m tests.test_soccer_xg
