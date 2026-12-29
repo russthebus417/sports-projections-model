@@ -11,7 +11,9 @@ from statistics import mean
 import math
 import re
 
-VERSION = "college_availability_v1_experimental"
+# Reported basketball absences use every player's own rating since Dec 29, 2026 (models/college_hoops.py values()). The old guess from minutes and points was about six
+# times too big at full strength: on 11,760 later games it made forecasts worse than leaving the player out of the math.
+VERSION = "college_availability_v2"
 VERSIONS = {"ncaaf": "college_absences_v2"}      # football uses college_outs.py, whose sizes were fitted on past seasons
 STATUSES = {"probable": .25, "out": 1., "doubtful": .75, "questionable": .5, "game time decision": .5, "day-to-day": .5}
 PATHS = {"ncaaf": "football/college-football", "ncaab": "basketball/mens-college-basketball"}
@@ -106,6 +108,17 @@ def regressed_qb(rows):
     value = sum(p.get("pass_y", 0.) + 20*p.get("td", 0.) - 45*p.get("ints", 0.) for p in rows)
     return (value + 40*6.5)/(att+40), att
 
+def hoops_impact(row, chance):
+    """(points his team loses, points the other side gains, chance to use, why) from the player's own rating. If he has already been missing games,
+    the team's number counts most of him, so a firm report only adds what is left."""
+    from models import college_hoops as H
+    worth, away = row["player_value"]; coef = H.LONG if away else H.REPORTED; off, def_ = worth*(coef+H.REPORTED_TOTAL)/2, worth*(coef-H.REPORTED_TOTAL)/2
+    if row.get("already_in_rating"):
+        firm = STATUSES.get(str(row.get("status","")).lower(),0.); left = max(0., firm-H.SAT[min(away,6)])
+        return off, def_, left, f"missed the last {away} game{'' if away==1 else 's'}, so our number already counts most of it"
+    return off, def_, chance, "his own rating: minutes and box-score value this season, above a replacement"
+
+
 def player_impact(sport, row, boxes, unavailable):
     name, pos = key(row.get("player")), str(row.get("position", "")).upper()
     starter = bool(row.get("starting_qb"))
@@ -185,17 +198,19 @@ def apply(sport, game, margin, total, report, histories, now):
             if not fresh(r,now):
                 details.append({"team":team["abbr"],"player":r["player"],"status":"unresolved","reason":"missing or stale report timestamp","offense_loss":0.,"defense_loss":0.})
                 reasons.append("Some injury reports are stale or undated; no new adjustment for them."); continue
-            if r.get("already_in_rating"):
+            p=probability(r)
+            if sport=="ncaab" and r.get("player_value"):
+                off,def_,p,why=hoops_impact(r,p); unc=False
+            elif r.get("already_in_rating"):
                 off,def_,why,unc=0.,0.,"Prior missed-game adjustment retained; no duplicate charge",False
             elif sport=="ncaaf" and str(r.get("position","")).upper()=="QB" and qb_used:
                 off,def_,why,unc=0.,0.,"additional QB absence; no double count",False
             else:
                 off,def_,why,unc=player_impact(sport,r,boxes,unavailable)
                 if sport=="ncaaf" and str(r.get("position","")).upper()=="QB" and off>0: qb_used=True
-            p=probability(r)
             generic[side][0]+=off*p; generic[side][1]+=def_*p
             replacement=None
-            if sport=="ncaab" and off+def_>0 and not unc and sum(fresh(x,now) and not x.get("already_in_rating") for x in unique)==1:
+            if sport=="ncaab" and not r.get("player_value") and off+def_>0 and not unc and sum(fresh(x,now) and not x.get("already_in_rating") for x in unique)==1:
                 from college_basketball_health import replacement_value
                 # Do not reallocate minutes to anyone with a potentially
                 # meaningful absence report, including unconfirmed ones.

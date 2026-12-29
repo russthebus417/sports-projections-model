@@ -257,7 +257,10 @@ def hoops_rating(season: int, g: pd.DataFrame, today: str, begin: dict | None):
     out = {}
     try: out = rosters.sat_out(season, g, today)
     except Exception as e: print(f"WARNING: basketball lineups not read: {e!r}")
-    r = hoops.HoopsRating(full, today, prior, begin, out)
+    worth = {}
+    try: worth = rosters.player_values(season, g, today); out = hoops.absent(out, worth)
+    except Exception as e: print(f"WARNING: basketball player values not read: {e!r}")
+    r = hoops.HoopsRating(full, today, prior, begin, out); r.values = worth
     try: r.stats = hoops.season_stats(g, box, today)
     except Exception as e: print(f"WARNING: no basketball season stats: {e!r}")
     f = config.CACHE_DIR / f"hoops_level_{today}.json"
@@ -335,6 +338,8 @@ def build(sport: str, g: dict, lines: list[MarketLine], odds_id, r: ratings.Coll
     if sport=="ncaab" and missing:
         already={(g[s]["abbr"],availability.key(n)) for s in ("home","away") for p,n,_ in getattr(r,"out",{}).get(g[s]["id"],[]) if p not in skip}
         missing=[{**x,"already_in_rating":True} if (x.get("team"),availability.key(x.get("player"))) in already else x for x in missing]
+        worth={(g[s]["abbr"],availability.key(n)):[v,k] for s in ("home","away") for n,v,k in getattr(r,"values",{}).get(str(g[s]["id"]),{}).values()}
+        missing=[{**x,"player_value":worth[k]} if (k:=(x.get("team"),availability.key(x.get("player")))) in worth else x for x in missing]
     pm, pt = r.predict(g["home"]["id"], g["away"]["id"], g["neutral"], **({"skip": skip} if skip else {})); sd = SPORTS[sport]["sd"]; stamp = now.isoformat(timespec="seconds")
     sky = sky_delta(weather) if sport == "ncaaf" else None; pt += sky[0] if sky else 0.
     if sport == "ncaaf":

@@ -27,6 +27,14 @@ MARGIN = (.7996, .2246, -.6638, 1.6215, .2061, 2.4119, .2439)
 TOTAL = (.3864, .5763, -1.0411, .1499, -.8636, .3797, 5.3137)
 
 
+# Every rotation player's worth, and how often he sits (research/cbb_players.py, 29,820 games 2020-21 to 2026-27). SAT[k]: chance a regular who has missed his
+# team's last k games misses the next one. With both the last-game rule above and this one, later games were forecast better than with the rule alone in
+# all three newer seasons (squared error 0.19 lower, 90% range 0.04 to 0.34). SPARE: how far below average a replacement plays, per 40 minutes.
+SAT, SPARE = (.048, .50, .63, .74, .80, .84, .94), 4.0
+LAST, LONG, REPORTED = .09, .31, .25          # points of margin for each point of worth: the last-game rule, SAT times his worth, and a man reported out
+THIN, THIN_USUAL, REPORTED_TOTAL = .15, .88, .12      # the total falls a little when a team is short-handed; an ordinary team is already short by THIN_USUAL
+
+
 def read_team_box(season: int, cache_seconds: int = 6 * 3600) -> pd.DataFrame:
     d = pd.read_csv(io.BytesIO(http.get(TEAM_BOX.format(season=season), as_json=False, timeout=120, cache_seconds=cache_seconds)), low_memory=False)
     n = lambda c: pd.to_numeric(d[c], errors="coerce") if c in d else pd.Series(np.nan, index=d.index)
@@ -64,13 +72,40 @@ def sat_out(p: pd.DataFrame, today: str) -> dict[str, list[tuple[str, str, float
     return {t: sorted(v, key=lambda r: -r[2]) for t, v in out.items()}
 
 
+def values(p: pd.DataFrame, today: str, last: dict[str, list] | None = None) -> dict[str, dict[str, list]]:
+    """Team -> player id -> [name, worth, games in a row he has missed], for everyone averaging 8+ minutes over 3+ games.
+    Worth is points a game above a replacement, times the share of the season he has played, because the team's rating already knows the rest.
+    last: last season's players from college_rosters.state(), id -> [team, points per 40 against average, ...]."""
+    p = p[p["day"] < today]; lg = p["v"].sum() / max(p["min"].sum(), 1); out: dict[str, dict] = {}
+    for t, x in p.sort_values(["day", "gid"], kind="stable").groupby("t"):
+        order = {g: i for i, g in enumerate(dict.fromkeys(x["gid"]))}; n = len(order)
+        if n < 4: continue
+        for q, y in x.assign(i=x["gid"].map(order)).groupby("p"):
+            gp, m = len(y), float(y["min"].sum())
+            if gp < 3 or m / gp < 8: continue
+            before = (last or {}).get(str(q)); k = 150. if before else 0.; rate = (float(y["v"].sum()) + 100 * lg + k * (lg + before[1] / 40 if before else 0.)) / (m + 100 + k)
+            worth = gp / n * m / gp * max(0., rate - lg + SPARE / 40); out.setdefault(str(t), {})[str(q)] = [str(y["name"].iloc[-1]) if "name" in y else "", round(float(worth), 2), int(n - 1 - y["i"].max())]
+    return out
+
+
+def absent(sat: dict[str, list], worth: dict[str, dict]) -> dict[str, list]:
+    """sat_out() widened to everyone who has stopped playing, on the scale MARGIN's last weight expects."""
+    out = {}
+    for t in set(sat) | set(worth):
+        old = {q: (n, v) for q, n, v in sat.get(t, [])}; new = {q: (n, SAT[min(k, 6)] * v) for q, (n, v, k) in worth.get(t, {}).items() if k}
+        rows = [(q, (old.get(q) or new[q])[0], round((LAST * old.get(q, ("", 0.))[1] + LONG * new.get(q, ("", 0.))[1]) / MARGIN[6], 2)) for q in set(old) | set(new)]
+        rows = sorted((r for r in rows if r[2] > 0), key=lambda r: (-r[2], r[0]))
+        if rows: out[t] = rows
+    return out
+
+
 class HoopsRating(C.CollegeRating):
     """Used in place of CollegeRating. games must come from enrich()."""
 
     def __init__(self, games: pd.DataFrame, before: str, prior: dict | None = None, start: dict | None = None, out: dict | None = None):
         prior = prior or {}; real = games[games["day"] < before]
         super().__init__("ncaab", games.assign(hs=games["xh"], as_=games["xa"]), before, prior, start)
-        self.before, self.out, self.base_home = before, out or {}, self.set["home"]; self.early = int(before[5:7]) >= 11
+        self.before, self.out, self.values, self.base_home = before, out or {}, {}, self.set["home"]; self.early = int(before[5:7]) >= 11
         g = real; T = sorted(self.m); ix = {t: i for i, t in enumerate(T)}; N = len(T); z = ix[C.OTHER]; s = OD
         h, a = (g[c].map(ix).fillna(z).astype(int).values for c in "ha"); use = ~((h == z) & (a == z)); g, h, a = g[use], h[use], a[use]
         w = .5 ** ((pd.Timestamp(before) - pd.to_datetime(g["day"])).dt.days.values / s["half"]); mu_e, mu_p = prior.get("mu2", (102., 69.))
@@ -107,8 +142,13 @@ class HoopsRating(C.CollegeRating):
         return ([c1, sh - sa, at, at * self.early, float(np.sign(c1) * max(abs(c1) - 15, 0)), ta - th, gone(a) - gone(h)],
                 [self.mu + f(self.t, h) + f(self.t, a), sh + sa, float(self.early), max(abs(c1) - 12, 0), th + ta, self.level, 1.])
 
+    def thin(self, team: str, skip: set[str] = frozenset()) -> float:
+        """Points off the total for the men this team has been missing."""
+        return THIN * sum(SAT[min(k, 6)] * v for q, (_, v, k) in self.values.get(str(team), {}).items() if k and q not in skip)
+
     def predict(self, home: str, away: str, neutral: bool = False, skip: set[str] = frozenset()) -> tuple[float, float]:
-        m, t = self.features(home, away, neutral, skip); return float(np.dot(m, MARGIN)), float(np.dot(t, TOTAL))
+        m, t = self.features(home, away, neutral, skip); short = 2 * THIN * THIN_USUAL - self.thin(home, skip) - self.thin(away, skip) if self.values else 0.
+        return float(np.dot(m, MARGIN)), float(np.dot(t, TOTAL)) + short
 
     def pieces(self, home: str, away: str, neutral: bool = False, skip: set[str] = frozenset()) -> dict[str, float]:
         """Points toward the home team that aren't team strength."""
@@ -124,8 +164,8 @@ class HoopsRating(C.CollegeRating):
             em, et = (f(self.m, x) - mm - o - d) / 2, (f(self.t, x) - mt - o + d - fast) / 2      # what the score-only ratings see beyond offense, defense and pace: half each
             gone = sum(v for p, _, v in self.out.get(str(x), []) if p not in skip)
             margin += [(f"attack_{s}", sign * (MARGIN[0] * (o + em) + MARGIN[1] * o)), (f"defense_{s}", sign * (MARGIN[0] * (d + em) + MARGIN[1] * d)), (f"tired_{s}", -sign * MARGIN[5] * (str(x) in self.tired)), (f"missing_{s}", -sign * MARGIN[6] * gone)]
-            total += [(f"attack_{s}", TOTAL[0] * (o + et) + TOTAL[1] * o), (f"defense_{s}", TOTAL[0] * (et - d) - TOTAL[1] * d), (f"pace_{s}", (TOTAL[0] + TOTAL[1]) * fast), (f"tired_{s}", TOTAL[4] * (str(x) in self.tired))]
-        return margin, TOTAL[0] * (self.mu + 2 * mt) + TOTAL[1] * 2 * (self.me + mo - md) * self.mp / 100 + TOTAL[2] * t[2] + TOTAL[6], total + [("mismatch", TOTAL[3] * t[3]), ("level", TOTAL[5] * t[5])]
+            total += [(f"attack_{s}", TOTAL[0] * (o + et) + TOTAL[1] * o), (f"defense_{s}", TOTAL[0] * (et - d) - TOTAL[1] * d), (f"pace_{s}", (TOTAL[0] + TOTAL[1]) * fast), (f"tired_{s}", TOTAL[4] * (str(x) in self.tired)), (f"missing_{s}", -self.thin(x, skip))]
+        return margin, TOTAL[0] * (self.mu + 2 * mt) + TOTAL[1] * 2 * (self.me + mo - md) * self.mp / 100 + TOTAL[2] * t[2] + TOTAL[6] + (2 * THIN * THIN_USUAL if self.values else 0.), total + [("mismatch", TOTAL[3] * t[3]), ("level", TOTAL[5] * t[5])]
 
     def state(self) -> dict:
         near = lambda d: {k: round(float(v), 2) for k, v in d.items()}

@@ -62,6 +62,22 @@ class HoopsTest(unittest.TestCase):
         r = K.HoopsRating(self.full, "2027-01-20", out=out); base = self.r.predict("1", "2")[0]
         self.assertAlmostEqual(base - r.predict("1", "2")[0], K.MARGIN[6] * out["1"][0][2]); self.assertAlmostEqual(r.predict("1", "2", skip={"a"})[0], base)
 
+    def test_every_player_has_a_worth(self):
+        p = self.players(); gone = p[~((p["p"] == "a") & (p["gid"].astype(int) >= 5))]; v = K.values(gone, "2026-12-20")["1"]
+        self.assertEqual((v["a"][2], v["b"][2], v["a"][0]), (3, 0, "Al Ace")); full = K.values(p, "2026-12-20")["1"]["a"]; self.assertGreater(full[1], v["a"][1]); self.assertGreater(v["a"][1], 2 * v["b"][1])
+        self.assertGreater(K.values(p, "2026-12-20", {"b": ["1", 12., 0.]})["1"]["b"][1], K.values(p, "2026-12-20")["1"]["b"][1])      # last season's play helps too
+        out = K.absent(K.sat_out(gone, "2026-12-20"), {"1": v}); self.assertEqual([q for q, *_ in out["1"]], ["a"]); self.assertAlmostEqual(out["1"][0][2] * K.MARGIN[6], K.LONG * K.SAT[3] * v["a"][1] + K.LAST * dict((q, w) for q, _, w in K.sat_out(gone, "2026-12-20").get("1", [])).get("a", 0), 1)
+        r = K.HoopsRating(self.full, "2027-01-20", out=out); r.values = {"1": v}; m, t = r.predict("1", "2"); mp, start, tp = r.why("1", "2")
+        self.assertAlmostEqual(start + sum(x for _, x in tp), t, 1); self.assertAlmostEqual(dict(tp)["missing_home"], -K.THIN * K.SAT[3] * v["a"][1], 6); self.assertLess(m, self.r.predict("1", "2")[0])
+
+    def test_reports_use_his_own_rating_and_only_add_what_is_left(self):
+        from models import college_availability as V
+        now = datetime(2027, 1, 20, 12, tzinfo=timezone.utc); g = {"home": {"abbr": "T1", "id": "1"}, "away": {"abbr": "T2", "id": "2"}}; row = {"team": "T1", "player": "Al Ace", "status": "Out", "date": "2027-01-20T06:00:00+00:00"}
+        go = lambda **k: V.apply("ncaab", g, 5., 150., [{**row, **k}], {}, now)
+        m, t, a = go(player_value=[8., 0]); self.assertAlmostEqual(m, 5 - 8 * K.REPORTED, 2); self.assertAlmostEqual(t, 150 - 8 * K.REPORTED_TOTAL, 2); self.assertIn("his own rating", a["players"][0]["reason"])
+        m, _, a = go(player_value=[8., 2], already_in_rating=True); self.assertAlmostEqual(m, 5 - 8 * K.LONG * (1 - K.SAT[2]), 2); self.assertIn("missed the last 2 games", a["players"][0]["reason"])
+        self.assertEqual(go(player_value=[8., 2], already_in_rating=True, status="Questionable")[0], 5.)
+
     def test_card_adds_up_and_counts_a_player_once(self):
         now = datetime(2027, 1, 20, 12, tzinfo=timezone.utc); side = lambda i: {"id": i, "abbr": f"T{i}", "name": f"Team {i}", "short": f"Team {i}", "record": "5-5", "rank": None, "colors": ["111111", "222222"], "score": None}
         g = {"id": "9", "start": now + timedelta(hours=5), "home": side("1"), "away": side("2"), "neutral": False, "note": "", "status": "STATUS_SCHEDULED", "final": False, "detail": ""}
