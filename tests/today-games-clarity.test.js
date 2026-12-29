@@ -61,14 +61,14 @@ test("Upcoming football card labels Spread, Total and Win with Russdex and Books
   assert.doesNotMatch(c, /slim-win/);
   // Teams stay clickable and the watchlist star stays.
   assert.match(c, /data-act="team"[^>]*data-id="GB"/);
-  assert.match(c, /class="pin"/);
+  assert.match(c, /class="pin gc-pin"/);
 });
 
 test("Small gaps say Agrees with books; bigger gaps show the Russdex lean, side and gap size", async () => {
   const c = card(await render(snap([game()])), "nfl:1");
-  assert.match(rowOf(c, "Spread"), /gc-agree">Agrees with books/);   // 0.5 points, under the 2.5 NFL threshold
-  assert.match(rowOf(c, "Total"), /gc-agree">Agrees with books/);    // 1.5 points
-  assert.match(rowOf(c, "Win"), /gc-agree">Agrees with books/);      // 2 pts
+  assert.match(rowOf(c, "Spread"), /gc-agree" title="Agrees with books"><i aria-hidden="true">✓<\/i> Agrees/);   // 0.5 points, under the 2.5 NFL threshold
+  assert.match(rowOf(c, "Total"), /gc-agree" title="Agrees with books"><i aria-hidden="true">✓<\/i> Agrees/);    // 1.5 points
+  assert.match(rowOf(c, "Win"), /gc-agree" title="Agrees with books"><i aria-hidden="true">✓<\/i> Agrees/);      // 2 pts
 
   const big = game({ event_id: "2", proj: { away_score: 17, home_score: 28, margin_home: 10.9, total: 54.5, home_win_prob: .75 },
     markets: [
@@ -77,9 +77,9 @@ test("Small gaps say Agrees with books; bigger gaps show the Russdex lean, side 
       { market: "total", model: { line: 54.5 }, consensus: { line: 60.5 }, best: [] }
     ] });
   const b = card(await render(snap([big])), "nfl:2");
-  assert.match(rowOf(b, "Spread"), /gc-lean gc-t\d"><b>Russdex lean CHI −4\.5<\/b><small>6\.4 points<\/small>/);
-  assert.match(rowOf(b, "Total"), /gc-lean gc-t\d"><b>Russdex lean Under 60\.5<\/b><small>6\.0 points<\/small>/);
-  assert.match(rowOf(b, "Win"), /gc-lean gc-t\d"><b>Russdex lean CHI to win<\/b><small>11 pts higher<\/small>/);
+  assert.match(rowOf(b, "Spread"), /gc-lean gc-t\d" title="Russdex lean[^"]*"><b><span class="gc-sr">Russdex <\/span>Lean CHI −4\.5<\/b><small>6\.4 points<\/small>/);
+  assert.match(rowOf(b, "Total"), /gc-lean gc-t\d" title="Russdex lean[^"]*"><b><span class="gc-sr">Russdex <\/span>Lean Under 60\.5<\/b><small>6\.0 points<\/small>/);
+  assert.match(rowOf(b, "Win"), /gc-lean gc-t\d" title="Russdex lean[^"]*"><b><span class="gc-sr">Russdex <\/span>Lean CHI to win<\/b><small>11 pts higher<\/small>/);
 });
 
 test("Opposite favorites are called a Russdex lean even when the gap is under the threshold", async () => {
@@ -90,8 +90,8 @@ test("Opposite favorites are called a Russdex lean even when the gap is under th
       { market: "total", consensus: { line: 203.5 }, best: [] }
     ] });
   const c = card(await render(snap([g])), "nba:3");
-  assert.match(rowOf(c, "Spread"), /gc-opposite"><b>Russdex lean GB \+1\.5<\/b><small>2\.3 points/);
-  assert.match(rowOf(c, "Win"), /gc-opposite"><b>Russdex lean GB to win<\/b>/);
+  assert.match(rowOf(c, "Spread"), /gc-opposite" title="Russdex lean[^"]*"><b><span class="gc-sr">Russdex <\/span>Lean GB \+1\.5<\/b><small>2\.3 points/);
+  assert.match(rowOf(c, "Win"), /gc-opposite" title="Russdex lean[^"]*"><b><span class="gc-sr">Russdex <\/span>Lean GB to win<\/b>/);
 });
 
 test("NHL puck line compares each side's chance to cover the 1.5 line", async () => {
@@ -106,20 +106,20 @@ test("NHL puck line compares each side's chance to cover the 1.5 line", async ()
   const r = rowOf(c, "Puck line");
   assert.match(r, /gc-rx"><b>MTL −1\.5<\/b><small>38% cover<\/small>/);
   assert.match(r, /gc-bk"><b>MTL −1\.5<\/b><small>33% cover<\/small>/);
-  assert.match(r, /Agrees with books/);
+  assert.match(r, /title="Agrees with books"/);
 });
 
 test("Soccer card labels the projected score, xG goals and the 3-way result vs books", async () => {
   const c = card(await render(snap([soccer()])), "soccer:7");
-  assert.match(c, /Russdex projected score<\/small><b>LEE 1\.2 – HUL 1\.2<\/b>/);
-  assert.match(rowOf(c, "Goals"), /gc-rx"><b>2\.42 xG<\/b>.*gc-bk"><b>2\.5<\/b>.*Agrees with books/);
-  assert.match(c, /<span class="gc-k">LEE win<\/span><b class="gc-rx">37%<\/b><b class="gc-bk">53%<\/b>/);
-  assert.match(c, /<span class="gc-k">Draw<\/span><b class="gc-rx">30%<\/b><b class="gc-bk">27%<\/b>/);
-  assert.match(c, /<span class="gc-k">HUL win<\/span><b class="gc-rx">34%<\/b><b class="gc-bk">20%<\/b>/);
-  assert.match(c, /<small>Result<\/small><span class="gc-flag gc-lean gc-t5"><b>Russdex lean HUL win<\/b><small>13 pts higher<\/small>/);
+  assert.match(c, /<span class="gc-k">Score<\/span><span class="gc-v gc-rx gc-span"><b>LEE 1\.2 – HUL 1\.2<\/b><small>projected<\/small>/);
+  assert.match(rowOf(c, "Goals"), /gc-rx"><b>2\.42 xG<\/b>.*gc-bk"><b>2\.5<\/b>.*✓<\/i> Agrees/);
+  assert.match(c, /<span class="gc-oh" aria-hidden="true"><span class="gc-k">Result<\/span><span>LEE<\/span><span>Draw<\/span><span>HUL<\/span><\/span>/);
+  assert.match(c, /<span class="gc-o"><span class="gc-k">Russdex<\/span><b class="gc-rx"><small>LEE<\/small>37%<\/b><b class="gc-rx"><small>Draw<\/small>30%<\/b><b class="gc-rx"><small>HUL<\/small>34%<\/b><\/span>/);
+  assert.match(c, /<span class="gc-o"><span class="gc-k">Books<\/span><b class="gc-bk"><small>LEE<\/small>53%<\/b><b class="gc-bk"><small>Draw<\/small>27%<\/b><b class="gc-bk"><small>HUL<\/small>20%<\/b><\/span>/);
+  assert.match(c, /<span class="gc-3f"><span class="gc-flag gc-lean gc-t5" title="Russdex lean HUL win"><b><span class="gc-sr">Russdex <\/span>Lean HUL win<\/b><small>13 pts higher<\/small>/);
   assert.doesNotMatch(c, /sc-prob-track/);
   assert.match(c, /data-act="team"[^>]*data-id="LEE"/);
-  assert.match(c, /class="pin"/);
+  assert.match(c, /class="pin gc-pin gc-pin-sc"/);
 });
 
 test("Finished games keep their score and grading marks, with no comparison block", async () => {
@@ -134,7 +134,7 @@ test("Lean colors use the green tier palette, red only marks opposite-side picks
   for (let i = 1; i <= 5; i++) assert.match(css, new RegExp("\\.gc-lean\\.gc-t" + i + " \\{ background: var\\(--s" + i + "\\)"));
   assert.match(css, /\.gc-lean\.gc-opposite \{ background: transparent; color: var\(--bad\)/);
   const idx = fs.readFileSync(path.join(__dirname, "../index.html"), "utf8");
-  assert.doesNotMatch(idx, /r1229162300/);
+  assert.doesNotMatch(idx, /r1229165500/);
   const keys = [...idx.matchAll(/\?v=(r\d+)/g)].map(m => m[1]);
   assert.ok(keys.length >= 5 && keys.every(k => k === keys[0]));
   assert.doesNotMatch(source.slice(source.indexOf("function gamesCompare"), source.indexOf("function gamesCompare") + 200), /\b(paper|bankroll|stake)\b/i);

@@ -149,10 +149,10 @@ test("Soccer fixture card renders club crests, league pill, 3-way prob bar, and 
   assert.ok(slateHtml.includes("EPL (1)"));
   assert.ok(slateHtml.includes("La Liga (1)"));
   // The list now spells out Russdex vs the books (projected score, goals, 3-way result) instead of the Russdex-only probability bar.
-  assert.ok(slateHtml.includes("Russdex projected score"));
-  assert.ok(slateHtml.includes('<span class="gc-k">Draw</span>'));
+  assert.ok(slateHtml.includes("<small>projected</small>"));
+  assert.ok(slateHtml.includes('<span>Draw</span>'));
   assert.ok(slateHtml.includes("359.png"));
-  assert.match(slateHtml, /<span class="gc-k">Draw<\/span><b class="gc-rx">\d+%<\/b>/);
+  assert.match(slateHtml, /<b class="gc-rx"><small>Draw<\/small>\d+%<\/b>/);
   assert.ok(slateHtml.includes('<span class="gc-k">Goals</span>'));
   assert.ok(!/\b(paper|bankroll|stake)\b/i.test(slateHtml));
 
