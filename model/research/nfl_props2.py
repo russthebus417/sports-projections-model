@@ -74,5 +74,6 @@ def main():
                 mu = q["mu|" + n] * np.exp(sh * q.r); md = np.array([K.middle(tb, x) for x in mu]) if tb else mu.values; po = np.array([K.over_from_table(tb, x, l) if tb else prob_over(x, al, l) for x, l in zip(mu, q.line)]); w = (q.y > q.line).values; k = (q.y != q.line).values; a = np.abs(q.y - md)
                 if sh == 0: a0, l0 = a, ll(np.clip(po, .02, .98), w)
                 l1 = ll(np.clip(po, .02, .98), w); g = (l0 - l1)[k] if (l0 - l1).mean() == (l0 - l1).mean() else 0; lo, hi = boot((a0 - a).values, q.date.values); say("LINES", s, n, "share", sh, "n", len(q), "avg miss", round(float(a.mean()), 3), "books", round(float((q.y - q.line).abs().mean()), 3), "| over/under error", round(float(l1[k].mean()), 4), "books", round(float(ll(q.p.values, w)[k].mean()), 4), f"| miss gain {float((a0 - a).mean()):+.3f} ({lo:+.3f} to {hi:+.3f})", (a0 - a).groupby(q.season).mean().round(3).to_dict())
-try: main()
-except Exception: say("ERROR", traceback.format_exc()[-1500:].replace("\n", " / "))
+if __name__ == "__main__":
+  try: main()
+  except Exception: say("ERROR", traceback.format_exc()[-1500:].replace("\n", " / "))
