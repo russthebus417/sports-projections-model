@@ -62,7 +62,7 @@ function createEnv(opts = {}) {
       return null;
     },
     querySelector(sel) {
-      if (sel.includes("welcome-signup.js")) return { getAttribute: () => "./welcome-signup.js?v=r1229152500" };
+      if (sel.includes("welcome-signup.js")) return { getAttribute: () => "./welcome-signup.js?v=r1229160000" };
       return null;
     },
     createElement(tag) {
@@ -140,9 +140,9 @@ function createEnv(opts = {}) {
 }
 
 test("index.html loads welcome-signup.js with bumped cache version and styles.css respects prefers-reduced-motion", () => {
-  assert.match(indexHtml, /welcome-signup\.js\?v=r1229152500/);
-  assert.match(indexHtml, /app\.js\?v=r1229152500/);
-  assert.match(indexHtml, /styles\.css\?v=r1229152500/);
+  assert.match(indexHtml, /welcome-signup\.js\?v=r1229160000/);
+  assert.match(indexHtml, /app\.js\?v=r1229160000/);
+  assert.match(indexHtml, /styles\.css\?v=r1229160000/);
   assert.match(stylesCss, /\.dsc-welcome-overlay/);
   assert.match(stylesCss, /prefers-reduced-motion:\s*reduce[\s\S]*\.dsc-welcome-overlay/);
 });
