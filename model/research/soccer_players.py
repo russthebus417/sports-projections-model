@@ -85,6 +85,14 @@ def main():
         for c in (["n"], ["att"], ["n", "att"], ["nF", "nM", "nD", "nG"], ["aatt"], ["an"], ["an", "aatt"], ["anG"]):
             X = [p + k for k in c]; b, t = fit(o[X].values, o[y].values); b2, t2 = fit(n[X].values, n[y].values); ba = fit(z[X].values, z[y].values)[0]; g0 = n[y].values - n[y].mean(); v = (n[X].values - n[X].values.mean(0)) @ b[1:]; gain = g0 ** 2 - (g0 - v) ** 2; lo, hi = boot(gain, n.day.values)
             say(f"{ {'e': 'margin', 'x': 'chances', 'et': 'total'}[y]:7s} {'+'.join(c):12s} old {np.round(b[1:], 2)} (t {np.round(t[1:], 1)}) new {np.round(b2[1:], 2)} (t {np.round(t2[1:], 1)}) all {np.round(ba[1:], 2)} | later gain {gain.mean():+.4f} (90% {lo:+.4f} to {hi:+.4f}) by season {pd.Series(gain).groupby(n.season.values).mean().round(3).to_dict()}")
+    for lab, v in ((".05 a regular expected out", lambda q: .05 * q.an), (".04 + .10 attack", lambda q: .04 * q.an + .10 * q.aatt), (".03 + .12 attack", lambda q: .03 * q.an + .12 * q.aatt), ("lineup known: .08", lambda q: .08 * q.n), ("lineup known: .07 + .05 attack", lambda q: .07 * q.n + .05 * q["att"]), ("lineup known: .06 + .08 attack", lambda q: .06 * q.n + .08 * q["att"])):
+        for y in ("e", "x"):
+            r = [];
+            for q in (o, n): y0 = q[y].values - q[y].mean(); gain = y0 ** 2 - (y0 - v(q).values) ** 2; lo, hi = boot(gain, q.day.values); r.append(f"{gain.mean():+.4f} ({lo:+.4f} to {hi:+.4f})")
+            say("PICK", lab, {"e": "goals", "x": "chances"}[y], "old", r[0], "new", r[1], "size", round(float(v(z).abs().mean()), 3), "max", round(float(v(z).abs().max()), 2))
+    say("by league", {k: np.round(fit(q[["n"]].values, q.e.values)[0][1], 3) for k, q in z.groupby("lg")})
+
+
 if __name__ == "__main__":
     try: main()
     except Exception: say("ERROR", traceback.format_exc()[-1500:].replace("\n", " / "))
