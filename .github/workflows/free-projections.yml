@@ -226,6 +226,7 @@ jobs:
           node tests/community-flair.test.js
           node tests/community-competition.test.js
           node tests/community-gameday.test.js
+          node tests/community-live.test.js
       - name: Use the last version that passed if this one failed
         if: steps.model_tests.outcome != 'success' || steps.site_tests.outcome != 'success'
         shell: bash

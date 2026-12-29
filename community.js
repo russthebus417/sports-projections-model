@@ -760,7 +760,7 @@
   function humanizeError(msg) {
     var s = String(msg || "Something went wrong.");
     var idx = s.indexOf(": ");
-    if (/^(INVALID_USERNAME|USERNAME_RESERVED|USERNAME_TAKEN|ACCOUNT_BANNED|USERNAME_LOCKED|PROFILE_REQUIRED|INVALID_MARKET|DAILY_CAP_REACHED|GAME_NOT_FOUND|GAME_NOT_SCHEDULED|GAME_STARTED|INVALID_BIO|INVALID_TEAM|AVATAR_LOCKED|AVATAR_MISSING|INVALID_UNITS|INVALID_NOTE|INVALID_LINE|PICK_NOT_FOUND|PICK_LOCKED|INVALID_REACTION|INVALID_BADGE|INVALID_TEXT|INVALID_GROUP|INVALID_PICK|GROUP_NOT_FOUND|CHAT_CLOSED|SLOW_DOWN|PROTECTED_USER|QUOTE_NOT_FOUND|QUOTE_STALE|ALREADY_PICKED|FORBIDDEN):/.test(s)) {
+    if (/^(INVALID_USERNAME|USERNAME_RESERVED|USERNAME_TAKEN|ACCOUNT_BANNED|USERNAME_LOCKED|PROFILE_REQUIRED|INVALID_MARKET|DAILY_CAP_REACHED|GAME_NOT_FOUND|GAME_NOT_SCHEDULED|GAME_STARTED|GAME_OVER|NOT_LIVE|SCORE_CHANGED|INVALID_BIO|INVALID_TEAM|AVATAR_LOCKED|AVATAR_MISSING|INVALID_UNITS|INVALID_NOTE|INVALID_LINE|PICK_NOT_FOUND|PICK_LOCKED|INVALID_REACTION|INVALID_BADGE|INVALID_TEXT|INVALID_GROUP|INVALID_PICK|GROUP_NOT_FOUND|CHAT_CLOSED|SLOW_DOWN|PROTECTED_USER|QUOTE_NOT_FOUND|QUOTE_STALE|ALREADY_PICKED|FORBIDDEN):/.test(s)) {
       return s.slice(idx + 2);
     }
     if (s.indexOf("PRICE_CHANGED|") === 0) {
@@ -943,7 +943,19 @@
     return signal && typeof query.abortSignal === "function" ? query.abortSignal(signal) : query;
   }
 
+  // A game being played gets the sportsbook's live line, read by the database when asked. UFC has none.
+  function inPlay(g) {
+    var start = Date.parse((g || {}).start_utc);
+    return !!g && g.sport !== "ufc" && isFinite(start) && start <= Date.now() && start > Date.now() - 6 * 36e5 && ["final", "canceled", "postponed"].indexOf(g.status || g.game_status || "") < 0;
+  }
+
+  function liveScore(x, away, home) {
+    var score = x.away_score != null && x.home_score != null ? away + " " + x.away_score + ", " + home + " " + x.home_score : "";
+    return [score, x.detail].filter(Boolean).join(" · ");
+  }
+
   function resetPostDraft() {
+    cstate.postLive = null;
     cstate.postQuotes = [];
     cstate.postSelectedKey = "";
     cstate.postUnits = "1";
@@ -985,14 +997,21 @@
         .eq("status", "scheduled").gt("start_utc", new Date(now).toISOString())
         .eq("quotes.is_stale", false).gte("quotes.updated_at", new Date(now - 90 * 60000).toISOString())
         .order("start_utc").limit(300);
-      return abortable(query, signal);
-    }); }, "Matchups are taking too long to load. Please retry.").then(function (res) {
-      if (res.error) { done([], humanizeError(res.error.message)); return; }
+      // Games being played are an extra: if they can't be read, upcoming ones still show.
+      var playing = Promise.resolve().then(function () {
+        return cstate.client.from("games").select("game_id,sport,away_abbr,home_abbr,away_name,home_name,start_utc,status")
+          .in("status", ["scheduled", "live"]).neq("sport", "ufc").lte("start_utc", new Date(now).toISOString()).gt("start_utc", new Date(now - 5 * 36e5).toISOString())
+          .order("start_utc", { ascending: false }).limit(60);
+      }).then(function (q) { return q; }).catch(function () { return {}; });
+      return Promise.all([abortable(query, signal), playing]);
+    }); }, "Matchups are taking too long to load. Please retry.").then(function (both) {
+      var res = both[0], live = ((both[1] || {}).data || []).filter(inPlay);
+      if (res.error && !live.length) { done([], humanizeError(res.error.message)); return; }
       var now = Date.now();
-      done((res.data || []).filter(function(g) {
+      done(live.concat((res.data || []).filter(function(g) {
         var start = Date.parse(g.start_utc), maxAge = start - now < 3 * 3600000 ? 45 : 90;
         return start > now && (g.quotes || []).some(function(q) { return Date.parse(q.updated_at) >= now - maxAge * 60000; });
-      }));
+      })));
     }).catch(function(e) { done([], humanizeError(e && e.message)); });
   }
 
@@ -1006,7 +1025,7 @@
     return rows.map(function(g) {
       var aLogo = composerLogoHtml(g.sport, g.away_abbr, g.away_name, "sm");
       var hLogo = composerLogoHtml(g.sport, g.home_abbr, g.home_name, "sm");
-      return '<button type="button" class="comm-pick-game" data-comm-act="choose-post-game" data-gid="' + esc(g.game_id) + '"><span class="comm-pick-game-logos">' + aLogo + hLogo + '</span><span class="comm-pick-game-info"><b>' + esc((g.away_name || g.away_abbr) + " @ " + (g.home_name || g.home_abbr)) + '</b><small>' + esc(sportName(g.sport) + " · " + startLabel(g.start_utc)) + '</small></span><span class="comm-pick-game-chev" aria-hidden="true">›</span></button>';
+      return '<button type="button" class="comm-pick-game" data-comm-act="choose-post-game" data-gid="' + esc(g.game_id) + '"><span class="comm-pick-game-logos">' + aLogo + hLogo + '</span><span class="comm-pick-game-info"><b>' + esc((g.away_name || g.away_abbr) + " @ " + (g.home_name || g.home_abbr)) + '</b><small>' + (inPlay(g) ? '<em class="comm-live-tag">Live</em> ' + esc(sportName(g.sport)) : esc(sportName(g.sport) + " · " + startLabel(g.start_utc))) + '</small></span><span class="comm-pick-game-chev" aria-hidden="true">›</span></button>';
     }).join("");
   }
 
@@ -1025,6 +1044,7 @@
     cstate.postPicker = false;
     cstate.postGameMeta = opts.game || (host().gameInfo ? host().gameInfo(gameId) : null);
     cstate.postSource = opts.source || null;
+    if (!cstate.postSource && inPlay(cstate.postGameMeta) && !cstate.demoData) { loadLiveLine(gameId, seq); return; }
     renderPostModal();
 
     function done(rows, decimal, error) {
@@ -1086,6 +1106,47 @@
     }).catch(function (e) { done([], null, humanizeError(e && e.message)); });
   }
 
+  function loadLiveLine(gameId, seq, keep, said) {
+    cstate.postLive = cstate.postLive || {}; cstate.postDecimal = true; cstate.postLoading = !keep;
+    renderPostModal();
+    return pickRead(function (signal) { return init().then(function () { return abortable(cstate.client.rpc("get_live_line", { p_game_id: gameId }), signal); }); }, "The live line is taking too long. Please retry.").then(function (res) {
+      if (seq !== postSeq) return;
+      cstate.postLoading = false;
+      if (res.error) { cstate.postQuotes = []; cstate.postError = /AUTH_REQUIRED/.test(res.error.message || "") ? "" : humanizeError(res.error.message); renderPostModal(); return; }
+      var d = res.data || {}; cstate.postLive = d; cstate.postError = said || "";
+      cstate.postQuotes = (d.quotes || []).map(function (q) { return Object.assign({ game_id: gameId }, q); });
+      if (!cstate.postQuotes.length) cstate.postError = d.state === "post" ? "This game is over." : d.state === "pre" ? "This game hasn't started yet." : "The sportsbook has paused live lines right now. Try again in a moment.";
+      if (!chosenQuote()) { cstate.postSelectedKey = cstate.postQuotes.length ? quoteKey(cstate.postQuotes[0]) : ""; cstate.postMarket = cstate.postQuotes.length ? cstate.postQuotes[0].market : ""; }
+      renderPostModal();
+    }).catch(function (e) {
+      if (seq !== postSeq) return;
+      cstate.postLoading = false; cstate.postQuotes = []; cstate.postError = humanizeError(e && e.message); renderPostModal();
+    });
+  }
+
+  function submitLivePick(q, units) {
+    var seq = postSeq, live = cstate.postLive;
+    cstate.client.rpc("post_live_pick", { p_game_id: q.game_id, p_market: q.market, p_side: q.side, p_displayed_price: q.price, p_displayed_line: q.market === "moneyline" ? null : q.line,
+      p_units: units, p_note: cstate.postNote.trim(), p_away_score: live.away_score, p_home_score: live.home_score }).then(function (res) {
+      cstate.postSubmitting = false;
+      if (seq !== postSeq) return;
+      if (res.error) {
+        var msg = String(res.error.message || "");
+        // The score or line moved while they were deciding: show the new one and let them choose again.
+        if (/^(PRICE_CHANGED|SCORE_CHANGED|QUOTE_NOT_FOUND)/.test(msg)) { loadLiveLine(q.game_id, seq, true, /^SCORE/.test(msg) ? "The score changed. Check the new line, then post again." : "The live line moved. Check it, then post again."); return; }
+        cstate.postError = humanizeError(msg);
+      } else {
+        cstate.postMessage = "Posted live: " + fmtLine(q.market, q.side, q.line) + " (" + fmtPrice(q.price) + ", " + q.book + ") for " + fmtSize(units) + ". Live picks can't be deleted.";
+        notify("Live pick posted");
+        cstate.postNote = "";
+        if (typeof document !== "undefined" && document.getElementById("communityRoot") && !cstate.route && onFeed()) loadFeed(true);
+        if (cstate.route) { loadProfile(cstate.route); loadFeed(true); }
+        if (cstate.gameFeeds[q.game_id] && cstate.gameFeeds[q.game_id].loaded) loadGameFeed(q.game_id);
+      }
+      renderPostModal();
+    }).catch(function (e) { cstate.postSubmitting = false; if (seq !== postSeq) return; cstate.postError = humanizeError(e && e.message); renderPostModal(); });
+  }
+
   function quoteKey(q) {
     return q.market + "|" + q.side;
   }
@@ -1106,6 +1167,7 @@
     cstate.postMessage = "";
     renderPostModal();
 
+    if (cstate.postLive) { submitLivePick(q, units); return; }
     var note = cstate.postNote.trim(), got = mine || q, args = {
       p_game_id: q.game_id,
       p_market: q.market,
@@ -1219,7 +1281,7 @@
     var stateClass = ["won","lost","push","void"].indexOf(p.status) >= 0 ? p.status : "pending";
     var matchup = '<button type="button" class="comm-game-btn" data-comm-act="open-game" data-gid="' + esc(p.game_id) + '">' +
       mark(p.sport, p.away_abbr) + "<span>" + esc(p.away_abbr) + (hasScore ? " " + esc(p.away_score) : "") + "</span><i>@</i>" + mark(p.sport, p.home_abbr) + "<span>" + esc(p.home_abbr) + (hasScore ? " " + esc(p.home_score) : "") + "</span></button>";
-    var locked = !!p.line_locked_at && p.status === "pending";
+    var locked = !!p.line_locked_at && p.status === "pending" && !p.live;
     return '<article class="comm-pick-card pick-' + stateClass + (cstate.newIds[p.id] ? " is-new" : "") + '" data-pick-id="' + esc(p.id) + '">' +
       attributionHtml(p) + '<div class="comm-pick-top">' +
         '<button type="button" class="comm-user-btn" data-comm-act="filter-user" data-u="' + esc(p.username) + '">' + avatar(p) + '<span><b><span class="comm-pick-name">' + esc(p.username) + '</span>' + crownMark(p.user_id) + (p.badge ? badgeIcon(p.badge, 3, 1, "sm") : "") + "</b><small>" + esc(sportName(p.sport) + " · " + fmtRelTime(p.created_at)) + "</small></span></button>" +
@@ -1231,7 +1293,7 @@
       '<div class="comm-pick-ticket"><div class="comm-ticket-matchup">' + matchup + '</div><div class="comm-pick-main">' +
         '<div class="comm-pick-sel"><b>' + esc(pickTxt) + '</b><small class="muted">' + esc(p.book) + '</small></div><div class="comm-ticket-price"><strong class="comm-price">' + esc(fmtPrice(p.price)) + '</strong>' +
         (p.units != null ? '<small>' + esc(fmtSize(p.units)) + '</small>' : "") + "</div></div>" +
-        (p.custom || rx || locked ? '<div class="comm-ticket-tags">' + (p.custom ? '<span class="comm-size own">Own line</span>' : "") + rx +
+        (p.custom || rx || locked || p.live ? '<div class="comm-ticket-tags">' + (p.live ? '<span class="comm-live-tag">Live pick</span><span class="muted small">at ' + esc(liveScore({ away_score: p.live_away_score, home_score: p.live_home_score, detail: p.live_detail }, p.away_abbr, p.home_abbr)) + "</span>" : "") + (p.custom ? '<span class="comm-size own">Own line</span>' : "") + rx +
           (locked ? '<span class="comm-lock-label" title="The posted line or odds moved. This pick can no longer be deleted."><svg viewBox="0 0 16 16" aria-hidden="true"><rect x="3" y="7" width="10" height="7" rx="2"/><path d="M5 7V5a3 3 0 0 1 6 0v2"/></svg>Locked · line moved</span>' : "") + '</div>' : "") + "</div>" +
       (p.note ? '<p class="comm-note">' + esc(p.note) + "</p>" : "") + reactionsHtml(p, isOwn) +
       '<div class="comm-pick-meta">' +
@@ -1864,7 +1926,7 @@
             '<span class="comm-compose-at" aria-hidden="true">@</span>' +
             '<div class="comm-compose-side">' + composerLogoHtml(gInfo.sport, gInfo.home_abbr, gInfo.home_name, "sm") + '<div><b>' + esc(gInfo.home_abbr || gInfo.home_name || "") + '</b>' + (hRec ? '<small>' + esc(hRec) + '</small>' : "") + '</div></div>' +
           '</div>' +
-          '<div class="comm-compose-meta"><small>' + esc(sportName(gInfo.sport) + " · " + startLabel(gInfo.start_utc)) + '</small>' + (source ? "" : '<button type="button" class="text-link small" data-comm-act="find-game">Change</button>') + '</div>' +
+          '<div class="comm-compose-meta"><small>' + (cstate.postLive ? '<em class="comm-live-tag">Live</em> ' + esc(liveScore(cstate.postLive, gInfo.away_abbr, gInfo.home_abbr) || sportName(gInfo.sport)) : esc(sportName(gInfo.sport) + " · " + startLabel(gInfo.start_utc))) + '</small>' + (source ? "" : '<button type="button" class="text-link small" data-comm-act="find-game">Change</button>') + '</div>' +
         '</div>';
       }
       if (source) inner += '<div class="comm-source-preview"><b>' + (source.kind === "tail" ? "Tailing " : "Fading ") + '@' + esc(source.username) + '</b><span>Original: ' + esc(fmtLine(source.market, source.side, source.line) + " (" + fmtPrice(source.price) + ")") + '</span><small>Choose the current ' + (source.kind === "tail" ? "matching" : "opposing") + ' line below. Your pick is graded at your posted line.</small></div>';
@@ -1875,7 +1937,7 @@
       } else if (cstate.postLoading) {
         inner += '<p class="loading" role="status">Loading synced lines…</p><button type="button" class="text-link" data-comm-act="retry-post-lines">Retry now</button>';
       } else if (!cstate.postQuotes.length) {
-        inner += '<p class="muted small">' + (cstate.postError ? esc(cstate.postError) : source ? "No current matching line is available for this pick." : "No active synced lines are available for this game yet.") + '</p><div class="comm-modal-actions"><button type="button" class="btn primary" data-comm-act="retry-post-lines">Retry lines</button>' + (source ? "" : '<button type="button" class="btn" data-comm-act="find-game">Choose another matchup</button>') + '</div>';
+        inner += '<p class="muted small">' + (cstate.postError ? esc(cstate.postError) : source ? "No current matching line is available for this pick." : cstate.postLive ? "Live lines are paused right now." : "No active synced lines are available for this game yet.") + '</p><div class="comm-modal-actions"><button type="button" class="btn primary" data-comm-act="retry-post-lines">Retry lines</button>' + (source ? "" : '<button type="button" class="btn" data-comm-act="find-game">Choose another matchup</button>') + '</div>';
       } else {
         var marketOrder = [["spread","Spread"],["total","Total"],["moneyline","Moneyline"]];
         var availMarkets = marketOrder.filter(function(g) {
@@ -1902,7 +1964,8 @@
           inner += composerTileHtml(q, gInfo, sel);
         });
         inner += '</div>';
-        if (chosen && !own) inner += '<button type="button" class="text-link small comm-own-link" data-comm-act="own-line">Edit line or odds</button>';
+        if (cstate.postLive) inner += '<button type="button" class="text-link small" data-comm-act="retry-post-lines">Refresh live line</button>';
+        else if (chosen && !own) inner += '<button type="button" class="text-link small comm-own-link" data-comm-act="own-line">Edit line or odds</button>';
         if (chosen && own) {
           var signed = function (id, label, act, sign, value) {
             return '<label for="' + id + '">' + label + '</label><div class="comm-signed">' + (act ? '<button type="button" class="btn" data-comm-act="' + act + '" aria-label="' + (sign < 0 ? "Minus, tap for plus" : "Plus, tap for minus") + '">' + (sign < 0 ? "−" : "+") + '</button>' : "") + '<input id="' + id + '" type="text" inputmode="decimal" maxlength="6" autocomplete="off" value="' + esc(value) + '"></div>';
@@ -1931,7 +1994,7 @@
         if (source && !cstate.postDecimal) inner += cstate.postRulesLoading ? '<p class="muted small">Checking whether attributed picks are available…</p>' : '<p class="comm-err">Attributed picks are not verified as available. You can review the line or retry.</p><button type="button" class="text-link" data-comm-act="retry-post-lines">Retry lines</button>';
         if (cstate.postError) inner += '<p class="comm-err" role="alert">' + esc(cstate.postError) + '</p>';
         var submitPickLabel = chosen ? " · " + fmtLine(chosen.market, chosen.side, chosen.line) : "";
-        inner += '<div class="comm-modal-actions comm-composer-footer"><button type="button" id="commSubmitPick" class="btn primary comm-submit-btn" data-comm-act="submit-post"' + (postDisabled() ? " disabled" : "") + '>' + (cstate.postSubmitting ? "Posting…" : "Post pick" + submitPickLabel + (validUnits() === null ? "" : " · " + validUnits() + "u")) + '</button><small class="muted">Public pick · Deletion locks when line or odds move</small></div>';
+        inner += '<div class="comm-modal-actions comm-composer-footer"><button type="button" id="commSubmitPick" class="btn primary comm-submit-btn" data-comm-act="submit-post"' + (postDisabled() ? " disabled" : "") + '>' + (cstate.postSubmitting ? "Posting…" : (cstate.postLive ? "Post live pick" : "Post pick") + submitPickLabel + (validUnits() === null ? "" : " · " + validUnits() + "u")) + '</button><small class="muted">' + (cstate.postLive ? "Public pick · Live picks can\'t be deleted" : "Public pick · Deletion locks when line or odds move") + '</small></div>';
       }
     }
     inner += "</div>";
