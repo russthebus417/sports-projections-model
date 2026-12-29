@@ -1034,7 +1034,7 @@ def extract_questionable_stars(
         ws = ml_meta.get("weights")
         if isinstance(ws, (list, tuple)) and len(ws) >= 1 and ws[0] is not None:
             w_model_a = max(0.0, min(1.0, float(ws[0])))
-    if sport == "nfl" and (adj.get("internal_weight_research") or {}).get("hurt_elo_margin") is not None: w_model_a = 1.0      # both halves already count these players
+    if sport in ("nfl", "nhl") and (adj.get("internal_weight_research") or {}).get("hurt_elo_margin") is not None: w_model_a = 1.0      # both halves already count these players
 
     for side_key, team_abbr, is_home in (
         ("home_injury_details", home_abbr, True),

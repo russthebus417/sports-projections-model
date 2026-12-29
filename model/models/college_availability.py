@@ -12,7 +12,7 @@ import math
 import re
 
 VERSION = "college_availability_v1_experimental"
-VERSIONS = {"ncaaf": "college_absences_v1"}      # football uses college_outs.py, whose sizes were fitted on past seasons
+VERSIONS = {"ncaaf": "college_absences_v2"}      # football uses college_outs.py, whose sizes were fitted on past seasons
 STATUSES = {"probable": .25, "out": 1., "doubtful": .75, "questionable": .5, "game time decision": .5, "day-to-day": .5}
 PATHS = {"ncaaf": "football/college-football", "ncaab": "basketball/mens-college-basketball"}
 SITE = "https://site.api.espn.com/apis/site/v2/sports"

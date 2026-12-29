@@ -311,7 +311,7 @@ def collect(
             ctx.data_quality.mark_missing(f"{sport}_ratings_unavailable", 0.5)
             proj = Projection(sport=sport, event_id=g.event_id, model_name=engine.name, data_quality=ctx.data_quality.to_dict())
         qb = ((proj.adjustments or {}).get("internal_weight_research") or {}).get("qb_elo_margin") if sport == "nfl" else None
-        if sport == "nfl": qb = (qb or 0.0) + (((proj.adjustments or {}).get("internal_weight_research") or {}).get("hurt_elo_margin") or 0.0)      # injuries at the other positions
+        if sport in ("nfl", "nhl"): qb = (qb or 0.0) + (((proj.adjustments or {}).get("internal_weight_research") or {}).get("hurt_elo_margin") or 0.0)      # missing players
         elo_pred, gh, ga = _live_elo_pred(sport, g, day, qb or 0.0, (proj.adjustments or {}).get("shared_total"))
         gr = run_game_pipeline(
             g, ctx, proj,

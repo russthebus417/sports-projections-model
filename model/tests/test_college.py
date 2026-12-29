@@ -128,6 +128,11 @@ def test_outs():
     assert next(x for x in a["injury_report"] if x["position"] == "QB")["starting_qb"] and "quarterback Al Quinn" in a["drivers"][0] and "Covers" in a["drivers"][-1] and b["injury_report"] == [] and "couldn't check" in plain[0]["drivers"][2] and json.dumps([a, b], allow_nan=False)
     assert plain[0]["data_quality_badge"] == "missing_odds" and "starting_qb" not in rows[0]
     assert "no verified player availability report" in plain[0]["data_quality_reasons"]
+    # regular defenders count a little, by their share of the tackles
+    d2 = pd.concat([box, pd.DataFrame([dict(game_id=i, team_id=101, athlete_id=20 + k, athlete_name=f"Tackler N{chr(97 + k)}", totalTackles=n) for i in range(1, 6) for k, n in enumerate((15, 5, 10, 10, 10))])]); u2 = A.usage(d2, {str(i): f"2026-09-0{i}" for i in range(1, 6)})
+    rep = [{"team": "A101", "player": "Tackler Na", "position": "LB", "status": "Out"}]; m2, t2, au = A.apply({"home": {"abbr": "A101", "id": 101}, "away": {"abbr": "A104", "id": 104}}, 7., 50., rep, u2)
+    assert abs(m2 - (7 - 2 * .3)) < .02 and abs(t2 - (50 + 4.5 * (.3 - .075))) < .02 and au["players"][0]["status"] == "estimated" and "30% of the team's recent tackles" in au["players"][0]["reason"] and not any("no quantified" in x for x in au["limitations"])
+    assert A.apply({"home": {"abbr": "A101", "id": 101}, "away": {"abbr": "A104", "id": 104}}, 7., 50., [{**rep[0], "status": "Questionable"}], u2)[:2] == (7., 50.)
     # a player who is cleared stops counting, and results are graded against the version that made them
     saved = {"date": TODAY.isoformat(), "cards": [a]}; assert C.update("ncaaf", saved, games[:1], [], r, TODAY, NOW, {"1": []}, None, use)["cards"][0]["availability_adjustment"]["margin_delta"] == 0
     from models import college_availability as V
