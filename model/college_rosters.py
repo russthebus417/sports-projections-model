@@ -83,6 +83,16 @@ def sat_out(season: int, games: pd.DataFrame, today: str) -> dict[str, list]:
     f.parent.mkdir(parents=True, exist_ok=True); f.write_text(json.dumps(out)); return out
 
 
+def player_values(season: int, games: pd.DataFrame, today: str) -> dict[str, dict]:
+    """What every rotation player is worth and how many games in a row he has missed (models/college_hoops.py). Read at most every 6 hours."""
+    from models import college_hoops
+    f = config.CACHE_DIR / f"college_values_{season}_{today}.json"
+    if f.exists() and time.time() - f.stat().st_mtime < 6 * 3600: return json.loads(f.read_text())
+    b = read_box(season, cache_seconds=3600); b["day"] = b["gid"].map(dict(zip(games["gid"], games["day"]))); s = state()
+    out = college_hoops.values(b.dropna(subset=["day"]), today, s["players"] if s["season"] == season - 1 else None)
+    f.parent.mkdir(parents=True, exist_ok=True); f.write_text(json.dumps(out)); return out
+
+
 def fit(seasons: dict[int, dict]) -> list[float]:
     """seasons: {year: {"prev": ratings before it, "end": ratings after it, "box": rows with a day, "last": players()}}."""
     X, y = [], []

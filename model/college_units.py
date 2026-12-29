@@ -14,7 +14,7 @@ from college_player_context import name_key
 
 CORE="https://sports.core.api.espn.com/v2/sports/football/leagues/college-football"
 SITE="https://site.api.espn.com/apis/site/v2/sports/football/college-football"
-MAX_TEAMS=6
+MAX_TEAMS=10
 WINDOW=5
 GROUPS={
     "offensive_line":set("OL OT OG C OC G T LT RT LG RG".split()),

@@ -66,7 +66,7 @@ test("unit and pace context displays known vs unknown and no untested points",()
  g.news_review.evidence.availability.pace_context={D:{prior_offensive_plays:60,recent_offensive_plays:70,prior_combined_plays:120,recent_combined_plays:140}};
  const h=t.mdNewsReview(g,{market:"total",line:43.5});
  assert.match(h,/Missing starters by position group/);assert.match(h,/5 of 5 recent games started/);assert.match(h,/Starting history incomplete/);
- assert.match(h,/60\.0 → 70\.0 offensive plays\/game/);assert.match(h,/not yet included in the forecast/);
+ assert.match(h,/60\.0 → 70\.0 offensive plays\/game/);assert.match(h,/count a little in our number/);
 });
 
 test("live goalie and availability evidence is not a second adjustment",()=>{

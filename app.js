@@ -1636,7 +1636,7 @@
     if(unitRows.length){
       facts+='<details class="md-news"><summary><span><b>Missing starters by position group</b><small>Prior starting lineups · '+unitRows.reduce(function(x,u){return x+(u.recent_regulars_out||0);},0)+' recent regulars reported out</small></span></summary><div class="md-news-body"><ul class="md-news-items">'+unitRows.map(function(u){
         return '<li><b>'+esc(u.team+' · '+u.label)+'</b><small>'+fixed(u.out_count,0)+' reported out · '+fixed(u.recent_regulars_out,0)+' recent regular starters'+(u.unknown_count?' · '+fixed(u.unknown_count,0)+' unknown history':'')+'</small>'+((units.players||[]).filter(function(p){return p.team===u.team&&p.unit===u.unit;}).map(function(p){return '<small>'+esc(p.player)+' · '+(p.coverage==="prior_starts"?fixed(p.starts,0)+' of '+fixed(p.covered_games,0)+' recent games started':'Starting history incomplete or unavailable')+'</small>';}).join(""))+'</li>';
-      }).join("")+'</ul><p class="md-news-note">Only reported absences are counted. Starts are not snap counts or point values. These group effects are not yet included in the forecast.</p></div></details>';
+      }).join("")+'</ul><p class="md-news-note">Only reported absences are counted. Regular starters without a box-score value count a little in our number, by how often they started.</p></div></details>';
     }
     var pace=a.pace_context||{};
     if(Object.keys(pace).length)facts+='<details class="md-news"><summary><span><b>Recent offensive play volume</b><small>Last 3 games vs previous 5</small></span></summary><div class="md-news-body">'+Object.keys(pace).map(function(team){var p=pace[team];return '<p><b>'+esc(team)+'</b> · '+fixed(p.prior_offensive_plays,1)+' → '+fixed(p.recent_offensive_plays,1)+' offensive plays/game. Combined game plays: '+fixed(p.prior_combined_plays,1)+' → '+fixed(p.recent_combined_plays,1)+'.</p>';}).join("")+'<p class="md-news-note">Actual prior play counts; game state and opponents also affect volume. Not an automatic total adjustment.</p></div></details>';
@@ -4461,7 +4461,7 @@
       '<button type="button" data-act="results-tab" data-k="picks" aria-pressed="' + (rTab === "picks") + '">My Picks' + (pickCount ? " (" + pickCount + ")" : "") + "</button></div>";
     // Russdex branding for the Results page. Option A (committed): the old neon Russdex mark plus the name.
     // Option B (text only): drop the <img> and add class "rx-text" to the h1; see styles.css.
-    var header = '<div class="results-header"><h1 class="rx-title"><img class="rx-mark" src="./russdex-mark.png?v=r1229130103" alt="" width="34" height="34"><span class="rx-word">Russdex</span></h1>' + tabBar + "</div>";
+    var header = '<div class="results-header"><h1 class="rx-title"><img class="rx-mark" src="./russdex-mark.png?v=r1229131134" alt="" width="34" height="34"><span class="rx-word">Russdex</span></h1>' + tabBar + "</div>";
     if (rTab === "picks") return '<div class="results-page">' + header + safely("My Picks", function () { return renderMyPicks(); }) + "</div>";
     var sport = state.resultSport, all = allFinals(), list = all.filter(function (g) { return sport === "all" || g.sport === sport; });
     var monitor = safely("Performance",function(){return resultsMonitorBlock(sport);});

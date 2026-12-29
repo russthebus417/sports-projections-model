@@ -132,7 +132,14 @@ def test_outs():
     d2 = pd.concat([box, pd.DataFrame([dict(game_id=i, team_id=101, athlete_id=20 + k, athlete_name=f"Tackler N{chr(97 + k)}", totalTackles=n) for i in range(1, 6) for k, n in enumerate((15, 5, 10, 10, 10))])]); u2 = A.usage(d2, {str(i): f"2026-09-0{i}" for i in range(1, 6)})
     rep = [{"team": "A101", "player": "Tackler Na", "position": "LB", "status": "Out"}]; m2, t2, au = A.apply({"home": {"abbr": "A101", "id": 101}, "away": {"abbr": "A104", "id": 104}}, 7., 50., rep, u2)
     assert abs(m2 - (7 - 2 * .3)) < .02 and abs(t2 - (50 + 4.5 * (.3 - .075))) < .02 and au["players"][0]["status"] == "estimated" and "30% of the team's recent tackles" in au["players"][0]["reason"] and not any("no quantified" in x for x in au["limitations"])
-    assert A.apply({"home": {"abbr": "A101", "id": 101}, "away": {"abbr": "A104", "id": 104}}, 7., 50., [{**rep[0], "status": "Questionable"}], u2)[:2] == (7., 50.)
+    assert A.apply({"home": {"abbr": "A101", "id": 101}, "away": {"abbr": "A104", "id": 104}}, 7., 50., [{**rep[0], "status": "Questionable"}], u2)[0] == 7. - 2 * .3 * .3
+    # men no box score covers are sized by how often they started
+    G2 = {"home": {"abbr": "A101", "id": 101}, "away": {"abbr": "A104", "id": 104}}; rep = [{"team": "A101", "player": n, "position": q, "status": st} for n, q, st in (("Lyle Tackle", "LT", "Out"), ("Greg Guard", "LG", "Out"), ("Ben Bench", "C", "Out"), ("Unknown Guy", "RG", "Out"), ("Maybe Man", "RT", "Questionable"))]
+    m3, t3, au = A.apply(G2, 7., 50., rep, use); assert (m3, t3) == (7., 50.) and "5 listed players have no quantified" in au["limitations"][0]
+    ex = {"players": [{"team": "A101", "player": n, "unit": "offensive_line", "coverage": "prior_starts", "starts": k, "covered_games": 5, "start_share": k / 5} for n, k in (("Lyle Tackle", 5), ("Greg Guard", 5), ("Ben Bench", 1), ("Maybe Man", 5))]}
+    m3, t3, au = A.apply_starts(G2, m3, t3, au, ex); assert abs(m3 - (7 - .8)) < .01 and abs(t3 - (50 - .8 * 1.5)) < .01 and "2 listed players have no quantified" in au["limitations"][0]
+    by3 = {x["player"]: x for x in au["players"]}; assert "started 5 of his team's last 5 games" in by3["Lyle Tackle"]["reason"] and by3["Ben Bench"]["coverage"] == "not_a_regular" and by3["Unknown Guy"]["coverage"] == "impact_not_quantified"
+    assert abs(sum(x["offense_loss"] + x["defense_loss"] for x in au["players"]) - .8) < .03 and abs(au["margin_delta"] + .8) < .01 and A.apply_starts(G2, 7., 50., A.apply(G2, 7., 50., rep, use)[2], None)[:2] == (7., 50.)
     # a player who is cleared stops counting, and results are graded against the version that made them
     saved = {"date": TODAY.isoformat(), "cards": [a]}; assert C.update("ncaaf", saved, games[:1], [], r, TODAY, NOW, {"1": []}, None, use)["cards"][0]["availability_adjustment"]["margin_delta"] == 0
     from models import college_availability as V
