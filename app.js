@@ -9298,7 +9298,7 @@
         s.async = true;
         s.onload = function () {
           if (window.RussdexCommunity) resolve(window.RussdexCommunity);
-          else reject(new Error("Community module failed to initialize"));
+          else { communityLoadPromise = null; reject(new Error("Community module failed to initialize")); }
         };
         s.onerror = function () {
           communityLoadPromise = null;

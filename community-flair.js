@@ -60,8 +60,16 @@
     if (!ids.length) return;
     ids.forEach(function (id) { asked[id] = true; });
     busy = true;
+    var settled = false;
+    var timer = typeof global.setTimeout === "function" ? global.setTimeout(function () {
+      if (settled) return;
+      settled = true; busy = false;
+      ids.forEach(function (id) { delete asked[id]; });
+    }, 10000) : null;
     S.client.rpc("get_hot_streaks", { p_user_ids: ids }).then(function (res) {
-      busy = false;
+      if (timer != null && typeof global.clearTimeout === "function") global.clearTimeout(timer);
+      if (settled) return;
+      settled = true; busy = false;
       if (res.error) {
         if (res.error.code === "PGRST202" || /get_hot_streaks/.test(res.error.message || "")) missing = true;
         else ids.forEach(function (id) { delete asked[id]; });
@@ -71,7 +79,12 @@
       (res.data || []).forEach(function (r) { if (r && r.user_id) streaks[r.user_id] = Number(r.streak) || 0; });
       paint();
       fetchStreaks();
-    }).catch(function () { busy = false; ids.forEach(function (id) { delete asked[id]; }); });
+    }).catch(function () {
+      if (timer != null && typeof global.clearTimeout === "function") global.clearTimeout(timer);
+      if (settled) return;
+      settled = true; busy = false;
+      ids.forEach(function (id) { delete asked[id]; });
+    });
   }
 
   function pickById(id) {

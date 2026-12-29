@@ -106,7 +106,17 @@
     var key = name.toLowerCase();
     if (x.records[key] !== undefined) return;
     x.records[key] = null;
-    rpc("get_duel_record", { p_username: name }).then(function (d) { x.records[key] = d || false; rerender(); }, function () { x.records[key] = false; });
+    var done = false;
+    var timer = typeof global.setTimeout === "function" ? global.setTimeout(function () { if (!done) { done = true; x.records[key] = false; } }, 10000) : null;
+    rpc("get_duel_record", { p_username: name }).then(function (d) {
+      if (timer != null && typeof global.clearTimeout === "function") global.clearTimeout(timer);
+      if (done) return; done = true;
+      x.records[key] = d || false; rerender();
+    }, function () {
+      if (timer != null && typeof global.clearTimeout === "function") global.clearTimeout(timer);
+      if (done) return; done = true;
+      x.records[key] = false;
+    });
   }
   function loadSlate(day) {
     if (x.slate[day]) return;
