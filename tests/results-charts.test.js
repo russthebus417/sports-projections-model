@@ -299,6 +299,51 @@ test("Russdex Results visual charts render hero tiles, vs-books bars, trend area
   const cssText = fs.readFileSync(path.join(__dirname, "../styles.css"), "utf8");
   const idxText = fs.readFileSync(path.join(__dirname, "../index.html"), "utf8");
   assert.match(cssText, /prefers-reduced-motion:\s*reduce[\s\S]*\.rx-bar-fill/);
-  assert.match(idxText, /app\.js\?v=r1229160000/);
+  assert.match(idxText, /app\.js\?v=r1229161500/);
+  assert.deepEqual(errors, []);
+});
+
+test("Russdex Results charts use shades of green for plays and results, with no coral/red on non-disagreements", () => {
+  reset();
+  const worseAcc = { n: 6, days: 3, model: 11.5, books: 8.5, mix: 8.8, closer: 1, books_closer: 5, ties: 0, model_hits: 0, model_picks: 0, books_hits: 0, books_picks: 0, model_bias: 0.5, books_bias: -0.1 };
+  const worseWin = { ...worseAcc, model: 28, books: 18, mix: 19, model_hits: 2, model_picks: 6, books_hits: 5, books_picks: 6 };
+  const negPlay = { w: 2, l: 6, p: 0, void: 0, open: 0, units: -4.2, games: 8, max_per_game: 2, close_n: 8, close_positive: 2, close_sum: -0.1, moved_n: 1, moved_positive: 0 };
+  const posPlay = { w: 5, l: 2, p: 1, void: 0, open: 0, units: 2.8, games: 8, max_per_game: 2, close_n: 8, close_positive: 5, close_sum: 0.2, moved_n: 1, moved_positive: 1 };
+  const blk = (plays = {}) => ({ games: 6, paired_games: 6, finished: 6, pending: 0, overdue: 0, accuracy: { margin: worseAcc, total: worseAcc, win: worseWin }, plays });
+  const now = new Date().toISOString();
+  t.state.resultPeriod = "week";
+  t.state.resultSport = "all";
+  t.state.rxTrendMetric = "win";
+  t.state.rxSportMetric = "margin";
+  t.state.data.recent = [
+    game(1, "nfl", 10, 27, 6, -3),
+    game(2, "nba", 95, 112, 5, -4),
+    { ...game(3, "nba", 108, 115, 4, -3), start_utc: "2026-12-26T20:00:00+00:00", snapshot_captured_at: "2026-12-26T18:00:00+00:00" }
+  ];
+  t.state.data.results_monitor = {
+    version: 1,
+    generated_at: now,
+    sources: { projections: now, forecasts: now, props: now, price_watch: now, timing: now },
+    periods: {
+      today: { from: "2026-12-29", to: "2026-12-29", sports: {} },
+      yesterday: { from: "2026-12-28", to: "2026-12-28", sports: {} },
+      week: { from: "2026-12-23", to: "2026-12-29", sports: { nba: blk({ main_price: negPlay, model_props: posPlay }), nhl: blk({}) } },
+      all: { from: "2026-12-23", to: "2026-12-29", sports: {} }
+    }
+  };
+  const html = t.renderResults();
+  assert.match(html, /rx-tone-soft/);
+  assert.match(html, /rx-seg-win/);
+  assert.match(html, /rx-seg-loss/);
+  assert.match(html, /rx-g-soft/);
+  assert.match(html, /rx-seg-bk/);
+  assert.match(html, /rx-div-bk/);
+  assert.match(html, /rc-play-soft/);
+  assert.match(html, /rc-play-strong/);
+  assert.match(html, /Bright green ≥ 55%, mid green 45–54%, muted green &lt; 45%/);
+  assert.doesNotMatch(html, /rx-tone-bad|rx-seg-bad|rx-div-bad|rx-dot-bad|ff8e9d|coral/i);
+  const cssText = fs.readFileSync(path.join(__dirname, "../styles.css"), "utf8");
+  const rxCss = cssText.slice(cssText.indexOf("/* ---------- Russdex Results visual charts ---------- */"));
+  assert.doesNotMatch(rxCss, /--bad|#ff8e9d|#ff7c90|#ff9eab|rgba\(180,\s*56,\s*82/i);
   assert.deepEqual(errors, []);
 });
