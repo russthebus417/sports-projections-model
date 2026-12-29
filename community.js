@@ -1611,7 +1611,7 @@
     if (cstate.tab === "reports" && canModerate()) {
       bodyHtml += renderModeration();
     } else if (cstate.tab === "games" && !cstate.userFilter) {
-      bodyHtml += global.RussdexGames ? global.RussdexGames.html() : '<p class="loading">Loading games…</p>';
+      bodyHtml += global.RussdexCommunityGames ? global.RussdexCommunityGames.html() : '<p class="loading">Loading games…</p>';
     } else if (cstate.tab === "compete" && !cstate.userFilter) {
       bodyHtml += compete() ? compete().pageHtml() : '<p class="loading">Loading…</p>';
     } else if (cstate.tab === "leaderboard" && !cstate.userFilter) {
@@ -1849,7 +1849,7 @@
       cstate.userFilter = null;
       modState.confirmId = null;
       if (host().tabChanged) host().tabChanged(nextTab);
-      if (nextTab === "games") { if (global.RussdexGames) global.RussdexGames.setPage("games"); renderAll(); withGames(function (m) { m.load(true); }); }
+      if (nextTab === "games") { if (global.RussdexGames) global.RussdexGames.setPage("games"); if (global.RussdexCommunityGames) global.RussdexCommunityGames.closeGame(); renderAll(); withGamesBoard(function (m) { m.onShow(); renderAll(); }); }
       else if (cstate.tab === "reports") {
         if (!modState.busy) loadModerationReports(false);
         else renderAll();
@@ -2371,6 +2371,20 @@
     gamesLoad.then(function () { cb(global.RussdexGames); }, function () { gamesLoad = null; notify("The games couldn't load. Check your connection and try again."); });
   }
 
+  // Rich Community games board and per-game hub, fetched on demand.
+  var gamesBoardLoad = null;
+  function withGamesBoard(cb) {
+    if (global.RussdexCommunityGames) { cb(global.RussdexCommunityGames); return; }
+    if (!gamesBoardLoad) gamesBoardLoad = new Promise(function (resolve, reject) {
+      var own = document.querySelector('script[src*="community.js"]'), v = own && /\?v=[a-z0-9-]+/.exec(own.getAttribute("src") || ""), s = document.createElement("script");
+      s.src = "./community-games.js" + (v ? v[0] : ""); s.async = true;
+      s.onload = function () { if (global.RussdexCommunityGames) resolve(); else reject(); };
+      s.onerror = reject;
+      (document.head || document.body).appendChild(s);
+    });
+    gamesBoardLoad.then(function () { cb(global.RussdexCommunityGames); }, function () { gamesBoardLoad = null; notify("Community games couldn't load. Try refreshing."); });
+  }
+
   // Competitive features (duels, crowns, season ladder, bad beats) load on demand from community-compete.js.
   var competeLoad = null;
   function withCompete(cb) {
@@ -2422,7 +2436,13 @@
     return init().then(function () {
       if ((cstate.route || null) !== (name || null)) return;
       if (name) return Promise.all([loadProfile(name), loadFeed(true)]);
-      if (cstate.tab === "games") { withGames(function (m) { m.setPage(opts && opts.tab); renderCommunityRoot(); if (code) m.invite(code); m.load(true); }); withCompete(function (m) { m.start(competeKit()); renderAll(); }); return; }
+      if (cstate.tab === "games") {
+        var subPage = (opts && opts.tab && opts.tab !== "games") || code;
+        if (subPage) { withGames(function (m) { m.setPage(opts && opts.tab); renderCommunityRoot(); if (code) m.invite(code); m.load(true); }); }
+        else { if (global.RussdexGames) global.RussdexGames.setPage("games"); withGamesBoard(function (m) { m.onShow(); renderCommunityRoot(); }); }
+        withCompete(function (m) { m.start(competeKit()); renderAll(); });
+        return;
+      }
       if (cstate.tab === "reports" && canModerate()) return loadModerationReports(false);
       if (cstate.tab === "leaderboard") return loadLeaderboard();
       if (cstate.tab === "compete") { withCompete(function (m) { m.start(competeKit()); m.onShow("compete"); renderAll(); }); return; }
@@ -2488,6 +2508,7 @@
       }
       renderAll();
       withCompete(function (m) { m.start(competeKit()); m.onDemo(); renderAll(); });
+      if (global.RussdexCommunityGames) { global.RussdexCommunityGames.onShow(); renderAll(); }
       if (data && data.gameFeeds) {
         Object.keys(data.gameFeeds).forEach(function (gid) { loadGameFeed(gid); });
       }
