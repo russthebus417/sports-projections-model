@@ -162,7 +162,7 @@ def canonical_ensemble_blend(
             from models.elo import ELO_CONFIGS
             iw = proj.adjustments.get("internal_weight_research") or {}; whole = float(iw.get("qb_elo_margin") or 0.0) if sport == "nfl" else 0.0
             qb = tuple(iw.get("qb_elo_sides") or (whole, 0.0)) if whole else (0.0, 0.0)
-            proj.adjustments["how_final"] = how.combine(proj.adjustments["how"], float(w_ml["weights"][0]), elo_pred, ELO_CONFIGS[sport].elo_per_unit, qb, proj.proj_margin_home, (float(w_tot["weights"][0]), proj.proj_total))
+            proj.adjustments["how_final"] = how.combine(proj.adjustments["how"], float(w_ml["weights"][0]), elo_pred, ELO_CONFIGS[sport].elo_per_unit, qb, proj.proj_margin_home, (float(w_tot["weights"][0]), proj.proj_total), iw.get("hurt_elo_pieces") or [])
         except Exception as exc:
             print(f"WARNING: no breakdown for this game: {exc!r}")
     if "+elo_v22" not in proj.model_name:
