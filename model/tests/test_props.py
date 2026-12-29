@@ -252,6 +252,18 @@ class PropTests(unittest.TestCase):
         self.assertAlmostEqual(pts(100, {100: 0.5}), pts(100, {}), 1)      # projected as if he plays
 
 
+class PastPropLines(unittest.TestCase):
+    def test_each_game_counts_once_after_it_starts(self):
+        from datetime import datetime, timedelta, timezone
+        import props as M
+        now = datetime(2026, 12, 29, 20, tzinfo=timezone.utc); g = lambda h: {"start": (now + timedelta(hours=h)).isoformat(), "final": None, "players": {"New Man": {"team": "KC", "close": {"rec_yds": [59.5, .5]}, "proj": {"rec_yds": 50.}, "own": {"rec_yds": 39.5}}}}
+        saved = {"games": {"nfl:1": g(-3), "nfl:2": g(3), "nba:3": g(-3)}, "past_props": {"nfl": {"season": 2026, "men": {}, "done": []}}}
+        x = M.past_lines(saved, now)["nfl"]; self.assertEqual(x["done"], ["nfl:1"]); a = x["men"]["new man"]["rec_yds"]; self.assertAlmostEqual(a[0], .405, 2)      # against our own number, not the moved one
+        self.assertEqual(M.past_lines(saved, now)["nfl"]["men"]["new man"]["rec_yds"], a)
+        self.assertEqual(M.past_lines({"past_props": {"nfl": {"season": 2025, "men": {"old": {}}, "done": ["x"]}}}, now)["nfl"]["men"], {})
+        self.assertGreater(len(M.past_lines({}, now)["nfl"]["men"]), 200)
+
+
 if __name__ == "__main__":
     unittest.main()
 

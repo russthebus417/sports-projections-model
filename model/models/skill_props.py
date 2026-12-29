@@ -22,6 +22,8 @@ NHL_FEATURES = ("intercept", "log_minutes", "log_minutes_recent", "log_rate", "l
 MIN_VOLUME = {"att": 15.0, "car": 3.0, "tgt": 1.5}
 # League averages: yards or scores per attempt, carry or target; NHL per minute for forwards and defensemen
 NFL_RATE = {"pass_yds": 7.0, "pass_tds": 0.045, "rush_yds": 4.3, "rec": 0.67, "rec_yds": 7.4}
+# Catches and yards per target differ by position, and that helped both stats (research/nfl_props3.py).
+POS_RATE = {"RB": {"rec": .77, "rec_yds": 5.8}, "FB": {"rec": .77, "rec_yds": 5.8}, "TE": {"rec": .71, "rec_yds": 7.6}, "WR": {"rec": .63, "rec_yds": 8.2}}
 NFL_PRIOR = {"pass_yds": 150.0, "pass_tds": 300.0, "rush_yds": 60.0, "rec": 25.0, "rec_yds": 40.0}
 NHL_RATE = {"F": {"sog": 0.115, "hpts": 0.031, "hast": 0.018}, "D": {"sog": 0.068, "hpts": 0.017, "hast": 0.0135}}
 NHL_PRIOR = {"sog": 120.0, "hpts": 400.0, "hast": 500.0}       # minutes of an average player mixed in
@@ -110,7 +112,7 @@ class NflState:
                 slow, fast = t.slow[v] / t.ns, t.fast[v] / t.nf
                 if slow < MIN_VOLUME[v]:
                     continue
-                eff = (t.slow[s] + NFL_PRIOR[s] * NFL_RATE[s]) / (t.slow[v] + NFL_PRIOR[s])
+                eff = (t.slow[s] + NFL_PRIOR[s] * POS_RATE.get(t.pos, {}).get(s, NFL_RATE[s])) / (t.slow[v] + NFL_PRIOR[s])
                 team_v = sum(m.slow[v] / m.ns for m in mates.values()) or 1.0
                 gone = sum(miss.get(q, 0.0) * m.slow[v] / m.ns * (1.0 if now == m.last else 0.5) for q, m in mates.items() if q != pid)
                 f[s] = (1.0, math.log(slow), math.log(fast + 0.5), math.log(eff), t.fast["snp"] / t.nf - t.slow["snp"] / t.ns, min(gone / team_v, 0.6),
@@ -196,6 +198,27 @@ def nhl_games(box: pd.DataFrame, norm=lambda t: t) -> list[tuple]:
         if ha == "home":
             e[1] = team
     return [(*k, *games[k]) for k in sorted(games) if len(games[k][0]) == 2]
+
+
+PAST_STATS = ("pass_yds", "rush_yds", "rec", "rec_yds")      # touchdown passes got worse, so they are left out
+
+
+def past_gap(stat: str, line: float, p_over: float, ours: float) -> float:
+    """How far a prop line sat from our projection, as a log ratio."""
+    g = math.log((line + 0.5) / (max(ours, 0.0) + 0.5)) if stat.endswith("yds") else math.log(max(line + (p_over - 0.5) * 1.2 + 0.3, 0.1) / (max(ours, 0.0) + 0.3))
+    return max(-0.7, min(0.7, g))
+
+
+def past_add(men: dict, name: str, stat: str, gap: float) -> None:
+    """One more game: older games fade by a fifth each time."""
+    a = men.setdefault(name, {}).get(stat) or [0.0, 0.0]
+    men[name][stat] = [round(a[0] * 0.8 + gap, 3), round(a[1] * 0.8 + 1, 3)]
+
+
+def past_factor(men: dict, name: str, stat: str) -> float:
+    """Half of the way towards how the books have priced him this season."""
+    a = (men.get(name) or {}).get(stat)
+    return math.exp(0.5 * a[0] / (a[1] + 1)) if a and stat in PAST_STATS else 1.0
 
 
 def mean(coef, x) -> float:

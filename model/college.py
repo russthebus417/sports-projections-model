@@ -37,7 +37,7 @@ from price_watch import logit_mean, rows as two_sided, when, write
 ET = ZoneInfo(config.LOCAL_TZ)
 SPORTS = {"ncaaf": {"path": "football/college-football", "groups": 80, "sd": (16.0, 16.0), "days": 10},
           "ncaab": {"path": "basketball/mens-college-basketball", "groups": 50, "sd": (11.7, 17.0), "days": 5}}
-VERSIONS = {"ncaaf": "college_rating_v4", "ncaab": "college_hoops_v1"}      # model/models/college_hoops.py since Dec 27, 2026
+VERSIONS = {"ncaaf": "college_rating_v5", "ncaab": "college_hoops_v1"}      # model/models/college_hoops.py since Dec 27, 2026
 SKY = {"from": 6., "wind": -.14, "rain": -7.9, "rain_cap": .5, "calm": .38, "most": -7.}      # college football totals: mph, points a mph, points an inch
 DEAD = ("CANCEL", "POSTPON", "SUSPEND", "FORFEIT")
 MAX_AGE = 30.0          # minutes before a quote counts as old
@@ -653,6 +653,12 @@ def main(argv=None) -> None:
             r = ratings.CollegeRating(sport, g, today.isoformat(), prior[sport] if prior[sport]["season"] == season - 1 else None, begin)
             if begin: print(f"Basketball rosters: {len(begin)} teams")
             r.version = VERSIONS[sport] if sport == "ncaaf" else "college_rating_v3"
+            if sport == "ncaaf":
+                try:
+                    old = prior.get("ncaaf_box") or {}
+                    if old.get("season") != season - 1: raise RuntimeError("last season's box-score ratings aren't stored")
+                    r = ratings.add_box(r, g, ratings.read_box(season), today.isoformat(), old)
+                except Exception as e: print(f"WARNING: college football is using scores only: {e!r}"); r.version = "college_rating_v4"
             if sport == "ncaab" and not a.teams:
                 try: r = hoops_rating(season, g, today.isoformat(), begin); r.version = VERSIONS[sport]
                 except Exception as e: print(f"WARNING: basketball is using scores only: {e!r}")

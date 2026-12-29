@@ -36,6 +36,7 @@ NHL_ABBR = {"TB": "TBL", "NJ": "NJD", "SJ": "SJS", "LA": "LAK", "UTAH": "UTA", "
 ALIASES = {"PHO": "PHX", "BRK": "BKN", "JAC": "JAX"}
 MAX_LOG_AGE_DAYS = 5
 PARAMS = Path(__file__).parent / "models" / "skill_props_params.json"
+PAST = Path(__file__).parent / "models" / "past_props_seed.json"      # this season's prop lines against our projections, up to when the live record began
 SOG_MIX = (-0.02955, 0.72633, 0.29817)      # intercept, price, our projection; fitted before 2026-03-16
 
 
@@ -222,7 +223,7 @@ class SkillProjector:
         from models.adjustments import injury_miss_prob
         self.sport, self.K, d, old = sport, skill_props, date.fromisoformat(today), 30 * 86400
         self.params = json.loads(PARAMS.read_text())[sport]
-        self.lines, self.miss = {}, {}
+        self.lines, self.miss, self.men = {}, {}, {}
         if sport == "nfl":
             season, self.state = d.year - (d.month < 8), skill_props.NflState()
             ys = (season - 2, season - 1, season)
@@ -274,7 +275,11 @@ class SkillProjector:
                     p = self.params[s]
                     mu = self.K.mean(p["coef"], v)
                     # Yardage is lopsided: a few huge games pull the average up. Show the middle result, which is what a line is set against.
-                    r["proj"][s] = round(self.K.middle(p["table"], mu) if "table" in p else mu, 2)
+                    show = lambda m: round(self.K.middle(p["table"], m) if "table" in p else m, 2)
+                    k = self.K.past_factor(self.men, norm_name(who[pid]), s) if self.sport == "nfl" else 1.0
+                    r["proj"][s] = show(mu * k)
+                    if k != 1.0:
+                        r.setdefault("own", {})[s] = show(mu)      # before the books' past lines, which is what the next comparison uses
         return out
 
 
@@ -303,7 +308,7 @@ def top_shots(rows: dict) -> list[dict]:
     return sorted(best, key=lambda x: -x["gap"])[:3]
 
 
-def build(dash: dict, now: datetime, get=fetch, projector=NbaProjector, history=recent_games, skill=SkillProjector) -> dict:
+def build(dash: dict, now: datetime, get=fetch, projector=NbaProjector, history=recent_games, skill=SkillProjector, past: dict | None = None) -> dict:
     out = {"generated_at": now.isoformat(timespec="seconds"), "games": {}, "game_info": {}, "top": {}, "missing": []}
     today = now.astimezone(ET).date().isoformat()
     for sport in TYPES:
@@ -359,6 +364,7 @@ def build(dash: dict, now: datetime, get=fetch, projector=NbaProjector, history=
                 out["missing"].append(f"{sport} game logs")
             try:
                 model = skill(sport, today, dash)
+                model.men = ((past or {}).get(sport) or {}).get("men") or {}
                 for key, (away, home, start) in info.items():
                     rows = out["games"].get(key, {})
                     for name, f in model.game(key, away, home, start, rows).items():
@@ -367,6 +373,8 @@ def build(dash: dict, now: datetime, get=fetch, projector=NbaProjector, history=
                         for stat, v in f["proj"].items():
                             if stat in rows[name]["stats"]:
                                 rows[name]["stats"][stat]["proj"] = v
+                                if stat in f.get("own", {}):
+                                    rows[name]["stats"][stat]["own"] = f["own"][stat]
                     if sport == "nhl":
                         out["top"][key] = top_shots(rows)
             except Exception as e:
@@ -538,6 +546,27 @@ def grade_posted(saved, key, game, sport):
         saved.setdefault("paused_plays", {})[key] = {"start": game["start"], "plays": held}
 
 
+def past_lines(saved: dict, now: datetime) -> dict:
+    """NFL: how each player's prop lines have compared with our projections this season. Each game counts once, after it starts."""
+    from models import skill_props as K
+    day = now.astimezone(ET).date(); season = day.year - (day.month < 8); x = (saved.get("past_props") or {}).get("nfl")
+    if not x:
+        try: x = json.loads(PAST.read_text())["nfl"]
+        except (OSError, ValueError, KeyError): x = None
+    if not x or x.get("season") != season: x = {"season": season, "men": {}, "done": []}
+    for key, g in sorted((saved.get("games") or {}).items(), key=lambda kv: str(kv[1].get("start"))):
+        start = when(g.get("start"))
+        if not key.startswith("nfl:") or key in x["done"] or not start or start > now: continue
+        for name, p in g["players"].items():
+            for s, (line, chance) in p.get("close", {}).items():
+                ours = p.get("own", {}).get(s, p.get("proj", {}).get(s))
+                if s in K.PAST_STATS and isinstance(ours, (int, float)) and isinstance(line, (int, float)) and isinstance(chance, (int, float)):
+                    K.past_add(x["men"], norm_name(name), s, K.past_gap(s, line, chance, ours))
+        x["done"] = (x["done"] + [key])[-60:]
+    saved.setdefault("past_props", {})["nfl"] = x
+    return saved["past_props"]
+
+
 def update_results(saved: dict, board: dict, dash: dict, now: datetime, summary) -> dict:
     games = saved.setdefault("games", {})
     starts = {f"{g['sport']}:{g['event_id']}": g.get("start_utc") for g in dash.get("slate") or []}
@@ -561,6 +590,10 @@ def update_results(saved: dict, board: dict, dash: dict, now: datetime, summary)
                     projections[stat] = m["proj"]
                 else:
                     projections.pop(stat, None)
+                own = p.setdefault("own", {})
+                if isinstance(m.get("own"), (int, float)): own[stat] = m["own"]
+                else: own.pop(stat, None)
+            if not p["own"]: del p["own"]
     for key, g in list(games.items()):
         start = when(g.get("start"))
         if not start or now - start > timedelta(days=KEEP_DAYS):
@@ -624,8 +657,11 @@ def main(argv=None) -> None:
     ap.add_argument("--results", type=Path)
     args = ap.parse_args(argv)
     dash, now = json.loads(args.dashboard.read_text()), datetime.now(timezone.utc)
-    found = build(dash, now)
     saved = json.loads(args.results.read_text()) if args.results and args.results.exists() else {}
+    try: past = past_lines(saved, now)
+    except Exception as e:
+        print(f"WARNING: past prop lines not read: {e!r}"); past = None
+    found = build(dash, now, past=past)
     one_side(found["top"], saved)
     hold_back(found, saved)
     write(args.out, found, indent=None)

@@ -41,6 +41,7 @@ on:
       - 'model/soccer_xg.py'
       - 'model/soccer_players.py'
       - 'model/past_lines.py'
+      - 'model/models/past_props_seed.json'
       - 'model/models/past_lines_seed.json'
       - 'model/tests/test_past_lines.py'
       - 'model/tests/test_soccer_players.py'

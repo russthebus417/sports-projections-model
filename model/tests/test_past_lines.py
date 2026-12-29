@@ -57,4 +57,13 @@ class T(unittest.TestCase):
             c["markets"] = [{"market": "total"}]; price_watch.find_early(c); self.assertEqual(seen, []); price_watch.find_early({**c, "past_lines": {"total": -1.5}}); self.assertEqual(seen, [1])
         finally: price_watch.rows = real
 
+    def test_box_scores_mix_into_the_football_rating(self):
+        import pandas as pd
+        from models import college_rating as C
+        g = pd.DataFrame([dict(gid=str(i), season=2026, day=f"2026-09-{i+1:02d}", start=pd.Timestamp(f"2026-09-{i+1:02d}", tz="UTC"), h="1", a="2", hs=20., as_=20., neutral=False) for i in range(8)])
+        row = lambda i, t, y, fd: dict(game_id=i, team_id=t, totalYards=y, firstDowns=fd, thirdDownEff="6-14", totalPenaltiesYards="5-40", completionAttempts="18/30", rushingAttempts=35)
+        box = pd.DataFrame([r for i in range(7) for r in (row(i, 1, 480, 25), row(i, 2, 280, 15))]); d = C.deserved(g, box); self.assertGreater(d.hs[0] - d.as_[0], 15); self.assertEqual((d.hs[7], d.as_[7]), (20., 20.))      # level score, one-sided play; no box score, real score
+        a = C.CollegeRating("ncaaf", g, "2026-10-01"); m0, t0 = a.predict("1", "2"); q = C.CollegeRating("ncaaf", d, "2026-10-01"); m1, t1 = q.predict("1", "2"); m, t = C.add_box(a, g, box, "2026-10-01", None).predict("1", "2")
+        self.assertGreater(m, m0); self.assertAlmostEqual(m, .65 * m0 + .35 * m1, 6); self.assertAlmostEqual(t, .65 * t0 + .35 * t1, 6); self.assertIn("ncaaf_box", C.load_state())
+
 if __name__ == "__main__": unittest.main()

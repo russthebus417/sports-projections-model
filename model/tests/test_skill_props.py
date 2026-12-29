@@ -42,6 +42,24 @@ class SkillPropsTests(unittest.TestCase):
         self.assertTrue(2.8 < self.value("nhl", f[10], "sog") < 4.2)
         self.assertLess(self.value("nhl", f[11], "sog"), 1.6)
 
+    def test_rates_by_position(self):
+        f = lambda pos: self.catcher(pos)
+        self.assertGreater(f("WR")["rec_yds"][3], f("RB")["rec_yds"][3]); self.assertLess(f("WR")["rec"][3], f("RB")["rec"][3])
+
+    def catcher(self, pos):
+        s = K.NflState()
+        for w in range(4):
+            s.add_week(2026, {"KC": ("BUF", {"x": ("X Man", pos, {"att": 0., "car": 0., "tgt": 6., "pass_yds": 0., "pass_tds": 0., "rush_yds": 0., "rec": 4., "rec_yds": 45., "snp": .8})})})
+        return s.project("KC", "BUF", ["x"], {}, 45, 0, True)["x"]
+
+    def test_past_prop_lines(self):
+        men = {}
+        self.assertEqual(K.past_factor(men, "a b", "rec_yds"), 1.0)
+        for _ in range(3): K.past_add(men, "a b", "rec_yds", K.past_gap("rec_yds", 59.5, .5, 39.5))      # priced 50% higher than we had him
+        self.assertTrue(1.1 < K.past_factor(men, "a b", "rec_yds") < 1.225)
+        K.past_add(men, "a b", "pass_tds", .5); self.assertEqual(K.past_factor(men, "a b", "pass_tds"), 1.0)
+        self.assertEqual(K.past_gap("rec_yds", 500.5, .5, 1), .7); self.assertGreater(K.past_gap("rec", 3.5, .6, 3.5), K.past_gap("rec", 3.5, .4, 3.5))
+
     def test_yardage_table(self):
         t = PARAMS["nfl"]["rec_yds"]["table"]
         p = [K.over_from_table(t, 50, x) for x in (10, 30, 50, 80, 120)]

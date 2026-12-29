@@ -97,6 +97,36 @@ class CollegeRating:
         return {"mu": round(self.mu, 2), "m": {k: round(float(v), 2) for k, v in self.m.items()}, "t": {k: round(float(v), 2) for k, v in self.t.items()}}
 
 
+# College football only: a second rating on what the play deserved, from yards, yards a play, first downs, third downs and penalties. Turnovers are left out as mostly luck.
+# Weights fitted on 2015-21; mixing it in at 35% helped margins and totals in every season from 2022 to 2026 (README).
+BOX = BASE + "espn_cfb_team_box/team_box_{season}.csv"
+BOX_SHARE = .35
+BOX_MARGIN = [0.8509, -0.0207, 6.3233, 0.714, 31.2433, -0.0405]      # constant, then home minus away: yards, yards a play, first downs, third-down rate, penalty yards
+BOX_TOTAL = [-2.3273, 0.0828, -0.2269, 0.2191, 5.9601, -0.1315]      # constant, then both teams: yards, yards a play, first downs, third-down rate, plays
+
+
+def deserved(g: pd.DataFrame, box: pd.DataFrame) -> pd.DataFrame:
+    """The same games with scores replaced by what the box score says. Games without a full box score keep the real score."""
+    b = box.drop_duplicates(["game_id", "team_id"]); n = lambda c: pd.to_numeric(b[c], errors="coerce"); part = lambda c, i, s: pd.to_numeric(b[c].astype(str).str.split(s).str[i], errors="coerce")
+    x = pd.DataFrame({"yds": n("totalYards"), "fd": n("firstDowns"), "r3": (part("thirdDownEff", 0, "-") + 2) / (part("thirdDownEff", 1, "-") + 5), "pen": part("totalPenaltiesYards", 1, "-"), "plays": part("completionAttempts", 1, "/") + n("rushingAttempts")})
+    x["ypp"] = x["yds"] / x["plays"].where(x["plays"] >= 20); x.index = b["game_id"].astype(int).astype(str) + "_" + b["team_id"].astype(int).astype(str); x = x[~x.index.duplicated()]
+    h, a = x.reindex(g["gid"] + "_" + g["h"]), x.reindex(g["gid"] + "_" + g["a"]); f = lambda w, cols, v: w[0] + sum(k * v[c].values for k, c in zip(w[1:], cols))
+    H, A = h.reset_index(drop=True), a.reset_index(drop=True); m = f(BOX_MARGIN, ("yds", "ypp", "fd", "r3", "pen"), H - A); t = f(BOX_TOTAL, ("yds", "ypp", "fd", "r3", "plays"), H + A)
+    ok = np.isfinite(m) & np.isfinite(t); return g.assign(hs=np.where(ok, (t + m) / 2, g["hs"]), as_=np.where(ok, (t - m) / 2, g["as_"]))
+
+
+def read_box(season: int, cache_seconds: int = 6 * 3600) -> pd.DataFrame:
+    import io
+    from data import http
+    return pd.read_csv(io.BytesIO(http.get(BOX.format(season=season), as_json=False, cache_seconds=cache_seconds)), low_memory=False)
+
+
+def add_box(r: "CollegeRating", g: pd.DataFrame, box: pd.DataFrame, before: str, prior: dict | None) -> "CollegeRating":
+    """Mix the box-score rating into a football rating. Forecasts are sums of ratings, so mixing ratings mixes forecasts."""
+    q = CollegeRating("ncaaf", deserved(g, box), before, prior); w = BOX_SHARE; mix = lambda a, b, other: {k: (1 - w) * v + w * b.get(k, other) for k, v in a.items()}
+    r.m, r.t, r.mu = mix(r.m, q.m, q.m[OTHER]), mix(r.t, q.t, q.t[OTHER]), (1 - w) * r.mu + w * q.mu; return r
+
+
 def walk(sport: str, games: pd.DataFrame, prior: dict | None = None) -> tuple[pd.DataFrame, dict]:
     """Forecast every game from earlier days only. Returns the games with pm, pt, own (both teams listed) and the final state."""
     out = []
@@ -133,6 +163,12 @@ def build_state(first: dict[str, int], last: dict[str, int]) -> dict:
             g = tidy(sport, read(sport, season)); end = (pd.Timestamp(g["day"].max()) + pd.Timedelta(days=1)).strftime("%Y-%m-%d")
             prior = {**CollegeRating(sport, g, end, prior).state(), "season": season}
         out[sport] = prior
+        if sport == "ncaaf":
+            prior = None
+            for season in range(first[sport], last[sport] + 1):
+                g = deserved(tidy(sport, read(sport, season)), read_box(season)); end = (pd.Timestamp(g["day"].max()) + pd.Timedelta(days=1)).strftime("%Y-%m-%d")
+                prior = {**CollegeRating(sport, g, end, prior).state(), "season": season}
+            out["ncaaf_box"] = prior
     return out
 
 
