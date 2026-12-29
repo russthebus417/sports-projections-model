@@ -169,7 +169,7 @@ class HoopsRating(C.CollegeRating):
         """The change that matters most, in words."""
         rows = [(v, n, d) for q, (n, v, d) in self.moves.get(str(team), {}).items() if n and q not in skip and abs(d) >= .015]; total = self.shift(team, skip); rows = [r for r in rows if r[0] * total > 0]
         if abs(total) < .05 or not rows: return ""
-        _, n, d = max(rows, key=lambda r: abs(r[0])); return f"{n} has played {'more' if d > 0 else 'less'} in the last 3 games than he has all season ({200 * d:+.0f} minutes a game)"
+        _, n, d = max(rows, key=lambda r: abs(r[0])); return f"{n} has played {'more' if d > 0 else 'less'} in the last 3 games than he has all season ({200 * d:+.0f} minutes a game), which {'helps' if total > 0 else 'hurts'}"
 
     def thin(self, team: str, skip: set[str] = frozenset()) -> float:
         """Points off the total for the men this team has been missing."""

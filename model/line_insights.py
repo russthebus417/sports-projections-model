@@ -926,7 +926,7 @@ def observe(rec, g, now, props=None):
     for tm, s in st.items():
         before = rec["starters"].get(tm)
         source = str(s.get("source") or "")
-        confirmed = s.get("status") == "confirmed" and source.startswith("Daily Faceoff")
+        confirmed = s.get("status") == "confirmed" and source.startswith(("Daily Faceoff", "ESPN reported confirmation"))
         probable = s.get("status") == "probable" and source == "MLB Stats API probable pitcher"
         # Projected lineup assumptions and sportsbook prop listings are not independent news.
         if before and before.get("name") and s.get("name") and before["name"] != s["name"]:
