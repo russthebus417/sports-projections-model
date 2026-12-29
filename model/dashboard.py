@@ -537,6 +537,7 @@ def build_card(con, g: dict, snap: dict | None, downgrade: bool, results: dict) 
         card["line_context"] = line_ctx
     card["context_chips"] = _chips(sport, ctx, lines_raw, proj)
     card["drivers"] = [str(n) for n in (proj.get("notes") or [])][:8]
+    if ((ctx or {}).get("extra") or {}).get("nba_lineups"): card["lineups"] = ctx["extra"]["nba_lineups"]
     adj = proj.get("adjustments") or {}
     live_inputs = _live_player_inputs(sport, adj, home, away)
     if live_inputs:

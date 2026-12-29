@@ -14,6 +14,7 @@ import json
 import math
 from pathlib import Path
 import re
+from functools import lru_cache
 from threading import Event
 from urllib.parse import urlparse, parse_qs
 from xml.etree import ElementTree as ET
@@ -295,6 +296,39 @@ def parse_rss(raw, g, now):
     return out
 
 
+# Reporters' own public posts, read from Bluesky's free, open feed. Searching all posts isn't open to us, so we read accounts that post news daily.
+SOCIAL_URL = "https://public.api.bsky.app/xrpc/app.bsky.feed.getAuthorFeed"
+SOCIAL = {"nfl": [("rapsheet.bsky.social", "Ian Rapoport on Bluesky")], "nhl": [("dailyfaceoff.bsky.social", "Daily Faceoff on Bluesky")], "nba": [("scottagness.bsky.social", "Scott Agness on Bluesky")]}
+
+
+@lru_cache(None)
+def posts(sport):
+    """This run's recent posts for a sport: (text, time, link, publisher). Read once a run."""
+    import requests
+    out=[]
+    for who,name in SOCIAL.get(sport,()):
+        try:
+            r=requests.get(SOCIAL_URL,params={"actor":who,"limit":50,"filter":"posts_no_replies"},timeout=(2,5),headers={"User-Agent":"Russdex pregame news monitor"}); r.raise_for_status()
+            for x in r.json().get("feed") or []:
+                if x.get("reason"): continue      # a repost
+                p=x.get("post") or {}; rec=p.get("record") or {}; key=str(p.get("uri") or "").rsplit("/",1)[-1]
+                if rec.get("text") and re.fullmatch(r"[a-z0-9]+",key): out.append((rec["text"],rec.get("createdAt"),f"https://bsky.app/profile/{who}/post/{key}",name))
+        except (requests.RequestException,ValueError,AttributeError): print(f"Posts unavailable: {name}")
+    return out
+
+
+def social_reports(g, now, rows):
+    """Posts that name one of these teams and say something about who plays."""
+    out=[]; sides={s:team_terms(g[s])+([nickname(g[s])] if g["sport"] in ("nfl","nba","nhl") else []) for s in ("away","home")}
+    for text,at,link,name in rows:
+        t=parse_time(at); title=re.sub(r"\s+"," ",re.sub(r"https?://\S+","",text).replace("#","")).strip()
+        if not t or not now-timedelta(days=2)<=t<=now or FLUFF.search(title): continue
+        teams=[g[s]["abbr"] for s in ("away","home") if contains(title,sides[s])]; kinds=[k for k,pat in CATEGORIES if re.search(pat,title,re.I)]
+        if not teams or not any(k in kinds for k in ("availability","lineup","coaching")): continue
+        out.append({"title":title[:277]+("..." if len(title)>277 else ""),"publisher":name,"url":link,"published_at":t.isoformat(),"categories":kinds,"scope":"matchup" if len(teams)==2 else "team","teams":teams})
+    return out
+
+
 def search(g, now):
     # A successful feed isn't proof of completeness. Search all three scopes,
     # using the alternate provider on failure/empty results. Cap requests and
@@ -325,7 +359,9 @@ def search(g, now):
             except (requests.RequestException,ValueError,ET.ParseError):
                 continue
         checked+=int(successful)
-    if not checked: raise RuntimeError("news search providers unavailable")
+    mine=social_reports(g,now,posts(g["sport"])) if g["sport"] in SOCIAL else []
+    if mine: reports=mine+reports; providers.add("Bluesky")
+    if not checked and not mine: raise RuntimeError("news search providers unavailable")
     result=[]; seen=set(); sources={}
     # Preserve discovery from each scope instead of letting one source
     # flood the list. All reports remain unverified headlines.

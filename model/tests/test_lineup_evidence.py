@@ -49,8 +49,32 @@ class LineupEvidenceTest(unittest.TestCase):
         def pred(p):return p.proj_margin_home,p.proj_total,p.home_win_prob
         for bad in ({"status":"expected"},{"opponent":"NYR"},{"side":"away"},{"game_date":"2000-01-01"},{"reported_at":(now+timedelta(hours=1)).isoformat()},{"name":"Not Rated"}):
             self.assertEqual(pred(project({**info,**bad})),pred(base))
+        both=project({**info,"status":"expected","agreed":True}).adjustments["goalies"]["PHI"]      # two sources expect the backup: mostly him
+        self.assertEqual((both["name"],both["status"],both["gsax60"]),("Backup Goalie","expected",round(.8*-.3+.2*.3,4)))
+        self.assertEqual(project({**info,"source":"ESPN","reported_at":None}).adjustments["goalies"]["PHI"]["status"],"confirmed")
         self.assertEqual(pred(project(info,{"PHI":[{"player":"Backup Goalie","status":"Out"}]})),pred(base))
         self.assertIsNone(e._game_goalie(info,"BOS","home",date,now-timedelta(seconds=1),now))
+
+    def test_first_source_to_confirm_counts(self):
+        a={"PHI":{"name":"A One","status":"expected","source":"Daily Faceoff"},"BOS":{"name":"Same Man","status":"expected","source":"Daily Faceoff"},"NYR":{"name":"C","status":"confirmed","source":"Daily Faceoff"}}
+        b={"PHI":{"name":"B Two","status":"confirmed","source":"ESPN"},"BOS":{"name":"Samé Man","status":"expected","source":"ESPN"},"NYR":{"name":"D","status":"confirmed","source":"ESPN"},"LAK":{"name":"E","status":"expected","source":"ESPN"}}
+        with mock.patch.object(api,"dailyfaceoff_starting_goalies",return_value=a),mock.patch.object(api,"espn_starting_goalies",return_value=b): r=api.starting_goalies("2026-12-28")
+        self.assertEqual((r["PHI"]["source"],r["BOS"].get("agreed"),r["NYR"]["name"],r["LAK"].get("agreed")),("ESPN",True,"C",None))
+        side=lambda ha,t,n,k:{"homeAway":ha,"team":{"abbreviation":t},"probables":[{"name":"probableStartingGoalie","athlete":{"displayName":n},"status":{"type":k}}]}
+        with mock.patch.object(api.http,"get",return_value={"events":[{"id":"7","competitions":[{"competitors":[side("home","PHI","Ann","confirmed"),side("away","BOS","Bob","expected")]}]}]}): e=api.espn_starting_goalies("2026-12-28")
+        self.assertEqual((e["PHI"]["name"],e["PHI"]["opponent"],e["PHI"]["status"],e["BOS"]["side"]),("Ann","BOS","confirmed","away"))
+
+    def test_nba_cards(self):
+        from data import nba_lineups as N
+        man=lambda n,pos="",st="Active",k="Confirmed":{"playerName":n,"position":pos,"rosterStatus":st,"lineupStatus":k,"timestamp":"2026-12-29T18:31:00"}
+        full=[man(f"S {i}","PG") for i in range(5)]+[man(f"B {i}") for i in range(4)]+[man("Al Star",st="Inactive")]; soon=[man(f"E {i}","C",k="Expected") for i in range(5)]
+        cards=N.parse({"games":[{"awayTeam":{"teamAbbreviation":"CHI","players":soon},"homeTeam":{"teamAbbreviation":"ATL","players":full}}]},"2026-12-29")
+        g=Game(sport="nba",event_id="2",home=TeamSide("ATL","ATL","A"),away=TeamSide("CHI","CHI","C"),start_utc=datetime(2026,12,30,0,0,tzinfo=timezone.utc))
+        inj={"ATL":[{"player":"Al Star","status":"Questionable","detail":"Knee"},{"player":"S 1","status":"Questionable"},{"player":"B 2","status":"Out"}],"CHI":[{"player":"E 1","status":"Questionable"}]}
+        shown=N.merge_game(g,inj,cards); st={x["player"]:x["status"] for x in inj["ATL"]}
+        self.assertEqual(st,{"Al Star":"Out","S 1":"Available","B 2":"Out"}); self.assertEqual(inj["CHI"][0]["status"],"Questionable")
+        self.assertEqual((shown["ATL"]["confirmed"],shown["CHI"]["confirmed"],len(shown["CHI"]["starters"])),(True,False,5)); self.assertEqual(N.merge_game(g,{},{}),{})
+        g.start_utc+=timedelta(days=1); old={"ATL":[{"player":"S 1","status":"Questionable"}]}; N.merge_game(g,old,cards); self.assertEqual(old["ATL"][0]["status"],"Questionable")      # yesterday's card
 
     def test_input_labels_and_no_double_count(self):
         p=_live_player_inputs("nba",{"home_injury_details":[{"player":"Unknown","applied_pts":0,"source":"unmatched_lineup_history"},{"player":"Known","applied_pts":1.4,"source":"lineup_model"}]},"PHI","BOS")

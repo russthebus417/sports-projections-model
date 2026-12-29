@@ -88,6 +88,25 @@ def values(p: pd.DataFrame, today: str, last: dict[str, list] | None = None) -> 
     return out
 
 
+# Who has been playing lately, against the season as a whole (research/cbb_people.py): SHIFT points of margin for each point the last three lineups are better than
+# the season's lineup. Fitted through 2024-25; in the two newer seasons later games were forecast better (squared error 0.42 lower, 90% range 0.22 to 0.63).
+SHIFT, SHIFT_CAP = .236, 3.
+
+
+def shifts(p: pd.DataFrame, today: str, last: dict[str, list] | None = None) -> dict[str, dict[str, list]]:
+    """Team -> player id -> [name, points his change in minutes is worth, change in his share of the team's minutes], for teams with 5+ games."""
+    p = p[(p["day"] < today) & (p["min"] > 0)]; lg = p["v"].sum() / max(p["min"].sum(), 1); out: dict[str, dict] = {}
+    for t, x in p.sort_values(["day", "gid"], kind="stable").groupby("t"):
+        order = list(dict.fromkeys(x["gid"]))
+        if len(order) < 5: continue
+        near = x[x["gid"].isin(order[-3:])]; now = (near["min"] / near.groupby("gid")["min"].transform("sum")).groupby(near["p"]).sum() / 3; s = x.groupby("p").agg(m=("min", "sum"), v=("v", "sum")); total = s["m"].sum(); names = dict(zip(x["p"], x["name"])) if "name" in x else {}; rows = {}
+        for q, m, v in s.itertuples():
+            before = (last or {}).get(str(q)); k = 100. if before else 0.; rate = (v + 150 * lg + k * (lg + before[1] / 40 if before else 0.)) / (m + 150 + k) - lg; more = float(now.get(q, 0.) - m / total)
+            rows[str(q)] = [names.get(q, ""), round(float(SHIFT * 200 * rate * more), 3), round(more, 3)]
+        out[str(t)] = rows
+    return out
+
+
 def absent(sat: dict[str, list], worth: dict[str, dict]) -> dict[str, list]:
     """sat_out() widened to everyone who has stopped playing, on the scale MARGIN's last weight expects."""
     out = {}
@@ -105,7 +124,7 @@ class HoopsRating(C.CollegeRating):
     def __init__(self, games: pd.DataFrame, before: str, prior: dict | None = None, start: dict | None = None, out: dict | None = None):
         prior = prior or {}; real = games[games["day"] < before]
         super().__init__("ncaab", games.assign(hs=games["xh"], as_=games["xa"]), before, prior, start)
-        self.before, self.out, self.values, self.base_home = before, out or {}, {}, self.set["home"]; self.early = int(before[5:7]) >= 11
+        self.before, self.out, self.values, self.moves, self.base_home = before, out or {}, {}, {}, self.set["home"]; self.early = int(before[5:7]) >= 11
         g = real; T = sorted(self.m); ix = {t: i for i, t in enumerate(T)}; N = len(T); z = ix[C.OTHER]; s = OD
         h, a = (g[c].map(ix).fillna(z).astype(int).values for c in "ha"); use = ~((h == z) & (a == z)); g, h, a = g[use], h[use], a[use]
         w = .5 ** ((pd.Timestamp(before) - pd.to_datetime(g["day"])).dt.days.values / s["half"]); mu_e, mu_p = prior.get("mu2", (102., 69.))
@@ -142,18 +161,28 @@ class HoopsRating(C.CollegeRating):
         return ([c1, sh - sa, at, at * self.early, float(np.sign(c1) * max(abs(c1) - 15, 0)), ta - th, gone(a) - gone(h)],
                 [self.mu + f(self.t, h) + f(self.t, a), sh + sa, float(self.early), max(abs(c1) - 12, 0), th + ta, self.level, 1.])
 
+    def shift(self, team: str, skip: set[str] = frozenset()) -> float:
+        """Points for the change in who has been playing. skip: men the injury report already covers."""
+        return float(np.clip(sum(v for q, (_, v, _) in self.moves.get(str(team), {}).items() if q not in skip), -SHIFT_CAP, SHIFT_CAP))
+
+    def shifted(self, team: str, skip: set[str] = frozenset()) -> str:
+        """The change that matters most, in words."""
+        rows = [(v, n, d) for q, (n, v, d) in self.moves.get(str(team), {}).items() if n and q not in skip and abs(d) >= .015]; total = self.shift(team, skip); rows = [r for r in rows if r[0] * total > 0]
+        if abs(total) < .05 or not rows: return ""
+        _, n, d = max(rows, key=lambda r: abs(r[0])); return f"{n} has played {'more' if d > 0 else 'less'} in the last 3 games than he has all season ({200 * d:+.0f} minutes a game)"
+
     def thin(self, team: str, skip: set[str] = frozenset()) -> float:
         """Points off the total for the men this team has been missing."""
         return THIN * sum(SAT[min(k, 6)] * v for q, (_, v, k) in self.values.get(str(team), {}).items() if k and q not in skip)
 
     def predict(self, home: str, away: str, neutral: bool = False, skip: set[str] = frozenset()) -> tuple[float, float]:
         m, t = self.features(home, away, neutral, skip); short = 2 * THIN * THIN_USUAL - self.thin(home, skip) - self.thin(away, skip) if self.values else 0.
-        return float(np.dot(m, MARGIN)), float(np.dot(t, TOTAL)) + short
+        return float(np.dot(m, MARGIN)) + self.shift(home, skip) - self.shift(away, skip), float(np.dot(t, TOTAL)) + short
 
     def pieces(self, home: str, away: str, neutral: bool = False, skip: set[str] = frozenset()) -> dict[str, float]:
         """Points toward the home team that aren't team strength."""
         m = self.features(home, away, neutral, skip)[0]
-        return {"home": 0. if neutral else self.home_points, "rest": m[5] * MARGIN[5], "missing": m[6] * MARGIN[6]}
+        return {"home": 0. if neutral else self.home_points, "rest": m[5] * MARGIN[5], "missing": m[6] * MARGIN[6], "minutes": self.shift(home, skip) - self.shift(away, skip)}
 
     def why(self, home: str, away: str, neutral: bool = False, skip: set[str] = frozenset()) -> tuple[list, float, list]:
         """predict(), split up: margin pieces toward the home team, an average game's total, and total pieces."""
@@ -163,7 +192,7 @@ class HoopsRating(C.CollegeRating):
             o, d, fast = (f(self.O, x) - mo) * pace / 100, (f(self.D, x) - md) * pace / 100, 2 * self.me * f(self.P, x) / 100
             em, et = (f(self.m, x) - mm - o - d) / 2, (f(self.t, x) - mt - o + d - fast) / 2      # what the score-only ratings see beyond offense, defense and pace: half each
             gone = sum(v for p, _, v in self.out.get(str(x), []) if p not in skip)
-            margin += [(f"attack_{s}", sign * (MARGIN[0] * (o + em) + MARGIN[1] * o)), (f"defense_{s}", sign * (MARGIN[0] * (d + em) + MARGIN[1] * d)), (f"tired_{s}", -sign * MARGIN[5] * (str(x) in self.tired)), (f"missing_{s}", -sign * MARGIN[6] * gone)]
+            margin += [(f"attack_{s}", sign * (MARGIN[0] * (o + em) + MARGIN[1] * o)), (f"defense_{s}", sign * (MARGIN[0] * (d + em) + MARGIN[1] * d)), (f"tired_{s}", -sign * MARGIN[5] * (str(x) in self.tired)), (f"missing_{s}", -sign * MARGIN[6] * gone), (f"minutes_{s}", sign * self.shift(x, skip))]
             total += [(f"attack_{s}", TOTAL[0] * (o + et) + TOTAL[1] * o), (f"defense_{s}", TOTAL[0] * (et - d) - TOTAL[1] * d), (f"pace_{s}", (TOTAL[0] + TOTAL[1]) * fast), (f"tired_{s}", TOTAL[4] * (str(x) in self.tired)), (f"missing_{s}", -self.thin(x, skip))]
         return margin, TOTAL[0] * (self.mu + 2 * mt) + TOTAL[1] * 2 * (self.me + mo - md) * self.mp / 100 + TOTAL[2] * t[2] + TOTAL[6] + (2 * THIN * THIN_USUAL if self.values else 0.), total + [("mismatch", TOTAL[3] * t[3]), ("level", TOTAL[5] * t[5])]
 

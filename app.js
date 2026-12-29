@@ -881,7 +881,7 @@
   var HOW_SIDE = {
     attack: ["offense", "Scoring, against an average team."], defense: ["defense", "What it gives up, against an average team."], results: ["results", "Every final score so far, by margin and opponent."], team: ["overall strength", "Results with the quarterback taken out."],
     qb: ["quarterback", "How he has played, runs included."], hurtoff: ["injuries on offense", "Players out or questionable."], hurtdef: ["injuries on defense", "Players out or questionable."], missing: ["missing players", "Players out or questionable."], season: ["season so far", "Points per 100 possessions, for and against."], recent: ["lately", "Recent games count most."],
-    talent: ["roster", "How good the healthy rotation is, beyond results so far."], tired: ["tired legs", "Little or no rest."], pace: ["pace", "Faster games have more points."], powerplay: ["power play", "Chances made with the extra man."], penaltykill: ["penalty kill", "Chances allowed a man down."], finishing: ["finishing", "Goals scored, against what the chances were worth."],
+    minutes: ["who's playing lately", "The last three lineups, against the whole season."], talent: ["roster", "How good the healthy rotation is, beyond results so far."], tired: ["tired legs", "Little or no rest."], pace: ["pace", "Faster games have more points."], powerplay: ["power play", "Chances made with the extra man."], penaltykill: ["penalty kill", "Chances allowed a man down."], finishing: ["finishing", "Goals scored, against what the chances were worth."],
     goalie: ["goalie", "Goals saved, against an average goalie."], saves: ["goalkeeping", "Goals allowed, against what the chances were worth."], form: ["form", "Points a match."], starter: ["starter", "Tonight's starting pitcher."], bullpen: ["bullpen", "Runs the team allows."], platoon: ["hitters vs this arm", "Left- and right-handed matchups."], tiredpen: ["tired bullpen", "Heavy relief work lately."]
   };
   function howSide(k) { var s = /^([a-z]+)_(home|away)$/.exec(k); return s && HOW_SIDE[s[1]] ? s : null; }
@@ -951,6 +951,15 @@
         return '<li><span class="gap-tag ' + t[1] + '">' + t[0] + "</span><span>" + esc(r.text) + link + "</span></li>";
       }).join("") + "</ul>" + (x.trust ? '<p class="muted small">' + esc(x.trust) + "</p>" : "");
     }).join("") + "</section>";
+  }
+  // Tonight's starting fives (model/data/nba_lineups.py): expected until each team hands in its card, about half an hour before tip.
+  function startersCard(g) {
+    var l = g.lineups; if (!l || started(g) || isFinal(g)) return "";
+    var sides = [g.away, g.home].filter(function (t) { return l[t.abbr] && (l[t.abbr].starters || []).length === 5; }); if (!sides.length) return "";
+    return '<section class="analysis-card fives"><h3>Tonight\'s starters</h3><div class="fives-in">' + sides.map(function (t) {
+      var x = l[t.abbr];
+      return "<div><p><b>" + esc(t.abbr) + '</b> <span class="gap-tag ' + (x.confirmed ? 'good">Confirmed' : 'low">Expected') + "</span></p><ul>" + x.starters.map(function (p) { return "<li><small>" + esc(p.pos) + "</small> " + playerLink(g.sport, t.abbr, p.name, esc(p.name), "inline-player") + "</li>"; }).join("") + "</ul></div>";
+    }).join("") + "</div></section>";
   }
   function projectionExplanation(g, told) {
     var n=numbers(g), p=g.proj||{}, unit=g.sport==="nhl"?"goals":g.sport==="mlb"?"runs":"points";
@@ -2301,7 +2310,7 @@
       html = (g.ahead ? '<p class="section-note">Early forecast, made ' + esc(clock(g.snapshot_captured_at)) + ". Injuries, starters and prices can still change it. Plays are picked on game day.</p>" : "") + headsUp(g) + gaps + safely("My pick", function () { return gamePickBar(g); }) + forecastComparison(g, false) + (mine.length || picks.length ? "<h3>Odds</h3>" : "") +
         (bare ? "" : oddsGrid(g)) + (isSoccer(g.sport) ? safely("Win, draw, win", function () { return soccerThreeWay(g); }) : "") +
         (quality === "good" || bare || gaps.indexOf("md-common") >= 0 ? "" : '<p class="card-verdict warn-text">Incomplete data: ' + esc(dqText(g) || "some inputs are missing") + ".</p>") +
-        safely("Why we differ", function () { return gapReasons(g); }) + projectionExplanation(g, true) + (availabilityReport(g).length || (Array.isArray(g.injury_report) && !COLLEGE[g.sport]) ? injuryLine(g) : "") + safely("Injury ripple", function () { return fxRipple(g, "overview"); }) + safely("Worth knowing", function () { return notesBlock(g); }) + safely("Live evidence adjustment", function () { return pilotCard(g); }) + safely("Soccer research", function () { return soccerResearchCard(g); }) + (!g.news_review?safely("Roster research", function () { return rosterResearchCard(g); }):"") + marketResearch(g) + safely("Community", function () { return communityMatchupFold(g); });
+        safely("Why we differ", function () { return gapReasons(g); }) + safely("Starters", function () { return startersCard(g); }) + projectionExplanation(g, true) + (availabilityReport(g).length || (Array.isArray(g.injury_report) && !COLLEGE[g.sport]) ? injuryLine(g) : "") + safely("Injury ripple", function () { return fxRipple(g, "overview"); }) + safely("Worth knowing", function () { return notesBlock(g); }) + safely("Live evidence adjustment", function () { return pilotCard(g); }) + safely("Soccer research", function () { return soccerResearchCard(g); }) + (!g.news_review?safely("Roster research", function () { return rosterResearchCard(g); }):"") + marketResearch(g) + safely("Community", function () { return communityMatchupFold(g); });
     } else if (cur === "main") {
       html = (live ? safely("Live tracker", function () { return liveTracker(g, false); }) : "") + (ended ? finalBlock(g) + safely("Recap", function () { return postgameBlock(g); }) : g.now ? nowBlock(g) : oddsGrid(g)) + donePlays(g) + (ended ? "" : safely("Worth knowing", function () { return notesBlock(g); })) + safely("Community", function () { return communityMatchupFold(g); });
     } else if (cur === "players") html = done ? propResultsBlock(g) : safely("Injury ripple", function () { return fxRipple(g, "players"); }) + (propsBlock(g) || keyBlock(g, all));

@@ -27,6 +27,9 @@ from models.base import GameContext, Projection, ProjectionEngine
 from models.distributions import load_quant_defaults, nhl_game_distribution, shrinkage, total_shift, total_slope
 
 
+EXPECTED = .8      # a goalie two sources expect starts about this often. An assumption, not fitted: nobody keeps the old expected lists
+
+
 class NHLEngine(ProjectionEngine):
     name = "nhl_xg_gsax_v1"
 
@@ -162,7 +165,7 @@ class NHLEngine(ProjectionEngine):
 
     def _get_dailyfaceoff(self, date_str: str) -> dict[str, dict]:
         if date_str not in self._df_goalies_cache:
-            self._df_goalies_cache[date_str] = nhl_api.dailyfaceoff_starting_goalies(date_str)
+            self._df_goalies_cache[date_str] = nhl_api.starting_goalies(date_str)
         return self._df_goalies_cache[date_str]
 
     @staticmethod
@@ -197,7 +200,7 @@ class NHLEngine(ProjectionEngine):
     @staticmethod
     def _game_goalie(info, opponent, side, date_str, kickoff, now):
         """A dated, matchup-specific pregame report; never use a past game's starter."""
-        if not info or not kickoff or not kickoff.tzinfo or not now < kickoff or info.get("source") != "Daily Faceoff":
+        if not info or not kickoff or not kickoff.tzinfo or not now < kickoff or info.get("source") not in ("Daily Faceoff", "ESPN"):
             return None
         if (info.get("game_date"), info.get("opponent"), info.get("side")) != (date_str, opponent, side):
             return None
@@ -230,13 +233,16 @@ class NHLEngine(ProjectionEngine):
             baseline = {"name": healthy[0]["name"], "gsax60": healthy[0]["gsax60"], "status": "expected"}
         baseline["source"] = "MoneyPuck goalie usage and reported availability"
         if not df_info or df_info.get("status") != "confirmed":
+            if df_info and df_info.get("agreed"):      # two sources expect the same man: mostly him, partly whoever we would have guessed
+                m = [g for g in healthy if name_key(g["name"]) == name_key(df_info.get("name") or "") and g.get("shots", 0) >= 100]
+                if len(m) == 1: return {**baseline, "name": m[0]["name"], "gsax60": round(EXPECTED * m[0]["gsax60"] + (1 - EXPECTED) * baseline["gsax60"], 4), "status": "expected", "source": "Expected by Daily Faceoff and ESPN + MoneyPuck rating"}
             return baseline
         matches = [g for g in healthy if name_key(g["name"]) == name_key(df_info.get("name") or "") and g.get("shots", 0) >= 100]
         if len(matches) != 1:
             return {**baseline, "confirmation_issue": "Reported starter not uniquely matched to a rated, available goalie (minimum 100 shots).", "reported_name": df_info.get("name"), "source_url": df_info.get("source_url")}
         g = matches[0]
         return {"name": g["name"], "gsax60": g["gsax60"], "status": "confirmed",
-                "source": "Daily Faceoff reported confirmation + MoneyPuck rating",
+                "source": f"{df_info.get('source', 'Daily Faceoff')} reported confirmation + MoneyPuck rating",
                 "source_url": df_info.get("source_url"), "reported_at": df_info.get("reported_at"),
                 "game_date": df_info.get("game_date"), "opponent": df_info.get("opponent"),
                 "prior_name": baseline["name"], "prior_gsax60": baseline["gsax60"],

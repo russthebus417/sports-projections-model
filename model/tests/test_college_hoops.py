@@ -70,6 +70,14 @@ class HoopsTest(unittest.TestCase):
         r = K.HoopsRating(self.full, "2027-01-20", out=out); r.values = {"1": v}; m, t = r.predict("1", "2"); mp, start, tp = r.why("1", "2")
         self.assertAlmostEqual(start + sum(x for _, x in tp), t, 1); self.assertAlmostEqual(dict(tp)["missing_home"], -K.THIN * K.SAT[3] * v["a"][1], 6); self.assertLess(m, self.r.predict("1", "2")[0])
 
+    def test_who_has_been_playing_lately(self):
+        rows = [dict(gid=str(i), p=p, t="1", min=m, v=v, day=f"2026-12-{i + 1:02d}", name=n) for i in range(8) for p, m, v, n in (("a", 10. if i < 5 else 30., 8. if i < 5 else 24., "Al Ace"), ("b", 30. if i < 5 else 10., 6. if i < 5 else 2., "Bo Role"), ("c", 30., 9., "Cy Role"))]
+        moves = K.shifts(pd.DataFrame(rows), "2026-12-20"); self.assertGreater(moves["1"]["a"][1], 0); self.assertGreater(moves["1"]["b"][1], 0); self.assertAlmostEqual(sum(v[2] for v in moves["1"].values()), 0, 2)
+        self.assertEqual(K.shifts(pd.DataFrame(rows), "2026-12-05"), {})      # too few games
+        r = K.HoopsRating(self.full, "2027-01-20"); r.moves = moves; gain = r.shift("1"); self.assertGreater(gain, 0); self.assertAlmostEqual(r.predict("1", "2")[0] - self.r.predict("1", "2")[0], gain); self.assertAlmostEqual(dict(r.why("1", "2")[0])["minutes_home"], gain); self.assertAlmostEqual(r.pieces("2", "1")["minutes"], -gain)
+        self.assertIn("has played", r.shifted("1")); self.assertLess(r.shift("1", {"a"}), gain); r.moves = {"1": {"z": ["Zed", 9., .3]}}; self.assertEqual(r.shift("1"), K.SHIFT_CAP)
+        r.moves = moves; C.drop_reported(r, {"home": {"abbr": "T1", "id": "1"}, "away": {"abbr": "T2", "id": "2"}}, [{"team": "T1", "player": "Al Ace", "status": "Out"}]); self.assertNotIn("a", r.moves["1"])
+
     def test_reports_use_his_own_rating_and_only_add_what_is_left(self):
         from models import college_availability as V
         now = datetime(2027, 1, 20, 12, tzinfo=timezone.utc); g = {"home": {"abbr": "T1", "id": "1"}, "away": {"abbr": "T2", "id": "2"}}; row = {"team": "T1", "player": "Al Ace", "status": "Out", "date": "2027-01-20T06:00:00+00:00"}

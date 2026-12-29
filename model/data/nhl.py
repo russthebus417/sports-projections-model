@@ -39,7 +39,7 @@ def dailyfaceoff_starting_goalies(date_str: str) -> dict[str, dict]:
 
     url = f"https://www.dailyfaceoff.com/starting-goalies/{date_str}"
     try:
-        raw = http.get(url, as_json=False, cache_seconds=900, timeout=20)
+        raw = http.get(url, as_json=False, cache_seconds=240, timeout=20)
         html = raw.decode("utf-8", errors="replace") if isinstance(raw, (bytes, bytearray)) else str(raw)
         m = re.search(r'<script id="__NEXT_DATA__"[^>]*>(.*?)</script>', html, re.S)
         if not m:
@@ -88,3 +88,34 @@ def dailyfaceoff_starting_goalies(date_str: str) -> dict[str, dict]:
                 "details": (g.get(f"{side}NewsDetails") or "")[:200],
             }
     return {k: v for k, v in out.items() if k not in duplicates}
+
+
+def espn_starting_goalies(date_str: str) -> dict[str, dict]:
+    """The same shape from ESPN's scoreboard, which also marks each goalie expected or confirmed. {} when it can't be read."""
+    import config
+    from data import espn
+    try: j = http.get(f"{espn.SITE}/{config.SPORTS['nhl'].espn_path}/scoreboard", params={"dates": date_str.replace("-", "")}, cache_seconds=120, timeout=15)
+    except Exception: return {}
+    out, seen, twice = {}, set(), set()
+    for e in j.get("events") or []:
+        sides = {c.get("homeAway"): c for c in ((e.get("competitions") or [{}])[0].get("competitors") or [])}
+        if set(sides) != {"home", "away"}: continue
+        ab = {s: config.norm_nhl((c.get("team") or {}).get("abbreviation") or "") for s, c in sides.items()}
+        for s, c in sides.items():
+            if ab[s] in seen: twice.add(ab[s])
+            seen.add(ab[s]); p = next((x for x in c.get("probables") or [] if x.get("name") == "probableStartingGoalie"), None) or {}; name = (p.get("athlete") or {}).get("displayName")
+            kind = str((p.get("status") or {}).get("type") or "").lower()
+            if name and kind in ("confirmed", "expected"):
+                out[ab[s]] = {"name": name, "opponent": ab["away" if s == "home" else "home"], "side": s, "game_date": date_str, "source": "ESPN", "source_url": f"https://www.espn.com/nhl/game/_/gameId/{e.get('id')}", "reported_at": None, "status": kind}
+    return {k: v for k, v in out.items() if k not in twice}
+
+
+def starting_goalies(date_str: str) -> dict[str, dict]:
+    """Daily Faceoff and ESPN together: the first of them to confirm a goalie counts. agreed: both expect the same man."""
+    import unicodedata
+    key = lambda s: "".join(c for c in unicodedata.normalize("NFKD", s or "").casefold() if c.isalnum())
+    a, b = dailyfaceoff_starting_goalies(date_str), espn_starting_goalies(date_str); out = {}
+    for t in set(a) | set(b):
+        x, y = a.get(t), b.get(t)
+        out[t] = x if x and x["status"] == "confirmed" else y if y and y["status"] == "confirmed" else {**x, "agreed": True} if x and y and key(x["name"]) == key(y["name"]) else x or y
+    return out

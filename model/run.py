@@ -249,6 +249,8 @@ def collect(
             nba_reports = nba_official.fetch(datetime.now(ET))
         except FetchError as e:
             errors.append(f"NBA official injury report: {e}")
+        from data import nba_lineups
+        nba_cards = nba_lineups.fetch(day.isoformat())
     mlb_pitchers: dict[tuple[str, str], list[dict]] = {}
     if sport == "mlb" and games:
         try:
@@ -282,6 +284,7 @@ def collect(
         if sport == "nba" and pregame_only:
             coverage = nba_official.merge_game(g, ctx.injuries, nba_reports)
             ctx.extra["nba_official_availability"] = coverage
+            ctx.extra["nba_lineups"] = nba_lineups.merge_game(g, ctx.injuries, nba_cards)
             if all(v == "submitted" for v in coverage.values()):
                 ctx.data_quality.record_provenance(DataProvenance(
                     source="nba_official_injury_report", effective_date=day.isoformat(), game_id=g.event_id,

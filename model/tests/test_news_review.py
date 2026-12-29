@@ -92,6 +92,12 @@ class NewsTest(unittest.TestCase):
         self.assertEqual(rows[0]["url"],"https://example.com/story")
         self.assertEqual(rows[0]["categories"],["weather"])
 
+    def test_reporters_posts(self):
+        from news_review import social_reports
+        g=game(sport="nfl"); g["away"]={"name":"Miami Dolphins","short":"Dolphins","abbr":"MIA"}; g["home"]={"name":"New York Jets","short":"Jets","abbr":"NYJ"}
+        row=lambda text,at="2026-12-28T03:00:00Z":(text,at,"https://bsky.app/profile/a/post/b","A Reporter on Bluesky")
+        out=social_reports(g,NOW,[row("#Dolphins QB Some Name is ruled out\nwith a thumb injury. https://x.co/1"),row("The Dolphins had a nice bus ride"),row("Bills QB ruled out"),row("Jets QB ruled out","2026-12-20T03:00:00Z"),row("Jets QB ruled out","2026-12-28T12:00:00Z")])
+        self.assertEqual([(x["title"],x["teams"]) for x in out],[("Dolphins QB Some Name is ruled out with a thumb injury.",["MIA"])])
     def test_failure_not_empty_success_retry_and_cache(self):
         g=game(); baseline=copy.deepcopy(g)
         d={"slate":[g]};calls=[]

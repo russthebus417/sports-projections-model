@@ -84,6 +84,7 @@ on:
       - 'model/models/mlb.py'
       - 'model/run.py'
       - 'model/data/nba_official.py'
+      - 'model/data/nba_lineups.py'
       - 'model/tests/test_nba_official.py'
       - 'model/tests/test_roster_expansion.py'
       - 'model/tests/test_ice_diamond_challenger.py'

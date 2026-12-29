@@ -245,6 +245,13 @@ def known_out(sport: str, g: dict, r, missing: list[dict] | None, histories=None
     return {p for s in ("home", "away") for p, n, _ in getattr(r, "out", {}).get(g[s]["id"], []) if (g[s]["abbr"], availability.key(n)) in listed}
 
 
+def drop_reported(r, g: dict, missing: list[dict] | None) -> None:
+    """The injury report already prices these men, so the minutes piece leaves them out."""
+    for s in ("home", "away"):
+        gone = {availability.key(x.get("player")) for x in missing or [] if x.get("team") == g[s]["abbr"] and availability.probability(x) >= .5}; rows = getattr(r, "moves", {}).get(g[s]["id"])
+        if gone and rows: r.moves[g[s]["id"]] = {p: v for p, v in rows.items() if availability.key(v[0]) not in gone}
+
+
 def sat(r, side: dict, skip: set[str] = frozenset()) -> list[str]:
     return [n for p, n, v in getattr(r, "out", {}).get(side["id"], []) if n and p not in skip and v >= 1]
 
@@ -262,6 +269,8 @@ def hoops_rating(season: int, g: pd.DataFrame, today: str, begin: dict | None):
     try: worth = rosters.player_values(season, g, today); out = hoops.absent(out, worth)
     except Exception as e: print(f"WARNING: basketball player values not read: {e!r}")
     r = hoops.HoopsRating(full, today, prior, begin, out); r.values = worth
+    try: r.moves = rosters.player_shifts(season, g, today)
+    except Exception as e: print(f"WARNING: basketball minutes not read: {e!r}")
     try: r.stats = hoops.season_stats(g, box, today)
     except Exception as e: print(f"WARNING: no basketball season stats: {e!r}")
     f = config.CACHE_DIR / f"hoops_level_{today}.json"
@@ -324,7 +333,7 @@ def explain(sport: str, g: dict, r, skip: set[str], audit: dict, pm: float, pt: 
             margin.append((f"missing_{s}", -sign * sum(x["offense_loss"] + x["defense_loss"] for x in mine))); total.append((f"missing_{s}", sum(x["defense_loss"] - x["offense_loss"] for x in mine)))
             who = [x["player"] for x in mine] + [n + " (sat last game)" for n in sat(r, g[s], skip)]
             notes.update({f"attack_{s}": how.said(f"about {r.me + r.O[t]:.0f} points per 100 possessions" if full and t in r.O else "points scored, adjusted for schedule", how.place(off, t)), f"defense_{s}": how.said(f"allows about {r.me - r.D[t]:.0f} per 100 possessions" if full and t in r.D else "points allowed, adjusted for schedule", how.place(dfn, t)),
-                          f"missing_{s}": how.said(*who[:4]), f"tired_{s}": how.said("played yesterday")})
+                          f"missing_{s}": how.said(*who[:4]), f"tired_{s}": how.said("played yesterday"), **({f"minutes_{s}": how.said(r.shifted(t, skip))} if hasattr(r, "shifted") and r.shifted(t, skip) else {})})
             if full and t in r.P: notes[f"pace_{s}"] = how.said(f"{r.mp + 2 * r.P[t]:.0f} possessions a game", "pace " + how.place({x: r.P[x] for x in teams}, t))
         if sky: total.append(("weather", sky[0])); notes["weather"] = {"text": sky[1]}
         if past: margin.append(("pastlines", past["margin"])); total.append(("pastlines", past["total"])); notes["pastlines"] = {"text": past_lines.text(past["margin"], g["home"]["abbr"], g["away"]["abbr"], past["total"])}
@@ -335,6 +344,7 @@ def explain(sport: str, g: dict, r, skip: set[str], audit: dict, pm: float, pt: 
 
 def build(sport: str, g: dict, lines: list[MarketLine], odds_id, r: ratings.CollegeRating, old: dict | None, now: datetime, missing: list[dict] | None = None, histories: dict | None = None, use: dict | None = None, weather: dict | None = None, player_profiles: dict | None = None) -> dict:
     skip = known_out(sport, g, r, missing, histories, now) if sport=="ncaab" else set()
+    if sport == "ncaab": drop_reported(r, g, missing)
     # A secondary report must not stack on top of the model's existing
     # missed-last-game adjustment for that same athlete.
     if sport=="ncaab" and missing:
