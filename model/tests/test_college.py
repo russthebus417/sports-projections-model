@@ -29,7 +29,7 @@ def test_rating():
     early = R.CollegeRating("ncaaf", g, "2026-10-01"); changed = g.copy(); changed.loc[changed.day >= "2026-10-01", "hs"] = 99
     assert early.state() == R.CollegeRating("ncaaf", changed, "2026-10-01").state()      # later games can't leak in
     assert r.predict("101", "999999")[0] == r.predict("101", "0")[0]                      # unknown team uses the shared rating
-    s = R.load_state(); assert set(s) == {"ncaaf", "ncaab"} and len(s["ncaab"]["m"]) > 300 and len(s["ncaaf"]["m"]) > 120
+    s = R.load_state(); assert set(s) == {"ncaaf", "ncaab", "ncaaf_box"} and len(s["ncaaf_box"]["m"]) > 120 and len(s["ncaab"]["m"]) > 300 and len(s["ncaaf"]["m"]) > 120
     assert R.season_for("ncaaf", date(2027, 1, 5)) == 2026 and R.season_for("ncaab", date(2026, 12, 1)) == 2027
     return r, g
 
