@@ -1,0 +1,5 @@
+import requests
+S = requests.Session(); S.headers["User-Agent"] = "Mozilla/5.0"
+for u, p in (("https://api.nhle.com/stats/rest/en/skater/summary", {"isAggregate": "false", "isGame": "true", "start": 0, "limit": 2, "cayenneExp": "gameTypeId=2 and seasonId=20252026"}), ("https://api.nhle.com/stats/rest/en/skater/summary", {"isAggregate": "false", "isGame": "true", "start": 0, "limit": 2, "cayenneExp": 'gameDate>="2025-11-01" and gameDate<="2025-11-03" and gameTypeId=2'}), ("https://api.nhle.com/stats/rest/en/skater/summary", {"isAggregate": "false", "isGame": "false", "start": 0, "limit": 2, "cayenneExp": "gameTypeId=2 and seasonId=20252026"}), ("https://api-web.nhle.com/v1/gamecenter/2025020100/boxscore", {}), ("https://peter-tanner.com/moneypuck/downloads/skaters_2024.zip", {}), ("https://moneypuck.com/moneypuck/playerData/seasonSummary/2024/regular/skaters.csv", {})):
+    try: r = S.get(u, params=p, timeout=30, stream=True); b = next(r.iter_content(600), b""); print("PROP", r.status_code, u[-50:], r.headers.get("content-length"), b[:400], flush=True)
+    except Exception as e: print("PROP", u, repr(e)[:200], flush=True)
