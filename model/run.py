@@ -240,6 +240,13 @@ def collect(
         errors = [f"league injuries: {e}"]
     else:
         errors = []
+    nba_reports = {}
+    if sport == "nba" and games and pregame_only:
+        from data import nba_official
+        try:
+            nba_reports = nba_official.fetch(datetime.now(ET))
+        except FetchError as e:
+            errors.append(f"NBA official injury report: {e}")
     mlb_pitchers: dict[tuple[str, str], list[dict]] = {}
     if sport == "mlb" and games:
         try:
@@ -270,6 +277,15 @@ def collect(
                         ctx.injuries.setdefault(k, v)
             except FetchError as e:
                 errors.append(f"summary {g.label}: {e}")
+        if sport == "nba" and pregame_only:
+            coverage = nba_official.merge_game(g, ctx.injuries, nba_reports)
+            ctx.extra["nba_official_availability"] = coverage
+            if all(v == "submitted" for v in coverage.values()):
+                ctx.data_quality.record_provenance(DataProvenance(
+                    source="nba_official_injury_report", effective_date=day.isoformat(), game_id=g.event_id,
+                ))
+            else:
+                ctx.data_quality.mark_fallback("nba_official_injury_report_incomplete", 0.97)
         if sport == "mlb":
             key = (config.norm_mlb(g.away.abbr), config.norm_mlb(g.home.abbr))
             match = _mlb_match_schedule(mlb_pitchers.get(key, []), g.start_utc)

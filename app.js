@@ -846,7 +846,7 @@
         var sc=r.scenario, desc=[r.position,r.detail].filter(Boolean).join(" · ");
         return '<li><div class="player-line">'+playerLink(g.sport,r.team,r.player,playerPicture(g.sport,r.team,r.player)+'<span><b>'+esc(r.player)+'</b><small>'+esc(r.team+(desc?" · "+desc:""))+'</small></span>', "player-row-link", true)+'</div><span class="availability-tag '+(r.group==="out"?"out":r.group==="uncertain"?"uncertain":"")+'">'+esc(r.label)+'</span>'+
           (sc&&num(sc.p_out)?'<small class="availability-impact">Russdex estimates '+pct(sc.p_out,0)+' chance of missing the game. '+esc(scenarioImpact(g,sc))+'</small>':'')+
-          (r.date&&isFinite(Date.parse(r.date))?'<small class="availability-impact muted">Report updated '+esc(formatET(r.date))+'</small>':'')+'</li>';
+          (r.report_timestamp&&isFinite(Date.parse(r.report_timestamp))?'<small class="availability-impact muted">'+esc(r.source==="nba_official"?"Official NBA report · ":"Report · ")+esc(formatET(r.report_timestamp))+'</small>':r.date&&isFinite(Date.parse(r.date))?'<small class="availability-impact muted">Report updated '+esc(formatET(r.date))+'</small>':'')+'</li>';
       }).join("")+'</ul></details>':'<p class="muted small">'+esc(noData)+'</p>')+
       '<p class="muted small">'+(g.snapshot_captured_at&&isFinite(Date.parse(g.snapshot_captured_at))?'Checked '+esc(formatET(g.snapshot_captured_at))+'. ':'')+'Lineups can change right up to the start.</p></section>';
   }

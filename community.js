@@ -7,6 +7,8 @@
   // Our own copy of the official release. The browser refuses it if it ever differs. Changing the version means changing this too.
   var SUPABASE_SDK_SRI = "sha384-rwykjmWNwVxboyFmvK9OXN0wj9hnMHA2aAHtits54DuACyCq0M2PrSNxhRb+hvXT";
   var PAGE_SIZE = 20;
+  var PICK_LOAD_TIMEOUT_MS = 8000;
+  var RULES_CACHE_MS = 10 * 60 * 1000;
   var MAX_TEAMS = 8;
   // Names and artwork for the badges worked out by get_badges() in the database. [name, what earns it, unit, icon path]
   var BADGES = {
@@ -59,6 +61,8 @@
     postSelectedKey: "",
     postUnits: "1",
     postDecimal: false,
+    postRulesLoading: false,
+    postRulesError: false,
     postPicker: false,
     postGames: [],
     postSearch: "",
@@ -157,7 +161,11 @@
     return n >= (cstate.postDecimal ? 0.01 : 0.5) && n <= 5 && (cstate.postDecimal || n * 2 === Math.trunc(n * 2)) ? n : null;
   }
 
-  function unitsHint() { return cstate.postDecimal ? "0.01–5 units · up to 2 decimals" : "0.5–5 units · half-unit increments until the database update"; }
+  function unitsHint() {
+    if (cstate.postRulesLoading) return "Checking unit options…";
+    if (cstate.postRulesError) return "Unit options not verified · half-unit increments";
+    return cstate.postDecimal ? "0.01–5 units · up to 2 decimals" : "0.5–5 units · half-unit increments until the database update";
+  }
   function riskText() {
     var q = chosenQuote(), o = q && (ownLine(q) || q), units = validUnits();
     return !q ? "Choose a line to preview the pick." : o.error ? o.error : units === null ? unitsHint() : "Risk " + fmtSize(units) + " to win " + toWin(o.price, units).toFixed(2) + "u";
@@ -462,17 +470,30 @@
     if (initPromise) return initPromise;
     initPromise = loadSdk().then(function (client) {
       client.auth.onAuthStateChange(function (_event, session) {
+        var previousUid = cstate.session && cstate.session.user && cstate.session.user.id;
         cstate.session = session || null;
-        var nextUid = cstate.session && cstate.session.user ? cstate.session.user.id : null;
+        var nextUid = session && session.user ? session.user.id : null;
+        var wasReports = cstate.tab === "reports";
         if (!nextUid || (modState.uid && modState.uid !== nextUid)) resetModeration();
-        if (cstate.session && cstate.session.user) {
-          refreshProfile().then(function () { renderAll(); loadClubhouse(true); });
-        } else {
+        if (!nextUid || previousUid !== nextUid) {
           cstate.profile = null;
           cstate.followingSet = {};
           cstate.clubhouse = null;
-          renderAll(); loadClubhouse(true);
         }
+        // Remove protected moderator markup immediately on account changes.
+        if (wasReports && !canModerate()) renderCommunityRoot();
+        // Supabase holds its auth lock while invoking this callback. No
+        // Supabase calls may run here, including calls from render helpers.
+        // Use a new macrotask rather than a promise microtask.
+        global.setTimeout(function () {
+          var currentUid = cstate.session && cstate.session.user ? cstate.session.user.id : null;
+          if (currentUid !== nextUid) return;
+          if (nextUid) {
+            refreshProfile().then(function () { renderAll(); loadClubhouse(true); });
+          } else {
+            renderAll(); loadClubhouse(true);
+          }
+        }, 0);
       });
       var exchange = Promise.resolve();
       if (authReturn && !authReturn.done) {
@@ -533,6 +554,7 @@
       cstate.client.from("profiles").select("*").eq("user_id", uid).maybeSingle(),
       cstate.client.from("follows").select("followed_id").eq("follower_id", uid)
     ]).then(function (results) {
+      if (!cstate.session || !cstate.session.user || cstate.session.user.id !== uid) return;
       cstate.profile = (results[0] && results[0].data) || null;
       var fset = {};
       var rows = (results[1] && results[1].data) || [];
@@ -765,12 +787,38 @@
     });
   }
 
-  var postSeq = 0;
+  var postSeq = 0, rulesCache = null;
+  // Bound reads even if the SDK or a mobile connection never settles. Never
+  // use this wrapper for a write: a timed-out write might still succeed.
+  function pickRead(task, message) {
+    if (typeof global.setTimeout !== "function" || typeof global.clearTimeout !== "function") {
+      return Promise.resolve().then(function () { return task(null); });
+    }
+    var controller = typeof global.AbortController === "function" ? new global.AbortController() : null;
+    return new Promise(function (resolve, reject) {
+      var timer = global.setTimeout(function () {
+        reject(new Error(message));
+        if (controller) controller.abort();
+      }, PICK_LOAD_TIMEOUT_MS);
+      Promise.resolve().then(function () { return task(controller && controller.signal); }).then(function (data) {
+        global.clearTimeout(timer); resolve(data);
+      }, function (error) {
+        global.clearTimeout(timer); reject(error);
+      });
+    });
+  }
+
+  function abortable(query, signal) {
+    return signal && typeof query.abortSignal === "function" ? query.abortSignal(signal) : query;
+  }
+
   function resetPostDraft() {
     cstate.postQuotes = [];
     cstate.postSelectedKey = "";
     cstate.postUnits = "1";
     cstate.postDecimal = false;
+    cstate.postRulesLoading = false;
+    cstate.postRulesError = false;
     cstate.postNote = "";
     cstate.postNoteOpen = false;
     cstate.postOwn = null;
@@ -799,13 +847,14 @@
       renderPostModal();
     }
     if (cstate.demoData) { done(cstate.demoData.postGames || []); return; }
-    init().then(function () {
+    return pickRead(function (signal) { return init().then(function () {
       var now = Date.now();
-      return cstate.client.from("games").select("game_id,sport,away_abbr,home_abbr,away_name,home_name,start_utc,quotes!inner(market,updated_at)")
+      var query = cstate.client.from("games").select("game_id,sport,away_abbr,home_abbr,away_name,home_name,start_utc,quotes!inner(market,updated_at)")
         .eq("status", "scheduled").gt("start_utc", new Date(now).toISOString())
         .eq("quotes.is_stale", false).gte("quotes.updated_at", new Date(now - 90 * 60000).toISOString())
         .order("start_utc").limit(300);
-    }).then(function (res) {
+      return abortable(query, signal);
+    }); }, "Matchups are taking too long to load. Please retry.").then(function (res) {
       if (res.error) { done([], humanizeError(res.error.message)); return; }
       var now = Date.now();
       done((res.data || []).filter(function(g) {
@@ -848,7 +897,7 @@
       if (seq !== postSeq) return;
       cstate.postLoading = false;
       cstate.postError = error || "";
-      cstate.postDecimal = decimal;
+      if (decimal !== null) cstate.postDecimal = decimal;
       var now = Date.now(), start = Date.parse((cstate.postGameMeta || {}).start_utc), age = isFinite(start) && start-now < 3*3600000 ? 45 : 90;
       cstate.postQuotes = (rows || []).filter(function (q) {
         var t = Date.parse(q.updated_at);
@@ -866,13 +915,39 @@
     }
 
     if (cstate.demoData) { done((cstate.demoData.postQuotes || {})[gameId] || [], true); return; }
-    init().then(function () {
+    // The independent unit-rule lookup must never hold up the actual lines.
+    // A successful capability check is reusable across matchups.
+    if (rulesCache && Date.now() - rulesCache.checked < RULES_CACHE_MS) {
+      cstate.postDecimal = rulesCache.decimal;
+    }
+    cstate.postRulesLoading = true;
+    pickRead(function (signal) { return init().then(function () {
+      return abortable(cstate.client.rpc("community_decimal_units"), signal);
+    }); }, "Unit options could not be checked.").then(function (res) {
+      if (res && !res.error && typeof res.data === "boolean") {
+        // Verify again each time, but do not delay the composer on the network.
+        rulesCache = {decimal:res.data, checked:Date.now()};
+        if (seq !== postSeq) return;
+        cstate.postDecimal = res.data;
+        cstate.postRulesError = false;
+      } else if (seq === postSeq) {
+        cstate.postRulesError = !(rulesCache && Date.now() - rulesCache.checked < RULES_CACHE_MS);
+      }
+      if (seq !== postSeq) return;
+      cstate.postRulesLoading = false;
+      renderPostModal();
+    }).catch(function () {
+      if (seq !== postSeq) return;
+      cstate.postRulesLoading = false;
+      cstate.postRulesError = !(rulesCache && Date.now() - rulesCache.checked < RULES_CACHE_MS);
+      renderPostModal();
+    });
+    return pickRead(function (signal) { return init().then(function () {
       var q = cstate.client.from("quotes").select("game_id,market,side,line,price,book,is_stale,updated_at").eq("game_id", gameId).eq("is_stale", false).order("market", {ascending:true});
-      var rules = Promise.resolve().then(function () { return cstate.client.rpc("community_decimal_units"); }).catch(function(){return null;});
-      return Promise.all([q, rules]);
-    }).then(function (res) {
-      done(res[0].data, !!(res[1] && !res[1].error && res[1].data === true), res[0].error ? humanizeError(res[0].error.message) : "");
-    }).catch(function (e) { done([], false, humanizeError(e && e.message)); });
+      return abortable(q, signal);
+    }); }, "The line service is taking too long. Please retry.").then(function (res) {
+      done(res.data, null, res.error ? humanizeError(res.error.message) : "");
+    }).catch(function (e) { done([], null, humanizeError(e && e.message)); });
   }
 
   function quoteKey(q) {
@@ -1567,9 +1642,9 @@
       } else if (!cstate.profile && !cstate.demoData) {
         inner += '<p class="muted small">Choose a public username first (3–20 letters, numbers, or underscores).</p><form class="comm-username-form" data-comm-form="username"><input type="text" name="username" maxlength="20" minlength="3" pattern="[A-Za-z0-9_]{3,20}" placeholder="Username" value="' + esc(cstate.usernameInput) + '" required autocomplete="off"><button type="submit" class="btn primary"' + (cstate.usernameBusy ? " disabled" : "") + '>Save</button></form>' + (cstate.usernameError ? '<p class="comm-err">' + esc(cstate.usernameError) + '</p>' : "");
       } else if (cstate.postLoading) {
-        inner += '<p class="loading">Loading synced lines…</p>';
+        inner += '<p class="loading" role="status">Loading synced lines…</p><button type="button" class="text-link" data-comm-act="retry-post-lines">Retry now</button>';
       } else if (!cstate.postQuotes.length) {
-        inner += '<p class="muted small">' + (cstate.postError ? esc(cstate.postError) : source ? "No current matching line is available for this pick." : "No active synced lines are available for this game yet.") + '</p><button type="button" class="btn" data-comm-act="find-game">Choose another matchup</button>';
+        inner += '<p class="muted small">' + (cstate.postError ? esc(cstate.postError) : source ? "No current matching line is available for this pick." : "No active synced lines are available for this game yet.") + '</p><div class="comm-modal-actions"><button type="button" class="btn primary" data-comm-act="retry-post-lines">Retry lines</button>' + (source ? "" : '<button type="button" class="btn" data-comm-act="find-game">Choose another matchup</button>') + '</div>';
       } else {
         var groups = [["moneyline","Moneyline"],["spread","Spread"],["total","Total"]];
         inner += '<div class="comm-market-groups">';
@@ -1595,7 +1670,7 @@
         }
         inner += '<div class="comm-unit-row"><div><label for="commUnits">Units</label><small>' + esc(unitsHint()) + '</small></div><div class="comm-unit-input"><input id="commUnits" type="text" inputmode="decimal" maxlength="5" autocomplete="off" value="' + esc(cstate.postUnits) + '" aria-describedby="commRisk" aria-invalid="' + (validUnits() === null) + '"><span>u</span></div></div><p class="comm-risk" id="commRisk" aria-live="polite">' + esc(riskText()) + '</p>' +
           '<details class="comm-note-fold"' + (cstate.postNoteOpen || cstate.postNote ? " open" : "") + '><summary data-comm-act="toggle-note">Add a reason <span class="muted small">Optional</span></summary><label class="offscreen" for="commNote">Why this pick?</label><textarea id="commNote" maxlength="280" rows="2" placeholder="Matchup, injury, price…">' + esc(cstate.postNote) + '</textarea><small class="muted"><span id="commNoteLeft">' + (280-cstate.postNote.length) + '</span> characters left</small></details>';
-        if (source && !cstate.postDecimal) inner += '<p class="comm-err">Attributed picks require the database update. You can still review this line.</p>';
+        if (source && !cstate.postDecimal) inner += cstate.postRulesLoading ? '<p class="muted small">Checking whether attributed picks are available…</p>' : '<p class="comm-err">Attributed picks are not verified as available. You can review the line or retry.</p><button type="button" class="text-link" data-comm-act="retry-post-lines">Retry lines</button>';
         if (cstate.postError) inner += '<p class="comm-err" role="alert">' + esc(cstate.postError) + '</p>';
         inner += '<div class="comm-modal-actions comm-composer-footer"><button type="button" id="commSubmitPick" class="btn primary" data-comm-act="submit-post"' + (postDisabled() ? " disabled" : "") + '>' + (cstate.postSubmitting ? "Posting…" : "Post pick" + (validUnits() === null ? "" : " · " + validUnits() + "u")) + '</button><small class="muted">Public pick · Deletion locks when line or odds move</small></div>';
       }
@@ -1691,6 +1766,7 @@
     }
     else if (act === "open-game") { if (host().openGame) host().openGame(t.getAttribute("data-gid")); }
     else if (act === "find-game") openPostPicker();
+    else if (act === "retry-post-lines" && cstate.postGameId && !cstate.postSubmitting) openPostModal(cstate.postGameId, {game:cstate.postGameMeta, source:cstate.postSource});
     else if (act === "choose-post-game") {
       var gid = t.getAttribute("data-gid"), game = cstate.postGames.filter(function(g){return g.game_id === gid;})[0];
       if (game) openPostModal(gid, {game:game});

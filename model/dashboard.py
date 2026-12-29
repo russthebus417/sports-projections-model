@@ -289,7 +289,7 @@ def _injury_report(ctx: dict) -> list[dict] | None:
             if not isinstance(item, dict) or not item.get("player"):
                 continue
             row = {"team": str(team), "player": str(item["player"])}
-            for key in ("status", "position", "detail", "date", "source"):
+            for key in ("status", "position", "detail", "date", "source", "report_timestamp", "source_url"):
                 if isinstance(item.get(key), (str, int, float)):
                     row[key] = str(item[key])
             rows.append(row)
