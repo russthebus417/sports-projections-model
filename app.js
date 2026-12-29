@@ -4515,8 +4515,8 @@
     var mHits = 0, mPicks = 0, bHits = 0, bPicks = 0;
     winRows.forEach(function (pair) { var x = pair[1]; mHits += x.model_hits; mPicks += x.model_picks; bHits += x.books_hits; bPicks += x.books_picks; });
     var winRate = mPicks ? mHits / mPicks : null, bookRate = bPicks ? bHits / bPicks : null;
-    var winWho = winRate != null && bookRate != null ? (winRate > bookRate + 0.0005 ? "good" : winRate < bookRate - 0.0005 ? "soft" : "neutral") : "neutral";
-    var winColor = winWho === "good" ? "var(--rx-g-strong)" : winWho === "soft" ? "var(--rx-g-soft)" : "var(--rx-g-mid)";
+    var winWho = winRate != null && bookRate != null ? (winRate > bookRate + 0.0005 ? "good" : winRate < bookRate - 0.0005 ? "bad" : "neutral") : "neutral";
+    var winColor = winWho === "good" ? "var(--good)" : winWho === "bad" ? "var(--bad)" : "var(--blue)";
 
     function accTile(market, title, sparkId) {
       var list = monitorMetricRows(blocks, market), n = 0, mod = 0, bks = 0, rel = 0, rn = 0, closer = 0;
@@ -4524,20 +4524,20 @@
         var x = pair[1]; n += x.n; mod += x.model * x.n; bks += x.books * x.n; closer += x.closer || 0;
         if (x.books > 0) { rn += x.n; rel += x.n * (x.model - x.books) / x.books; }
       });
-      var val = "—", sub = "No finished games", cls = "neutral", stroke = "#48b88c";
+      var val = "—", sub = "No finished games", cls = "neutral", stroke = "#62c8ff";
       if (n) {
         if (sport === "all" && rn) {
           var r = rel / rn;
           val = Math.abs(r) < 0.0005 ? "Even" : (r < 0 ? "-" : "+") + pct(Math.abs(r), 1);
           sub = (r < -0.0005 ? "Smaller miss" : r > 0.0005 ? "Larger miss" : "Tied") + " · " + closer + "/" + n + " closer";
-          cls = r < -0.0005 ? "good" : r > 0.0005 ? "soft" : "neutral";
+          cls = r < -0.0005 ? "good" : r > 0.0005 ? "bad" : "neutral";
         } else {
           var avgM = mod / n, avgB = bks / n;
           val = fixed(avgM, 1) + " " + unitOf(sport);
           sub = "Books " + fixed(avgB, 1) + " · " + closer + "/" + n + " closer";
-          cls = avgM < avgB - 0.005 ? "good" : avgM > avgB + 0.005 ? "soft" : "neutral";
+          cls = avgM < avgB - 0.005 ? "good" : avgM > avgB + 0.005 ? "bad" : "neutral";
         }
-        stroke = cls === "good" ? "#62dda8" : cls === "soft" ? "#84b8a5" : "#48b88c";
+        stroke = cls === "good" ? "#62dda8" : cls === "bad" ? "#ff8e9d" : "#62c8ff";
       }
       var spark = rxSparkSvg(rxRunningCloser(pRows[market] || []), stroke, sparkId);
       return '<div class="rx-hero-tile rx-tone-' + cls + '">' +
@@ -4554,14 +4554,14 @@
         bestCat = cat; bestStats = x;
       }
     });
-    var playVal = "Waiting", playSub = "No graded plays yet", playFrac = 0, playCls = "neutral", playColor = "var(--rx-g-mid)";
+    var playVal = "Waiting", playSub = "No graded plays yet", playFrac = 0, playCls = "neutral", playColor = "var(--violet)";
     if (bestStats) {
       var pn = monitorCount(bestStats), ret = pn ? bestStats.units / pn : 0, wr = (bestStats.w + bestStats.l) ? bestStats.w / (bestStats.w + bestStats.l) : 0;
       playVal = signedPct(ret, 1);
       playSub = monitorRecord(bestStats) + " · " + (bestCat === "model_props" ? "Player props" : bestCat === "main_price" ? "Game prices" : bestCat === "prop_price" ? "Prop prices" : "Early totals");
       playFrac = wr;
-      playCls = bestStats.units > 0.001 ? "good" : bestStats.units < -0.001 ? "soft" : "neutral";
-      playColor = playCls === "good" ? "var(--rx-g-strong)" : playCls === "soft" ? "var(--rx-g-soft)" : "var(--rx-g-mid)";
+      playCls = bestStats.units > 0.001 ? "good" : bestStats.units < -0.001 ? "bad" : "neutral";
+      playColor = playCls === "good" ? "var(--good)" : playCls === "bad" ? "var(--bad)" : "var(--violet)";
     }
 
     return '<div class="rx-hero-grid" aria-label="Performance highlights">' +
@@ -4620,13 +4620,13 @@
         : "avg miss " + fixed(o.mod / o.n, 1) + " vs " + fixed(o.bks / o.n, 1) + " " + unitOf(sport);
       var tip = label + ": Russdex closer " + o.closer + " (" + fixed(pRx, 0) + "%), Books closer " + o.books_closer + " (" + fixed(pBk, 0) + "%)" + (o.ties ? ", " + o.ties + " ties" : "") + " · " + edgeStr;
       return '<button type="button" class="rx-vs-row" data-act="rx-tip" data-tip="' + esc(tip) + '">' +
-        '<div class="rx-vs-head"><span>' + esc(label) + ' closer</span><b><i class="rx-g-strong">' + o.closer + '</i> – <i class="rx-bk-txt">' + o.books_closer + '</i>' + (o.ties ? ' <small>(' + o.ties + ' tie)</small>' : '') + '</b></div>' +
+        '<div class="rx-vs-head"><span>' + esc(label) + ' closer</span><b><i class="up">' + o.closer + '</i> – <i class="down">' + o.books_closer + '</i>' + (o.ties ? ' <small>(' + o.ties + ' tie)</small>' : '') + '</b></div>' +
         '<div class="rx-split-bar" aria-hidden="true">' +
           (pRx > 0 ? '<span class="rx-seg-good" style="--w:' + pRx.toFixed(1) + '%"></span>' : '') +
           (pTie > 0 ? '<span class="rx-seg-tie" style="--w:' + pTie.toFixed(1) + '%"></span>' : '') +
-          (pBk > 0 ? '<span class="rx-seg-bk" style="--w:' + pBk.toFixed(1) + '%"></span>' : '') +
+          (pBk > 0 ? '<span class="rx-seg-bad" style="--w:' + pBk.toFixed(1) + '%"></span>' : '') +
         '</div>' +
-        '<div class="rx-split-labels"><span class="rx-g-strong">Russdex ' + fixed(pRx, 0) + '%</span><span class="rx-bk-txt">Books ' + fixed(pBk, 0) + '%</span></div>' +
+        '<div class="rx-split-labels"><span class="up">Russdex ' + fixed(pRx, 0) + '%</span><span class="down">Books ' + fixed(pBk, 0) + '%</span></div>' +
       '</button>';
     }
 
@@ -4775,9 +4775,9 @@
         var tip = sportLabel(sp) + " (" + acc.n + " games): Russdex " + acc.model_hits + "/" + acc.model_picks + " (" + pct(mp, 1) + ") vs Books " + acc.books_hits + "/" + acc.books_picks + " (" + pct(bp, 1) + ")";
         return '<button type="button" class="rx-sp-row" data-act="rx-tip" data-sport-filter="' + esc(sp) + '" data-tip="' + esc(tip) + '">' +
           '<span class="rx-sp-id">' + logo + '<b>' + esc(sportLabel(sp)) + '</b><small>' + acc.n + 'g</small></span>' +
-          '<span class="rx-sp-track"><span class="rx-bar-fill ' + (ahead ? "rx-fill-good" : "rx-fill-soft") + '" style="--w:' + (mp * 100).toFixed(1) + '%"></span>' +
+          '<span class="rx-sp-track"><span class="rx-bar-fill ' + (ahead ? "rx-fill-good" : "rx-fill-rx") + '" style="--w:' + (mp * 100).toFixed(1) + '%"></span>' +
           '<i class="rx-bk-pin" style="left:' + (bp * 100).toFixed(1) + '%" title="Books ' + pct(bp, 0) + '"></i></span>' +
-          '<span class="rx-sp-val ' + (ahead ? "rx-g-strong" : "rx-g-soft") + '">' + pct(mp, 0) + '</span>' +
+          '<span class="rx-sp-val ' + (ahead ? "up" : "") + '">' + pct(mp, 0) + '</span>' +
         '</button>';
       } else {
         var rel = acc.books > 0 ? ((acc.model - acc.books) / acc.books) * 100 : 0;
@@ -4789,17 +4789,17 @@
           '<span class="rx-sp-id">' + logo + '<b>' + esc(sportLabel(sp)) + '</b><small>' + acc.n + 'g</small></span>' +
           '<span class="rx-div-track"><i class="rx-div-zero"></i>' +
           (better ? '<span class="rx-div-bar rx-div-good" style="left:50%;width:' + mag.toFixed(1) + '%"></span>' :
-           worse ? '<span class="rx-div-bar rx-div-bk" style="left:' + (50 - mag).toFixed(1) + '%;width:' + mag.toFixed(1) + '%"></span>' : '') +
+           worse ? '<span class="rx-div-bar rx-div-bad" style="left:' + (50 - mag).toFixed(1) + '%;width:' + mag.toFixed(1) + '%"></span>' : '') +
           '</span>' +
-          '<span class="rx-sp-val ' + (better ? "rx-g-strong" : worse ? "rx-bk-txt" : "") + '">' + (Math.abs(rel) < 0.05 ? "Even" : (rel < 0 ? "-" : "+") + fixed(Math.abs(rel), 1) + "%") + '</span>' +
+          '<span class="rx-sp-val ' + (better ? "up" : worse ? "down" : "") + '">' + (Math.abs(rel) < 0.05 ? "Even" : (rel < 0 ? "-" : "+") + fixed(Math.abs(rel), 1) + "%") + '</span>' +
         '</button>';
       }
     }).filter(Boolean).join("");
 
     if (!rows) return "";
     var leg = m === "win"
-      ? '<div class="rx-legend"><span><i class="rx-dot-good"></i>Russdex win %</span><span><i class="rx-pin-key"></i>Books marker</span></div>'
-      : '<div class="rx-legend"><span><i class="rx-dot-good"></i>Right = Russdex closer</span><span><i class="rx-dot-bk"></i>Left = Books closer</span></div>';
+      ? '<div class="rx-legend"><span><i class="rx-dot-rx"></i>Russdex win %</span><span><i class="rx-pin-key"></i>Books marker</span></div>'
+      : '<div class="rx-legend"><span><i class="rx-dot-good"></i>Right = Russdex closer</span><span><i class="rx-dot-bad"></i>Left = Books closer</span></div>';
 
     return '<section class="card monitor-card rx-chart-card"><div class="monitor-head"><h3>By sport</h3>' + pills + '</div>' +
       '<div class="rx-chart-box">' + leg + '<div class="rx-sp-list">' + rows + '</div>' +
@@ -4856,7 +4856,7 @@
       (last.sprN ? " · Spread closer " + last.sprC + "/" + last.sprN : "");
 
     return '<section class="card monitor-card rx-chart-card"><div class="monitor-head"><h3>Daily form</h3><span>' + esc(badge) + '</span></div>' +
-      '<p class="rc-note">Winner pick record by game day (ET). Bright green ≥ 55%, mid green 45–54%, muted green &lt; 45%.</p>' +
+      '<p class="rc-note">Winner pick record by game day (ET). Green ≥ 55%, violet 45–54%, coral &lt; 45%.</p>' +
       '<div class="rx-chart-box"><div class="rx-day-strip">' + tiles + '</div>' +
       '<div class="rx-tip-bar is-active" role="status" aria-live="polite"><span class="rx-tip-text">' + esc(initTip) + '</span></div></div></section>';
   }
@@ -4868,15 +4868,15 @@
       if (!n) return;
       var wr = (x.w + x.l) ? x.w / (x.w + x.l) : 0;
       var pW = (x.w / n) * 100, pP = (x.p / n) * 100, pL = (x.l / n) * 100;
-      var ret = x.units / n, retCls = x.units > 0.001 ? "rx-g-strong" : x.units < -0.001 ? "rx-g-soft" : "rx-g-mid";
+      var ret = x.units / n, retCls = x.units > 0.001 ? "up" : x.units < -0.001 ? "down" : "";
       var closeTxt = x.close_n ? Math.round((x.close_positive / x.close_n) * 100) + "% beat close" : "";
       var tip = MONITOR_CATEGORIES[cat] + ": " + monitorRecord(x) + " (" + pct(wr, 1) + " win rate), " + signedPct(ret, 1) + " return across " + rcCount(x.games, "game") + (x.close_n ? " · " + x.close_positive + "/" + x.close_n + " beat close" : "");
       rows.push('<button type="button" class="rx-play-row" data-act="rx-tip" data-tip="' + esc(tip) + '">' +
         '<div class="rx-play-head"><b>' + esc(MONITOR_CATEGORIES[cat]) + '</b><span class="' + retCls + '">' + esc(signedPct(ret, 1)) + '</span></div>' +
         '<div class="rx-split-bar" aria-hidden="true">' +
-          (pW > 0 ? '<span class="rx-seg-win" style="--w:' + pW.toFixed(1) + '%"></span>' : '') +
-          (pP > 0 ? '<span class="rx-seg-push" style="--w:' + pP.toFixed(1) + '%"></span>' : '') +
-          (pL > 0 ? '<span class="rx-seg-loss" style="--w:' + pL.toFixed(1) + '%"></span>' : '') +
+          (pW > 0 ? '<span class="rx-seg-good" style="--w:' + pW.toFixed(1) + '%"></span>' : '') +
+          (pP > 0 ? '<span class="rx-seg-tie" style="--w:' + pP.toFixed(1) + '%"></span>' : '') +
+          (pL > 0 ? '<span class="rx-seg-bad" style="--w:' + pL.toFixed(1) + '%"></span>' : '') +
         '</div>' +
         '<div class="rx-play-meta"><span>' + esc(monitorRecord(x)) + ' · ' + pct(wr, 1) + ' wins</span>' + (closeTxt ? '<span>' + esc(closeTxt) + '</span>' : '') + '</div>' +
       '</button>');
@@ -4907,7 +4907,7 @@
     var categories=Object.keys(MONITOR_CATEGORIES), any=false;
     categories.forEach(function(category){var x=monitorSum(blocks,category);if(!monitorCount(x)&&!x.open&&!x.void)return;any=true;
       var n=monitorCount(x), note=monitorPlayNote(x);
-      html+=monitorDisclosure("monitor-"+category,MONITOR_CATEGORIES[category],n?monitorRecord(x)+" · "+monitorReturn(x):"Waiting",note,monitorPriceDetails(blocks,category,x),n&&x.units>0?"play-strong":n&&x.units<0?"play-soft":"none");
+      html+=monitorDisclosure("monitor-"+category,MONITOR_CATEGORIES[category],n?monitorRecord(x)+" · "+monitorReturn(x):"Waiting",note,monitorPriceDetails(blocks,category,x),n&&x.units>0?"model":n&&x.units<0?"books":"none");
     });
     if(!any)html+=rcEmpty("No official recorded plays for this date range and sport.");
     var held=categories.filter(function(c){var x=monitorSum(blocks,"tracked_"+c);return monitorCount(x)||x.open||x.void;});
