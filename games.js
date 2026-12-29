@@ -390,6 +390,7 @@
     if (Number(s.n)) html += "<p>On the " + n0(s.n, "pick'em game") + " you both picked: <b>you " + s.me + "</b>, " + esc(who) + " " + s.them + " points.</p>" + (Number(s.differ) ? "<p>You disagreed " + n0(s.differ, "time") + ". You were right " + s.differ_me + ", " + esc(who) + " " + s.differ_them + ".</p>" : '<p class="muted small">You haven\'t disagreed on one yet.</p>');
     if (d.weeks.length) html += '<div class="gp-rival-summary">' + gameStats([["Weeks won",won],["Weeks lost",lost],["Tied weeks",d.weeks.length-won-lost]]) + '</div><table class="data comm-split"><thead><tr><th>Week of</th><th>You</th><th>' + esc(who) + "</th></tr></thead><tbody>" + d.weeks.map(function (w) { return '<tr><th scope="row">' + esc(weekName(w.week)) + "</th><td>" + w.me + "</td><td>" + w.them + "</td></tr>"; }).join("") + "</tbody></table>";
     if (d.posted && Number(d.posted.n)) html += '<p class="muted small">On posted picks where you took opposite sides, you won ' + d.posted.me + " and " + esc(who) + " won " + d.posted.them + ".</p>";
+    if (!d.rx && global.RussdexCompete) html += global.RussdexCompete.rivalButton(d);      // head-to-head duel challenge
     return html;
   }
   function recapLines(d) {
