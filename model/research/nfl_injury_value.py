@@ -91,7 +91,7 @@ def main():
                 live = 1. if r0 or rs == "Out" else .75 if rs == "Doubtful" else .5 if rs == "Questionable" else 0.; true = 1. if r0 or rs == "Out" else .97 if rs == "Doubtful" else (.3 if rs == "Questionable" else 0.)
                 gone = n > 1 and all(p not in tm[x] for x in ks[n - 2:n]); groups[g].append((p, role, true, inwin))
                 POS = {"OT": .65, "IOL": .41, "WR": .65, "TE": .4, "RB": .4, "EDGE": .6, "DT": .45, "LB": .4, "CB": .65, "S": .45}[g]; sh = np.mean(played) * len(played) / (len(played) + 3) + .65 * 3 / (len(played) + 3); mult = np.clip(sh / .72, .25, 1.35)
-                f["live"] += POS * mult * live * (.2 if r0 and gone else 1); f["live_true"] += POS * mult * true * (.2 if r0 and gone else 1); f["live_fresh"] += POS * mult * true * min(1, inwin / max(role, .05))
+                f["live"] += POS * mult * live * (.2 if r0 and gone else 1); f["live_o" if g in OFF else "live_d"] += POS * mult * live * (.2 if r0 and gone else 1); f["live_true"] += POS * mult * true * (.2 if r0 and gone else 1); f["live_fresh"] += POS * mult * true * min(1, inwin / max(role, .05))
                 if true > 0:
                     f["m_" + g] += true * role; f["f_" + g] += true * min(inwin, role); f["fo_" if g in OFF else "fd_"] += true * min(inwin, role)
                 back = max(0., role - inwin) * (1 - true) if (p in tm[k] or not r0) and true == 0 else 0.
@@ -129,6 +129,18 @@ def main():
         for cut in (1, 1.5, 2, 3):
             x = z[(z.live_fresh.abs() >= cut) & (z.lleft != 0)]; w = (x.lleft * np.sign(x.live_fresh)) > 0; say("ATS healthier team", lab, f"edge {cut}+", len(x), f"{w.mean():.1%}", x.assign(w=w).groupby("season").w.mean().round(2).to_dict())
     d["tl"] = d.t - d.ours_t; d["tll"] = d.t - d.total
+    # Totals. Today: 0.35 of each player's value, down for offense and up for defense. New: two rates fitted on 2014-20.
+    d["tod"] = .35 * (d.slive_d - d.slive_o); o, n = d[d.season < 2021], d[d.season >= 2021]
+    for cs in (["sfo_", "sfd_"], ["sfd_"], ["spay_o", "spay_d"], ["sfo_", "sfd_", "spay_o", "spay_d"]):
+        b, t = ols(o[cs], o.tl); b2, t2 = ols(n[cs], n.tl); ba, ta = ols(d[cs], d.tl); v = (n[cs] - o[cs].mean()).values @ b; y0 = (n.tl - o.tl.mean()).values; now = (n.tod - o.tod.mean()).values; ref = (y0 - now) ** 2
+        for lab, m in (("none", 0 * v), ("today", now), ("new", v), ("new x.75", .75 * v)):
+            g = ref - (y0 - m) ** 2; lo, hi = boot(g, n.day.values); se = pd.Series(g).groupby(n.season.values).mean(); say("TJUDGE", cs, lab, np.round(b, 2), np.round(b2, 2), "all", np.round(ba, 2), np.round(ta, 1), f"miss {np.abs(y0 - m).mean():.3f} sq gain over today {g.mean():+.2f} (90% {lo:+.2f} to {hi:+.2f}) seasons {(se > 0).sum()}/{len(se)}")
+    for lab, z in (("old", o), ("new", n)):
+        q = z[z.tll.notna() & (z.tll != 0)]
+        for cut in (2, 2.5, 3, 3.5, 4): x = q[q.sfd_ >= cut]; say("OVERS defenders out", lab, cut, len(x), f"{(x.tll > 0).mean():.1%}", (x.tll > 0).groupby(x.season).mean().round(2).to_dict()) if len(x) else None
+        for cut in (.5, 1, 1.5, 2): x = q[(q.sfd_ - q.sfo_) >= cut]; say("OVERS defense minus offense out", lab, cut, len(x), f"{(x.tll > 0).mean():.1%}")
+    # settings for use: all seasons
+    b, t = ols(d[["f_all", "pay"]], d.left); say("FINAL margin f_all, pay", np.round(b, 3), np.round(t, 1)); b, t = ols(d[["f_all", "pay"]], d.lleft); say("same, past the line", np.round(b, 3), np.round(t, 1))
     for lab, z in (("old", d[d.season < 2021]), ("new", d[d.season >= 2021])):
         for y_ in ("tl", "tll"): b, t = ols(z[["sfo_", "sfd_"]], z[y_]); say("TOTAL", lab, "ours" if y_ == "tl" else "line", f"offense out {b[0]:+.2f}({t[0]:+.1f}) defense out {b[1]:+.2f}({t[1]:+.1f})")
 
