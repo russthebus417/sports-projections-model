@@ -83,6 +83,11 @@ def main():
         for c in (["pts"], ["min"], ["pts", "min"], ["ptsF", "ptsD"], ["minF", "minD"], ["out", "back"], ["outmin"], ["sh"], ["pts", "minD"]):
             X = [p + k for k in c]; b, t = fit(o[X].values, o[y].values); b2, t2 = fit(n[X].values, n[y].values); ba, ta = fit(z[X].values, z[y].values); g0 = n[y].values - b[0]; v = n[X].values @ b[1:]; gain = g0 ** 2 - (g0 - v) ** 2; lo, hi = boot(gain, n.day.values); L = np.abs(v) >= np.quantile(np.abs(v), .9)
             say(f"{'margin' if y == 'e' else 'total':6s} {'+'.join(c):12s} old {np.round(b[1:], 2)} (t {np.round(t[1:], 1)}) new {np.round(b2[1:], 2)} (t {np.round(t2[1:], 1)}) all {np.round(ba[1:], 2)} | unseen sq gain {gain.mean():+.4f} (95% {np.quantile([lo, hi], 0):+.4f} to {hi:+.4f}) biggest tenth miss {np.abs(g0[L]).mean():.3f} -> {np.abs((g0 - v)[L]).mean():.3f}, moved {np.abs(v[L]).mean():.2f}")
+    for lab, X, w in (("min .14", ["outmin"], None), ("pts", ["out"], None), ("both, fitted", ["outmin", "out"], None), ("mix", ["mix"], None)):
+        for q in (o, n, z): q["mix"] = .5 * (.14 * q.outmin + .27 * q.out)
+        b, t = fit(o[X].values, o.e.values); b2, t2 = fit(n[X].values, n.e.values); g0 = n.e.values - b[0]; v = n[X].values @ b[1:]; gain = g0 ** 2 - (g0 - v) ** 2; lo, hi = boot(gain, n.day.values); L = np.abs(v) >= .3
+        say(f"PICK {lab:12s} old {np.round(b[1:], 2)} ({np.round(t[1:], 1)}) new {np.round(b2[1:], 2)} ({np.round(t2[1:], 1)}) gain {gain.mean():+.4f} (90% {lo:+.4f} to {hi:+.4f}) seasons {[round(float(x), 3) for x in pd.Series(gain).groupby(n.season.values).mean()]} | moved .3+ goals: n={L.sum()} miss {np.abs(g0[L]).mean():.3f} -> {np.abs((g0 - v)[L]).mean():.3f}")
+    b, t = fit(o[["sout"]].values, o.et.values); b2, t2 = fit(n[["sout"]].values, n.et.values); g0 = n.et.values - b[0]; v = n[["sout"]].values @ b[1:]; gain = g0 ** 2 - (g0 - v) ** 2; lo, hi = boot(gain, n.day.values); say("PICK total, out points", np.round(b[1:], 2), np.round(t[1:], 1), np.round(b2[1:], 2), np.round(t2[1:], 1), f"gain {gain.mean():+.4f} ({lo:+.4f} to {hi:+.4f}) average {z.sout.mean():.3f}")
     last = z[z.season == 2026]; say("this season", len(last), np.round(fit(last[["pts"]].values, last.e.values)[0][1:], 2))
 
 
