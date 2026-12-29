@@ -3816,3 +3816,52 @@ body.dsc-welcome-open { overflow: hidden; }
   .rx-hero-val { font-size: 1.18rem; }
   .rx-sp-row { grid-template-columns: 102px minmax(0, 1fr) 42px; gap: 6px; }
 }
+
+/* Today Games list: Russdex vs the books, per market */
+.gc { display: grid; gap: 0; margin: 0 12px 2px; padding: 2px 0 4px; border-top: 1px dashed var(--line); text-align: left; }
+.gc-m { display: grid; grid-template-columns: 58px minmax(0, 1fr) minmax(0, 1fr) minmax(104px, 1.25fr); gap: 6px; align-items: center; padding: 6px 0; }
+.gc-m + .gc-m { border-top: 1px solid color-mix(in srgb, var(--line) 60%, transparent); }
+.gc-k { color: var(--muted); font-size: .76rem; font-weight: 700; }
+.gc-v { display: flex; flex-direction: column; min-width: 0; line-height: 1.15; }
+.gc-v small { color: var(--muted); font-size: .64rem; font-weight: 600; letter-spacing: .01em; }
+.gc-v b { font-size: .9rem; font-weight: 650; white-space: nowrap; font-variant-numeric: tabular-nums; }
+.gc-v.gc-rx b, b.gc-rx { color: var(--blue); }
+.gc-v.gc-bk b, b.gc-bk { color: var(--ink); }
+.gc-f { display: flex; justify-content: flex-end; min-width: 0; }
+.gc-flag { display: inline-flex; flex-direction: column; align-items: flex-end; gap: 0; max-width: 100%; padding: 3px 7px; border-radius: 8px; font-size: .7rem; line-height: 1.2; text-align: right; }
+.gc-flag b { font-weight: 750; }
+.gc-flag small { font-size: .64rem; font-weight: 600; opacity: .92; }
+.gc-agree { color: var(--muted); border: 1px solid var(--line); padding: 2px 7px; border-radius: 999px; font-weight: 600; }
+.gc-lean { color: #fff; }
+.gc-lean.gc-t1 { background: var(--s1); } .gc-lean.gc-t2 { background: var(--s2); } .gc-lean.gc-t3 { background: var(--s3); }
+.gc-lean.gc-t4 { background: var(--s4); color: var(--s-on-bright); } .gc-lean.gc-t5 { background: var(--s5); color: var(--s-on-bright); }
+.gc-lean.gc-opposite { background: transparent; color: var(--bad); border: 1.5px solid var(--bad); }
+.gc-lean.gc-opposite small { opacity: 1; }
+.gc-score { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; padding: 7px 0 5px; }
+.gc-score small { color: var(--muted); font-size: .74rem; font-weight: 700; }
+.gc-score b { font-size: .92rem; font-weight: 750; color: var(--blue); font-variant-numeric: tabular-nums; }
+.gc-3 { display: grid; margin-top: 4px; padding-top: 4px; border-top: 1px solid color-mix(in srgb, var(--line) 60%, transparent); }
+.gc-3h, .gc-3r { display: grid; grid-template-columns: minmax(0, 1fr) 72px 72px; gap: 6px; align-items: center; padding: 3px 0; }
+.gc-3h { display: none; }
+.gc-3r b { text-align: right; font-size: .9rem; font-weight: 650; font-variant-numeric: tabular-nums; }
+.gc-3f { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 5px 0 2px; }
+.gc-3f > small { color: var(--muted); font-size: .76rem; font-weight: 700; }
+.gc + .preview, .preview:has(+ .gc) { padding-bottom: 2px; }
+@media (max-width: 370px) {
+  .gc { margin-inline: 10px; }
+  .gc-m { grid-template-columns: 52px minmax(0, 1fr) minmax(0, 1fr) minmax(96px, 1.2fr); gap: 4px; }
+  .gc-flag { padding: 2px 5px; font-size: .66rem; }
+}
+
+.gc-hd { padding: 6px 0 0; border-top: 0; }
+.gc-hd span { color: var(--muted); font-size: .66rem; font-weight: 700; }
+.gc-hd + .gc-m { padding-top: 3px; }
+.gc-v small { color: var(--muted); font-size: .62rem; }
+.gc-star-only .preview-top { justify-content: flex-end; }
+.preview.slim:has(> .slim-text:empty) { justify-content: flex-end; }
+
+.gc-agree { white-space: nowrap; font-size: .66rem; padding: 2px 6px; }
+.gc-lean b { white-space: normal; }
+.gc-v small { margin-top: 1px; }
+.gc-star-only .pin { margin-left: auto; }
+.gc-star-only .preview-top { width: 100%; }
