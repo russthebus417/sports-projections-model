@@ -374,6 +374,13 @@ def parse_games(data: dict, *, sport: str = "") -> list[dict]:
             )
             if ln is not None:
                 lines[ln.book] = ln
+        # A book with no spread of its own is checked against the other books' spread.
+        spreads = sorted(ln.spread_home for ln in lines.values() if ln.spread_home is not None)
+        if spreads:
+            for ln in lines.values():
+                if ln.ml_home is not None and not _cross_market_consistent(spreads[len(spreads) // 2], ln.ml_home, ln.ml_away, sport=sport):
+                    ln.ml_home = ln.ml_away = None
+                    ln.quarantined_markets.append("moneyline"); ln.validation_warnings.append("ml_contradicts_other_books_spread")
         opens = {}
         om = markets.get(OPEN_ID)
         if om:

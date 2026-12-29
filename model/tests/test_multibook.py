@@ -195,6 +195,14 @@ def test_actionnetwork_parse():
     assert ln.open_spread_home == 1.5
 
 
+def test_swapped_moneyline_is_dropped():
+    two = lambda h, a, v=None: [{"side": "home", "team_id": 10, "odds": h, **({"value": v} if v else {})}, {"side": "away", "team_id": 20, "odds": a, **({"value": -v} if v else {})}]
+    sample = {"games": [{"id": 1, "start_time": "2026-12-29T23:00:00.000Z", "home_team_id": 10, "away_team_id": 20, "teams": [{"id": 10, "abbr": "SC"}, {"id": 20, "abbr": "SCST"}],
+        "markets": {"69": {"event": {"spread": two(-110, -110, -25.5), "moneyline": two(-20000, 2400)}}, "75": {"event": {"moneyline": two(2800, -8000), "total": [{"side": "over", "value": 142.5, "odds": -110}, {"side": "under", "value": 142.5, "odds": -110}]}}}}]}
+    lines = {ln.book: ln for ln in parse_games(sample, sport="ncaab")[0]["lines"]}
+    assert lines["fanduel"].ml_home == -20000 and lines["betmgm"].ml_home is None and lines["betmgm"].total == 142.5 and "moneyline" in lines["betmgm"].quarantined_markets
+
+
 def test_usage_log_table():
     with tempfile.TemporaryDirectory() as td:
         con = db.connect(Path(td) / "t.sqlite")

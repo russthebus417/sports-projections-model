@@ -260,7 +260,9 @@
   function bookQuote(rows, kind, g) {
     var ok = (Array.isArray(rows) ? rows : []).filter(function (o) { return o && !o.is_live && !o.is_alt_market && (!o.period || o.period === "event") && (o.line_status || "normal") === "normal" && americanToDecimal(o.odds); });
     var A = kind === "total" ? "over" : "away", B = kind === "total" ? "under" : "home", best = null;
-    function is(o, side) { return o.side === side || (side === "home" && o.team_id === g.home_team_id) || (side === "away" && o.team_id === g.away_team_id); }
+    // A row whose side and team disagree belongs to nobody (the model's own reader skips these too).
+    function mine(o, side) { return o.side === side || (side === "home" && o.team_id === g.home_team_id) || (side === "away" && o.team_id === g.away_team_id); }
+    function is(o, side) { return mine(o, side) && !(side === "home" ? mine(o, "away") : side === "away" && mine(o, "home")); }
     ok.filter(function (o) { return is(o, A); }).forEach(function (a) {
       ok.filter(function (o) { return is(o, B); }).forEach(function (b) {
         if (kind !== "moneyline" && (!num(a.value) || !num(b.value) || (kind === "spread" ? a.value !== -b.value : a.value !== b.value))) return;
@@ -282,6 +284,16 @@
   function findGame(sport, away, home, start) {
     return games().filter(function (g) { return g.sport === sport && abbrKey(g.away.abbr) === abbrKey(away) && abbrKey(g.home.abbr) === abbrKey(home) && Math.abs(Date.parse(g.start_utc) - Date.parse(start)) < 432e5; })[0];
   }
+  // A feed sometimes hands a book's two prices to the wrong teams. Drop a moneyline that has the spread's underdog winning, and a spread far from the other books'.
+  function dropSwapped(g, out) {
+    var mid = function (x) { x = x.slice().sort(function (a, b) { return a - b; }); return x.length ? x[Math.floor(x.length / 2)] : null; }, close = g.sport === "nhl" || g.sport === "mlb" || g.sport === "soccer", old = (marketOf(g, "spread").consensus || {}).line;
+    var lines = Object.keys(out.spread || {}).map(function (n) { return out.spread[n].line; }), line = lines.length > 2 || !num(old) ? mid(lines) : old;      // the home team's spread
+    if (num(line) && !close) Object.keys(out.spread || {}).forEach(function (n) { if (Math.abs(out.spread[n].line - line) > 7) delete out.spread[n]; });
+    if (num(line) && Math.abs(line) >= (close ? 1.5 : 2.5)) Object.keys(out.moneyline || {}).forEach(function (n) {
+      var home = 1 - out.moneyline[n].p; if (line < 0 ? home < 0.45 : home > 0.55) delete out.moneyline[n];
+    });
+    Object.keys(out).forEach(function (k) { if (Object.keys(out[k]).length < 2) delete out[k]; });
+  }
   async function pullOdds() {
     var jobs = {};
     games().forEach(function (g) { if (wanted(g) && !started(g)) jobs[g.sport + (weekly(g.sport) ? "|" : "|" + etDate(g.start_utc))] = 1; });
@@ -296,8 +308,9 @@
         ["moneyline", "spread", "total"].forEach(function (kind) {
           var by = {};
           [49, 123, 68, 69, 75, 71].forEach(function (b) { var q = bookQuote((((x.markets || {})[b] || {}).event || {})[kind], kind, x); if (q) by[FEED_BOOKS[b]] = q; });
-          if (Object.keys(by).length >= 2) out[kind] = by;
+          out[kind] = by;
         });
+        dropSwapped(g, out);
         if (Object.keys(out).length) { state.live.odds[gameKey(g)] = { at: Date.now(), markets: out }; state.live.at.odds = Date.now(); }
       });
     });
