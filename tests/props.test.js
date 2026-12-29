@@ -62,7 +62,7 @@ async function launch(p, storage = {}, results = null, hash = "", teams = null) 
   const look = async t => { const Q = JSON.parse(JSON.stringify(P)); Q.top["nba:1"] = t.map(x => ({...P.top["nba:1"][0], ...x})); const h = (await launch(Q)).html(); return [...h.matchAll(/class="slip-stub s(\d)"><em>(\w+)</g)].map(m => m[1] + m[2]); };
   for (const [gap, want] of [[.16, "3Medium"], [.10, "3Medium"], [.04, "2Weak"]]) assert.deepEqual(await look([{market: .48, ours: .48 + gap + 1e-9}]), [want]);
   assert.deepEqual(await look([{market: .48, ours: .53}, {market: .48, ours: .70}]), ["3Medium", "2Weak"]);
-  assert.match(a.html(), /Play strength, from dark red for the weakest to dark green for the strongest/); assert.match(a.html(), /<b>Medium\.<\/b> A normal-sized gap/);
+  assert.match(a.html(), /Play strength, from muted green for the weakest to bright green for the strongest/); assert.match(a.html(), /<b>Medium\.<\/b> A normal-sized gap/);
   // My sportsbooks: plays use only the chosen books, and say what was left out.
   const slips = x => [...x.html().matchAll(/class="slip-stub s\d"><em>\w+<\/em><b>([^<]+)<\/b><span>([^<]+)</g)].map(m => m[1] + " " + m[2]);
   let mb = await launch(P); assert.deepEqual(slips(mb), ["+102 FanDuel"]); assert.match(mb.html(), /Showing prices from every sportsbook/);

@@ -1147,7 +1147,7 @@
     return p.kind === "early" ? "Every early total gets Medium, because a bigger gap didn't reliably pay more in testing." : p.kind === "prop_gap" ? "Every better-price prop gets Medium and is tracked separately from main-line better prices." : "Every better-price play gets Medium, because a bigger discount didn't pay more in testing.";
   }
   function strengthKey() {
-    return '<div class="strength-key" role="img" aria-label="Play strength, from dark red for the weakest to dark green for the strongest"><span>Weakest</span>' + [1, 2, 3, 4, 5].map(function (n) { return '<i class="s' + n + '"></i>'; }).join("") + "<span>Strongest</span></div>";
+    return '<div class="strength-key" role="img" aria-label="Play strength, from muted green for the weakest to bright green for the strongest"><span>Weakest</span>' + [1, 2, 3, 4, 5].map(function (n) { return '<i class="s' + n + '"></i>'; }).join("") + "<span>Strongest</span></div>";
   }
   function slip(p, place) {
     var key = (place === "game" ? "g:" : "s:") + p.id, open = !!state.open[key], ten = p.m && (p.m.l10 || []), n = ten ? ten.length : 0, hit = n ? ten.filter(function (v) { return p.side === "under" ? v < p.m.line : v > p.m.line; }).length : 0;
@@ -1540,7 +1540,7 @@
     return t;
   }
   function mdGapKey() {
-    return '<div class="md-key" role="img" aria-label="Gap size, from smaller gap in dark red to largest gap in dark green. Color shows how big the gap is, not betting strength."><span>Smaller gap</span>' +
+    return '<div class="md-key" role="img" aria-label="Gap size, from smaller gap in muted green to largest gap in bright green. Color shows how big the gap is, not betting strength."><span>Smaller gap</span>' +
       [1, 2, 3, 4, 5].map(function (n) { return '<i class="s' + n + '"></i>'; }).join("") + "<span>Largest gap</span></div>";
   }
 
