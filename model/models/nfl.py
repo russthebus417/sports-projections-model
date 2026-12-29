@@ -351,7 +351,18 @@ class NFLEngine(ProjectionEngine):
                         full = set(inj[(inj["week"] == week) & (inj["position"] == "QB") & inj["practice_status"].astype(str).str.startswith("Full")]["gsis_id"])
                     except Exception:
                         pass
-                    self._margin = {"rating": rating, "names": names, "hurt": hurt, "full": full, "posted": posted_starters()}
+                    roles, practice = None, {}
+                    try:      # who has been playing, and who practiced this week. Without it the older position table still works.
+                        from models import nfl_injuries
+                        sn = advanced.nflverse_snap_counts(self.season); sn = sn[sn["week"] < week]
+                        if week <= 11: sn = pd.concat([advanced.nflverse_snap_counts(self.season - 1, 86400), sn])
+                        roles = nfl_injuries.Roles(sn, config.norm_nfl)
+                        lately = advanced.nflverse_injuries(self.season); lately = lately[lately["week"] == week]
+                        for t, n, pr in zip(lately["team"], lately["full_name"], lately["practice_status"]):
+                            if isinstance(pr, str): practice.setdefault(config.norm_nfl(str(t)), {})[nfl_injuries.key(n)] = pr
+                    except Exception as exc:
+                        print(f"NFL player roles unavailable: {type(exc).__name__}: {exc}")
+                    self._margin = {"roles": roles, "practice": practice, "rating": rating, "names": names, "hurt": hurt, "full": full, "posted": posted_starters()}
             except Exception as exc:   # the older margin still works
                 print(f"NFL margin rating unavailable: {type(exc).__name__}: {exc}")
         return self._margin or None
@@ -406,7 +417,16 @@ class NFLEngine(ProjectionEngine):
                         worth = max(0.0, (value[nf] - sit) / (1 - miss[q])) if miss[q] < 1 else 0.0
                     row.update(base_impact=round(worth, 3), baked_mult=1.0, applied_pts=round(worth * miss.get(q, 0.0), 3))
             hurt[nf] = []
-            other[nf] = self._injury_delta(side.abbr, nf, [x for x in inj if (x.get("position") or "").upper() != "QB"], set(), now_utc, details=hurt[nf])[0]
+            others = [x for x in inj if (x.get("position") or "").upper() != "QB"]; roles = m.get("roles")
+            if roles is not None and nf in roles.teams:
+                other[nf], hurt[nf] = roles.price(nf, others, m.get("practice", {}).get(nf)); new = {r["player"]: r for r in hurt[nf]}
+                for row in (details or {}).get(side.abbr, []):      # the page and the simulator show the points we really used
+                    if row["position"] != "QB":
+                        row.pop("off_impact", None); row.update(new.get(row["player"], {"miss_prob": 0.0, "base_impact": 0.0, "applied_pts": 0.0}))
+            else: other[nf] = self._injury_delta(side.abbr, nf, others, set(), now_utc, details=hurt[nf])[0]
+        if research is not None and roles is not None:      # the scores-only half can't see injuries either, so it gets the same points
+            research["hurt_elo_margin"] = round(other[a_nf] - other[h_nf], 3)
+            research["hurt_elo_pieces"] = [(f"{k}_{s}", round(sign * sum(r["applied_pts"] for r in hurt[nf] if (r["position"] in DEF_POS) == (k == "hurtdef")), 3)) for s, sign, nf in (("home", -1, h_nf), ("away", 1, a_nf)) for k in ("hurtoff", "hurtdef")]
         g = self._get_games(); g = g[g["home_score"].notna()]; days = {}
         for nf in (h_nf, a_nf):
             d = g[((g["home_team"] == nf) | (g["away_team"] == nf))]["gameday"]

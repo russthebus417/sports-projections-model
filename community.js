@@ -1086,7 +1086,7 @@
     var locked = !!p.line_locked_at && p.status === "pending";
     return '<article class="comm-pick-card pick-' + stateClass + (cstate.newIds[p.id] ? " is-new" : "") + '" data-pick-id="' + esc(p.id) + '">' +
       attributionHtml(p) + '<div class="comm-pick-top">' +
-        '<button type="button" class="comm-user-btn" data-comm-act="filter-user" data-u="' + esc(p.username) + '">' + avatar(p) + '<span><b><span class="comm-pick-name">' + esc(p.username) + '</span>' + (p.badge ? badgeIcon(p.badge, 3, 1, "sm") : "") + "</b><small>" + esc(sportName(p.sport) + " · " + fmtRelTime(p.created_at)) + "</small></span></button>" +
+        '<button type="button" class="comm-user-btn" data-comm-act="filter-user" data-u="' + esc(p.username) + '">' + avatar(p) + '<span><b><span class="comm-pick-name">' + esc(p.username) + '</span>' + crownMark(p.user_id) + (p.badge ? badgeIcon(p.badge, 3, 1, "sm") : "") + "</b><small>" + esc(sportName(p.sport) + " · " + fmtRelTime(p.created_at)) + "</small></span></button>" +
         '<div class="comm-pick-top-right">' + fmtStatusBadge(p.status, p.net_units) +
           (!isOwn && cstate.session && cstate.profile && !cstate.route
             ? '<button type="button" class="comm-follow-btn' + (isFollowing ? " on" : "") + '" data-comm-act="toggle-follow" data-uid="' + esc(p.user_id) + '">' + (isFollowing ? "Following" : "Follow") + "</button>" : "") +
@@ -1495,6 +1495,7 @@
       '<button type="button" data-comm-act="tab" data-k="following" aria-pressed="' + (cstate.tab === "following" && !cstate.userFilter) + '">Following</button>' +
       '<button type="button" data-comm-act="tab" data-k="games" aria-pressed="' + (cstate.tab === "games" && !cstate.userFilter) + '">Games</button>' +
       '<button type="button" data-comm-act="tab" data-k="leaderboard" aria-pressed="' + (cstate.tab === "leaderboard" && !cstate.userFilter) + '">Leaderboard</button>' +
+      '<button type="button" data-comm-act="tab" data-k="compete" aria-pressed="' + (cstate.tab === "compete" && !cstate.userFilter) + '">Compete</button>' +
       (canModerate() ? '<button type="button" data-comm-act="tab" data-k="reports" aria-pressed="' + (cstate.tab === "reports") + '">Reports</button>' : "") +
     "</div>";
 
@@ -1507,7 +1508,10 @@
       bodyHtml += renderModeration();
     } else if (cstate.tab === "games" && !cstate.userFilter) {
       bodyHtml += global.RussdexGames ? global.RussdexGames.html() : '<p class="loading">Loading games…</p>';
+    } else if (cstate.tab === "compete" && !cstate.userFilter) {
+      bodyHtml += compete() ? compete().pageHtml() : '<p class="loading">Loading…</p>';
     } else if (cstate.tab === "leaderboard" && !cstate.userFilter) {
+      bodyHtml += compete() ? compete().leaderboardHtml() : "";
       bodyHtml += '<button type="button" class="live-games" data-comm-act="game-leaders"><span><b>Games leaderboard</b><small>Pick\'em and Streak, everyone and Russdex</small></span><em>Open</em></button><h2 class="comm-lb-title">Posted picks</h2>';
       bodyHtml += '<div class="comm-lb-head">' +
         '<div class="seg comm-period-seg" role="group" aria-label="Leaderboard timeframe">' +
@@ -1538,7 +1542,7 @@
           var isF = !!cstate.followingSet[r.user_id];
           bodyHtml += '<tr class="' + (isOwn ? "comm-lb-me " : "") + (i<3 ? "comm-medal-"+(i+1) : "") + '">' +
             "<td>" + (i + 1) + "</td>" +
-            '<td><button type="button" class="comm-user-btn" data-comm-act="filter-user" data-u="' + esc(r.username) + '">' + avatar(r, "sm") + "<b>" + esc(r.username) + "</b></button></td>" +
+            '<td><button type="button" class="comm-user-btn" data-comm-act="filter-user" data-u="' + esc(r.username) + '">' + avatar(r, "sm") + "<b>" + esc(r.username) + "</b>" + crownMark(r.user_id) + "</button></td>" +
             "<td>" + esc(r.wins + "-" + r.losses + (Number(r.pushes) ? "-" + r.pushes : "")) + "</td>" +
             "<td>" + pct({w:r.wins,l:r.losses}) + "</td>" +
             '<td class="' + uCls + '"><b>' + esc(fmtUnits(uVal)) + "</b></td>" +
@@ -1721,6 +1725,7 @@
     renderReportModal();
     renderPeople();
     renderEditor();
+    if (compete()) compete().renderOverlay();
   }
 
   function handleClick(e) {
@@ -1745,7 +1750,8 @@
         if (!modState.busy) loadModerationReports(false);
         else renderAll();
       }
-      else if (cstate.tab === "leaderboard") loadLeaderboard();
+      else if (cstate.tab === "leaderboard") { withCompete(function (m) { m.start(competeKit()); m.onShow("leaderboard"); renderAll(); }); loadLeaderboard(); }
+      else if (cstate.tab === "compete") { renderAll(); withCompete(function (m) { m.start(competeKit()); m.onShow("compete"); renderAll(); }); }
       else loadFeed(true);
     }
     else if (act === "lb-period") {
@@ -2046,7 +2052,7 @@
     var streak = 0, last = "";
     d.curve.slice().reverse().some(function (c) { if (c[0] === "push") return false; if (!last) last = c[0]; if (c[0] !== last) return true; streak++; return false; });
     var badgeStrip = profileBadgeStrip(u, d.badges, own);
-    var html = back + '<section class="card comm-prof-head comm-profile-banner"' + profileTint(teams) + '><div class="comm-prof-top">' + avatar(u, "lg") + '<div class="comm-prof-id"><div class="comm-prof-name"><h1>' + esc(u.username) + "</h1>" + badgeStrip + '</div>' +
+    var html = back + '<section class="card comm-prof-head comm-profile-banner"' + profileTint(teams) + '><div class="comm-prof-top">' + avatar(u, "lg") + '<div class="comm-prof-id"><div class="comm-prof-name"><h1>' + esc(u.username) + "</h1>" + crownMark(u.user_id) + badgeStrip + '</div>' +
       '<div class="comm-prof-meta"><button type="button" data-comm-act="people" data-k="followers"><b>' + esc(u.followers) + '</b> ' + (Number(u.followers) === 1 ? "follower" : "followers") + '</button><button type="button" data-comm-act="people" data-k="following"><b>' + esc(u.following) + "</b> following</button></div>" +
       (joined ? '<small class="comm-prof-joined">Joined ' + esc(joined) + '</small>' : "") + "</div></div>" +
       (u.bio ? '<p class="comm-bio">' + esc(u.bio) + "</p>" : "") +
@@ -2057,9 +2063,9 @@
       '<div class="comm-acct-btns comm-profile-actions">' + (own
         ? '<button type="button" class="btn primary comm-sm-btn" data-comm-act="edit-profile">Edit profile</button><button type="button" class="btn comm-sm-btn" data-comm-act="recap" data-u="' + esc(u.username) + '">Your week</button><details class="comm-profile-settings"' + (cstate.profileSettingsOpen ? " open" : "") + '><summary data-comm-act="profile-settings" aria-label="Account settings" title="Account settings"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="5" cy="12" r="1.6"/><circle cx="12" cy="12" r="1.6"/><circle cx="19" cy="12" r="1.6"/></svg></summary><div><button type="button" data-comm-act="sign-out">Sign out</button><button type="button" class="comm-danger-btn" data-comm-act="ask-delete">Delete account</button></div></details>'
         : uid && cstate.profile
-          ? '<button type="button" class="btn comm-sm-btn' + (following ? "" : " primary") + '" data-comm-act="toggle-follow" data-uid="' + esc(u.user_id) + '">' + (following ? "Following" : "Follow") + '</button><button type="button" class="btn comm-sm-btn" data-comm-act="rival" data-u="' + esc(u.username) + '">Compare</button><button type="button" class="btn comm-sm-btn comm-danger-btn" data-comm-act="open-report" data-rtype="profile" data-rid="' + esc(u.user_id) + '" data-rlabel="@' + esc(u.username) + '">Report</button>' : "") +
+          ? '<button type="button" class="btn comm-sm-btn' + (following ? "" : " primary") + '" data-comm-act="toggle-follow" data-uid="' + esc(u.user_id) + '">' + (following ? "Following" : "Follow") + '</button><button type="button" class="btn comm-sm-btn" data-comm-act="rival" data-u="' + esc(u.username) + '">Compare</button>' + (compete() ? compete().profileAction(u.username, own) : "") + '<button type="button" class="btn comm-sm-btn comm-danger-btn" data-comm-act="open-report" data-rtype="profile" data-rid="' + esc(u.user_id) + '" data-rlabel="@' + esc(u.username) + '">Report</button>' : "") +
         (canModerate() && !own ? (u.avatar_locked ? '<button type="button" class="btn comm-sm-btn" data-comm-act="allow-pictures" data-uid="' + esc(u.user_id) + '">Moderator: allow pictures again</button>' : '<button type="button" class="btn comm-sm-btn comm-danger-btn" data-comm-act="clear-profile" data-uid="' + esc(u.user_id) + '">Moderator: remove picture and bio</button>') : "") +
-      "</div>" + (own ? deleteConfirmHtml("@" + u.username) : "") + profileBadgePanel(u, d.badges, own) + "</section>";
+      "</div>" + (compete() ? compete().profileHtml(u.username, u.user_id, own) : "") + (own ? deleteConfirmHtml("@" + u.username) : "") + profileBadgePanel(u, d.badges, own) + "</section>";
 
     if (!graded) {
       html += '<section class="card comm-empty"><p>' + (own ? "Your record starts with your first graded pick." : "No graded picks yet.") + '</p><p class="muted small">' + (Number(d.pending) ? plural(d.pending, "pick") + " waiting for a result. " : "") +
@@ -2228,10 +2234,32 @@
     gamesLoad.then(function () { cb(global.RussdexGames); }, function () { gamesLoad = null; notify("The games couldn't load. Check your connection and try again."); });
   }
 
+  // Competitive features (duels, crowns, season ladder, bad beats) load on demand from community-compete.js.
+  var competeLoad = null;
+  function withCompete(cb) {
+    if (global.RussdexCompete) { cb(global.RussdexCompete); return; }
+    if (!competeLoad) competeLoad = new Promise(function (resolve, reject) {
+      var own = document.querySelector('script[src*="community.js"]'), v = own && /\?v=[a-z0-9-]+/.exec(own.getAttribute("src") || ""), el = document.createElement("script");
+      el.src = "./community-compete.js" + (v ? v[0] : ""); el.async = true;
+      el.onload = function () { if (global.RussdexCompete) resolve(); else reject(); };
+      el.onerror = reject;
+      (document.head || document.body).appendChild(el);
+    });
+    competeLoad.then(function () { cb(global.RussdexCompete); }, function () { competeLoad = null; });
+  }
+  function competeKit() {
+    return { state: cstate, esc: esc, notify: notify, humanizeError: humanizeError, host: host, avatar: avatar, overlay: ensureOverlay, fmtLine: fmtLine, fmtPrice: fmtPrice, fmtUnits: fmtUnits,
+      rerender: function () { renderAll(); },
+      openCommunity: function () { if (host().go) host().go("compete"); } };
+  }
+  function compete() { return global.RussdexCompete || null; }
+  function crownMark(uid) { var c = compete(); return c ? c.crown(uid) : ""; }
+
   function savedInvite() { try { return sessionStorage.getItem("russdex-join") || ""; } catch (e) { return ""; } }
 
   function mount(name, opts) {
     var code = !name && ((opts && opts.join) || savedInvite());
+    if (opts && opts.tab === "compete") cstate.tab = "compete";
     if (code || (opts && /^games/.test(opts.tab || ""))) cstate.tab = "games";
     else if (cstate.tab === "games" && !name) cstate.tab = "latest";
     if (cstate.route !== (name || null)) { cstate.chartRange = "all"; cstate.profileBadgesOpen = false; cstate.profileSettingsOpen = false; cstate.badgesOpen = false; }
@@ -2247,12 +2275,14 @@
     };
     if (cstate.tab === "games" && global.RussdexGames) global.RussdexGames.setPage(opts && opts.tab);
     renderCommunityRoot();
+    withCompete(function (m) { m.start(competeKit()); m.onShow(cstate.tab); renderAll(); });      // crowns next to usernames
     return init().then(function () {
       if ((cstate.route || null) !== (name || null)) return;
       if (name) return Promise.all([loadProfile(name), loadFeed(true)]);
-      if (cstate.tab === "games") { withGames(function (m) { m.setPage(opts && opts.tab); renderCommunityRoot(); if (code) m.invite(code); m.load(true); }); return; }
+      if (cstate.tab === "games") { withGames(function (m) { m.setPage(opts && opts.tab); renderCommunityRoot(); if (code) m.invite(code); m.load(true); }); withCompete(function (m) { m.start(competeKit()); renderAll(); }); return; }
       if (cstate.tab === "reports" && canModerate()) return loadModerationReports(false);
       if (cstate.tab === "leaderboard") return loadLeaderboard();
+      if (cstate.tab === "compete") { withCompete(function (m) { m.start(competeKit()); m.onShow("compete"); renderAll(); }); return; }
       return loadFeed(true);
     }).catch(failed);
   }
@@ -2264,7 +2294,7 @@
     mountResults: function () { return mount(null); },
     openChat: function (id) { withGames(function (m) { m.openChat(id); }); },
     // Shared with games.js
-    _kit: { state: cstate, esc: esc, notify: notify, humanizeError: humanizeError, host: host, avatar: avatar, badgeIcon: badgeIcon, overlay: ensureOverlay, canModerate: canModerate, init: init, fmtRelTime: fmtRelTime, fmtLine: fmtLine, fmtPrice: fmtPrice, fmtUnits: fmtUnits, render: function () { if (!cstate.route && cstate.tab === "games") renderCommunityRoot(); } },
+    _kit: { competeKit: competeKit, withCompete: withCompete, state: cstate, esc: esc, notify: notify, humanizeError: humanizeError, host: host, avatar: avatar, badgeIcon: badgeIcon, overlay: ensureOverlay, canModerate: canModerate, init: init, fmtRelTime: fmtRelTime, fmtLine: fmtLine, fmtPrice: fmtPrice, fmtUnits: fmtUnits, render: function () { if (!cstate.route && cstate.tab === "games") renderCommunityRoot(); } },
     openPost: function (gameId) { openPostModal(gameId); },
     openPicker: openPostPicker,
     loadMatchup: function (gameId) {
@@ -2305,11 +2335,16 @@
         modState.reports = (data.reports || []).slice();
         modState.total = modState.reports.length;
       }
+      if (data && data.demoUser && data.moderator !== true) {      // signed-in preview without moderator tools
+        cstate.session = { user: { id: data.demoUser.user_id } };
+        cstate.profile = data.demoUser;
+      }
       if (data) {
         cstate.feed = (data.latest || []).slice();
         cstate.leaderboard = (data.leaderboard && data.leaderboard[cstate.lbPeriod]) || [];
       }
       renderAll();
+      withCompete(function (m) { m.start(competeKit()); m.onDemo(); renderAll(); });
       if (data && data.gameFeeds) {
         Object.keys(data.gameFeeds).forEach(function (gid) { loadGameFeed(gid); });
       }
