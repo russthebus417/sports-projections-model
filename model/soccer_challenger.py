@@ -13,6 +13,7 @@ import os
 from pathlib import Path
 
 import soccer
+import soccer_players
 import soccer_xg
 import soccer_availability as av
 import forecast_pilot as pilot
@@ -251,17 +252,18 @@ def apply(dash, store, state, now, get=av.fetch, key="", pilot_policy=None):
         else:
             research["lineup"]={"status":"not_due","detail":"Starting XIs are checked within two hours of kickoff."}
         g["soccer_research"]=research
-        if research["availability"]["status"]=="checked":
+        if research["availability"]["status"]=="checked" and not g.get("soccer_players"):
             g["availability_coverage"]={"status":"research_only","detail":"Official FPL player status checked. Live model still excludes individual availability; see soccer research."}
         if g.get("model_version")!=soccer_xg.VERSION: continue
         base=ratings.expect(code,h,a,explain=False)
+        if base: base["home"],base["away"]=soccer_players.shifted(base["home"],base["away"],g.get("soccer_players"))   # the live number already counts missing regulars
         if not base or not comparable(g.get("proj") or {},projection(base["home"],base["away"])):
             research["rating_note"]="Live rating could not be reproduced; no numerical test saved."
             continue
         baseline={k:g["proj"][k] for k in PROB+SCORES}
         alt=challenger.expect(code,h,a,explain=False)
         if alt:
-            research["variants"]["ridge2"]=projection(alt["home"],alt["away"])
+            research["variants"]["ridge2"]=projection(*soccer_players.shifted(alt["home"],alt["away"],g.get("soccer_players")))
         losses=research["availability"].get("attack_loss")
         if losses is not None:
             research["variants"]["fpl_attack"]=projection(max(.3,base["home"]-losses["home"]),max(.25,base["away"]-losses["away"]))
@@ -272,7 +274,7 @@ def apply(dash, store, state, now, get=av.fetch, key="", pilot_policy=None):
             rid=json.dumps([i,v],separators=(",",":"))
             if rid not in records:
                 records[rid]={"identity":i,"variant":v,"captured":now,"baseline":baseline,"test":p,"market":market(g)}
-        if xi and pilot_policy and eligible(g,now):
+        if xi and pilot_policy and eligible(g,now) and (g.get("soccer_players") or {}).get("lineups")!="confirmed":      # never count the same lineup twice
             try:
                 apply_xi_pilot(g,base,xi,pilot_policy,now)
             except Exception as exc:

@@ -24,6 +24,7 @@ from zoneinfo import ZoneInfo
 import dashboard
 import how
 import pregame
+import soccer_players
 import soccer_xg
 def american_to_prob(price: float) -> float | None:
     if not finite(price) or price == 0:
@@ -581,12 +582,13 @@ def score_matrix(lam_h: float, lam_a: float, rho: float = DC_RHO) -> list[list[f
     return [[p / z for p in row] for row in grid]
 
 
-def goal_reasons(home: dict, away: dict, rated: dict | None, base: tuple, h: tuple, a: tuple, margin: float, total: float) -> dict | None:
+def goal_reasons(home: dict, away: dict, rated: dict | None, base: tuple, h: tuple, a: tuple, margin: float, total: float, out: dict | None = None) -> dict | None:
     """The pieces of our margin and total, from whichever of the two methods made them."""
+    gone = [("missing_home", -out["cost"]["home"]), ("missing_away", out["cost"]["away"])] if out else []
     try:
         if rated:
             w = rated.get("reasons")
-            return {**how.finish(w["margin"], margin), "total": how.finish_total(w["start"], w["total"], total)} if w else how.finish([("chances", margin - rated["home_edge"]), ("home", rated["home_edge"])], margin)
+            return {**how.finish(list(w["margin"]) + gone, margin), "total": how.finish_total(w["start"], w["total"], total)} if w else how.finish([("chances", margin - rated["home_edge"] - sum(v for _, v in gone)), ("home", rated["home_edge"])] + gone, margin)
         mid = sum(base) / 2; pick = lambda on, k, v: v if k in on else 1.0
         def goals(on):
             f = pick(on, "form_home", h[2]) / pick(on, "form_away", a[2]); b = base if "home" in on else (mid, mid)
@@ -596,12 +598,12 @@ def goal_reasons(home: dict, away: dict, rated: dict | None, base: tuple, h: tup
         for s, x in (("home", home), ("away", away)):
             n = float(x.get("gp") or 0)
             if n: notes.update({f"attack_{s}": how.said(f"{float(x.get('gf') or 0) / n:.2f} goals a match"), f"defense_{s}": how.said(f"{float(x.get('ga') or 0) / n:.2f} goals allowed a match"), f"form_{s}": how.said(f"{float(x.get('points') or 0) / n:.2f} points a match")})
-        return {**how.finish(m, margin, notes), "total": how.finish_total(start, t, total)}
+        return {**how.finish(list(m) + gone, margin, notes), "total": how.finish_total(start, t, total)}
     except Exception as e:      # an explanation must never cost us the match
         print(f"WARNING: no soccer breakdown: {e!r}"); return None
 
 
-def project_match(away: dict, home: dict, league: dict, rated: dict | None = None) -> dict:
+def project_match(away: dict, home: dict, league: dict, rated: dict | None = None, out: dict | None = None) -> dict:
     """Score chances from soccer_xg.py's expected goals (rated) when we have them, or else from goals and standings."""
     base_h = float(league["home_xg"])
     base_a = float(league["away_xg"])
@@ -627,6 +629,8 @@ def project_match(away: dict, home: dict, league: dict, rated: dict | None = Non
 
     if rated:
         lam_h, lam_a = rated["home"], rated["away"]
+    if out:
+        lam_h, lam_a = soccer_players.shifted(lam_h, lam_a, out)
     grid = score_matrix(lam_h, lam_a)
     p_home = sum(grid[i][j] for i in range(MAX_GOALS + 1) for j in range(MAX_GOALS + 1) if i > j)
     p_draw = sum(grid[i][i] for i in range(MAX_GOALS + 1))
@@ -667,7 +671,7 @@ def project_match(away: dict, home: dict, league: dict, rated: dict | None = Non
         "away_win_prob": r_away,
         "grid": grid,
         "drivers": drivers,
-        "how": goal_reasons(home, away, rated, (base_h, base_a), (att_h, def_h, form_h), (att_a, def_a, form_a), exp_margin, exp_tot),
+        "how": goal_reasons(home, away, rated, (base_h, base_a), (att_h, def_h, form_h), (att_a, def_a, form_a), exp_margin, exp_tot, out),
     }
 
 
@@ -963,7 +967,7 @@ def goal_notes(versus: dict) -> dict:
     return out
 
 
-def build_card(match: dict, quotes: list[dict], now: datetime, ratings: soccer_xg.Ratings | None = None) -> dict:
+def build_card(match: dict, quotes: list[dict], now: datetime, ratings: soccer_xg.Ratings | None = None, out: dict | None = None) -> dict:
     """Build a dashboard-compatible Soccer fixture card."""
     league = LEAGUE_BY_SLUG[match["league"]]
     away, home = match["away"], match["home"]
@@ -977,9 +981,11 @@ def build_card(match: dict, quotes: list[dict], now: datetime, ratings: soccer_x
     except Exception as e:
         print(f"WARNING: no soccer matchup for {away['name']} at {home['name']}: {e!r}")
         versus = None
-    proj = project_match(away, home, league, rated)
+    proj = project_match(away, home, league, rated, out)
     if proj["how"] and rated and versus:
         proj["how"]["notes"] = goal_notes(versus)
+    if proj["how"] and out:
+        proj["how"]["notes"] = {**(proj["how"].get("notes") or {}), **out["notes"]}
     mkts = build_markets(quotes, away["abbr"], home["abbr"], proj)
     has_odds = any(bool(m.get("books")) for m in mkts)
     dq = "missing_odds" if not has_odds else "degraded" if not rated else "good"
@@ -1020,7 +1026,9 @@ def build_card(match: dict, quotes: list[dict], now: datetime, ratings: soccer_x
         "result": match["result"],
         "data_quality_badge": dq,
         "data_quality_reasons": ["soccer_xg_rating_unavailable"] if not rated else [],
-        "availability_coverage": {"status": "not_modeled", "detail": "Individual injuries, suspensions and confirmed lineups are not included in the soccer rating."},
+        **({"soccer_players": {k: v for k, v in out.items() if k != "notes"}} if out else {}),
+        "availability_coverage": {"status": "partial", "detail": "Starting lineups are out, and our number counts each regular who isn't starting." if out["lineups"] == "confirmed" else "Lineups aren't out yet. Our number counts regulars who missed their club's last match or more, by how often such players sit again. Injury reports aren't read."}
+        if out else {"status": "not_modeled", "detail": "Individual injuries, suspensions and confirmed lineups are not included in the soccer rating."},
         "top_tier": "none",
         "model_weight": {"spread": SOCCER_WEIGHT, "total": SOCCER_WEIGHT, "moneyline": SOCCER_WEIGHT},
         "proj": {
@@ -1043,7 +1051,7 @@ def build_card(match: dict, quotes: list[dict], now: datetime, ratings: soccer_x
         "drivers": proj["drivers"],
         "context_chips": [
             {"kind": "info", "text": f"{league['code']} · {league['name']}"},
-            {"kind": "availability", "tone": "warn", "text": "Lineups and injuries not modeled"},
+            {"kind": "availability", "text": "Lineups in: missing regulars counted" if out["lineups"] == "confirmed" else "Regulars who sat recently counted; lineups not out"} if out else {"kind": "availability", "tone": "warn", "text": "Lineups and injuries not modeled"},
             *([{"kind": "info", "text": match["venue"]}] if match.get("venue") else []),
         ],
         "alerts": [],
@@ -1389,7 +1397,7 @@ def merge(dash: dict, slate_cards: list[dict], recent_cards: list[dict], upcomin
     return dash
 
 
-def run_update(dash: dict, state: dict, today: date, now: datetime, ratings: soccer_xg.Ratings | None = None) -> tuple[dict, dict]:
+def run_update(dash: dict, state: dict, today: date, now: datetime, ratings: soccer_xg.Ratings | None = None, absent=None) -> tuple[dict, dict]:
     """Fetch all 7 major soccer leagues, attach multi-book odds, project, and merge."""
     standings_by_league = fetch_all_standings()
 
@@ -1430,7 +1438,12 @@ def run_update(dash: dict, state: dict, today: date, now: datetime, ratings: soc
         an_pool = an_by_date.get(et_day, []) + an_by_date.get(et_day + timedelta(days=1), [])
         an_quotes = match_action_odds(m, an_pool, now) if an_pool else []
         quotes = an_quotes + list(m.get("espn_odds") or [])
-        return build_card(m, quotes, now, ratings)
+        out = None
+        try:
+            out = absent(m) if absent else None
+        except Exception as e:      # our number still works without it
+            print(f"WARNING: no missing players for {m['event_id']}: {e!r}")
+        return build_card(m, quotes, now, ratings, out)
 
     slate_cards = [_build_with_odds(m) for m in slate_matches]
     recent_cards = [build_card(m, list(m.get("espn_odds") or []), now) for m in recent_matches]
@@ -1495,7 +1508,16 @@ def main(argv=None) -> None:
         ratings = soccer_xg.Ratings(store, today)
     except Exception as e:      # the standings model still works
         print(f"WARNING: soccer is using standings only: {type(e).__name__}")
-    dash, new_state = run_update(dash, state, today, now, ratings)
+    absent = None
+    try:
+        if not _offline():
+            path = args.data_dir / "soccer_players.json"; men = soccer_players.load(path); get = soccer_players.getter()
+            added = soccer_players.refresh(men, today, get); soccer_players.save(men, path)
+            print(f"Soccer players: {added} new lineups, {sum(len(c['men']) for l in men['leagues'].values() for c in l['clubs'].values())} players rated")
+            absent = lambda m: soccer_players.check(men, m, now, get)
+    except Exception as e:
+        print(f"WARNING: soccer players not rated: {e!r}")
+    dash, new_state = run_update(dash, state, today, now, ratings, absent)
     rated = sum(c.get("model_version") == soccer_xg.VERSION for c in new_state["cards"])
     print(f"Soccer ratings used for {rated} of {len(new_state['cards'])} matches")
     write_json(state_path, new_state)

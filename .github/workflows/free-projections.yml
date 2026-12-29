@@ -39,6 +39,8 @@ on:
       - 'model/tests/test_college_player_impact.py'
       - 'model/soccer.py'
       - 'model/soccer_xg.py'
+      - 'model/soccer_players.py'
+      - 'model/tests/test_soccer_players.py'
       - 'model/soccer_availability.py'
       - 'model/soccer_challenger.py'
       - 'model/tests/test_soccer_challenger.py'
@@ -183,6 +185,7 @@ jobs:
           python -m tests.test_how
           python -m tests.test_nfl_injuries
           python -m tests.test_nhl_skaters
+          python -m tests.test_soccer_players
           python -m tests.test_catch_up
           python -m tests.test_college_hoops
           python -m tests.test_soccer_xg
@@ -289,7 +292,7 @@ jobs:
           # Optional extra: a failure here must not block fresh projections or touch the saved record.
           (cd model && timeout 300 python college.py --dashboard "$RUNNER_TEMP/dashboard.json" --data-dir "$dest") || echo "::warning::College games did not update"
           (cd model && timeout 180 python ufc.py --dashboard "$RUNNER_TEMP/dashboard.json" --data-dir "$dest") || echo "::warning::UFC fights did not update"
-          (cd model && PITCHAPI_API_KEY="$SOCCER_XG_KEY" timeout 240 python soccer.py --dashboard "$RUNNER_TEMP/dashboard.json" --data-dir "$dest") || echo "::warning::Soccer matches did not update"
+          (cd model && PITCHAPI_API_KEY="$SOCCER_XG_KEY" timeout 300 python soccer.py --dashboard "$RUNNER_TEMP/dashboard.json" --data-dir "$dest") || echo "::warning::Soccer matches did not update"
           # Cards carried over from the last update go back to our own number first, so every ledger below scores that and not the line.
           python model/catch_up.py --undo "$RUNNER_TEMP/dashboard.json" "$dest/college_ahead.json"
           (cd model && PITCHAPI_API_KEY="$SOCCER_XG_KEY" OPENBLAS_NUM_THREADS=1 timeout 120 python soccer_challenger.py --dashboard "$RUNNER_TEMP/dashboard.json" --xg "$dest/soccer_xg.json" --ledger "$dest/soccer_challenger.json" --cards-state "$dest/soccer.json") || echo "::warning::Soccer research challenger did not update"
