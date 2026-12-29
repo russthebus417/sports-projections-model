@@ -4461,7 +4461,7 @@
       '<button type="button" data-act="results-tab" data-k="picks" aria-pressed="' + (rTab === "picks") + '">My Picks' + (pickCount ? " (" + pickCount + ")" : "") + "</button></div>";
     // Russdex branding for the Results page. Option A (committed): the old neon Russdex mark plus the name.
     // Option B (text only): drop the <img> and add class "rx-text" to the h1; see styles.css.
-    var header = '<div class="results-header"><h1 class="rx-title"><img class="rx-mark" src="./russdex-mark.png?v=r1229131134" alt="" width="34" height="34"><span class="rx-word">Russdex</span></h1>' + tabBar + "</div>";
+    var header = '<div class="results-header"><h1 class="rx-title"><img class="rx-mark" src="./russdex-mark.png?v=r1229133552" alt="" width="34" height="34"><span class="rx-word">Russdex</span></h1>' + tabBar + "</div>";
     if (rTab === "picks") return '<div class="results-page">' + header + safely("My Picks", function () { return renderMyPicks(); }) + "</div>";
     var sport = state.resultSport, all = allFinals(), list = all.filter(function (g) { return sport === "all" || g.sport === sport; });
     var monitor = safely("Performance",function(){return resultsMonitorBlock(sport);});

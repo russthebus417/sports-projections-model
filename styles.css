@@ -2639,6 +2639,40 @@ span.gd-lean-mk { cursor: default; }
   -webkit-background-clip: text; background-clip: text; color: transparent;
   padding-right: .06em;
 }
+/* Russdex wordmark fonts. Four free (SIL Open Font License) display fonts, self-hosted and
+   subset to basic Latin, about 5-7 KB each. Only the font the heading uses is downloaded.
+   Pick one with a class on h1.rx-title in app.js (renderResults):
+     rx-font-orbitron  1. Orbitron ExtraBold: wide, squared sci-fi letters (the default)
+     rx-font-audiowide 2. Audiowide: rounded retro-tech display
+     rx-font-racing    3. Racing Sans One: forward-leaning speed lettering
+     rx-font-russo     4. Russo One (slanted): heavy sporty italic
+   With no class, the heading uses option 1, Orbitron. */
+@font-face { font-family: "Orbitron"; src: url("./fonts/orbitron-extrabold.woff") format("woff"); font-weight: 800; font-style: normal; font-display: swap; }
+@font-face { font-family: "Audiowide"; src: url("./fonts/audiowide.woff") format("woff"); font-weight: 400; font-style: normal; font-display: swap; }
+@font-face { font-family: "Racing Sans One"; src: url("./fonts/racing-sans-one.woff") format("woff"); font-weight: 400; font-style: normal; font-display: swap; }
+@font-face { font-family: "Russo One"; src: url("./fonts/russo-one.woff") format("woff"); font-weight: 400; font-style: normal; font-display: swap; }
+.results-header h1.rx-title,
+.results-header h1.rx-title.rx-font-orbitron { font-family: "Orbitron", Archivo, system-ui, sans-serif; font-style: normal; font-weight: 800; letter-spacing: .05em; }
+.results-header h1.rx-title.rx-font-orbitron .rx-word,
+.results-header h1.rx-title:not([class*="rx-font-"]) .rx-word { filter: drop-shadow(0 0 9px rgba(139, 108, 255, .5)); }
+.results-header h1.rx-title.rx-font-audiowide { font-family: "Audiowide", Archivo, system-ui, sans-serif; font-style: normal; font-weight: 400; letter-spacing: .03em; }
+.results-header h1.rx-title.rx-font-audiowide .rx-word { filter: drop-shadow(0 0 9px rgba(120, 150, 255, .5)); }
+.results-header h1.rx-title.rx-font-racing { font-family: "Racing Sans One", Archivo, system-ui, sans-serif; font-style: normal; font-weight: 400; letter-spacing: .03em; }
+.results-header h1.rx-title.rx-font-racing .rx-word { filter: drop-shadow(0 0 8px rgba(139, 108, 255, .45)); }
+.results-header h1.rx-title.rx-font-russo { font-family: "Russo One", Archivo, system-ui, sans-serif; font-style: italic; font-weight: 400; letter-spacing: .03em; }
+.results-header h1.rx-title.rx-font-russo .rx-word { filter: drop-shadow(0 0 8px rgba(139, 108, 255, .45)); }
+/* Orbitron and Audiowide are wide, so ease the size down a touch on phones to keep the wordmark balanced. */
+@media (max-width: 420px) {
+  .results-header h1.rx-title, .results-header h1.rx-title.rx-font-orbitron { font-size: 1.5rem; }
+  .results-header h1.rx-title.rx-font-audiowide { font-size: 1.5rem; }
+  .results-header h1.rx-title.rx-font-racing, .results-header h1.rx-title.rx-font-russo { font-size: 1.8rem; }
+}
+@media (max-width: 370px) {
+  .results-header h1.rx-title, .results-header h1.rx-title.rx-font-orbitron { font-size: 1.4rem; }
+  .results-header h1.rx-title.rx-font-audiowide { font-size: 1.4rem; }
+  .results-header h1.rx-title.rx-font-racing, .results-header h1.rx-title.rx-font-russo { font-size: 1.65rem; }
+}
+
 /* Option B: text-only styled wordmark (add class "rx-text" to h1.rx-title and remove the img). The bottom tab label is in index.html. */
 .results-header h1.rx-title.rx-text { gap: 7px; font-size: 2.35rem; }
 .rx-title.rx-text .rx-word { filter: drop-shadow(0 0 10px rgba(140, 110, 255, .45)); }
@@ -2652,4 +2686,16 @@ span.gd-lean-mk { cursor: default; }
   .results-header h1.rx-title { font-size: 1.5rem; gap: 5px; }
   .rx-title .rx-mark { width: 26px; height: 26px; border-radius: 7px; }
   .results-header .results-mode button { padding-inline: 7px; font-size: .86rem; }
+}
+
+/* Results header layout on phones: the Russdex logo and wordmark get their own row, and the
+   Russdex record / My Picks switch sits on a full-width row below as one normal row.
+   Side by side, the switch ran out of room on phones and its two buttons stacked
+   inside an oversized pill. */
+/* Phones and small tablets: stack the two rows. Wider screens keep the original side-by-side row. */
+@media (max-width: 640px) {
+  .results-header { flex-direction: column; align-items: stretch; flex-wrap: nowrap; gap: 10px; }
+  .results-header h1.rx-title { align-self: flex-start; }
+  .results-header .results-mode { display: flex; flex-wrap: nowrap; width: 100%; }
+  .results-header .results-mode button { flex: 1 1 0; min-width: 0; white-space: nowrap; }
 }
