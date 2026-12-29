@@ -77,7 +77,7 @@ def profiles(box, games, before, team_ids=None):
             stats={k:round(float(z[k].sum()),2) for k in STATS}
             players[p]={"name":str(last["name"]),"last_recorded":str(last.day),"recorded_last5":int(z.gid.nunique()),
                         "recorded_season":int(y.gid.nunique()),"recent":stats,
-                        "season_pass_attempts":int(y.att.sum()),"season_pass_yards":int(y.pass_yds.sum()),
+                        "pass_games_last5":int(z.loc[z.att>0,"gid"].nunique()),"season_pass_attempts":int(y.att.sum()),"season_pass_yards":int(y.pass_yds.sum()),
                         "season_pass_td":int(y.pass_td.sum()),"season_pass_int":int(y.pass_int.sum())}
         # Same prior-five feature used in the independently held-out QB study.
         weights={gid:.85**(len(ids)-1-i) for i,gid in enumerate(ids)}
@@ -123,47 +123,73 @@ def describe(game, reports, prof):
 
 def apply_replacement(game, reports, prof, margin, total, audit, now):
     """Pilot: half the fitted 2019–24 coefficient, capped at 1.5 points,
-    for an explicitly confirmed replacement with prior data. No market input.
+    for an explicitly confirmed replacement with prior data. A roster-verified dominant prior backup has a quarter-weight capped scenario, not a starter confirmation. No market input.
     Retrospective study used realized passer identity, so this is provisional.
     """
     from datetime import datetime, timedelta
-    updates=[]
+    updates=[]; old_margin,old_total=margin,total
     for side,sign in (("home",1),("away",-1)):
         team=game[side]; d=prof.get(str(team["id"]),{})
         mine=[p for p in reports or [] if p.get("team")==team["abbr"]]
-        outs=[p for p in mine if p.get("starting_qb") and p.get("status")=="Out" and p.get("replacement")]
+        outs=[p for p in mine if p.get("starting_qb") and p.get("status")=="Out"]
         if len(outs)!=1: continue
-        out=outs[0]; starter=out["replacement"]
-        if starter.get("event_id")!=str(game["id"]) or starter.get("team_id")!=str(team["id"]) or starter.get("source")!="ESPN coach report": continue
-        try: published=datetime.fromisoformat(starter["published_at"])
-        except (KeyError,ValueError,TypeError): continue
-        if not published.tzinfo or not game["start"]-timedelta(days=7)<=published<=now<game["start"]: continue
-        same=[(p,v) for p,v in d.get("players",{}).items() if name_key(v["name"])==name_key(starter["name"])]
-        if len(same)!=1: continue
-        pid,player=same[0]; q=d.get("qb_quality",{}).get(pid)
+        out=outs[0]; starter=out.get("replacement"); confirmed=bool(starter)
+        if confirmed:
+            if starter.get("event_id")!=str(game["id"]) or starter.get("team_id")!=str(team["id"]) or starter.get("source")!="ESPN coach report": continue
+            try: published=datetime.fromisoformat(starter["published_at"])
+            except (KeyError,ValueError,TypeError): continue
+            if not published.tzinfo or not game["start"]-timedelta(days=7)<=published<=now<game["start"]: continue
+            same=[(p,v) for p,v in d.get("players",{}).items() if name_key(v["name"])==name_key(starter["name"])]
+            if len(same)!=1: continue
+            pid,player=same[0]
+        else:
+            # Only one overwhelmingly likely available replacement with
+            # meaningful recent passing history AND a current roster QB ID.
+            # This is NOT a confirmed starter and must never override news.
+            if not now<game["start"]: continue
+            history=(prof.get("_starter_history") or {}).get(str(team["id"]),{})
+            current=set(history.get("current_roster_ids") or [])
+            banned={name_key(p["player"]) for p in mine if p.get("status") in ("Out","In portal","Doubtful")}
+            candidates=[]
+            for p,v in d.get("players",{}).items():
+                if p not in current or (history.get("players",{}).get(p) or {}).get("position")!="QB" or name_key(v["name"]) in banned:continue
+                attempts=v.get("recent",{}).get("att",0)
+                if attempts>0:candidates.append((attempts,p,v))
+            candidates.sort(key=lambda x:-x[0])
+            if not candidates:continue
+            attempts,pid,player=candidates[0]
+            if attempts<.8*sum(x[0] for x in candidates) or player.get("pass_games_last5",0)<2:continue
+            quality=d.get("qb_quality",{}).get(pid)
+            if not quality or quality["weighted_attempts"]<20:continue
+            starter={"name":player["name"],"event_id":str(game["id"]),"team_id":str(team["id"]),
+                     "source":"ESPN roster and prior passing usage","url":f"https://site.api.espn.com/apis/site/v2/sports/football/college-football/teams/{team['id']}/roster",
+                     "prior_backup_attempt_share":round(attempts/sum(x[0] for x in candidates),3)}
+        q=d.get("qb_quality",{}).get(pid)
         if not q or name_key((d["players"].get(q["lead_id"]) or {}).get("name"))!=name_key(out["player"]): continue
         if any(name_key(p["player"])==name_key(player["name"]) and p.get("status") in ("Out","Doubtful","In portal","Questionable") for p in mine): continue
         rows=[p for p in audit["players"] if p["team"]==team["abbr"] and p["player"]==out["player"] and p["status"]=="estimated"]
         if len(rows)!=1: continue
         # These magnitudes are intentionally smaller than the fitted study,
         # which did not have prospectively confirmed lineups.
-        clip=lambda v: max(-1.5,min(1.5,v))
-        dm=clip(.5*1.027765*q["rate_delta"]); dt=clip(.5*1.052402*q["rate_delta"])
+        weight,cap=(.5,1.5) if confirmed else (.25,.75)
+        clip=lambda v: max(-cap,min(cap,v))
+        dm=clip(weight*1.027765*q["rate_delta"]); dt=clip(weight*1.052402*q["rate_delta"])
         if abs(dm)<.005 and abs(dt)<.005: continue
         row=rows[0]; row["offense_loss"]=round(row["offense_loss"]-(dm+dt)/2,2)
         row["defense_loss"]=round(row["defense_loss"]-(dm-dt)/2,2)
-        row["reason"]="regular quarterback; provisional adjustment for confirmed replacement "+player["name"]
+        row["reason"]="regular quarterback; provisional adjustment for "+("confirmed replacement " if confirmed else "likely backup (starter unconfirmed) ")+player["name"]
         row["coverage"]="usage_and_replacement_pilot"
         margin+=sign*dm; total+=dt
         updates.append({**starter,"name":player["name"],"team":team["abbr"],"replaces":out["player"],
                         "weighted_attempts":round(q["weighted_attempts"],1),"margin_home_delta":round(sign*dm,3),
-                        "total_delta":round(dt,3),"rate_delta":round(q["rate_delta"],3),"provisional":True})
+                        "total_delta":round(dt,3),"rate_delta":round(q["rate_delta"],3),"provisional":True,"confirmed":confirmed,"weight":weight})
     if updates:
         audit["replacement_qbs"]=updates
+        audit["replacement_baseline"]={"margin_home":round(old_margin,3),"total":round(old_total,3)}
         audit["adjusted"]={"home_score":round((total+margin)/2,2),"away_score":round((total-margin)/2,2)}
         audit["margin_delta"]=round(margin-audit["baseline"]["margin_home"],2)
         audit["total_delta"]=round(total-audit["baseline"]["total"],2)
-        if not any("regular quarterback; replacement-specific ability not estimated" in p.get("reason","") for p in audit["players"]):
+        if all(x["confirmed"] for x in updates) and not any("regular quarterback; replacement-specific ability not estimated" in p.get("reason","") for p in audit["players"]):
             audit["limitations"]=[x for x in audit["limitations"] if x!="QB absence estimate does not measure the replacement's individual ability."]
-        audit["limitations"].append("Replacement-QB pilot uses prior passing data and verified starter news; retrospective gains were small and the live adjustment is not yet prospectively validated.")
+        audit["limitations"].append("Replacement-QB pilot uses prior passing data; inferred backups are not confirmed starters. Retrospective gains were small and the live adjustment is not yet prospectively validated.")
     return margin,total,audit

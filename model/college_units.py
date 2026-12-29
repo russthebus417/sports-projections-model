@@ -102,7 +102,8 @@ def fetch_history(games, reports, finished, before, now, box_profiles=None, fetc
     with ThreadPoolExecutor(max_workers=8) as pool: results=dict(pool.map(one,jobs))
     out={}
     for t in ids:
-        players=dict(results.get(("roster",t,None)) or {})
+        current=dict(results.get(("roster",t,None)) or {})
+        players=dict(current)
         for aid,p in ((box_profiles or {}).get(t,{}).get("players") or {}).items():
             if aid not in players:players[aid]={"name":p["name"]}
         lists=[(gid,results.get(("game",t,gid))) for gid in plans[t]]
@@ -113,7 +114,7 @@ def fetch_history(games, reports, finished, before, now, box_profiles=None, fetc
             for aid,name in ss.items():
                 if aid not in players and name:players[aid]={"name":name}
         out[t]={"scheduled":len(plans[t]),"covered":len(covered),"games":[gid for gid,_ in covered],
-                "players":players,"starts":[{"game_id":gid,"players":sorted(ss)} for gid,ss in covered]}
+                "players":players,"current_roster_ids":sorted(current),"starts":[{"game_id":gid,"players":sorted(ss)} for gid,ss in covered]}
     return out
 
 

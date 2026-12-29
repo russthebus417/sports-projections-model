@@ -33,6 +33,8 @@ on:
       - 'model/college_outs.py'
       - 'model/college_player_context.py'
       - 'model/college_units.py'
+      - 'model/college_basketball_health.py'
+      - 'model/tests/test_college_basketball_health.py'
       - 'model/tests/test_college_units.py'
       - 'model/tests/test_college_player_impact.py'
       - 'model/soccer.py'
@@ -150,6 +152,7 @@ jobs:
           python -m tests.test_nba_lineup
           python -m tests.test_college
           python -m tests.test_college_availability
+          python -m tests.test_college_basketball_health
           python -m tests.test_college_player_impact
           python -m tests.test_college_units
           python -m tests.test_forecast_tracker

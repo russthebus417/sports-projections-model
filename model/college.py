@@ -225,14 +225,22 @@ def drivers(sport: str, g: dict, r: ratings.CollegeRating, missing: list[dict] |
         if names: out.append(f"{' and '.join(names[:2])} sat out {g[s]['short']}'s last game, so we take a little off for {g[s]['short']}.")
         if g[s]["id"] in getattr(r, "tired", ()): out.append(f"{g[s]['short']} played yesterday.")
     sites = sorted({n for x in missing or [] for n in str(x.get("source") or "").split(", ") if n in absences.SITES})
-    if audit.get("replacement_qbs"): out.append("Confirmed replacement-QB passing data is included as a provisional adjustment; no market line is used.")
+    if audit.get("replacement_qbs"): out.append("Replacement-QB passing data is included as a provisional adjustment; any likely backup is not a confirmed starter. No market line is used.")
     if sites: out.append(f"Player news: {', '.join(sites)}. At least two of them named each player.")
     return out
 
 
-def known_out(sport: str, g: dict, r, missing: list[dict] | None) -> set[str]:
+def known_out(sport: str, g: dict, r, missing: list[dict] | None, histories=None, now=None) -> set[str]:
     """Players who sat the last game but are on today's injury report: the report's own adjustment covers them, so they aren't counted twice."""
-    listed = {(x.get("team"), availability.key(x.get("player"))) for x in missing or []}
+    listed = set()
+    for x in missing or []:
+        if x.get("already_in_rating"):continue
+        if now is not None:
+            team=next((g[s] for s in ("home","away") if g[s]["abbr"]==x.get("team")),None)
+            if not team or not availability.fresh(x,now) or x.get("report_kind")=="secondary":continue
+            off,df,_,unc=availability.player_impact("ncaab",x,(histories or {}).get(str(team["id"]),[]),set())
+            if not off+df or unc:continue
+        listed.add((x.get("team"),availability.key(x.get("player"))))
     return {p for s in ("home", "away") for p, n, _ in getattr(r, "out", {}).get(g[s]["id"], []) if (g[s]["abbr"], availability.key(n)) in listed}
 
 
@@ -321,7 +329,12 @@ def explain(sport: str, g: dict, r, skip: set[str], audit: dict, pm: float, pt: 
 
 
 def build(sport: str, g: dict, lines: list[MarketLine], odds_id, r: ratings.CollegeRating, old: dict | None, now: datetime, missing: list[dict] | None = None, histories: dict | None = None, use: dict | None = None, weather: dict | None = None, player_profiles: dict | None = None) -> dict:
-    skip = known_out(sport, g, r, missing)
+    skip = known_out(sport, g, r, missing, histories, now) if sport=="ncaab" else set()
+    # A secondary report must not stack on top of the model's existing
+    # missed-last-game adjustment for that same athlete.
+    if sport=="ncaab" and missing:
+        already={(g[s]["abbr"],availability.key(n)) for s in ("home","away") for p,n,_ in getattr(r,"out",{}).get(g[s]["id"],[]) if p not in skip}
+        missing=[{**x,"already_in_rating":True} if (x.get("team"),availability.key(x.get("player"))) in already else x for x in missing]
     pm, pt = r.predict(g["home"]["id"], g["away"]["id"], g["neutral"], **({"skip": skip} if skip else {})); sd = SPORTS[sport]["sd"]; stamp = now.isoformat(timespec="seconds")
     sky = sky_delta(weather) if sport == "ncaaf" else None; pt += sky[0] if sky else 0.
     if sport == "ncaaf":
@@ -654,7 +667,24 @@ def main(argv=None) -> None:
             except Exception as e: print(f"WARNING: no player news: {e!r}")
             reports=combine_reports(games,news,league_reports(sport,[g for g in games if g["start"]>now],now),now)
             use, histories, player_profiles = {}, {}, {}
-            if sport == "ncaab": histories=historical_boxes(sport,games,reports,r,now)
+            if sport == "ncaab":
+                try:
+                    import college_basketball_health as health
+                    state["cbb_injury_source"]=health.refresh(state.get("cbb_injury_source"),now)
+                    eligible=[x for x in games if x["start"]>now and match(x,events)[0]]
+                    teams={str(x[s]["id"]) for x in eligible for s in ("home","away")}
+                    if teams:
+                        histories,identities=health.player_histories(rosters.read_box(season,cache_seconds=3600),g,today.isoformat(),teams)
+                        secondary=health.reports(eligible,state["cbb_injury_source"],identities,now)
+                        for event,rows in secondary.items():
+                            existing=reports.setdefault(event,[])
+                            seen={(x.get("team"),availability.key(x.get("player"))) for x in existing}
+                            for row in rows:
+                                k=(row["team"],availability.key(row["player"]))
+                                if k not in seen:existing.append(row);seen.add(k)
+                        print(f"College hoops injuries: {sum(map(len,secondary.values()))} identity-matched secondary reports across {len(secondary)} games")
+                except Exception as e:print(f"WARNING: basketball player availability: {e!r}")
+                if not histories:histories=historical_boxes(sport,games,reports,r,now)
             elif any(reports.values()):
                 try:
                     box = absences.read_box(season); use = absences.usage(box, dict(zip(g["gid"], g["day"])))

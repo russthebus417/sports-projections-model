@@ -1624,9 +1624,14 @@
       facts+='<details class="md-news"><summary><span><b>Player inputs already used</b><small>Live model · '+(live.kind==="goalies"?"Goalie assumptions":live.kind==="pitchers"?"Starting pitcher inputs":"Reported availability and player ratings")+'</small></span></summary><div class="md-news-body"><ul class="md-news-items">'+rows+'</ul><p class="md-news-note">Component inputs are not additive changes to the final blended number. No separate effect does not mean zero impact; prior absences can already be reflected in ratings. Market listings are leads, not confirmations.</p></div></details>';
     }
     (a.replacement_qbs||[]).forEach(function(q){
-      var link=typeof q.url==="string"&&/^https:\/\//i.test(q.url)?'<a href="'+esc(q.url)+'" target="_blank" rel="noopener noreferrer">Coach report</a>':'Coach report';
-      facts+='<p><b>Confirmed replacement · '+esc(q.name)+'</b> · '+esc(q.team)+' replaces '+esc(q.replaces)+'. '+link+' · '+fixed(q.weighted_attempts,1)+' weighted prior pass attempts. Included in the live forecast: '+fixed(q.margin_home_delta,2)+' home margin, '+fixed(q.total_delta,2)+' total points. Provisional, not yet validated in live use.</p>';
+      var link=typeof q.url==="string"&&/^https:\/\//i.test(q.url)?'<a href="'+esc(q.url)+'" target="_blank" rel="noopener noreferrer">Source</a>':'Source';
+      facts+='<p><b>'+ (q.confirmed===false?'Likely backup (starter unconfirmed) · ':'Confirmed replacement · ')+esc(q.name)+'</b> · '+esc(q.team)+(q.confirmed===false?' · possible replacement for ':' replaces ')+esc(q.replaces)+'. '+link+' · '+fixed(q.weighted_attempts,1)+' weighted prior pass attempts. Included in the live forecast: '+fixed(q.margin_home_delta,2)+' home margin, '+fixed(q.total_delta,2)+' total points. Provisional, not yet validated in live use.</p>';
     });
+    var rotation=(g.availability_adjustment&&g.availability_adjustment.players||[]).filter(function(p){return p.replacement;});
+    if(rotation.length)facts+='<details class="md-news"><summary><span><b>Replacement minutes</b><small>Prior five games · provisional estimate</small></span></summary><div class="md-news-body"><ul class="md-news-items">'+rotation.map(function(p){
+      var v=p.replacement;
+      return '<li><b>'+esc(p.player)+'</b><small>'+fixed(v.expected_minutes,1)+' minutes per game · estimated substitute minutes, not a confirmed lineup.</small>'+v.replacement_pool.map(function(x){return '<small>'+esc(x.player)+' · +'+fixed(x.extra_minutes,1)+' minutes</small>';}).join("")+'</li>';
+    }).join("")+'</ul></div></details>';
     var units=a.unit_exposure||{}, unitRows=Array.isArray(units.units)?units.units:[];
     if(unitRows.length){
       facts+='<details class="md-news"><summary><span><b>Missing starters by position group</b><small>Prior starting lineups · '+unitRows.reduce(function(x,u){return x+(u.recent_regulars_out||0);},0)+' recent regulars reported out</small></span></summary><div class="md-news-body"><ul class="md-news-items">'+unitRows.map(function(u){
@@ -1674,7 +1679,7 @@
         var detail=p.coverage==="recorded_history"?(fixed(p.recorded_last5,0)+" of "+fixed(p.team_games,0)+" recent team games with a box-score entry"+(p.last_recorded?" · last recorded "+p.last_recorded:"")+(recordedStats(p)?" · "+recordedStats(p):"")):"No unique match in earlier box scores; impact unknown";
         return '<li><b>'+esc((p.team||"")+" · "+p.player)+'</b><small>'+esc(detail)+'</small></li>';
       }).join("")+'</ul>'+qrows.map(function(q){
-        return '<p><b>'+esc(q.team||"")+' other prior passers</b> · '+((a.replacement_qbs||[]).some(function(x){return x.team===q.team;})?"confirmed replacement shown above":"starter not confirmed")+'</p>'+((q.candidates||[]).length?'<ul class="md-news-items">'+q.candidates.map(function(p){return '<li>'+esc(p.name)+'<small>'+fixed(p.season_pass_attempts,0)+' season pass attempts · '+fixed(p.season_pass_yards,0)+' pass yards · '+fixed(p.season_pass_td,0)+' TD · '+fixed(p.season_pass_int,0)+' INT</small></li>';}).join("")+'</ul>':'<p>No other recorded passer found.</p>');
+        return '<p><b>'+esc(q.team||"")+' other prior passers</b> · '+((a.replacement_qbs||[]).some(function(x){return x.team===q.team&&x.confirmed!==false;})?"confirmed replacement shown above":"starter not confirmed")+'</p>'+((q.candidates||[]).length?'<ul class="md-news-items">'+q.candidates.map(function(p){return '<li>'+esc(p.name)+'<small>'+fixed(p.season_pass_attempts,0)+' season pass attempts · '+fixed(p.season_pass_yards,0)+' pass yards · '+fixed(p.season_pass_td,0)+' TD · '+fixed(p.season_pass_int,0)+' INT</small></li>';}).join("")+'</ul>':'<p>No other recorded passer found.</p>');
       }).join("")+'<p class="md-news-note">A missing box-score entry is not a confirmed missed game. These history rows alone do not change our forecast or confirm a replacement starter.</p></div></details>';
     }
     if(!facts)facts='<p class="md-news-note">No quantified new input is available for this market.</p>';
@@ -3591,7 +3596,7 @@
     return '<section class="card"><h2>Do roster adjustments help?</h2><p class="muted small">'+r.games+' finished games with estimated player impacts, saved before kickoff or tipoff.</p>'+
       (r.games?'<div class="table-scroll"><table class="data"><thead><tr><th>Average error</th><th>Before</th><th>Adjusted</th></tr></thead><tbody>'+
         [["Margin (pts)","margin_error",1],["Total (pts)","total_error",1],["Win probability score","brier",3]].map(function(x){return '<tr><td>'+x[0]+'</td><td>'+fixed(r["baseline_"+x[1]],x[2])+'</td><td>'+fixed(r["adjusted_"+x[1]],x[2])+'</td></tr>';}).join("")+'</tbody></table></div>':'<p>Waiting for the first adjusted forecast to finish.</p>')+
-      '<p class="muted small">Lower error is better. Experimental results are not proof of improvement, especially with small samples.</p></section>';
+      (r.replacement_study?'<p class="muted small">Replacement-aware margin test: '+r.replacement_study.games+' games · before '+fixed(r.replacement_study.replacement_baseline_margin_error,2)+' / adjusted '+fixed(r.replacement_study.replacement_margin_error,2)+' points average miss.</p>':'')+'<p class="muted small">Lower error is better. Experimental results are not proof of improvement, especially with small samples.</p></section>';
   }
   function forecastTrackerBlock(sport) {
     var tr=state.data.forecast_tracker||{}, sports=tr.sports||{}, pending=tr.pending||{}, selected=sport==="all"?SPORTS:[sport], rows=[];

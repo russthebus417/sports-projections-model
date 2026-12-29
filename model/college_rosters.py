@@ -29,7 +29,7 @@ def read_box(season: int, source=None, cache_seconds: int = 0) -> pd.DataFrame:
     d = pd.read_csv(source or io.BytesIO(http.get(BOX.format(season=season), as_json=False, timeout=90, **({"cache_seconds": cache_seconds} if cache_seconds else {}))), usecols=lambda c: c in COLS or c == "athlete_display_name", low_memory=False)
     name = d["athlete_display_name"].astype(str) if "athlete_display_name" in d else pd.Series("", index=d.index); d = d[COLS].apply(pd.to_numeric, errors="coerce")
     d = d[(d["minutes"] > 0) & d["athlete_id"].notna() & d["team_id"].notna()].fillna(0)
-    return pd.DataFrame({"gid": d["game_id"].astype(int).astype(str), "p": d["athlete_id"].astype(int).astype(str), "t": d["team_id"].astype(int).astype(str), "min": d["minutes"], "name": name.reindex(d.index),
+    return pd.DataFrame({"gid": d["game_id"].astype(int).astype(str), "p": d["athlete_id"].astype(int).astype(str), "t": d["team_id"].astype(int).astype(str), "min": d["minutes"], "name": name.reindex(d.index), "pts": d["points"], "ast": d["assists"], "reb": d["offensive_rebounds"] + d["defensive_rebounds"],
                          "v": d["points"] - .75 * (d["field_goals_attempted"] - d["field_goals_made"]) - .4 * (d["free_throws_attempted"] - d["free_throws_made"]) + .7 * d["offensive_rebounds"] + .3 * d["defensive_rebounds"]
                          + .7 * d["assists"] + 1.2 * d["steals"] + .8 * d["blocks"] - d["turnovers"] - .4 * d["fouls"]})
 

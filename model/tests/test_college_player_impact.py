@@ -55,6 +55,28 @@ class ContextTest(unittest.TestCase):
         before,after=forecast(r+[{"team":"H","player":"Backup QB","position":"QB","status":"Questionable"}])
         self.assertEqual(before[:2],after[:2])
 
+    def test_likely_backup_requires_current_roster_and_dominant_workload(self):
+        from datetime import datetime, timedelta, timezone
+        from college_player_context import apply_replacement
+        from college_outs import apply
+        now=datetime(2026,9,6,12,tzinfo=timezone.utc)
+        b=pd.DataFrame([raw(i,y=220,att="18/25") for i in range(1,6)]+[raw(i,2,"Backup QB",y=5,att="1/8") for i in range(1,6)])
+        p=profiles(b,schedule(),"2026-09-06")
+        p["_starter_history"]={"10":{"current_roster_ids":["1","2"],"players":{"1":{"position":"QB"},"2":{"position":"QB"}}}}
+        g={"id":"900","start":now+timedelta(hours=2),"home":{"id":"10","abbr":"H"},"away":{"id":"20","abbr":"A"}}
+        r=[{"team":"H","player":"Regular QB","position":"QB","status":"Out"}]
+        def run(prof, rows):
+            m,t,a=apply(g,4,50,rows,{"10":[("Regular QB",.8,0),("Backup QB",.2,0)]})
+            return (m,t),apply_replacement(g,rows,prof,m,t,a,now)
+        before,after=run(p,[dict(x) for x in r])
+        self.assertLess(after[0],before[0]);self.assertLessEqual(abs(after[0]-before[0]),.75)
+        self.assertFalse(after[2]["replacement_qbs"][0]["confirmed"])
+        self.assertIn("replacement_baseline",after[2])
+        before,after=run({k:v for k,v in p.items() if k!="_starter_history"},[dict(x) for x in r])
+        self.assertEqual(before,after[:2])
+        before,after=run(p,[dict(x) for x in r]+[{"team":"H","player":"Backup QB","position":"QB","status":"Questionable"}])
+        self.assertEqual(before,after[:2])
+
     def test_interceptions_and_duplicate_rows(self):
         b=pd.DataFrame([raw(1),raw(1),
                        raw(1,cat="interceptions")|{"interceptions":2}])
