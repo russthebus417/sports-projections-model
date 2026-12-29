@@ -248,13 +248,14 @@ test("later soccer matches wait in their own tab, and a line that ran past our n
   t.state.data = { meta: {}, slate: [m("later", 72)] }; t.state.sport = "all"; t.state.scope = "all";
   assert.equal(t.slateUpcoming().length, 0); t.state.sport = "soccer"; assert.equal(t.slateUpcoming().length, 1);
   const nfl = (margin) => ({ sport: "nfl", proj: { margin_home: margin }, movement: { spread_open: 6.5 }, markets: [{ market: "spread", consensus: { line: -2.5 } }] });
-  assert.match(t.headsUp(nfl(-3.4)), /Trust the line here.*moved 9 points/); assert.equal(t.headsUp(nfl(1.5)), "");
+  assert.match(t.headsUp(nfl(-3.4)), /Unexplained market move.*moved 9 points/); assert.equal(t.headsUp(nfl(1.5)), "");
   assert.equal(t.behindNews(nfl(-3.4)), true); assert.equal(t.behindNews(nfl(1.5)), false); assert.equal(t.behindNews(nfl(6)), false);
 });
 
-test("College games in bad weather say our total doesn't count it", () => {
+test("College games in bad weather say how much we took off, or that we couldn't", () => {
   const { t } = loadApp(), bowl = (weather, more) => Object.assign({ sport: "ncaaf", event_id: "b", start_utc: new Date(Date.now() + 36e5).toISOString(), away: { abbr: "AAA" }, home: { abbr: "BBB" }, markets: [], proj: {}, football_challenger: { weather: Object.assign({ status: "outdoor", roof: "open", wind_speed_10m: 5, wind_gusts_10m: 9, precipitation: 0, snowfall: 0 }, weather) } }, more);
   assert.match(t.headsUp(bowl({ wind_speed_10m: 22.6, wind_gusts_10m: 54.1, precipitation: 0.043 })), /Bad weather: 23 mph wind, gusts to 54, rain\..*doesn't count weather/);
+  assert.match(t.headsUp(bowl({ wind_speed_10m: 22.6 }, { football_inputs: { baseline_weather_delta: -2.6 } })), /23 mph wind.*We took 2\.6 points off our total/);
   assert.match(t.headsUp(bowl({ snowfall: 0.3 })), /Bad weather: snow\./);
   assert.equal(t.headsUp(bowl({})), "");
   assert.equal(t.headsUp(bowl({ wind_speed_10m: 30 }, { sport: "nfl" })), "");      // the NFL total already counts it
@@ -379,4 +380,11 @@ test("three-way results count draw favorites and distinguish all outcomes, inclu
   assert.equal(row(),undefined);
   assert.match(t.resultsDashboard("soccer"), /Draw/);
   assert.doesNotMatch(t.resultsDashboard("soccer"), /MUN won|ARS won|NaN/);
+});
+
+test("A game page says what's missing once, in plain words, with research below the forecast", () => {
+  const src = require("fs").readFileSync(require("path").join(__dirname, "..", "app.js"), "utf8");
+  const page = src.slice(src.indexOf('html = (g.ahead ? \'<p class="section-note">Early forecast, made'));
+  const at = (x) => page.indexOf(x); assert.ok(at("projectionExplanation(g, true)") > 0 && at("pilotCard(g)") > at("projectionExplanation(g, true)") && at("marketResearch(g)") > at("notesBlock(g)"));
+  assert.match(src, /gaps\.indexOf\("md-common"\) >= 0 \? ""/);
 });

@@ -8,6 +8,12 @@ on:
 <<<<<<< HEAD
 =======
       - 'model/forecast_tracker.py'
+      - 'model/props.py'
+      - 'model/research/cbb_mismatch_study.py'
+      - 'model/tests/test_nfl_rating.py'
+      - 'model/tests/test_props.py'
+      - 'model/forecast_pilot.py'
+      - 'model/tests/test_forecast_pilot.py'
       - 'model/catch_up.py'
       - 'model/results_monitor.py'
       - 'model/tests/test_results_monitor.py'
@@ -27,6 +33,12 @@ on:
       - 'model/tests/test_ufc.py'
       - 'model/college.py'
       - 'model/college_outs.py'
+      - 'model/college_player_context.py'
+      - 'model/college_units.py'
+      - 'model/college_basketball_health.py'
+      - 'model/tests/test_college_basketball_health.py'
+      - 'model/tests/test_college_units.py'
+      - 'model/tests/test_college_player_impact.py'
       - 'model/soccer.py'
       - 'model/soccer_xg.py'
       - 'model/soccer_availability.py'
@@ -54,7 +66,17 @@ on:
       - 'model/models/ice_diamond_context.py'
       - 'model/models/mlb_context.py'
       - 'model/models/nhl.py'
+      - 'model/data/nhl.py'
+      - 'model/models/nfl.py'
+      - 'model/dashboard.py'
+      - 'model/line_insights.py'
+      - 'model/tests/test_line_insights.py'
+      - 'model/tests/test_lineup_evidence.py'
       - 'model/models/mlb.py'
+      - 'model/run.py'
+      - 'model/data/nba_official.py'
+      - 'model/tests/test_nba_official.py'
+      - 'model/tests/test_roster_expansion.py'
       - 'model/tests/test_ice_diamond_challenger.py'
       - 'model/models/nba_context.py'
       - 'model/models/nba_lineup.py'
@@ -91,6 +113,8 @@ jobs:
           cache-dependency-path: model/requirements.txt
       - name: Install model dependencies
         run: python -m pip install --disable-pip-version-check -r model/requirements.txt
+      - name: Ensure NBA report PDF decoder is installed
+        run: command -v pdftotext >/dev/null || (sudo apt-get update && sudo apt-get install -y poppler-utils)
       - name: Restore public-data-only history
         uses: actions/cache/restore@v4
         with:
@@ -119,6 +143,7 @@ jobs:
           python -m tests.test_automation_cycle
           python -m tests.test_risk_gates
           python -m tests.test_nba_impact_feed
+          python -m unittest tests.test_nba_official
           python -m tests.test_price_watch
           python -m tests.test_feed_outage
           python -m tests.test_alerts
@@ -136,7 +161,11 @@ jobs:
 <<<<<<< HEAD
 =======
           python -m tests.test_college_availability
+          python -m tests.test_college_basketball_health
+          python -m tests.test_college_player_impact
+          python -m tests.test_college_units
           python -m tests.test_forecast_tracker
+          python -m tests.test_forecast_pilot
           python -m tests.test_results_monitor
           python -m tests.test_timing_review
           python -m tests.test_publication_qc
@@ -146,6 +175,8 @@ jobs:
           python -m tests.test_ice_diamond_challenger
           python -m tests.test_weight_research
           python -m tests.test_player_factors
+          python -m tests.test_lineup_evidence
+          python -m tests.test_roster_expansion
           python -m tests.test_ufc
           python -m unittest tests.test_soccer
           python -m tests.test_pregame
@@ -201,6 +232,13 @@ jobs:
             git show FETCH_HEAD:dashboard.json > "$RUNNER_TEMP/previous-dashboard.json"
             git show FETCH_HEAD:props.json > "$RUNNER_TEMP/previous-props.json" || true
           fi
+          # Only initialize when the data branch has never contained a ledger.
+          # A corrupt/unreadable existing ledger must not silently re-enable a rollback.
+          if git cat-file -e FETCH_HEAD:forecast_pilot.json 2>/dev/null; then
+            git show FETCH_HEAD:forecast_pilot.json > "$RUNNER_TEMP/forecast-pilot.json"
+          else
+            printf '%s\n' '{"version":"evidence_pilot_v1","disabled":{},"records":{}}' > "$RUNNER_TEMP/forecast-pilot.json"
+          fi
           mkdir -p model/output
           if [ -f data/backtest_v25_report.json ]; then
             cp data/backtest_v25_report.json model/output/backtest_v25_report.json
@@ -208,7 +246,8 @@ jobs:
       - name: Generate fresh pregame projections with free feeds
         working-directory: model
         env:
-          POSTED_PROPS: ${{ runner.temp }}/previous-props.json     # tells the NFL model which quarterback the books expect
+          RUSSDEX_PILOT_STATE: ${{ runner.temp }}/forecast-pilot.json
+          POSTED_PROPS: ${{ runner.temp }}/previous-props.json     # the NFL model switches quarterbacks when three or more books agree
         run: python automation_cycle.py --out "$RUNNER_TEMP/dashboard.json" --previous "$RUNNER_TEMP/previous-dashboard.json"
       - name: Go faster from three hours before a game until it ends
         id: pace
@@ -229,6 +268,7 @@ jobs:
       - name: Publish validated dashboard to the data-only branch
         shell: bash
         env:
+          RUSSDEX_PILOT_STATE: ${{ runner.temp }}/forecast-pilot.json
           SOCCER_XG_KEY: ${{ secrets.PITCHAPI_API_KEY }}
           ALERTS_ON: ${{ secrets.NTFY_TOPIC != '' }}
         run: |
@@ -254,7 +294,11 @@ jobs:
           (cd model && PITCHAPI_API_KEY="$SOCCER_XG_KEY" timeout 240 python soccer.py --dashboard "$RUNNER_TEMP/dashboard.json" --data-dir "$dest") || echo "::warning::Soccer matches did not update"
           # Cards carried over from the last update go back to our own number first, so every ledger below scores that and not the line.
           python model/catch_up.py --undo "$RUNNER_TEMP/dashboard.json" "$dest/college_ahead.json"
+          (cd model && PITCHAPI_API_KEY="$SOCCER_XG_KEY" OPENBLAS_NUM_THREADS=1 timeout 120 python soccer_challenger.py --dashboard "$RUNNER_TEMP/dashboard.json" --xg "$dest/soccer_xg.json" --ledger "$dest/soccer_challenger.json" --cards-state "$dest/soccer.json") || echo "::warning::Soccer research challenger did not update"
           python model/publication_qc.py --dashboard "$RUNNER_TEMP/dashboard.json"
+          cp "$RUSSDEX_PILOT_STATE" "$dest/forecast_pilot.json"
+          python model/forecast_pilot.py --dashboard "$RUNNER_TEMP/dashboard.json" --ledger "$dest/forecast_pilot.json"
+          export RUSSDEX_PILOT_STATE="$dest/forecast_pilot.json"
           (cd model && timeout 100 python football_challenger.py --dashboard "$RUNNER_TEMP/dashboard.json" --ledger "$dest/football_challenger.json") || echo "::warning::Football research challenger did not update"
           python model/weight_challenger.py --dashboard "$RUNNER_TEMP/dashboard.json" --ledger "$dest/weight_challenger.json" --historical data/nfl_weight_audit.json --park-historical data/mlb_park_audit.json || echo "::warning::Weight research did not update"
           python model/ice_diamond_challenger.py --dashboard "$RUNNER_TEMP/dashboard.json" --ledger "$dest/ice_diamond_challenger.json" || echo "::warning::NHL/MLB research challenger did not update"
@@ -267,15 +311,14 @@ jobs:
           python model/timing_review.py --dashboard "$RUNNER_TEMP/dashboard.json" --ledger "$dest/timing_review.json" --summary "$RUNNER_TEMP/timing-review.md" || echo "::warning::Timing research did not update"
           if [ -f "$RUNNER_TEMP/timing-review.md" ]; then cat "$RUNNER_TEMP/timing-review.md" >> "$GITHUB_STEP_SUMMARY"; fi
           (cd model && timeout 90 python line_insights.py --dashboard "$RUNNER_TEMP/dashboard.json" --data-dir "$dest" --props "$dest/props.json") || echo "::warning::Line insights did not update"
-          (cd model && PITCHAPI_API_KEY="$SOCCER_XG_KEY" OPENBLAS_NUM_THREADS=1 timeout 120 python soccer_challenger.py --dashboard "$RUNNER_TEMP/dashboard.json" --xg "$dest/soccer_xg.json" --ledger "$dest/soccer_challenger.json") || echo "::warning::Soccer research challenger did not update"
-          (cd model && timeout 45 python news_review.py --dashboard "$RUNNER_TEMP/dashboard.json" --state "$dest/news_review_state.json") || echo "::warning::Targeted news review did not update"
+          (cd model && timeout 100 python news_review.py --dashboard "$RUNNER_TEMP/dashboard.json" --state "$dest/news_review_state.json" --line-insights "$dest/line_insights.json") || echo "::warning::Targeted news review did not update"
           python model/results_monitor.py --dashboard "$RUNNER_TEMP/dashboard.json" --data-dir "$dest" || echo "::warning::Results monitor did not update"
-          # Last, after every ledger: follow big line moves our number missed.
-          python model/catch_up.py "$RUNNER_TEMP/dashboard.json" || echo "::warning::Big line moves were not followed"
+          # Last, after every ledger: attach a research-only market comparison.
+          python model/catch_up.py "$RUNNER_TEMP/dashboard.json" || echo "::warning::Market-following research did not update"
           cp "$RUNNER_TEMP/dashboard.json" "$dest/dashboard.json"
           # Forecasts for the coming days, for the day picker. Separate from the record; the last file stays up if this fails.
           (cd model && POSTED_PROPS="$dest/props.json" timeout 420 python ahead.py --dashboard "$dest/dashboard.json" --out "$dest/ahead.json") || echo "::warning::Coming days did not update"
-          python model/catch_up.py "$dest/ahead.json" "$dest/college_ahead.json" || echo "::warning::Big line moves were not followed for the coming days"
+          python model/catch_up.py "$dest/ahead.json" "$dest/college_ahead.json" || echo "::warning::Market-following research did not update for the coming days"
           (cd model && timeout 90 python team_stats.py --out "$dest/teams.json") || echo "::warning::Team stats did not update"
           (cd model && timeout 150 python team_pages.py --teams "$dest/teams.json" --dashboard "$dest/dashboard.json" --props "$dest/props.json" --out "$dest/teams") || echo "::warning::Team pages did not update"
           (cd model && timeout 120 python college.py --teams --dashboard "$dest/dashboard.json" --data-dir "$dest") || echo "::warning::College team pages did not update"

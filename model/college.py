@@ -36,7 +36,8 @@ from price_watch import logit_mean, rows as two_sided, when, write
 ET = ZoneInfo(config.LOCAL_TZ)
 SPORTS = {"ncaaf": {"path": "football/college-football", "groups": 80, "sd": (16.0, 16.0), "days": 10},
           "ncaab": {"path": "basketball/mens-college-basketball", "groups": 50, "sd": (11.7, 17.0), "days": 5}}
-VERSIONS = {"ncaaf": "college_rating_v3", "ncaab": "college_hoops_v1"}      # model/models/college_hoops.py since Dec 27, 2026
+VERSIONS = {"ncaaf": "college_rating_v4", "ncaab": "college_hoops_v1"}      # model/models/college_hoops.py since Dec 27, 2026
+SKY = {"from": 6., "wind": -.14, "rain": -7.9, "rain_cap": .5, "calm": .38, "most": -7.}      # college football totals: mph, points a mph, points an inch
 DEAD = ("CANCEL", "POSTPON", "SUSPEND", "FORFEIT")
 MAX_AGE = 30.0          # minutes before a quote counts as old
 MIN_GAMES = 4
@@ -224,13 +225,22 @@ def drivers(sport: str, g: dict, r: ratings.CollegeRating, missing: list[dict] |
         if names: out.append(f"{' and '.join(names[:2])} sat out {g[s]['short']}'s last game, so we take a little off for {g[s]['short']}.")
         if g[s]["id"] in getattr(r, "tired", ()): out.append(f"{g[s]['short']} played yesterday.")
     sites = sorted({n for x in missing or [] for n in str(x.get("source") or "").split(", ") if n in absences.SITES})
+    if audit.get("replacement_qbs"): out.append("Replacement-QB passing data is included as a provisional adjustment; any likely backup is not a confirmed starter. No market line is used.")
     if sites: out.append(f"Player news: {', '.join(sites)}. At least two of them named each player.")
     return out
 
 
-def known_out(sport: str, g: dict, r, missing: list[dict] | None) -> set[str]:
+def known_out(sport: str, g: dict, r, missing: list[dict] | None, histories=None, now=None) -> set[str]:
     """Players who sat the last game but are on today's injury report: the report's own adjustment covers them, so they aren't counted twice."""
-    listed = {(x.get("team"), availability.key(x.get("player"))) for x in missing or []}
+    listed = set()
+    for x in missing or []:
+        if x.get("already_in_rating"):continue
+        if now is not None:
+            team=next((g[s] for s in ("home","away") if g[s]["abbr"]==x.get("team")),None)
+            if not team or not availability.fresh(x,now) or x.get("report_kind")=="secondary":continue
+            off,df,_,unc=availability.player_impact("ncaab",x,(histories or {}).get(str(team["id"]),[]),set())
+            if not off+df or unc:continue
+        listed.add((x.get("team"),availability.key(x.get("player"))))
     return {p for s in ("home", "away") for p, n, _ in getattr(r, "out", {}).get(g[s]["id"], []) if (g[s]["abbr"], availability.key(n)) in listed}
 
 
@@ -271,7 +281,35 @@ def versus(sport: str, g: dict, r) -> dict | None:
         print(f"WARNING: no {sport} matchup: {e!r}"); return None
 
 
-def explain(sport: str, g: dict, r, skip: set[str], audit: dict, pm: float, pt: float) -> dict | None:
+def sky_delta(w: dict | None) -> tuple[float, str] | None:
+    """What wind and rain do to a college football total: (points, plain words), or None when we don't know the weather.
+
+    Fitted on 2018-22, and half of that is used (model/research/weather_fit.py): the wind effect held up on 2023-26, the rain effect was weaker,
+    and half-size did best there. Totals in rough weather had run about 2 points high. It hardly changes the average game, and it never touches the margin.
+    """
+    num = lambda v: isinstance(v, (int, float)) and math.isfinite(v)
+    if not w: return None
+    if w.get("status") == "indoor": return SKY["calm"], "Indoors, so no wind or rain."
+    if w.get("status") != "outdoor" or not num(w.get("wind_speed_10m")): return None
+    cover = w.get("roof") == "canopy"; wind = w["wind_speed_10m"] * (.5 if cover else 1); rain = w.get("precipitation_4h"); rain = 0. if cover else rain if num(rain) else w.get("precipitation") or 0.
+    d = SKY["calm"] + SKY["wind"] * max(0., wind - SKY["from"]) + SKY["rain"] * min(rain, SKY["rain_cap"])
+    return round(max(SKY["most"], d), 2), f"{w['wind_speed_10m']:.0f} mph wind" + (f" and {rain:.2f} inches of rain" if rain >= .01 else ", dry") + " in the forecast."
+
+
+def skies(cards: list[dict], now: datetime) -> dict[str, dict]:
+    """Game id -> kickoff forecast at the stadium. An extra: no forecast means no weather piece."""
+    if not cards: return {}
+    try:
+        import football_challenger
+        got = football_challenger.fetch_weather({"slate": cards}, now); return {c["event_id"]: got.get(f"ncaaf:{c['event_id']}") or {} for c in cards}
+    except Exception as e: print(f"WARNING: no weather for college games: {e!r}"); return {}
+
+
+def to_check(games: list[dict], now: datetime) -> list[dict]:
+    return [{"sport": "ncaaf", "event_id": g["id"], "start_utc": g["start"].isoformat(), "snapshot_captured_at": now.isoformat(), "football_venue": g.get("football_venue")} for g in games if now < g["start"] <= now + timedelta(days=6.5)]
+
+
+def explain(sport: str, g: dict, r, skip: set[str], audit: dict, pm: float, pt: float, sky: tuple | None = None) -> dict | None:
     """How we got the margin and the total, one team and one factor at a time."""
     try:
         h, a = g["home"]["id"], g["away"]["id"]; margin, start, total = r.why(h, a, g["neutral"], skip); notes = {}; few = ratings.SET[sport]["few"] / 2
@@ -284,16 +322,36 @@ def explain(sport: str, g: dict, r, skip: set[str], audit: dict, pm: float, pt: 
             notes.update({f"attack_{s}": how.said(f"about {r.me + r.O[t]:.0f} points per 100 possessions" if full and t in r.O else "points scored, adjusted for schedule", how.place(off, t)), f"defense_{s}": how.said(f"allows about {r.me - r.D[t]:.0f} per 100 possessions" if full and t in r.D else "points allowed, adjusted for schedule", how.place(dfn, t)),
                           f"missing_{s}": how.said(*who[:4]), f"tired_{s}": how.said("played yesterday")})
             if full and t in r.P: notes[f"pace_{s}"] = how.said(f"{r.mp + 2 * r.P[t]:.0f} possessions a game", "pace " + how.place({x: r.P[x] for x in teams}, t))
+        if sky: total.append(("weather", sky[0])); notes["weather"] = {"text": sky[1]}
         return {**how.finish(margin, round(pm, 2), {k: v for k, v in notes.items() if v}), "total": how.finish_total(start, total, round(pt, 2))}
     except Exception as e:      # an extra, never a reason to lose the card
         print(f"WARNING: no {sport} breakdown: {e!r}"); return None
 
 
-def build(sport: str, g: dict, lines: list[MarketLine], odds_id, r: ratings.CollegeRating, old: dict | None, now: datetime, missing: list[dict] | None = None, histories: dict | None = None, use: dict | None = None) -> dict:
-    skip = known_out(sport, g, r, missing)
+def build(sport: str, g: dict, lines: list[MarketLine], odds_id, r: ratings.CollegeRating, old: dict | None, now: datetime, missing: list[dict] | None = None, histories: dict | None = None, use: dict | None = None, weather: dict | None = None, player_profiles: dict | None = None) -> dict:
+    skip = known_out(sport, g, r, missing, histories, now) if sport=="ncaab" else set()
+    # A secondary report must not stack on top of the model's existing
+    # missed-last-game adjustment for that same athlete.
+    if sport=="ncaab" and missing:
+        already={(g[s]["abbr"],availability.key(n)) for s in ("home","away") for p,n,_ in getattr(r,"out",{}).get(g[s]["id"],[]) if p not in skip}
+        missing=[{**x,"already_in_rating":True} if (x.get("team"),availability.key(x.get("player"))) in already else x for x in missing]
     pm, pt = r.predict(g["home"]["id"], g["away"]["id"], g["neutral"], **({"skip": skip} if skip else {})); sd = SPORTS[sport]["sd"]; stamp = now.isoformat(timespec="seconds")
+    sky = sky_delta(weather) if sport == "ncaaf" else None; pt += sky[0] if sky else 0.
     if sport == "ncaaf":
         missing = None if missing is None else [dict(x) for x in missing]; pm, pt, audit = absences.apply(g, pm, pt, missing, use or {})
+        if player_profiles:
+            try:
+                from college_player_context import describe, apply_replacement
+                pm, pt, audit = apply_replacement(g, missing, player_profiles, pm, pt, audit, now)
+                audit["player_context"] = describe(g, missing, player_profiles)
+            except Exception as e: print(f"WARNING: no player context: {e!r}")
+        if player_profiles:
+            try:
+                from college_units import exposure
+                audit["unit_exposure"]=exposure(g,missing,player_profiles.get("_starter_history"))
+                audit["pace_context"]={g[side]["abbr"]:player_profiles.get("_pace",{}).get(str(g[side]["id"])) for side in ("away","home") if str(g[side]["id"]) in player_profiles.get("_pace",{})}
+            except Exception as e: print(f"WARNING: no CFB unit context: {e!r}")
+        if g.get("coaching_context"):audit["coaching_context"]=g["coaching_context"]
     else: pm,pt,audit=availability.apply(sport,g,pm,pt,missing,histories or {},now)
     audit["baseline"]["home_win_prob"]=round(phi(audit["baseline"]["margin_home"]/sd[0]),4)
     sd=tuple(math.hypot(v,audit["sd_extra"]) for v in sd)
@@ -305,10 +363,10 @@ def build(sport: str, g: dict, lines: list[MarketLine], odds_id, r: ratings.Coll
         history = (history + [{"t": stamp[:16], "spread": by["spread"]["line"], "total": by["total"]["line"]}])[-12:]
     side = lambda x: {k: x[k] for k in ("abbr", "name", "short", "record", "rank", "colors")}
     delta = audit["margin_delta"]
-    why = explain(sport, g, r, skip, audit, pm, pt)
+    why = explain(sport, g, r, skip, audit, pm, pt, sky)
     faced = versus(sport, g, r)
     limits = list(audit["limitations"])  # Missing availability is not evidence of a healthy lineup.
-    return {"sport": sport, "event_id": g["id"], "odds_id": odds_id, "model_version": getattr(r, "version", VERSIONS[sport]), "total_probability_order": "over_under", "football_venue": g.get("football_venue") if sport == "ncaaf" else None, "away": side(g["away"]), "home": side(g["home"]), "neutral": g["neutral"], "note": g["note"],
+    return {"sport": sport, "event_id": g["id"], "odds_id": odds_id, "model_version": getattr(r, "version", VERSIONS[sport]), "total_probability_order": "over_under", "football_venue": g.get("football_venue") if sport == "ncaaf" else None, **({"football_inputs": {"baseline_weather_delta": sky[0], "weather_note": sky[1], "weather": weather}} if sky else {}), "away": side(g["away"]), "home": side(g["home"]), "neutral": g["neutral"], "note": g["note"],
             "start_time_et": dashboard._fmt_start(g["start"].isoformat()), "start_utc": g["start"].isoformat(), "status": g["status"], "result": None,
             "data_quality_badge": "missing_odds" if not lines else "degraded" if few or limits else "good", "data_quality_reasons": ([f"only a few games to judge {' and '.join(few)} by"] if few else []) + limits,
             "top_tier": "none", "markets": ms, "alerts": [], "suspects": [], "scenarios": [], "context_chips": [], "drivers": drivers(sport, g, r, missing, audit), "how": why, "matchup": faced, "injury_report": missing, "availability_adjustment": audit,
@@ -334,23 +392,69 @@ def trim(card: dict) -> dict:
 
 
 def same_people(a, b) -> bool:
-    who = lambda x: None if x is None else sorted((p["team"], p["player"], p["status"]) for p in x)
+    who = lambda x: None if x is None else sorted((p["team"], p["player"], p["status"], (p.get("replacement") or {}).get("name","")) for p in x)
     return who(a) == who(b)
 
 
-def bowl_news(state: dict, sport: str, games: list[dict], today: date, raw: pd.DataFrame, now: datetime) -> dict[str, list[dict]]:
+def moved_bowls(games, events, now):
+    """Use matched current/opening quotes solely to prioritize trusted source
+    refreshes, never to change a rating or player-impact estimate."""
+    out=[]
+    for g in games:
+        if not g.get("note") or not now < g["start"] <= now + timedelta(hours=48): continue
+        lines,_=match(g,events or [])
+        for key,cutoff in (("spread_home",3.0),("total",3.5)):
+            changes=[getattr(x,key)-getattr(x,"open_"+key) for x in lines
+                     if getattr(x,key,None) is not None and getattr(x,"open_"+key,None) is not None]
+            if changes and abs(statistics.median(changes))>=cutoff:
+                out.append(g); break
+    return out
+
+
+def bowl_news(state: dict, sport: str, games: list[dict], today: date, raw: pd.DataFrame, now: datetime, events=None) -> dict[str, list[dict]]:
     """Game id -> players at least two trackers name. Only for football's postseason. The pages are kept in college.json so they aren't fetched every few minutes."""
     if sport != "ncaaf" or today.month not in (12, 1) or not any(x["note"] and x["start"] > now for x in games): return {}
     season = ratings.season_for(sport, today); info = team_info(sport, raw, ratings.read("ncaab", ratings.season_for("ncaab", today))); listed = set(ratings.load_state()["ncaaf"]["m"])
     near = any(x["note"] and now < x["start"] <= now + timedelta(hours=4) for x in games)
-    state["news"] = absences.refresh(state.get("news") or {}, season, [v for k, v in info.items() if k in listed], now.timestamp(), every=3600 if near else absences.EVERY)
-    if not state["news"]: return {}
-    verified={}
+    moved=moved_bowls(games,events,now)
+    # A market move triggers verification before today's forecasts are rebuilt,
+    # with a 15-minute throttle. It does not supply any numeric adjustment.
+    every=900 if moved else 3600 if near else absences.EVERY
+    state["news"] = absences.refresh(state.get("news") or {}, season, [v for k, v in info.items() if k in listed], now.timestamp(), every=every)
+    verified={}; coaching={}
     try:
-        payload=http.get(f"{espn.SITE}/football/college-football/news",params={"limit":80},timeout=4,cache_seconds=900)
-        verified=absences.coach_news(state["news"],games,payload.get("articles") or [],now)
+        endpoint=f"{espn.SITE}/football/college-football/news"
+        payload=http.get(endpoint,params={"limit":80},timeout=4,cache_seconds=900)
+        articles=list(payload.get("articles") or [])
+        # On a large move, also look for team-scoped reports that may not
+        # reach the rotating national feed. Exact game/team/athlete evidence
+        # is still required, even if a provider ignores the team filter.
+        targets=list(dict.fromkeys(str(g[s]["id"]) for g in moved for s in ("away","home")))[:4]
+        def extra(t):
+            try: return http.get(endpoint,params={"limit":40,"team":t},timeout=4,cache_seconds=900).get("articles") or []
+            except Exception: return []
+        with ThreadPoolExecutor(max_workers=4) as pool:
+            for group in pool.map(extra,targets):
+                articles.extend(group)
+        verified=absences.coach_news(state["news"],games,articles,now)
+        from college_units import coaching_reports
+        coaching=coaching_reports(games,articles,now)
     except Exception as e:
         print(f"WARNING: bowl coach news unavailable: {e!r}")
+    # Keep verified, game-specific reports if the rotating feed drops
+    # them, but not across rescheduled game identity or after kickoff.
+    cache=state.setdefault("bowl_coaching",{})
+    for g in games:
+        gid=str(g["id"]); ident=[g["start"].isoformat(),str(g["away"]["id"]),str(g["home"]["id"])]
+        if g["start"]<=now:cache.pop(gid,None);continue
+        old=cache.get(gid) or {}
+        rows={r["url"]:r for r in (old.get("rows") or []) if old.get("identity")==ident and now-timedelta(days=7)<=when(r["published_at"])<=now}
+        rows.update({r["url"]:r for r in coaching.get(gid,[])})
+        if rows:
+            g["coaching_context"]=sorted(rows.values(),key=lambda v:v["published_at"],reverse=True)[:4]
+            cache[gid]={"identity":ident,"rows":g["coaching_context"]}
+    # Prevent orphaned records from accumulating indefinitely.
+    state["bowl_coaching"]={k:v for k,v in cache.items() if when(v["identity"][0])>now}
     # Preview calls can cover other dates, so preserve other events' verified inputs.
     saved=state.get("espn_bowl_reports") or {}
     checked=absences.merge_coach_news(saved,verified,games,now)
@@ -361,7 +465,7 @@ def bowl_news(state: dict, sport: str, games: list[dict], today: date, raw: pd.D
     return reports
 
 
-def update(sport: str, saved: dict, games: list[dict], events: list[dict], r: ratings.CollegeRating | None, today: date, now: datetime, missing: dict | None = None, histories: dict | None = None, use: dict | None = None) -> dict:
+def update(sport: str, saved: dict, games: list[dict], events: list[dict], r: ratings.CollegeRating | None, today: date, now: datetime, missing: dict | None = None, histories: dict | None = None, use: dict | None = None, sky: dict | None = None, player_profiles: dict | None = None) -> dict:
     """saved: {"date", "cards", "recent"}. Pregame cards are rebuilt; started games keep their last pregame card."""
     old = {c["event_id"]: c for c in saved.get("cards") or []}; recent = {c["event_id"]: c for c in saved.get("recent") or []}
     if saved.get("date") != today.isoformat():
@@ -376,13 +480,14 @@ def update(sport: str, saved: dict, games: list[dict], events: list[dict], r: ra
         if g["start"] > now and r is not None:
             lines, oid = match(g, events)
             if lines or sport == "ncaaf" or c:
-                report=(missing or {}).get(g["id"])
+                report=(missing or {}).get(g["id"]); current=(sky or {}).get(g["id"])
+                if sky_delta(current) is None: current=((c or {}).get("football_inputs") or {}).get("weather")      # a weather feed that blinks keeps the last forecast
                 if not lines and c and same_people(c.get("injury_report"),report) and c.get("model_version")==getattr(r,"version",VERSIONS[sport]):
                     c = {**c, "start_utc": g["start"].isoformat(), "status": g["status"]}
                 else:
                     # New availability information must not be held back by a quote outage.
                     # Rebuild without odds rather than falsely retimestamp old prices.
-                    c = build(sport,g,lines,oid,r,c,now,report,histories,use)
+                    c = build(sport,g,lines,oid,r,c,now,report,histories,use,current,player_profiles)
             else: c = None
         if c is None: continue
         settle(c, g); cards.append(c)
@@ -503,21 +608,17 @@ def preview(sport: str, r, today: date, now: datetime, saved: dict, state: dict,
             events = odds(sport, day) if games else []; then = r.on(day.isoformat()) if hasattr(r, "on") else r; news, use = {}, {}
             if sport == "ncaaf" and games:
                 try:
-                    news = bowl_news(state, sport, games, day, raw, now)
+                    news = bowl_news(state, sport, games, day, raw, now, events)
                     if any(news.values()): use = absences.usage(absences.read_box(season), dates)
                 except Exception as e: print(f"WARNING: no player news for {day}: {e!r}")
+            sky = skies(to_check(games, now), now) if sport == "ncaaf" else {}
             for g in games:
                 lines, oid = match(g, events)
                 if not lines and sport == "ncaab" and not (g["home"]["rank"] or g["away"]["rank"]): continue
-                c = build(sport, g, lines, oid, then, None, now, news.get(g["id"]), None, use); out.append({**c, "total_probability_order": "over_under", "line_history": [], "ahead": True})
+                c = build(sport, g, lines, oid, then, None, now, news.get(g["id"]), None, use, sky.get(g["id"]))
+                out.append({**c, "total_probability_order": "over_under", "line_history": [], "ahead": True, **({"football_challenger": {"weather": sky.get(g["id"]) or {}, "research_only": True}} if sport == "ncaaf" else {})})
         except Exception as e:      # that day keeps its last forecast, with its own time on it
             print(f"WARNING: no {sport} look-ahead for {day}: {e!r}"); out += [c for c in kept if when(c["start_utc"]).astimezone(ET).date() == day]
-    if sport == "ncaaf" and out:      # for the bad-weather warning only: it never touches the forecast
-        try:
-            import football_challenger
-            sky = football_challenger.fetch_weather({"slate": out}, now)
-            for c in out: c["football_challenger"] = {"weather": sky.get(f"ncaaf:{c['event_id']}") or {}, "research_only": True}
-        except Exception as e: print(f"WARNING: no weather for coming college games: {e!r}")
     same = [c for c in saved.get("games") or [] if c["sport"] != sport and when(c["start_utc"]).astimezone(ET).date() > today]
     return {"date": today.isoformat(), "checked": {**(saved.get("checked") or {}), sport: now.isoformat(timespec="seconds")}, "games": sorted({(c["sport"], c["event_id"]): c for c in same + out}.values(), key=lambda c: c["start_utc"])}
 
@@ -539,7 +640,7 @@ def main(argv=None) -> None:
                 except Exception as e: print(f"WARNING: basketball rosters not read, using last season's ratings: {e!r}")
             r = ratings.CollegeRating(sport, g, today.isoformat(), prior[sport] if prior[sport]["season"] == season - 1 else None, begin)
             if begin: print(f"Basketball rosters: {len(begin)} teams")
-            r.version = "college_rating_v3"
+            r.version = VERSIONS[sport] if sport == "ncaaf" else "college_rating_v3"
             if sport == "ncaab" and not a.teams:
                 try: r = hoops_rating(season, g, today.isoformat(), begin); r.version = VERSIONS[sport]
                 except Exception as e: print(f"WARNING: basketball is using scores only: {e!r}")
@@ -562,15 +663,46 @@ def main(argv=None) -> None:
         try:
             games = scoreboard(sport, today); events = odds(sport, today) if any(x["start"] > now for x in games) else []
             news = {}
-            try: news = bowl_news(state, sport, games, today, raw, now)
+            try: news = bowl_news(state, sport, games, today, raw, now, events)
             except Exception as e: print(f"WARNING: no player news: {e!r}")
             reports=combine_reports(games,news,league_reports(sport,[g for g in games if g["start"]>now],now),now)
-            use, histories = {}, {}
-            if sport == "ncaab": histories=historical_boxes(sport,games,reports,r,now)
+            use, histories, player_profiles = {}, {}, {}
+            if sport == "ncaab":
+                try:
+                    import college_basketball_health as health
+                    state["cbb_injury_source"]=health.refresh(state.get("cbb_injury_source"),now)
+                    eligible=[x for x in games if x["start"]>now and match(x,events)[0]]
+                    teams={str(x[s]["id"]) for x in eligible for s in ("home","away")}
+                    if teams:
+                        histories,identities=health.player_histories(rosters.read_box(season,cache_seconds=3600),g,today.isoformat(),teams)
+                        secondary=health.reports(eligible,state["cbb_injury_source"],identities,now)
+                        for event,rows in secondary.items():
+                            existing=reports.setdefault(event,[])
+                            seen={(x.get("team"),availability.key(x.get("player"))) for x in existing}
+                            for row in rows:
+                                k=(row["team"],availability.key(row["player"]))
+                                if k not in seen:existing.append(row);seen.add(k)
+                        print(f"College hoops injuries: {sum(map(len,secondary.values()))} identity-matched secondary reports across {len(secondary)} games")
+                except Exception as e:print(f"WARNING: basketball player availability: {e!r}")
+                if not histories:histories=historical_boxes(sport,games,reports,r,now)
             elif any(reports.values()):
-                try: use = absences.usage(absences.read_box(season), dict(zip(g["gid"], g["day"])))
+                try:
+                    box = absences.read_box(season); use = absences.usage(box, dict(zip(g["gid"], g["day"])))
+                    try:
+                        from college_player_context import profiles
+                        player_profiles = profiles(box, g, today.isoformat(), {str(x[s]["id"]) for x in games for s in ("home","away") if reports.get(x["id"])})
+                    except Exception as e: print(f"WARNING: no player history context: {e!r}")
                 except Exception as e: print(f"WARNING: no football box scores: {e!r}")
-            state[sport] = update(sport,state.get(sport) or {},games,events,r,today,now,reports,histories,use)
+            if sport=="ncaaf" and any(x["start"]>now for x in games):
+                from college_units import fetch_history, read_pace
+                try:
+                    player_profiles["_starter_history"]=fetch_history(games,reports,g,today.isoformat(),now,player_profiles)
+                except Exception as e: print(f"WARNING: no historical starting rosters: {e!r}")
+                try:
+                    ids={str(x[s]["id"]) for x in games if x["start"]>now for s in ("away","home")}
+                    player_profiles["_pace"]=read_pace(season,g,today.isoformat(),ids)
+                except Exception as e: print(f"WARNING: no historical pace context: {e!r}")
+            state[sport] = update(sport,state.get(sport) or {},games,events,r,today,now,reports,histories,use,skies(to_check(games,now),now) if sport == "ncaaf" else None,player_profiles)
             if sport == "ncaab" and hasattr(r, "on"):
                 try:
                     f = a.data_dir / "college_ahead.json"; ahead = look_ahead(r, today, now, json.loads(f.read_text()) if f.exists() else {})
@@ -586,6 +718,14 @@ def main(argv=None) -> None:
                 done = {x["id"]: x for x in scoreboard(sport, day)}
                 for c in state[sport]["recent"]:
                     if not c.get("result") and c["event_id"] in done: settle(c, done[c["event_id"]])
+            if sport=="ncaaf":
+                from college_units import record_pregame
+                try:
+                    ledger=a.data_dir/"college_unit_study.json"
+                    previous=json.loads(ledger.read_text()) if ledger.exists() else {}
+                    study=record_pregame(previous,state[sport]["cards"],state[sport]["recent"],now)
+                    if study!=previous: write(ledger,study,indent=None)
+                except Exception as e: print(f"WARNING: no CFB unit evidence ledger: {e!r}")
             print(f"College {sport}: {len(games)} games listed, {len(state[sport]['cards'])} shown, {sum(bool(c['markets'][1]['books']) for c in state[sport]['cards'])} with spreads, {len(state[sport]['recent'])} recent")
         except Exception as e:     # the last good cards for today stay up
             print(f"WARNING: {sport} not updated: {e!r}"); errors += 1

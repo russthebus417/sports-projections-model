@@ -1,0 +1,195 @@
+"""Prior-game CFB player evidence and strictly gated replacement-QB pilot.
+
+Stats are evidence of recorded involvement, not snap counts or proof of absence.
+IDs and matching names stay team-scoped; only finished earlier-day games count.
+"""
+from __future__ import annotations
+
+import re
+import pandas as pd
+
+BOX_COLUMNS = {"game_id", "team_id", "athlete_id", "athlete_name", "category",
+               "completions/passingAttempts", "passingYards", "passingTouchdowns",
+               "interceptions", "rushingYards", "receivingYards", "receptions",
+               "rushingAttempts", "totalTackles", "sacks", "tacklesForLoss",
+               "passesDefended", "hurries"}
+STATS = ("att","pass_yds","pass_td","pass_int","rush_yds","rec_yds","rec","rush_att",
+         "tackles","sacks","tfl","pd","hurries","def_int")
+
+
+def norm(x):
+    return re.sub(r"[^a-z0-9]", "", str(x or "").lower())
+
+
+def name_key(x):
+    words=re.findall(r"[a-z0-9]+",str(x or "").lower())
+    while words and words[-1] in ("jr","sr","ii","iii","iv","v"): words.pop()
+    return "".join(words)
+
+
+def clean_box(d):
+    cols={norm(c):c for c in d.columns}
+    def col(*keys):
+        return next((d[cols[norm(k)]] for k in keys if norm(k) in cols),pd.Series(None,index=d.index,dtype=object))
+    def n(*keys): return pd.to_numeric(col(*keys),errors="coerce").fillna(0)
+    required=("game_id","team_id","athlete_id","category")
+    if any(norm(k) not in cols for k in required): raise ValueError("missing player box identity/category")
+    pair=col("completions/passingAttempts","completions_passing_attempts","completion_attempts","completions_attempts")
+    att=n("passingAttempts","pass_attempts")
+    parsed=pd.to_numeric(pair.astype(str).str.extract(r"[/\-]\s*(\d+)")[0],errors="coerce")
+    att=parsed.fillna(att)
+    cat=col("category").astype(str).str.lower()
+    passing=cat.eq("passing"); defensive=cat.eq("defensive"); picks=cat.eq("interceptions")
+    # Interceptions thrown and defensive interceptions are distinct.
+    f=pd.DataFrame({"gid":n("game_id"),"team":n("team_id"),"player":n("athlete_id"),
+                    "name":col("athlete_name","athlete_display_name"),"att":att.where(passing,0),
+                    "pass_yds":n("passingYards","passing_yards").where(passing,0),
+                    "pass_td":n("passingTouchdowns","passing_touchdowns").where(passing,0),
+                    "pass_int":n("interceptions").where(passing,0),
+                    "rush_yds":n("rushingYards","rushing_yards"),"rec_yds":n("receivingYards","receiving_yards"),
+                    "rec":n("receptions"),"rush_att":n("rushingAttempts","rushing_attempts"),
+                    "tackles":n("totalTackles","total_tackles").where(defensive,0),
+                    "sacks":n("sacks").where(defensive,0),"tfl":n("tacklesForLoss","tackles_for_loss").where(defensive,0),
+                    "pd":n("passesDefended","passes_defended").where(defensive,0),"hurries":n("hurries").where(defensive,0),
+                    "def_int":n("interceptions").where(picks,0)})
+    f=f[(f.gid>0)&(f.team>0)&(f.player>0)].copy()
+    for k in ("gid","team","player"): f[k]=f[k].astype(int).astype(str)
+    # Duplicate category rows must not inflate production.
+    return f.groupby(["gid","team","player"],as_index=False).agg(name=("name","last"),**{k:(k,"max") for k in STATS})
+
+
+def profiles(box, games, before, team_ids=None):
+    """games is a finished-schedule frame from ratings.tidy. Exclude even same-day games."""
+    b=clean_box(box); hist=games[games.day<before]
+    if team_ids is not None: b=b[b.team.isin({str(t) for t in team_ids})]
+    days=dict(zip(hist.gid,hist.day)); b["day"]=b.gid.map(days); b=b.dropna(subset=["day"])
+    # Schedule identity is authoritative, not a team ID appearing in an unrelated box.
+    allowed={(str(r.gid),str(t)) for r in hist.itertuples() for t in (r.h,r.a)}
+    b=b[[ (g,t) in allowed for g,t in zip(b.gid,b.team)]]
+    out={}
+    for t,x in b.groupby("team"):
+        schedule=hist[(hist.h==t)|(hist.a==t)].sort_values("start")
+        ids=list(schedule.gid.tail(5)); covered=set(x.gid)&set(ids)
+        recent=x[x.gid.isin(ids)]
+        players={}
+        for p,y in x.groupby("player"):
+            z=y[y.gid.isin(ids)]; last=y.sort_values("day").iloc[-1]
+            stats={k:round(float(z[k].sum()),2) for k in STATS}
+            players[p]={"name":str(last["name"]),"last_recorded":str(last.day),"recorded_last5":int(z.gid.nunique()),
+                        "recorded_season":int(y.gid.nunique()),"recent":stats,
+                        "pass_games_last5":int(z.loc[z.att>0,"gid"].nunique()),"season_pass_attempts":int(y.att.sum()),"season_pass_yards":int(y.pass_yds.sum()),
+                        "season_pass_td":int(y.pass_td.sum()),"season_pass_int":int(y.pass_int.sum())}
+        # Same prior-five feature used in the independently held-out QB study.
+        weights={gid:.85**(len(ids)-1-i) for i,gid in enumerate(ids)}
+        keys=["att","pass_yds","pass_td","pass_int"]
+        passing_games=set(recent.loc[recent.att>0,"gid"])
+        weighted=recent[keys].mul(recent.gid.map(weights),axis=0).groupby(recent.player).sum()
+        quality={}
+        if len(ids)>=3 and passing_games==set(ids) and weighted.att.sum()>=40:
+            rate=(weighted.pass_yds+20*weighted.pass_td-45*weighted.pass_int+6.5*60)/(weighted.att+60)
+            avg=float((rate*weighted.att).sum()/weighted.att.sum())
+            lead=str(weighted.att.idxmax())
+            for player in weighted.index:
+                if weighted.loc[player,"att"]>=5 and player!=lead:
+                    quality[player]={"rate_delta":float(rate.loc[player]-avg),"weighted_attempts":float(weighted.loc[player,"att"]),"lead_id":lead}
+        out[t]={"team_games":len(ids),"box_games":len(covered),"players":players,"qb_quality":quality}
+    return out
+
+
+def describe(game, reports, prof):
+    """Evidence for listed players and other prior passers. Names are never matched across teams."""
+    if not reports or not prof:return None
+    out={"version":1,"research_only":True,"source":"ESPN player box scores via SportsDataverse",
+         "players":[],"quarterbacks":[]}
+    for side in ("home","away"):
+        t=game[side]; data=prof.get(str(t["id"]),{}); players=data.get("players",{})
+        listed=[r for r in reports if r.get("team")==t["abbr"]]
+        if not listed: continue
+        for r in listed:
+            matches=[(p,v) for p,v in players.items() if name_key(v["name"])==name_key(r.get("player"))]
+            row={"team":t["abbr"],"player":r["player"],"position":r.get("position"),"status":r.get("status"),
+                 "box_games":data.get("box_games",0),"team_games":data.get("team_games",0)}
+            if len(matches)==1:
+                p,v=matches[0]; row.update(v); row["athlete_id"]=p; row["coverage"]="recorded_history"
+            else: row["coverage"]="ambiguous_name" if matches else "no_matched_box_history"
+            out["players"].append(row)
+        if any(str(r.get("position")).upper()=="QB" for r in listed):
+            excluded={name_key(r["player"]) for r in listed if str(r.get("status")).lower()=="out"}
+            candidates=sorted((v for v in players.values() if v["season_pass_attempts"]>=1 and name_key(v["name"]) not in excluded),
+                              key=lambda v:(-v["recent"]["att"],-v["season_pass_attempts"],v["name"]))[:4]
+            out["quarterbacks"].append({"team":t["abbr"],"candidates":candidates,"confirmed_starter":False})
+    return out if out["players"] else None
+
+
+def apply_replacement(game, reports, prof, margin, total, audit, now):
+    """Pilot: half the fitted 2019–24 coefficient, capped at 1.5 points,
+    for an explicitly confirmed replacement with prior data. A roster-verified dominant prior backup has a quarter-weight capped scenario, not a starter confirmation. No market input.
+    Retrospective study used realized passer identity, so this is provisional.
+    """
+    from datetime import datetime, timedelta
+    updates=[]; old_margin,old_total=margin,total
+    for side,sign in (("home",1),("away",-1)):
+        team=game[side]; d=prof.get(str(team["id"]),{})
+        mine=[p for p in reports or [] if p.get("team")==team["abbr"]]
+        outs=[p for p in mine if p.get("starting_qb") and p.get("status")=="Out"]
+        if len(outs)!=1: continue
+        out=outs[0]; starter=out.get("replacement"); confirmed=bool(starter)
+        if confirmed:
+            if starter.get("event_id")!=str(game["id"]) or starter.get("team_id")!=str(team["id"]) or starter.get("source")!="ESPN coach report": continue
+            try: published=datetime.fromisoformat(starter["published_at"])
+            except (KeyError,ValueError,TypeError): continue
+            if not published.tzinfo or not game["start"]-timedelta(days=7)<=published<=now<game["start"]: continue
+            same=[(p,v) for p,v in d.get("players",{}).items() if name_key(v["name"])==name_key(starter["name"])]
+            if len(same)!=1: continue
+            pid,player=same[0]
+        else:
+            # Only one overwhelmingly likely available replacement with
+            # meaningful recent passing history AND a current roster QB ID.
+            # This is NOT a confirmed starter and must never override news.
+            if not now<game["start"]: continue
+            history=(prof.get("_starter_history") or {}).get(str(team["id"]),{})
+            current=set(history.get("current_roster_ids") or [])
+            banned={name_key(p["player"]) for p in mine if p.get("status") in ("Out","In portal","Doubtful")}
+            candidates=[]
+            for p,v in d.get("players",{}).items():
+                if p not in current or (history.get("players",{}).get(p) or {}).get("position")!="QB" or name_key(v["name"]) in banned:continue
+                attempts=v.get("recent",{}).get("att",0)
+                if attempts>0:candidates.append((attempts,p,v))
+            candidates.sort(key=lambda x:-x[0])
+            if not candidates:continue
+            attempts,pid,player=candidates[0]
+            if attempts<.8*sum(x[0] for x in candidates) or player.get("pass_games_last5",0)<2:continue
+            quality=d.get("qb_quality",{}).get(pid)
+            if not quality or quality["weighted_attempts"]<20:continue
+            starter={"name":player["name"],"event_id":str(game["id"]),"team_id":str(team["id"]),
+                     "source":"ESPN roster and prior passing usage","url":f"https://site.api.espn.com/apis/site/v2/sports/football/college-football/teams/{team['id']}/roster",
+                     "prior_backup_attempt_share":round(attempts/sum(x[0] for x in candidates),3)}
+        q=d.get("qb_quality",{}).get(pid)
+        if not q or name_key((d["players"].get(q["lead_id"]) or {}).get("name"))!=name_key(out["player"]): continue
+        if any(name_key(p["player"])==name_key(player["name"]) and p.get("status") in ("Out","Doubtful","In portal","Questionable") for p in mine): continue
+        rows=[p for p in audit["players"] if p["team"]==team["abbr"] and p["player"]==out["player"] and p["status"]=="estimated"]
+        if len(rows)!=1: continue
+        # These magnitudes are intentionally smaller than the fitted study,
+        # which did not have prospectively confirmed lineups.
+        weight,cap=(.5,1.5) if confirmed else (.25,.75)
+        clip=lambda v: max(-cap,min(cap,v))
+        dm=clip(weight*1.027765*q["rate_delta"]); dt=clip(weight*1.052402*q["rate_delta"])
+        if abs(dm)<.005 and abs(dt)<.005: continue
+        row=rows[0]; row["offense_loss"]=round(row["offense_loss"]-(dm+dt)/2,2)
+        row["defense_loss"]=round(row["defense_loss"]-(dm-dt)/2,2)
+        row["reason"]="regular quarterback; provisional adjustment for "+("confirmed replacement " if confirmed else "likely backup (starter unconfirmed) ")+player["name"]
+        row["coverage"]="usage_and_replacement_pilot"
+        margin+=sign*dm; total+=dt
+        updates.append({**starter,"name":player["name"],"team":team["abbr"],"replaces":out["player"],
+                        "weighted_attempts":round(q["weighted_attempts"],1),"margin_home_delta":round(sign*dm,3),
+                        "total_delta":round(dt,3),"rate_delta":round(q["rate_delta"],3),"provisional":True,"confirmed":confirmed,"weight":weight})
+    if updates:
+        audit["replacement_qbs"]=updates
+        audit["replacement_baseline"]={"margin_home":round(old_margin,3),"total":round(old_total,3)}
+        audit["adjusted"]={"home_score":round((total+margin)/2,2),"away_score":round((total-margin)/2,2)}
+        audit["margin_delta"]=round(margin-audit["baseline"]["margin_home"],2)
+        audit["total_delta"]=round(total-audit["baseline"]["total"],2)
+        if all(x["confirmed"] for x in updates) and not any("regular quarterback; replacement-specific ability not estimated" in p.get("reason","") for p in audit["players"]):
+            audit["limitations"]=[x for x in audit["limitations"] if x!="QB absence estimate does not measure the replacement's individual ability."]
+        audit["limitations"].append("Replacement-QB pilot uses prior passing data; inferred backups are not confirmed starters. Retrospective gains were small and the live adjustment is not yet prospectively validated.")
+    return margin,total,audit

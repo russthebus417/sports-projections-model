@@ -198,7 +198,7 @@ def coach_news(pages, games, articles, now):
             description=_words(article.get("description"))
             if bowl not in description or not re.search(r"\bcoach(?: [a-z]+){1,5} (?:told|said|confirmed|announced)\b",description):
                 continue
-            if re.search(r"\b(?:could|might|may|expected|uncertain|questionable|if|denied|false|incorrect|rumou?r|unconfirmed)\b",description):
+            if re.search(r"\b(?:could|might|may|expected|uncertain|questionable|if|denied|false|incorrect|rumou?r|unconfirmed|unclear|whether|not clear|not sure|speculat\w*)\b",description):
                 continue
             # Link must come from the actual ESPN article.
             url=(((article.get("links") or {}).get("web") or {}).get("href"))
@@ -224,8 +224,28 @@ def coach_news(pages, games, articles, now):
                     k=(team,name); old=found.get(k)
                     stamp=max(pub,modified or pub).timestamp()
                     if not old or stamp>old["at"]:
+                        # A named replacement is a second fact, not an inference from
+                        # depth-chart order. Require explicit starter wording in this
+                        # same coach-attributed, game-specific, team-tagged report.
+                        starters=[]
+                        if excluded and row.get("pos")=="QB" and team_ids=={str(t["id"])}:
+                            raw_desc=str(article.get("description") or "")
+                            # Names can be missing from athlete tags for newly
+                            # promoted backups. Permit explicit named QB statements
+                            # in the same single-team report, but never use them
+                            # without a unique prior box-score match on that team.
+                            named=set(athlete_names)-{name,""}
+                            for hit in re.finditer(r"\b([A-Z][a-zA-Z'’.-]+ [A-Z][a-zA-Z'’.-]+) (?:will make (?:his|the) first (?:career )?start|will start at quarterback|will start under center)",raw_desc):
+                                named.add(_words(hit[1]))
+                            for candidate in named-{name,""}:
+                                if re.search(r"\b"+re.escape(candidate)+r" (?:will start (?:at quarterback|under center|in (?:the )?"+re.escape(bowl)+r"|against)|will make (?:his|the) first (?:career )?start|is (?:the|our) starting quarterback)\b",description) or re.search(r"\b"+r"\W+".join(map(re.escape,candidate.split()))+r" will start[.!?,;]|\b"+re.escape(candidate)+r" will start$",raw_desc,re.I):
+                                    starters.append(candidate)
+                        replacement=({"name":starters[0],"source":"ESPN coach report","url":url,
+                                      "published_at":pub.isoformat(),"event_id":str(g["id"]),"team_id":str(t["id"])}
+                                     if len(starters)==1 else None)
                         found[k]={**row,"kind":"out" if excluded else "in","at":stamp,"url":url,
-                                  "why":"Injured" if excluded and re.search(r"\b(?:injur|surgery|fractur)",description) else row.get("why")}
+                                  "why":"Injured" if excluded and re.search(r"\b(?:injur|surgery|fractur)",description) else row.get("why"),
+                                  "replacement":replacement,"published_at":pub.isoformat()}
         if found: out[str(g["id"])]=list(found.values())
     return out
 
@@ -261,6 +281,10 @@ def game_reports(pages, confirmed, games, season):
         if len(sources)<2: continue
         named=agree(sources,season)
         out[k]=named.get(g["away"]["abbr"],[])+named.get(g["home"]["abbr"],[])
+        for player in out[k]:
+            matches=[r for r in rows if r.get("team")==player["team"] and _words(r["name"])==_words(player["player"])]
+            if len(matches)==1 and player["status"]=="Out" and matches[0].get("replacement"):
+                player["replacement"]=matches[0]["replacement"]
     return out
 
 
@@ -285,7 +309,8 @@ def usage(d: pd.DataFrame, order: dict[str, str]) -> dict:
 
 
 def read_box(season: int) -> pd.DataFrame:
-    want = {"game_id", "team_id", "athlete_id", "athlete_name", "completions/passingAttempts", "rushingYards", "receivingYards"}
+    from college_player_context import BOX_COLUMNS
+    want = BOX_COLUMNS
     return pd.read_csv(io.BytesIO(http.get(BOX.format(season=season), as_json=False, cache_seconds=6 * 3600)), usecols=lambda c: c in want, low_memory=False)
 
 
@@ -317,8 +342,14 @@ def apply(game: dict, margin: float, total: float, report: list[dict] | None, us
         qb, skill, part = cost(mine, u); m = QB_MARGIN * qb + SKILL_MARGIN * skill; low = -QB_TOTAL * qb - SKILL_TOTAL * max(0.0, skill - USUAL); loss[side] = ((m + low) / 2, (m - low) / 2)
         for x in mine:
             q, y = part.get(x["player"], (0.0, 0.0)); pm = QB_MARGIN * q + SKILL_MARGIN * y; pl = -QB_TOTAL * q - SKILL_TOTAL * (max(0.0, skill - USUAL) * y / skill if skill else 0.0)
-            why = ("regular quarterback" if q else f"{y / weight(x['status']):.0%} of the team's recent rushing and receiving yards" if y else "not a recent runner, receiver or regular quarterback, so no tested effect") + (", counted at 75% because he may play" if (q or y) and weight(x["status"]) < 1 else "")
-            rows.append({"team": t["abbr"], "player": x["player"], "status": "estimated" if pm >= .05 else "no_extra_adjustment", "offense_loss": round((pm + pl) / 2, 2), "defense_loss": round((pm - pl) / 2, 2), "reason": why, "p_out": weight(x["status"])})
+            coverage = "usage_estimate" if q or y else "impact_not_quantified"
+            why = ("regular quarterback; replacement-specific ability not estimated" if q else f"{y / weight(x['status']):.0%} of the team's recent rushing and receiving yards" if y else "availability listed; no tested player-impact estimate for this role") + (", counted at 75% because he may play" if (q or y) and weight(x["status"]) < 1 else "")
+            rows.append({"team": t["abbr"], "player": x["player"], "status": "estimated" if pm >= .05 else "no_extra_adjustment", "offense_loss": round((pm + pl) / 2, 2), "defense_loss": round((pm - pl) / 2, 2), "reason": why, "coverage": coverage, "position": x.get("position"), "p_out": weight(x["status"])})
+    uncovered = [r for r in rows if r["coverage"] == "impact_not_quantified"]
+    if uncovered:
+        limits.append(f"{len(uncovered)} listed players have no quantified impact (including roles not covered by QB/rushing/receiving usage). Zero extra adjustment is not evidence of zero impact; prior absences may already be in team ratings.")
+    if any("regular quarterback;" in r["reason"] for r in rows):
+        limits.append("QB absence estimate does not measure the replacement's individual ability.")
     h, a = max(0.0, h0 - loss["home"][0] + loss["away"][1]), max(0.0, a0 - loss["away"][0] + loss["home"][1]); score = lambda x, y: {"home_score": round(x, 2), "away_score": round(y, 2)}
     return h - a, h + a, {"version": VERSION, "baseline": {**score(h0, a0), "margin_home": round(margin, 2), "total": round(total, 2)}, "adjusted": score(h, a), "margin_delta": round(h - a - margin, 2), "total_delta": round(h + a - total, 2),
                           "players": sorted(rows, key=lambda x: -x["offense_loss"] - x["defense_loss"]), "limitations": limits, "sd_extra": 0.0, "validated": False, "tested": True}

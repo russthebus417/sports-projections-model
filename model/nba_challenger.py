@@ -18,7 +18,7 @@ def cap(x, bound):
     return max(-bound,min(bound,x))
 
 def candidates(game):
-    p=game.get("proj") or {}
+    p=(game.get("live_pilot") or {}).get("baseline") or game.get("proj") or {}
     m,t=p.get("margin_home"),p.get("total")
     x=game.get("nba_inputs") or {}
     if not all(finite(v) for v in (m,t)):

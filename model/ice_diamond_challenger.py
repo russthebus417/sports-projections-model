@@ -13,7 +13,7 @@ def cap(x, bound):
     return max(-bound,min(bound,x))
 
 def candidates(game):
-    p=game.get("proj") or {}
+    p=(game.get("live_pilot") or {}).get("baseline") or game.get("proj") or {}
     m,t=p.get("margin_home"),p.get("total")
     x=game.get("ice_diamond_inputs") or {}
     if not all(finite(v) for v in (m,t)):
@@ -25,10 +25,13 @@ def candidates(game):
     def delta(k):
         return (x.get(k) or {}).get("delta")
     if game.get("sport")=="nhl":
-        add("nhl_goalies",delta("away_goalie"),delta("home_goalie"))
+        if not x.get("goalie_confirmation_in_live"):
+            add("nhl_goalies",delta("away_goalie"),delta("home_goalie"))
         st=x.get("special_teams") or {}
         add("nhl_special_teams",st.get("home"),st.get("away"))
-        for name,k in (("nhl_skaters","skaters"),("nhl_recent_form","recent_form")):
+        # Reverse comparator: live confirmed identity vs previous expected starter assumption.
+        # Stored separately so prior shadow trials never mix with this prospective cohort.
+        for name,k in (("nhl_expected_goalies","expected_goalie_baseline"),("nhl_skaters","skaters"),("nhl_recent_form","recent_form")):
             info=x.get(k) or {}
             effects={}
             for metric in ("margin","total"):
@@ -36,7 +39,16 @@ def candidates(game):
                 if finite(d) and finite(w):effects[metric]=w*cap(d,.8)
             if len(effects)==2:out[name]=effects
     elif game.get("sport")=="mlb":
-        add("mlb_lineups",delta("home_lineup"),delta("away_lineup"))
+        # New cohort: correct detailed-model score distribution and blend share;
+        # preserve earlier approximation results as a separate test.
+        trial=x.get("confirmed_order_test") or {}
+        effects={}
+        for metric in ("margin","total"):
+            d=trial.get(metric+"_delta"); w=internal_weight(game,metric)
+            if finite(d) and finite(w):effects[metric]=w*d
+        if len(effects)==2:out["mlb_confirmed_order"]=effects
+        elif "batting_orders" not in x:
+            add("mlb_lineups",delta("home_lineup"),delta("away_lineup"))
         add("mlb_bullpen",delta("away_bullpen"),delta("home_bullpen"))
     return {name:{metric:{"baseline":round(m if metric=="margin" else t,4),
                          "challenger":round((m if metric=="margin" else t)+d,4),"delta":round(d,4)}

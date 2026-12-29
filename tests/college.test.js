@@ -1,4 +1,5 @@
 "use strict";
+const Date = require("./fixed-clock")("2026-12-25T17:00:00Z");
 // College football and basketball: their own tabs, no plays, short names, ranked games first, live prices matched by id.
 const assert = require("node:assert/strict");
 const vm = require("node:vm"), fs = require("node:fs"), path = require("node:path");

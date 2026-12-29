@@ -11,6 +11,7 @@
   "icons": [
     {
 <<<<<<< HEAD
+<<<<<<< HEAD
       "src": "./icon.svg",
       "sizes": "any",
       "type": "image/svg+xml",
@@ -21,15 +22,22 @@
 =======
       "src": "./icon-192.png?v=r1228200116",
 >>>>>>> origin/main
+=======
+      "src": "./icon-192.png?v=r1229113716",
+>>>>>>> origin/main
       "sizes": "192x192",
       "type": "image/png",
       "purpose": "any"
     },
     {
 <<<<<<< HEAD
+<<<<<<< HEAD
       "src": "./icon-512.png",
 =======
       "src": "./icon-512.png?v=r1228200116",
+>>>>>>> origin/main
+=======
+      "src": "./icon-512.png?v=r1229113716",
 >>>>>>> origin/main
       "sizes": "512x512",
       "type": "image/png",

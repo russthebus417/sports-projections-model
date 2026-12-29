@@ -170,7 +170,7 @@ class MLBEngine(ProjectionEngine):
             source="mlb_stats_api",
             game_id=game.event_id,
             player_id=f"mlb:{hp_id}" if hp_id else None,
-            confirmation_status="confirmed" if hp_id else "unconfirmed",
+            confirmation_status="expected" if hp_id else "unconfirmed",
             fallback_status="none" if hp_id else "fallback_used",
             notes=[f"home_sp={h_pname}", f"away_sp={a_pname}"],
         ))
@@ -230,6 +230,14 @@ class MLBEngine(ProjectionEngine):
             research = research_inputs(game, ctx, self.season, h_st, a_st, mu_h, mu_a, h_bp_pen, a_bp_pen, pf, self._pitcher_fips or {})
         except Exception:
             research = {}
+        if research.get("home_lineup") and research.get("away_lineup"):
+            try:
+                h, a = research["home_lineup"]["delta"], research["away_lineup"]["delta"]
+                trial = mlb_game_distribution(max(1.8,min(9.5,mu_h+h)),max(1.8,min(9.5,mu_a+a)))
+                research["confirmed_order_test"] = {"margin_delta":round(trial["mean_margin"]-dist["mean_margin"],5),
+                                                    "total_delta":round(trial["mean_total"]-dist["mean_total"],5)}
+            except Exception:
+                pass
         breakdown = None
         try:      # an explanation must never cost us the projection
             breakdown = self._how(ts, (h_st, a_st), (h_fip, a_fip), (h_pname, a_pname), (h_platoon, a_platoon), (h_bp_pen, a_bp_pen), pf, hfa, wp)

@@ -28,6 +28,7 @@ from markets.discrepancy import TIER_ORDER, find_discrepancies
 from models.base import GameContext, Projection
 from models.registry import get_engine
 from models.pipeline import GamePipelineResult, finalize_slate, run_game_pipeline
+from forecast_pilot import load_policy
 from models.simulator import attach_simulation
 from storage import db
 
@@ -47,9 +48,9 @@ def _sp(x) -> str:
 
 
 
-def _mlb_probable_pitchers_by_matchup(day_iso: str) -> dict[tuple[str, str], dict]:
-    """Fetch MLB Stats API probable pitchers for day_iso keyed by (norm_away, norm_home)."""
-    out: dict[tuple[str, str], dict] = {}
+def _mlb_probable_pitchers_by_matchup(day_iso: str) -> dict[tuple[str, str], list[dict]]:
+    """Keep every pregame schedule entry, including doubleheaders."""
+    out: dict[tuple[str, str], list[dict]] = {}
     games = mlb.games_on(day_iso)
     # Also map MLB team IDs to abbreviations via teams endpoint (cached 24h)
     from data import http
@@ -73,14 +74,32 @@ def _mlb_probable_pitchers_by_matchup(day_iso: str) -> dict[tuple[str, str], dic
             continue
         hp = h_blk.get("probablePitcher") or {}
         ap = a_blk.get("probablePitcher") or {}
-        out[(a_ab, h_ab)] = {
+        if (mg.get("status") or {}).get("abstractGameState") != "Preview" or not mg.get("gamePk"):
+            continue
+        out.setdefault((a_ab, h_ab), []).append({
+            "mlb_start_utc": mg.get("gameDate"),
             "home_pitcher_id": hp.get("id"),
             "home_pitcher_name": hp.get("fullName"),
             "away_pitcher_id": ap.get("id"),
             "away_pitcher_name": ap.get("fullName"),
             "mlb_game_pk": mg.get("gamePk"),
-        }
+        })
     return out
+
+
+def _mlb_match_schedule(entries, kickoff):
+    """Unique teams + scheduled kickoff; never attach game two to game one."""
+    if not kickoff or not kickoff.tzinfo:
+        return None
+    matches=[]
+    for x in entries:
+        try:
+            t=datetime.fromisoformat(x["mlb_start_utc"].replace("Z","+00:00"))
+            if t.tzinfo and abs((t-kickoff).total_seconds())<=900:
+                matches.append(x)
+        except (KeyError,ValueError,TypeError,AttributeError):
+            pass
+    return matches[0] if len(matches)==1 else None
 
 
 
@@ -221,7 +240,14 @@ def collect(
         errors = [f"league injuries: {e}"]
     else:
         errors = []
-    mlb_pitchers: dict[tuple[str, str], dict] = {}
+    nba_reports = {}
+    if sport == "nba" and games and pregame_only:
+        from data import nba_official
+        try:
+            nba_reports = nba_official.fetch(datetime.now(ET))
+        except FetchError as e:
+            errors.append(f"NBA official injury report: {e}")
+    mlb_pitchers: dict[tuple[str, str], list[dict]] = {}
     if sport == "mlb" and games:
         try:
             mlb_pitchers = _mlb_probable_pitchers_by_matchup(day.isoformat())
@@ -229,6 +255,7 @@ def collect(
             errors.append(f"mlb probable pitchers: {e}")
 
     rows, alerts, game_results = [], [], []
+    pilot_policy = load_policy()
     for g in games:
         ctx = GameContext()
         if league_inj:
@@ -250,10 +277,20 @@ def collect(
                         ctx.injuries.setdefault(k, v)
             except FetchError as e:
                 errors.append(f"summary {g.label}: {e}")
+        if sport == "nba" and pregame_only:
+            coverage = nba_official.merge_game(g, ctx.injuries, nba_reports)
+            ctx.extra["nba_official_availability"] = coverage
+            if all(v == "submitted" for v in coverage.values()):
+                ctx.data_quality.record_provenance(DataProvenance(
+                    source="nba_official_injury_report", effective_date=day.isoformat(), game_id=g.event_id,
+                ))
+            else:
+                ctx.data_quality.mark_fallback("nba_official_injury_report_incomplete", 0.97)
         if sport == "mlb":
             key = (config.norm_mlb(g.away.abbr), config.norm_mlb(g.home.abbr))
-            if key in mlb_pitchers:
-                ctx.extra.update(mlb_pitchers[key])
+            match = _mlb_match_schedule(mlb_pitchers.get(key, []), g.start_utc)
+            if match:
+                ctx.extra.update(match)
             else:
                 ctx.data_quality.mark_fallback("mlb_schedule_match_missing", 0.88)
         if sport in config.STADIUMS and not g.neutral_site:
@@ -278,7 +315,7 @@ def collect(
         gr = run_game_pipeline(
             g, ctx, proj,
             elo_pred=elo_pred, elo_games_home=gh, elo_games_away=ga,
-            drift_downgrade=drift_downgrade,
+            drift_downgrade=drift_downgrade, pilot_policy=pilot_policy,
         )
         game_results.append(gr)
         alerts.extend(gr.alerts)

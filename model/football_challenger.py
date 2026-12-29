@@ -109,7 +109,7 @@ def weather_values(v, start, get_forecast):
         return {**v, "status": "forecast_unavailable"}
     if not 0 <= raw["wind_speed_10m"] <= 120 or not -80 <= raw["temperature_2m"] <= 150 or raw["precipitation"] < 0 or raw["snowfall"] < 0:
         return {**v, "status": "forecast_unavailable"}
-    return {**v, "status": "outdoor", **{k: raw.get(k) for k in (*required, "wind_gusts_10m", "wind_direction_10m", "precipitation_probability", "time_utc")}}
+    return {**v, "status": "outdoor", **{k: raw.get(k) for k in (*required, "wind_gusts_10m", "wind_direction_10m", "precipitation_probability", "precipitation_4h", "time_utc")}}
 
 
 def weather_effect(w):
@@ -154,7 +154,8 @@ def candidates(game, w):
     wx, matchup = weather_effect(w), matchup_effect(inp) if sport == "nfl" else None
     if wx:
         if sport == "ncaaf":
-            effects["weather"] = {"total": .75 * wx["total"]}
+            # Since Dec 28, 2026 the college total has its own small weather piece: replace it, never add a second one.
+            effects["weather"] = {"total": .75 * wx["total"] - (inp["baseline_weather_delta"] if finite(inp.get("baseline_weather_delta")) else 0.)}
         elif finite(inp.get("pre_weather_total")) and finite(inp.get("baseline_weather_delta")):
             prior = inp["pre_weather_total"]
             # Replace the weather adjustment already present, not add a second one.

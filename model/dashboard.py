@@ -245,6 +245,33 @@ def _alert_row(a: dict, downgrade: bool, lines_by_book: dict, ref: datetime, max
     }
 
 
+def _live_player_inputs(sport, adj, home, away):
+    """Only inputs from the production component, not speculative point estimates."""
+    if sport == "nhl" and adj.get("goalies"):
+        return {"kind": "goalies", "teams": adj["goalies"]}
+    if sport == "mlb" and adj.get("pitching"):
+        return {"kind": "pitchers", "teams": adj["pitching"]}
+    if sport not in ("nfl", "nba"):
+        return None
+    teams = {}
+    for side, tm in (("home", home), ("away", away)):
+        rows = adj.get(f"{side}_injury_details") or []
+        q = ((adj.get("internal_weight_research") or {}).get("qb_inputs") or {}).get(tm)
+        inputs = []
+        for r in rows:
+            if not r.get("player"):
+                continue
+            # QB effects are handled jointly in the updated NFL rating, not summed per injury.
+            pts = r.get("applied_pts")
+            separate = not (sport == "nfl" and q and r.get("position") == "QB")
+            inputs.append({"player": r["player"], "position": r.get("position"), "status": r.get("status"),
+                           "source": r.get("source") or ("Position and snap-use estimate" if sport == "nfl" else None),
+                           "component_points": pts if separate and isinstance(pts, (int, float)) and pts > 0 else None})
+        if inputs or q:
+            teams[tm] = {"players": inputs, "qb": q}
+    return {"kind": "availability", "teams": teams} if teams else None
+
+
 def _injury_report(ctx: dict) -> list[dict] | None:
     """Publish the actual injury entries from the projection snapshot, not inferred statuses.
 
@@ -262,7 +289,7 @@ def _injury_report(ctx: dict) -> list[dict] | None:
             if not isinstance(item, dict) or not item.get("player"):
                 continue
             row = {"team": str(team), "player": str(item["player"])}
-            for key in ("status", "position", "detail", "date", "source"):
+            for key in ("status", "position", "detail", "date", "source", "report_timestamp", "source_url"):
                 if isinstance(item.get(key), (str, int, float)):
                     row[key] = str(item[key])
             rows.append(row)
@@ -355,6 +382,8 @@ def build_card(con, g: dict, snap: dict | None, downgrade: bool, results: dict) 
     card["snapshot_id"] = snap["snapshot_id"]
     card["snapshot_captured_at"] = snap["captured_at"]
     card["model_version"] = snap["model_version"]
+    if sport == "nba":
+        card["pre_sim_win_prob"] = ((proj.get("adjustments") or {}).get("pre_sim_projection") or {}).get("home_win_prob")
     lines = _lines_from_json(lines_raw)
     ref = parse_iso_utc(snap["captured_at"]) or datetime.now(timezone.utc)
     start = parse_iso_utc(g["start_utc"])
@@ -384,6 +413,24 @@ def build_card(con, g: dict, snap: dict | None, downgrade: bool, results: dict) 
                                         proj_total=proj.get("proj_total"), now_utc=ref, game_start_utc=start)
         except Exception:
             cons = {}
+    # A puck/run line is not an expected score margin. In low-scoring
+    # sports the standard market inversion uses Russdex's other score
+    # parameter as an anchor; for grading only, use book-only anchors and
+    # take the actual final-score PMF mean (including OT/extra innings).
+    if sport in ("nhl","mlb") and kept_by_market and start and ref < start and not card.get("result"):
+        try:
+            book_totals = [x.total for x in kept_by_market.get("total",[]) if x.total is not None]
+            book_spreads = [x.spread_home for x in kept_by_market.get("spread",[]) if x.spread_home is not None]
+            if len(book_totals)>=2 and len(book_spreads)>=2:
+                ta, ma = statistics.median(book_totals), -statistics.median(book_spreads)
+                book_cons,_ = C.build_consensus(lines,sport,proj_margin_home=ma,proj_total=ta,now_utc=ref,game_start_utc=start)
+                for m, fn, anchor in (("spread",C.market_margin_pmf,ta),("total",C.market_total_pmf,ma)):
+                    c=book_cons[m]
+                    if c.fair_value is not None and c.n_books>=2:
+                        pmf=fn(sport,c.fair_value,anchor)
+                        card.setdefault("score_benchmark",{})[m]={"fair_value":round(sum(k*v for k,v in pmf.items()),4),"n_books":c.n_books}
+        except Exception as exc:
+            print(f"Score benchmark unavailable: {type(exc).__name__}")
     stored_em = ((proj.get("simulation") or {}).get("evaluated_markets")) or []
     em_by_mkt = {em["market"]: em for em in stored_em if isinstance(em, dict) and em.get("market")}
     pm = None
@@ -491,6 +538,18 @@ def build_card(con, g: dict, snap: dict | None, downgrade: bool, results: dict) 
     card["context_chips"] = _chips(sport, ctx, lines_raw, proj)
     card["drivers"] = [str(n) for n in (proj.get("notes") or [])][:8]
     adj = proj.get("adjustments") or {}
+    live_inputs = _live_player_inputs(sport, adj, home, away)
+    if live_inputs:
+        card["player_inputs"] = live_inputs
+        if sport == "nhl":
+            card.setdefault("line_context", {})["starters"] = {
+                t: {"role": "goalie", "name": v["name"] if v["name"] != "league_avg" else None,
+                    "status": v["status"], "source": v.get("source"), "source_url": v.get("source_url"),
+                    "reported_at": v.get("reported_at")}
+                for t, v in live_inputs["teams"].items()}
+        elif sport == "mlb":
+            for v in (card.get("line_context") or {}).get("starters", {}).values():
+                v["source"] = "MLB Stats API probable pitcher"
     if adj.get("model_A") and adj.get("model_B_elo") and adj.get("ensemble"):
         ensemble = adj["ensemble"]
         card["ensemble_inputs"] = {k: adj.get(k) for k in ("model_A", "model_B_elo", "mlb_park_research", "internal_weight_research")}
@@ -498,6 +557,8 @@ def build_card(con, g: dict, snap: dict | None, downgrade: bool, results: dict) 
             **{k: {p: (ensemble.get(k) or {}).get(p) for p in ("weights", "temperature", "mode")} for k in ("ml", "total")},
             "fallback_weights_used": ensemble.get("fallback_weights_used", False),
         }
+    if adj.get("live_pilot"):
+        card["live_pilot"] = adj["live_pilot"]
     if adj.get("matchup"):
         card["matchup"] = adj["matchup"]
     if (adj.get("how_final") or adj.get("how")) and isinstance(proj.get("proj_margin_home"), (int, float)):

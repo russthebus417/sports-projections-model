@@ -4,8 +4,10 @@ college.json
 college_ahead.json
 college_availability_results.json
 college_preview.json
+college_unit_study.json
 football_challenger.json
 forecast_tracker.json
+forecast_pilot.json
 ice_diamond_challenger.json
 line_insights.json
 line_insights_state.json

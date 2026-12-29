@@ -50,13 +50,24 @@ def dailyfaceoff_starting_goalies(date_str: str) -> dict[str, dict]:
         return {}
 
     out: dict[str, dict] = {}
+    seen = set()
+    duplicates = set()
     for g in games:
+        if not isinstance(g, dict):
+            continue
         for side in ("home", "away"):
             ab_raw = g.get(f"{side}TeamAbbreviation") or ""
             name = (g.get(f"{side}GoalieName") or "").strip()
-            if not ab_raw or not name:
+            other = "away" if side == "home" else "home"
+            opponent = g.get(f"{other}TeamAbbreviation")
+            if not ab_raw or not opponent:
                 continue
             ab = config.norm_nhl(ab_raw)
+            if ab in seen:
+                duplicates.add(ab)
+            seen.add(ab)
+            if not name or ab == config.norm_nhl(opponent):
+                continue
             strength = (g.get(f"{side}NewsStrengthName") or "").strip().lower()
             if strength in ("confirmed", "confirmed starter"):
                 status = "confirmed"
@@ -66,8 +77,14 @@ def dailyfaceoff_starting_goalies(date_str: str) -> dict[str, dict]:
                 status = "expected" if name else "unconfirmed"
             out[ab] = {
                 "name": name,
+                "opponent": config.norm_nhl(opponent),
+                "side": side,
+                "game_date": date_str,
+                "source": "Daily Faceoff",
+                "source_url": url,
+                "reported_at": g.get(f"{side}NewsCreatedAt"),
                 "status": status,
                 "strength_raw": strength or None,
                 "details": (g.get(f"{side}NewsDetails") or "")[:200],
             }
-    return out
+    return {k: v for k, v in out.items() if k not in duplicates}

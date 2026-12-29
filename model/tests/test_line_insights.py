@@ -160,6 +160,7 @@ class LineInsightsTest(unittest.TestCase):
         a["drivers"] = ["G: ATL Goalie One (expected, GSAx60=0.1)", "G: TB Goalie Two (unconfirmed, GSAx60=0.1)"]
         b = copy.deepcopy(a)
         b["drivers"][0] = "G: ATL Goalie Three (confirmed, GSAx60=0.1)"
+        b["line_context"] = {"starters":{"ATL":{"role":"goalie","name":"Goalie Three","status":"confirmed","source":"Daily Faceoff reported confirmation + MoneyPuck rating"}}}
         b["markets"][0]["consensus"]["line"] = -2.0
         for q in b["markets"][0]["books"]:
             q["b"]["line"] = -2.0

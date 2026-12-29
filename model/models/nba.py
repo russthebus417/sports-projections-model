@@ -155,10 +155,10 @@ class NBAEngine(ProjectionEngine):
                             "base_impact": round(pts, 2), "baked_mult": 1.0, "applied_pts": round(pts * mp, 2), "source": "lineup_model"})
             if pts * mp >= 0.45:
                 notes.append(f"OUT: {abbr} {i.get('player')} (-{pts * mp:.1f}pts)" if mp >= 0.75 else f"Q: {abbr} {i.get('player')} ({i.get('status')}, -{pts * mp:.1f}pts)")
-        # Someone who hasn't played for this team all season isn't in its rating, so him sitting changes nothing.
+        # A missing match is not proof the player has never played or has no impact.
         known = {id(i) for _, i, _ in listed}
         details += [{"player": i.get("player"), "player_id": i.get("player_id"), "status": i.get("status") or "", "miss_prob": round(injury_miss_prob(i.get("status")), 2),
-                     "base_impact": 0.0, "baked_mult": 1.0, "applied_pts": 0.0, "source": "no_games_this_season"} for i in inj_list if id(i) not in known]
+                     "base_impact": 0.0, "baked_mult": 1.0, "applied_pts": 0.0, "source": "unmatched_lineup_history"} for i in inj_list if id(i) not in known]
         return v, details, notes[:5]
 
     def _load_player_index(self) -> dict[str, Any]:
@@ -521,7 +521,9 @@ class NBAEngine(ProjectionEngine):
         try:
             hi, ai = nba_injury_split(h_det, h_inj), nba_injury_split(a_det, a_inj)
             if hi or ai:
-                injury_split_research = {"home": hi, "away": ai, "total_delta": (hi or {}).get("delta", 0.) + (ai or {}).get("delta", 0.)}
+                from forecast_pilot import injury_coverage
+                injury_split_research = {"home": hi, "away": ai, "total_delta": (hi or {}).get("delta", 0.) + (ai or {}).get("delta", 0.),
+                                         "live_eligible": injury_coverage(h_det) and injury_coverage(a_det)}
         except Exception:
             pass
         # Missing a star hurts team margin by full impact; ~70% on offense, ~30% on defense (opponent scores more)

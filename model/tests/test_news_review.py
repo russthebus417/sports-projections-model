@@ -2,7 +2,7 @@ import copy
 from datetime import datetime, timezone, timedelta
 import unittest
 from xml.sax.saxutils import escape
-from news_review import eligible, gaps, parse_rss, run, evidence, bing_query, query
+from news_review import eligible, gaps, parse_rss, run, evidence, bing_query, query, targeted_queries, movement_signals
 
 NOW=datetime(2026,12,28,9,tzinfo=timezone.utc)
 
@@ -121,6 +121,55 @@ class NewsTest(unittest.TestCase):
         a["start_utc"]="2026-12-28T20:00:00+00:00"
         d,state=run(d,state,NOW+timedelta(minutes=2),fetch=lambda *_:[],budget=0)
         self.assertEqual(a["news_review"]["status"],"queued")
+    def test_large_move_triggers_even_when_model_agrees(self):
+        g=game(); g["proj"]["total"]=43.5
+        g["markets"]=g["markets"][:1]
+        g["movement"]={"total_open":51.5,"total_now":43.5}
+        self.assertFalse(gaps(g))
+        d,state=run({"slate":[g]}, {}, NOW, fetch=lambda *_:[])
+        n=g["news_review"]; self.assertEqual(n["status"],"no_relevant_reports")
+        self.assertEqual(n["gap_markets"],[]); self.assertEqual(n["movement_cause"],"unconfirmed")
+        self.assertEqual(n["movement"]["total"]["delta"],-8)
+        self.assertEqual(g["proj"]["total"],43.5)
+        g["markets"][0]["consensus"]["stale"]=True
+        run(d,state,NOW,fetch=lambda *_:[]); self.assertNotIn("news_review",g)
+
+    def test_moneyline_tracks_observation_even_without_disagreement(self):
+        g=game(sport="ufc"); g["markets"]=g["markets"][1:]
+        p=g["markets"][0]; p["model"]={"prob_a":.6257,"prob_b":.3743}
+        d,state=run({"slate":[g]}, {}, NOW, fetch=lambda *_:[])
+        self.assertNotIn("news_review",g)
+        g["snapshot_captured_at"]=(NOW+timedelta(minutes=1)).isoformat()
+        p["model"]={"prob_a":.5257,"prob_b":.4743}
+        p["consensus"]={"fair_prob_a":.5257,"fair_prob_b":.4743}
+        d,state=run(d,state,NOW+timedelta(minutes=2),fetch=lambda *_:[])
+        self.assertEqual(g["news_review"]["movement"]["moneyline"]["baseline"],"first_observed")
+        self.assertAlmostEqual(abs(g["news_review"]["movement"]["moneyline"]["delta"]),.1)
+        self.assertEqual(g["news_review"]["gap_markets"],[])
+
+    def test_separate_queries_include_roster_and_replacement_news(self):
+        q=targeted_queries(game())
+        self.assertEqual(len(q),3)
+        self.assertIn('"Army"',q[1]); self.assertNotIn('"Virginia Tech"',q[1])
+        self.assertIn('"Virginia Tech"',q[2]); self.assertIn("transfer portal",q[2])
+        self.assertIn("depth chart",q[2])
+
+    def test_investigation_matches_current_book_quote_and_never_adjusts(self):
+        g=game(); g["markets"][0]["books"]=[{"book":"DraftKings","b":{"line":43.5}},{"book":"FanDuel","b":{"line":43.5}}]
+        g["availability_adjustment"]={"baseline":{"total":54}}
+        before=copy.deepcopy(g["proj"])
+        board={"updated_at":NOW.isoformat(),"games":{"ncaaf:1":{"start_utc":g["start_utc"],"explanations":{"total":{"to":43.5,"market_notes":["Both books moved."],"reasons":[{"kind":"injury","text":"Player out near move."},{"kind":"steam","text":"Both moved together."}]}}}}}
+        run({"slate":[g]}, {}, NOW,fetch=lambda *_:[],line_insights=board)
+        row=g["news_review"]["investigation"]["total"]
+        self.assertEqual(row["book_count"],2);self.assertEqual(row["agree_count"],2)
+        self.assertEqual(row["remaining_gap"],8.73);self.assertEqual(row["before_gap"],10.5)
+        self.assertEqual(row["timing_clues"],["Player out near move."])
+        self.assertEqual(row["cause"],"unconfirmed");self.assertEqual(g["proj"],before)
+        board["updated_at"]=(NOW-timedelta(hours=1)).isoformat()
+        run({"slate":[g]}, {}, NOW,fetch=lambda *_:[],line_insights=board)
+        self.assertEqual(g["news_review"]["investigation"]["total"]["timing_clues"],[])
+        self.assertEqual(g["proj"],before)
+
     def test_verified_evidence_and_weather_are_separate(self):
         g=game()
         g["availability_adjustment"]={"baseline":{"margin_home":-.12,"total":52.23,"home_win_prob":.497},"tested":True}

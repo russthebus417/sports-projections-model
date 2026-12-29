@@ -864,9 +864,15 @@
       (oldCount?'<p class="muted small">'+esc(oldCount.text)+' in the report; older snapshots may omit names.</p>':'') +
       (active.length?'<details class="availability-list"' + (state.open["m:availability:"+gameKey(g)]?" open":"") + '><summary data-act="more" data-id="availability:'+esc(gameKey(g))+'">See who</summary><ul>'+active.map(function(r){
         var sc=r.scenario, desc=[r.position,r.detail].filter(Boolean).join(" · ");
+<<<<<<< HEAD
         return '<li><div class="player-line">'+playerPicture(g.sport,r.team,r.player)+'<span><b>'+esc(r.player)+'</b><small>'+esc(r.team+(desc?" · "+desc:""))+'</small></span></div><span class="availability-tag '+(r.group==="out"?"out":r.group==="uncertain"?"uncertain":"")+'">'+esc(r.label)+'</span>'+
           (sc&&num(sc.p_out)?'<small class="availability-impact">Model estimates '+pct(sc.p_out,0)+' chance of missing the game. '+esc(scenarioImpact(g,sc))+'</small>':'')+
           (r.date&&isFinite(Date.parse(r.date))?'<small class="availability-impact muted">Report updated '+esc(formatET(r.date))+'</small>':'')+'</li>';
+=======
+        return '<li><div class="player-line">'+playerLink(g.sport,r.team,r.player,playerPicture(g.sport,r.team,r.player)+'<span><b>'+esc(r.player)+'</b><small>'+esc(r.team+(desc?" · "+desc:""))+'</small></span>', "player-row-link", true)+'</div><span class="availability-tag '+(r.group==="out"?"out":r.group==="uncertain"?"uncertain":"")+'">'+esc(r.label)+'</span>'+
+          (sc&&num(sc.p_out)?'<small class="availability-impact">Russdex estimates '+pct(sc.p_out,0)+' chance of missing the game. '+esc(scenarioImpact(g,sc))+'</small>':'')+
+          (r.report_timestamp&&isFinite(Date.parse(r.report_timestamp))?'<small class="availability-impact muted">'+esc(r.source==="nba_official"?"Official NBA report · ":"Report · ")+esc(formatET(r.report_timestamp))+'</small>':r.date&&isFinite(Date.parse(r.date))?'<small class="availability-impact muted">Report updated '+esc(formatET(r.date))+'</small>':'')+'</li>';
+>>>>>>> origin/main
       }).join("")+'</ul></details>':'<p class="muted small">'+esc(noData)+'</p>')+
 <<<<<<< HEAD
       '<p class="muted small">'+(g.snapshot_captured_at&&isFinite(Date.parse(g.snapshot_captured_at))?'Model snapshot: '+esc(formatET(g.snapshot_captured_at))+'. ':'')+'Status is not a confirmed starting lineup. Check for changes before tipoff or kickoff.</p></section>';
@@ -890,10 +896,11 @@
       '<tr><th>'+teamLink(g.sport,g.home.abbr,esc(g.home.abbr),"inline-team")+'</th><td>'+fixed(b.home_score,1)+'</td><td><b>'+fixed(q.home_score,1)+'</b></td></tr></tbody></table></div>'+
       (applied.length?'<p class="small">'+applied.length+' availability estimates included in our score, spread, total and win chance.</p>':'<p class="muted small">No additional scoring adjustment supported by current data.</p>')+
       (rows.length?'<details><summary>Player impacts</summary><ul>'+rows.map(function(x){return '<li><b>'+playerLink(g.sport,x.team,x.player,esc(x.player),"inline-player")+'</b> · '+esc(x.team)+(x.status==="estimated"?' — team scoring −'+fixed(x.offense_loss,1)+', opponent scoring +'+fixed(x.defense_loss,1):' — no extra adjustment')+'<p class="muted small">'+esc(x.reason)+'</p></li>';}).join("")+'</ul></details>':'')+
-      '<p class="muted small">'+(r.tested?"How much each kind of player matters comes from 2019-24 games, and it held up in 2025 and 2026. Those tests knew exactly who played, so expect less from news reports.":"These sizes are cautious guesses we haven't tested yet.")+(r.limitations&&r.limitations.length?" Missing: "+esc(r.limitations.join("; "))+".":"")+'</p></section>';
+      '<p class="muted small">'+(r.tested?"How much each kind of player matters comes from 2019-24 games, and it held up in 2025 and 2026. Those tests knew exactly who played, so expect less from news reports.":"These sizes are cautious guesses we haven't tested yet.")+'</p></section>';
   }
   // The pieces of our line (model/how.py), in points for the home team. They add up to it exactly.
   var HOW = {
+    evidencepilot: ["Verified data pilot", "Limited adjustment from verified player or lineup input."],
     team: ["Results this season", "Who they beat, who they lost to and by how much. Recent games count more."], attack_away: ["attack", "Chances made, against an average club."], attack_home: ["attack", "Chances made, against an average club."], defense_away: ["defense", "Chances allowed, against an average club."], defense_home: ["defense", "Chances allowed, against an average club."], goals: ["Finishing and saves", "Goals scored and allowed, against what the chances were worth."], chances: ["Chances and goals", "How many good chances each side creates and allows, and how many goals follow."], talent: ["Players", "How good each regular rotation is, beyond what the results show."],
     missing: ["Injuries", "Players listed out or questionable."], qb: ["Quarterbacks", "How each has played, runs included. New starters count for more."], shots: ["Shot quality", "Scoring chances made and allowed at even strength."],
     special: ["Special teams", "Power play and penalty kill."], finishing: ["Finishing", "Scoring more or less than their chances say they should."], goalie: ["Goalies", "Goals saved above expected."],
@@ -964,8 +971,13 @@
     if(w.status==="outdoor"&&num(w.temperature_2m)&&!(g.context_chips||[]).some(function(c){return c.kind==="weather";})) t="Kickoff weather"+(w.venue?" at "+w.venue:"")+": "+fixed(w.temperature_2m,0)+"°F"+(num(w.wind_speed_10m)?", "+fixed(w.wind_speed_10m,0)+" mph wind":"")+".";
     return (t?'<p class="small how-weather">'+esc(t)+'</p>':"")+(g.sport==="nhl"&&g.how?'<p class="muted small">Scoring chance data: <a href="https://moneypuck.com/data.htm" target="_blank" rel="noopener">MoneyPuck.com</a>.</p>':"");
   }
+<<<<<<< HEAD
 >>>>>>> origin/main
   function projectionExplanation(g) {
+=======
+  // told: the page above has already said what is missing.
+  function projectionExplanation(g, told) {
+>>>>>>> origin/main
     var n=numbers(g), p=g.proj||{}, unit=g.sport==="nhl"?"goals":g.sport==="mlb"?"runs":"points";
     if(!num(n.margin)&&!num(n.total)&&!num(n.win)) return "";
     var rows=[];
@@ -996,7 +1008,7 @@
 
       (how?"":rows.length?'<div class="explain-comparison"><div class="explain-cols"><span>Market</span><span>Russdex</span></div>'+rows.map(function(r){return '<div class="explain-row"><b>'+esc(r[0])+'</b><div class="explain-values"><span>'+esc(r[1])+'</span><strong>'+esc(r[2])+'</strong></div><small>'+esc(r[3])+'</small></div>';}).join("")+'</div>':'')+
       (drivers.length?(how?'':'<div class="driver-preview"><b>Russdex notes</b><ul>'+drivers.slice(0,2).map(function(d){return '<li>'+linkedPlayerText(g,brandText(d))+'</li>';}).join('')+'</ul></div>')+'<details class="explain-drivers"' + (state.open["m:drivers:"+gameKey(g)]?" open":"") + '><summary data-act="more" data-id="drivers:'+esc(gameKey(g))+'">All inputs noted by Russdex ('+drivers.length+')</summary><ul>'+drivers.map(function(d){return '<li>'+linkedPlayerText(g,brandText(d))+'</li>';}).join("")+'</ul></details>':'<p class="muted small">This snapshot does not include individual factor contributions.</p>')+
-      (q&&q!=="good"?'<p class="warn-text small">Incomplete inputs: '+esc(dqText(g)||"the forecast is less reliable.")+'</p>':'')+
+      (q&&q!=="good"&&!told?'<p class="warn-text small">Incomplete inputs: '+esc(dqText(g)||"the forecast is less reliable.")+'</p>':'')+
       collegeAvailabilityBlock(g) + gameSetting(g) + (how?'':'<p class="muted small">Differences are forecast comparisons, not proven edges. The background facts below are separate from Russdex adjustments.</p>') + '</section>';
 >>>>>>> origin/main
   }
@@ -1376,10 +1388,40 @@
     return board(title + (all || some !== ranked ? "" : ": top 25 teams"), all ? list : some, kind) + '<p class="more-games"><button class="btn" type="button" data-act="open" data-id="' + esc(id) + '">' + (all ? "Show fewer" : "Show all " + list.length + " games") + "</button></p>";
   }
 <<<<<<< HEAD
+<<<<<<< HEAD
   function gameDetail(g, ended, live) {
     var id = gameKey(g), done = ended && propDone(g), all = propsFor(g), past = !!g.past, tabs = [["main", ended ? "Result" : live ? "Now" : "Odds"]];
 =======
   function soccerResearchName(k) { return ({ridge2:"Team ratings",fpl_attack:"Player attack availability"})[k]||k; }
+=======
+  function pilotName(k) { return ({nba_injury_split:"Player offense / defense",nhl_skaters:"Skater availability",mlb_batting_order:"Posted batting orders",soccer_confirmed_xi:"Confirmed starting XI"})[k]||k; }
+  function pilotCard(g) {
+    var p=g.live_pilot;if(!p||!p.baseline||!p.forecast)return "";
+    var b=p.baseline,a=p.forecast;
+    var rows=[["Home margin","margin_home",1],["Total","total",1],["Home win chance","home_win_prob",100]];
+    if(g.sport==="soccer")rows.push(["Draw chance","draw_prob",100],["Away win chance","away_win_prob",100]);
+    var result=rows.filter(function(r){return num(b[r[1]])&&num(a[r[1]]);}).map(function(r){
+      return '<tr><th scope="row">'+r[0]+'</th><td>'+fixed(b[r[1]]*r[2],r[2]===100?1:2)+(r[2]===100?"%":"")+'</td><td>'+fixed(a[r[1]]*r[2],r[2]===100?1:2)+(r[2]===100?"%":"")+'</td></tr>';
+    }).join("");
+    return '<details class="card"><summary><b>Live evidence adjustment</b> · '+esc(pilotName(p.factor))+'</summary><div class="md-news-body"><p class="section-note">'+fixed(p.weight*100,0)+'% of the tested correction, applied before recalculating the forecast.</p>'+
+      '<div class="table-scroll"><table class="data"><thead><tr><th>Forecast</th><th>Before</th><th>Updated</th></tr></thead><tbody>'+result+'</tbody></table></div>'+
+      '<p class="muted small">Source: '+esc(p.source||"Verified data")+'. Checked '+esc(clock(p.checked_at))+'. This is a monitored pilot, not proven accuracy.</p></div></details>';
+  }
+  function pilotResults(sport) {
+    var f=state.data.forecast_pilot_results;if(!f||!f.factors)return "";
+    var rows=Object.keys(f.factors).filter(function(k){return sport==="all"||f.factors[k].sport===sport;});
+    if(!rows.length)return "";
+    function metrics(m){return [["margin","Spread MAE"],["total","Total MAE"],["win","Win Brier"]].map(function(x){
+      var v=(m||{})[x[0]]||{};return '<tr><th scope="row">'+x[1]+'</th><td>'+fixed(v.baseline,x[0]==="win"?4:2)+'</td><td>'+fixed(v.pilot,x[0]==="win"?4:2)+'</td></tr>';
+    }).join("");}
+    return '<section class="card"><h2>Live model adjustments</h2><p class="section-note">Same games, with and without the adjustment. Lower error is better.</p>'+
+      rows.map(function(k){var r=f.factors[k],m=(r.metrics||{})[r.primary]||{};return '<details class="md-news"><summary><span><b>'+esc(sportLabel(r.sport)+" · "+pilotName(k))+'</b><small>'+esc(r.status==="rolled_back"?"Rolled back":"Active pilot")+' · '+fixed(r.weight*100,0)+'% weight · '+r.graded+' graded / '+r.pending+' pending</small></span></summary><div class="md-news-body">'+
+        '<div class="table-scroll"><table class="data"><thead><tr><th>Error</th><th>Original</th><th>Pilot</th></tr></thead><tbody>'+metrics(r.metrics)+'</tbody></table></div>'+
+        '<p class="muted small">Source: '+esc(r.source)+'. '+r.days+' dates graded.'+(r.rollback?" Disabled after "+r.rollback.graded+" graded games; requires review.":"")+'</p></div></details>';}).join("")+
+      '<p class="muted small">A pilot can be rolled back after at least '+f.minimum_games+' graded games over '+f.minimum_days+' dates when error materially worsens with consistent paired evidence. Small samples do not prove improvement.</p></section>';
+  }
+  function soccerResearchName(k) { return ({ridge2:"Team ratings",fpl_attack:"Player attack availability",confirmed_xi_attack:"Confirmed XI attack"})[k]||k; }
+>>>>>>> origin/main
   function soccerChallengerResults(sport) {
     var f=state.data.soccer_challenger_results;if(!f||["all","soccer"].indexOf(sport)<0)return "";
     var rows=Object.keys(f.variants||{});
@@ -1394,18 +1436,20 @@
   }
   function soccerResearchCard(g) {
     var r=g.soccer_research;if(!r)return "";
-    var a=r.availability||{}, l=r.lineup||{}, v=r.variants||{}, p=g.proj||{}, age=(Date.now()-Date.parse(r.checked_at))/6e4;
+    var a=r.availability||{}, l=r.lineup||{}, v=r.variants||{}, p=(g.live_pilot||{}).baseline||g.proj||{}, age=(Date.now()-Date.parse(r.checked_at))/6e4;
     if(!isFinite(age)||age< -1||age>90)return '<p class="muted small">Soccer research is out of date.</p>';
     var players=a.players||[], rows=Object.keys(v), label=a.status==="checked"?players.length+" availability reports":"Availability not verified";
-    return '<details class="card"><summary><b>Soccer research</b> · '+esc(label)+'</summary><p class="muted small">Checked '+esc(clock(r.checked_at))+' · Test only, live forecast unchanged.</p>'+
+    return '<details class="card"><summary><b>Soccer research</b> · '+esc(label)+'</summary><p class="muted small">Checked '+esc(clock(r.checked_at))+(g.live_pilot?' · Limited confirmed-XI pilot is used; full tests below are comparisons.':' · Test only, live forecast unchanged.')+'</p>'+
       '<p>'+esc(a.detail||"No structured availability report.")+'</p>'+
       (a.status==="checked"?'<p><a href="https://fantasy.premierleague.com/" target="_blank" rel="noopener noreferrer">Official Fantasy Premier League</a></p>':'')+
       (players.length?'<ul class="md-news-items">'+players.map(function(x){return '<li><b>'+esc((g[x.side]||{}).abbr||"")+" · "+esc(x.name)+'</b> — '+esc(x.status)+(num(x.chance)?" · "+x.chance+"% next-round chance":"")+
         '<br><span class="muted small">'+esc(x.position||"")+(num(x.season_minutes)?" · "+x.season_minutes+" season min":"")+(num(x.recent_minutes)?" · "+x.recent_minutes+" min/game recently":"")+(x.impact_note?" · "+esc(x.impact_note):"")+'</span></li>';}).join("")+'</ul>':'')+
       '<p><b>Starting XIs</b> · '+esc(l.status==="confirmed"?"Confirmed by PitchAPI":l.status==="partial_or_unconfirmed"?"Partial or unconfirmed":l.detail||"Not verified")+'</p>'+
-      ["home","away"].map(function(side){var x=l[side];return x?'<details><summary>'+esc((g[side]||{}).name||side)+' · '+(x.confirmed?"Confirmed":"Unconfirmed")+'</summary><p>'+esc(x.players.join(", "))+'</p></details>':"";}).join("")+
+      ["home","away"].map(function(side){var x=l[side], c=x&&x.continuity;return x?'<details><summary>'+esc((g[side]||{}).name||side)+' · '+(x.confirmed?"Confirmed":"Unconfirmed")+(c?' · '+c.retained+'/11 starters retained':"")+'</summary><p>'+esc(x.players.join(", "))+'</p>'+(c?'<p class="muted small">Compared with '+esc(c.prior_date)+'. New to XI: '+esc(c.new_to_xi.join(", ")||"None")+'. Not in XI: '+esc(c.not_in_xi.join(", ")||"None")+'. Selection changes are not proof of injury.</p>':"")+'</details>':"";}).join("")+
       (rows.length?'<div class="table-scroll"><table class="data"><thead><tr><th>Forecast</th><th>Home</th><th>Draw</th><th>Away</th><th>Total</th></tr></thead><tbody>'+
         [["Russdex",p]].concat(rows.map(function(k){return [soccerResearchName(k),v[k]];})).map(function(x){var q=x[1];return '<tr><th scope="row">'+esc(x[0])+'</th>'+["home_win_prob","draw_prob","away_win_prob"].map(function(k){return '<td>'+fixed(q[k]*100,1)+'%</td>';}).join("")+'<td>'+fixed(q.home_score+q.away_score,2)+'</td></tr>';}).join("")+'</tbody></table></div>':'')+
+      (l.impact_detail?'<p class="muted small">'+esc(l.impact_detail)+'</p>':'')+
+      (r.confirmed_xi_attack?'<p class="muted small">Confirmed XI test uses actual recent starting frequency and prior xG / xA, not a second injury penalty.</p>':'')+
       (r.rating_note?'<p class="muted small">'+esc(r.rating_note)+'</p>':'')+
       '<p class="muted small">Availability test estimates attacking contribution only. Defensive and goalkeeper changes are not quantified.</p></details>';
   }
@@ -1424,7 +1468,7 @@
     return '<section class="card"><h2>NBA challenger results</h2><p class="section-note">Each challenger is compared with our first saved pregame forecast and the market on the same games. Lower error is better.</p>'+(rows.length?'<div class="table-scroll"><table class="data"><thead><tr><th>Test</th><th>Graded / pending</th><th>Model</th><th>Test</th><th>Books</th></tr></thead><tbody>'+rows.map(function(x){var r=x[2];return '<tr><th scope="row">'+esc(nbaResearchName(x[0]))+'<small>'+(x[1]==="margin"?"Spread":"Total")+' · '+r.active+' changed</small></th><td>'+r.graded+' / '+r.pending+'</td><td>'+fixed(r.baseline,2)+'</td><td>'+fixed(r.challenger,2)+'</td><td>'+fixed(r.market,2)+'</td></tr>';}).join("")+'</tbody></table></div>':'<p class="muted small">Waiting for first eligible games.</p>')+'<p class="muted small">No automatic promotion. Small samples can mislead.</p></section>';
   }
   function iceDiamondName(k) {
-    return ({nhl_goalies:"NHL · Confirmed goalies",nhl_special_teams:"NHL · Power-play opportunities",nhl_skaters:"NHL · Skater availability",nhl_recent_form:"NHL · Recent 5-on-5 form",mlb_lineups:"MLB · Batting order",mlb_bullpen:"MLB · Bullpen workload"})[k]||k;
+    return ({nhl_goalies:"NHL · Confirmed goalies (older test)",nhl_expected_goalies:"NHL · Without starter confirmations",nhl_special_teams:"NHL · Power-play opportunities",nhl_skaters:"NHL · Skater availability",nhl_recent_form:"NHL · Recent 5-on-5 form",mlb_lineups:"MLB · Batting order (older test)",mlb_confirmed_order:"MLB · Posted batting order",mlb_bullpen:"MLB · Bullpen workload"})[k]||k;
   }
   function iceDiamondChallengerResults(sport) {
     var f=state.data.ice_diamond_challenger_results;if(!f||["all","nhl","mlb"].indexOf(sport)<0)return "";
@@ -1574,9 +1618,39 @@
   }
 
   // The review is a separate evidence layer. Search results are never player-status facts.
+  function rosterResearchCard(g) {
+    var x=g.ice_diamond_inputs||{}, kind=g.sport, body="", title="", sub="";
+    var sides=["away","home"];
+    if(kind==="mlb"&&x.batting_orders){
+      title="Posted batting orders";sub="MLB preview box score · "+(g.live_pilot?"Limited live pilot":"Forecast test only");
+      body=sides.map(function(side){
+        var r=x.batting_orders[side]||{}, t=(g[side]||{}).abbr||side;
+        if(r.status!=="posted")return '<p><b>'+esc(t)+'</b> · '+esc(r.status==="not_posted"?"Order not posted":"Order identity could not be verified")+'</p>';
+        return '<details class="md-news"><summary><span><b>'+esc(t)+'</b><small>'+fixed(r.rated,0)+'/9 hitters rated'+(num(r.lineup_ops)?' · '+fixed(r.lineup_ops,3)+' lineup OPS':"")+'</small></span></summary><div class="md-news-body"><ol class="md-news-items">'+(r.players||[]).map(function(p){return '<li>'+esc(p.name)+' · '+(num(p.ops)?fixed(p.ops,3)+" prior OPS":"No reliable rating")+'</li>';}).join("")+'</ol>'+(num(r.team_ops)?'<p>Team baseline OPS: '+fixed(r.team_ops,3)+'</p>':"")+'</div></details>';
+      }).join("");
+      var trial=(((g.ice_diamond_challenger||{}).variants||{}).mlb_confirmed_order||{}), t=trial.total;
+      if(t&&num(t.baseline)&&num(t.challenger))body+='<div class="md-news-estimate"><span>Full batting-order test total</span><b>'+fixed(t.baseline,2)+' → '+fixed(t.challenger,2)+'</b></div>';
+      body+='<p class="md-news-note">Posted nine-player orders only. OPS is regressed towards league average. A missing rating is unknown. The full test is a comparison; only the limited live pilot, when eligible, affects the forecast.</p>';
+    }else if(kind==="nhl"&&x.skater_coverage){
+      var coverage=x.skater_coverage;
+      title="Skater availability and usage";sub="MoneyPuck five-on-five history · Forecast research";
+      body=sides.map(function(side){
+        var r=coverage[side]||{}, t=(g[side]||{}).abbr||side;
+        return '<div><b>'+esc(t)+'</b> · '+(r.reported?fixed(r.rated,0)+' of '+fixed(r.reported,0)+' reported skaters rated':"No eligible reports; not a clean bill of health")+
+          '<ul class="md-news-items">'+(r.players||[]).map(function(p){
+            return '<li><b>'+esc(p.name)+'</b> · '+esc(p.position||"")+' · '+esc(p.status||"Reported")+
+              (num(p.minutes_per_game)?'<small>'+fixed(p.minutes_per_game,1)+' five-on-five min/game · '+fixed(p.games_played,0)+' games</small>':"")+
+              (p.coverage==="rated"?'<small>On ice: '+fixed(p.on_xgf60,2)+' xGF/60, '+fixed(p.on_xga60,2)+' xGA/60 · Off ice: '+fixed(p.off_xgf60,2)+' xGF/60, '+fixed(p.off_xga60,2)+' xGA/60</small>':'<small>'+esc(p.coverage==="insufficient_history"?"Insufficient performance history":"No unique player / position match")+'; impact unknown.</small>')+'</li>';
+          }).join("")+'</ul></div>';
+      }).join("");
+      body+='<p class="md-news-note">On/off rates are observational. Only the bounded live pilot uses a fraction of the estimated change; incomplete reports withhold it. Prior absence may be in team ratings.</p>';
+    }
+    if(!title)return "";
+    return '<details class="md-news"><summary><span><b>'+title+'</b><small>'+sub+'</small></span></summary><div class="md-news-body">'+body+'</div></details>';
+  }
   function mdNewsReview(g, r) {
     var n=g.news_review;
-    if(!n||[1,2].indexOf(n.version)<0||!Array.isArray(n.markets)||n.markets.indexOf(r.market)<0)return "";
+    if(!n||[1,2,3,4,5,6].indexOf(n.version)<0||!Array.isArray(n.markets)||n.markets.indexOf(r.market)<0)return "";
     var at=Date.parse(n.checked_at), age=(Date.now()-at)/6e4,
         fresh=n.fresh&&isFinite(age)&&age>=-1&&age<=90;
     var reports=Array.isArray(n.reports)?n.reports:[], ev=n.evidence||{}, a=ev.availability||{},
@@ -1585,11 +1659,66 @@
     var label=n.status==="unavailable"?"Search unavailable":n.status==="queued"?"Search queued":
         !fresh?"News check out of date":reports.length?reports.length+" report"+(reports.length===1?"":"s")+" to review":"No matching headlines";
     var id="md-news:"+gameKey(g)+":"+r.market, facts="", top="";
+    var movement=(n.movement||{})[r.market];
+    if(movement&&num(movement.opening)&&num(movement.current)&&num(movement.delta)){
+      var ml=r.market==="moneyline", side=movement.side==="a"?(g.away||{}).abbr:movement.side==="b"?(g.home||{}).abbr:"Draw";
+      var from=ml?pct(movement.opening,1):r.market==="spread"?spreadFmt(movement.opening):fixed(movement.opening,1);
+      var to=ml?pct(movement.current,1):r.market==="spread"?spreadFmt(movement.current):fixed(movement.current,1);
+      top="Large market move · Cause unconfirmed";
+      facts+='<p><b>Large market move</b> · '+(ml?esc(side||"")+' fair win chance (first observed)':r.market==="spread"?"Home spread (opening → current)":"Total (opening → current)")+' '+esc(from)+' → '+esc(to)+'. '+(movement.observed_at?'First seen '+esc(formatET(movement.observed_at))+'. ':"")+'The cause has not been confirmed. News, market corrections and ordinary trading can all move prices.</p>';
+    }
     if(adjusted&&num(adjusted.delta)&&Math.abs(adjusted.delta)>=.005&&num(adjusted.before)&&num(adjusted.current)){
       var format=metric==="home_win_prob"?function(v){return pct(v,1);}:function(v){return fixed(v,1);};
       facts+='<p><b>Already included in the forecast:</b> '+(metric==="home_win_prob"?"Home win chance: ":metric==="margin_home"?"Projected home margin: ":"Projected total: ")+esc(format(adjusted.before))+' → '+esc(format(adjusted.current))+'.</p>';
       top="Availability adjustment already included";
+      if(a.forecast_captured_at) facts+='<p class="md-news-note">Forecast recalculated: '+esc(formatET(a.forecast_captured_at))+'</p>';
     }
+    var investigation=(n.investigation||{})[r.market];
+    if(investigation){
+      var ib=investigation, ml=r.market==="moneyline", fmtBook=function(v){return ml?fixed(v,1)+"%":r.market==="spread"?spreadFmt(v):fixed(v,1);};
+      if(num(ib.remaining_gap))facts+='<div class="md-news-estimate"><span>Remaining model–market gap</span><b>'+fixed(ib.remaining_gap,1)+' '+esc(ib.gap_units||"")+'</b>'+(num(ib.before_gap)?'<small>Before availability inputs: '+fixed(ib.before_gap,1)+' '+esc(ib.gap_units||"")+' from the current market</small>':"")+'</div>';
+      if(ib.book_count>0)facts+='<details class="md-news"><summary><span><b>Book-by-book movement</b><small>'+esc(ib.book_count)+' current book'+(ib.book_count===1?"":"s")+(num(ib.range)&&ib.range===0?" agree":"")+'</small></span></summary><div class="md-news-body"><ul class="md-news-items">'+(ib.books||[]).map(function(b){return '<li>'+esc(b.name)+' · '+esc(fmtBook(b.value))+'</li>';}).join("")+(ib.market_notes||[]).map(function(x){return '<li>'+esc(x)+'</li>';}).join("")+'</ul>'+((ib.timing_clues||[]).length?'<b>Possible related reports</b><ul class="md-news-items">'+ib.timing_clues.map(function(x){return '<li>'+esc(x)+'</li>';}).join("")+'</ul>':"")+'<p class="md-news-note">Book order and report timing are clues, not proof of why traders moved the line.</p></div></details>';
+    }
+    facts+=rosterResearchCard(g);
+    var live=ev.live_player_inputs||{}, lteams=live.teams||{};
+    if(Object.keys(lteams).length){
+      var rows=Object.keys(lteams).map(function(team){
+        var x=lteams[team], link=typeof x.source_url==="string"&&/^https:\/\//i.test(x.source_url)?' · <a href="'+esc(x.source_url)+'" target="_blank" rel="noopener noreferrer">Report</a>':"";
+        if(live.kind==="goalies"){
+          var title=x.name==="league_avg"?"League-average fallback":x.name;
+          return '<li><b>'+esc(team+" · "+title)+'</b><small>'+esc(x.status==="confirmed"?"Reported confirmed starter — used in forecast":x.status==="expected"?"Expected from past usage; not confirmed":"Starter uncertain")+' · '+esc(x.source||"MoneyPuck")+link+'</small>'+
+            (num(x.gsax60)?'<small>'+fixed(x.gsax60,2)+' goals saved above expected per 60 minutes</small>':"")+
+            (x.prior_name&&x.prior_name!==x.name?'<small>Prior assumption: '+esc(x.prior_name)+' → '+esc(x.name)+(num(x.opponent_raw_goals_delta)?' · opposing raw scoring input changes by '+fixed(x.opponent_raw_goals_delta,2)+' goals':"")+'</small>':"")+
+            (x.reported_at?'<small>Report time: '+esc(formatET(x.reported_at))+'</small>':"")+
+            (x.confirmation_issue?'<small>'+esc((x.reported_name||"")+" · "+x.confirmation_issue)+'</small>':"")+'</li>';
+        }
+        if(live.kind==="pitchers")return '<li><b>'+esc(team+" · "+(x.pitcher==="TBD"?"Starter unavailable":x.pitcher||"Starter unavailable"))+'</b><small>MLB probable starter / model pitching input, not a confirmed batting lineup'+(num(x.fip)?' · '+fixed(x.fip,2)+' FIP input (may use league-average fallback)':"")+'</small></li>';
+        var q=x.qb, playerRows=(x.players||[]).map(function(p){
+          var method=p.source==="lineup_model"?"Lineup history":p.source==="unmatched_lineup_history"?"Player not matched to lineup history":p.source==="fallback_flat"?"Generic fallback, not individual skill":p.source||"";
+          return '<small>'+esc(p.player+(p.position?" ("+p.position+")":"")+" · "+(p.status||"Reported"))+' · '+(num(p.component_points)?fixed(p.component_points,2)+' points in player component':'No separate quantified effect')+(method?' · '+esc(method):"")+'</small>';
+        }).join("");
+        return '<li><b>'+esc(team)+'</b>'+(q?'<small>Reference QB: '+esc(q.reference_qb||"Unidentified")+' · '+esc(q.source||"Prior play and injury reports")+'</small>'+(num(q.expected_rating_points)?'<small>Availability-weighted QB rating: '+fixed(q.expected_rating_points,2)+' points vs average QB</small>':"")+(q.market_listing_lead?'<small>Sportsbook lists '+esc(q.market_listing_lead)+'; no starter switch based on this alone.</small>':""):"")+playerRows+'</li>';
+      }).join("");
+      facts+='<details class="md-news"><summary><span><b>Player inputs already used</b><small>Live model · '+(live.kind==="goalies"?"Goalie assumptions":live.kind==="pitchers"?"Starting pitcher inputs":"Reported availability and player ratings")+'</small></span></summary><div class="md-news-body"><ul class="md-news-items">'+rows+'</ul><p class="md-news-note">Component inputs are not additive changes to the final blended number. No separate effect does not mean zero impact; prior absences can already be reflected in ratings. Market listings are leads, not confirmations.</p></div></details>';
+    }
+    (a.replacement_qbs||[]).forEach(function(q){
+      var link=typeof q.url==="string"&&/^https:\/\//i.test(q.url)?'<a href="'+esc(q.url)+'" target="_blank" rel="noopener noreferrer">Source</a>':'Source';
+      facts+='<p><b>'+ (q.confirmed===false?'Likely backup (starter unconfirmed) · ':'Confirmed replacement · ')+esc(q.name)+'</b> · '+esc(q.team)+(q.confirmed===false?' · possible replacement for ':' replaces ')+esc(q.replaces)+'. '+link+' · '+fixed(q.weighted_attempts,1)+' weighted prior pass attempts. Included in the live forecast: '+fixed(q.margin_home_delta,2)+' home margin, '+fixed(q.total_delta,2)+' total points. Provisional, not yet validated in live use.</p>';
+    });
+    var rotation=(g.availability_adjustment&&g.availability_adjustment.players||[]).filter(function(p){return p.replacement;});
+    if(rotation.length)facts+='<details class="md-news"><summary><span><b>Replacement minutes</b><small>Prior five games · provisional estimate</small></span></summary><div class="md-news-body"><ul class="md-news-items">'+rotation.map(function(p){
+      var v=p.replacement;
+      return '<li><b>'+esc(p.player)+'</b><small>'+fixed(v.expected_minutes,1)+' minutes per game · estimated substitute minutes, not a confirmed lineup.</small>'+v.replacement_pool.map(function(x){return '<small>'+esc(x.player)+' · +'+fixed(x.extra_minutes,1)+' minutes</small>';}).join("")+'</li>';
+    }).join("")+'</ul></div></details>';
+    var units=a.unit_exposure||{}, unitRows=Array.isArray(units.units)?units.units:[];
+    if(unitRows.length){
+      facts+='<details class="md-news"><summary><span><b>Missing starters by position group</b><small>Prior starting lineups · '+unitRows.reduce(function(x,u){return x+(u.recent_regulars_out||0);},0)+' recent regulars reported out</small></span></summary><div class="md-news-body"><ul class="md-news-items">'+unitRows.map(function(u){
+        return '<li><b>'+esc(u.team+' · '+u.label)+'</b><small>'+fixed(u.out_count,0)+' reported out · '+fixed(u.recent_regulars_out,0)+' recent regular starters'+(u.unknown_count?' · '+fixed(u.unknown_count,0)+' unknown history':'')+'</small>'+((units.players||[]).filter(function(p){return p.team===u.team&&p.unit===u.unit;}).map(function(p){return '<small>'+esc(p.player)+' · '+(p.coverage==="prior_starts"?fixed(p.starts,0)+' of '+fixed(p.covered_games,0)+' recent games started':'Starting history incomplete or unavailable')+'</small>';}).join(""))+'</li>';
+      }).join("")+'</ul><p class="md-news-note">Only reported absences are counted. Starts are not snap counts or point values. These group effects are not yet included in the forecast.</p></div></details>';
+    }
+    var pace=a.pace_context||{};
+    if(Object.keys(pace).length)facts+='<details class="md-news"><summary><span><b>Recent offensive play volume</b><small>Last 3 games vs previous 5</small></span></summary><div class="md-news-body">'+Object.keys(pace).map(function(team){var p=pace[team];return '<p><b>'+esc(team)+'</b> · '+fixed(p.prior_offensive_plays,1)+' → '+fixed(p.recent_offensive_plays,1)+' offensive plays/game. Combined game plays: '+fixed(p.prior_combined_plays,1)+' → '+fixed(p.recent_combined_plays,1)+'.</p>';}).join("")+'<p class="md-news-note">Actual prior play counts; game state and opponents also affect volume. Not an automatic total adjustment.</p></div></details>';
+    (a.coaching_context||[]).forEach(function(c){var url=typeof c.url==="string"&&/^https:\/\//i.test(c.url)?c.url:null;facts+='<p><b>Coaching report · '+esc(c.team)+'</b><br>'+esc(c.detail)+(url?' · <a href="'+esc(url)+'" target="_blank" rel="noopener noreferrer">Source</a>':'')+'<small> '+esc(formatET(c.published_at))+' · No point adjustment yet.</small></p>';});
     if(test&&num(test.challenger)&&num(test.baseline)&&num(test.delta)&&Math.abs(test.delta)>=.05){
       var testLabel=metric==="total"?"Weather-adjusted test total":"Weather-adjusted test home margin";
       var line=metric==="total"?r.line:((marketOf(g,"spread").consensus||{}).line);
@@ -1609,8 +1738,29 @@
         return '<small>'+link+' · '+esc(c.reported||"reported")+(c.checked_at?' · checked '+esc(formatET(c.checked_at)):"")+'</small>';
       }).join(""):"")+'</li>';
     }).join("")+'</ul>';
+    var impact=Array.isArray(a.player_impact)?a.player_impact.filter(function(x){return x.coverage==="impact_not_quantified";}):[];
+    if(impact.length)facts+='<p><b>Impact not quantified</b> · '+esc(impact.map(function(x){return (x.team?x.team+" ":"")+x.player+(x.position?" ("+x.position+")":"");}).join(", "))+'. These players are not assumed to have zero impact.</p>';
+    var ctx=a.player_context||{}, prow=Array.isArray(ctx.players)?ctx.players:[], qrows=Array.isArray(ctx.quarterbacks)?ctx.quarterbacks:[];
+    if(prow.length){
+      function recordedStats(p){
+        var v=p.recent||{}, bits=[];
+        if(num(v.tackles)&&v.tackles>0)bits.push(fixed(v.tackles,0)+" tackles");
+        if(num(v.sacks)&&v.sacks>0)bits.push(fixed(v.sacks,1)+" sacks");
+        if(num(v.tfl)&&v.tfl>0)bits.push(fixed(v.tfl,1)+" tackles for loss");
+        if(num(v.pd)&&v.pd>0)bits.push(fixed(v.pd,0)+" passes defended");
+        if(num(v.att)&&v.att>0)bits.push(fixed(v.att,0)+" pass attempts, "+fixed(v.pass_yds,0)+" pass yards");
+        if(num(v.rush_yds)&&v.rush_yds!==0)bits.push(fixed(v.rush_yds,0)+" rush yards");
+        if(num(v.rec_yds)&&v.rec_yds!==0)bits.push(fixed(v.rec_yds,0)+" receiving yards");
+        return bits.join(" · ");
+      }
+      facts+='<details class="md-news"><summary><span><b>Player history</b><small>Recorded production · research only</small></span></summary><div class="md-news-body"><ul class="md-news-items">'+prow.map(function(p){
+        var detail=p.coverage==="recorded_history"?(fixed(p.recorded_last5,0)+" of "+fixed(p.team_games,0)+" recent team games with a box-score entry"+(p.last_recorded?" · last recorded "+p.last_recorded:"")+(recordedStats(p)?" · "+recordedStats(p):"")):"No unique match in earlier box scores; impact unknown";
+        return '<li><b>'+esc((p.team||"")+" · "+p.player)+'</b><small>'+esc(detail)+'</small></li>';
+      }).join("")+'</ul>'+qrows.map(function(q){
+        return '<p><b>'+esc(q.team||"")+' other prior passers</b> · '+((a.replacement_qbs||[]).some(function(x){return x.team===q.team&&x.confirmed!==false;})?"confirmed replacement shown above":"starter not confirmed")+'</p>'+((q.candidates||[]).length?'<ul class="md-news-items">'+q.candidates.map(function(p){return '<li>'+esc(p.name)+'<small>'+fixed(p.season_pass_attempts,0)+' season pass attempts · '+fixed(p.season_pass_yards,0)+' pass yards · '+fixed(p.season_pass_td,0)+' TD · '+fixed(p.season_pass_int,0)+' INT</small></li>';}).join("")+'</ul>':'<p>No other recorded passer found.</p>');
+      }).join("")+'<p class="md-news-note">A missing box-score entry is not a confirmed missed game. These history rows alone do not change our forecast or confirm a replacement starter.</p></div></details>';
+    }
     if(!facts)facts='<p class="md-news-note">No quantified new input is available for this market.</p>';
-    if((a.limitations||[]).length)facts+='<p class="md-news-note">'+esc(a.limitations.join("; "))+'</p>';
     var news=reports.length?'<ul class="md-news-items">'+reports.map(function(item){
       var title=esc(item.title||"Report"),url=typeof item.url==="string"&&/^https:\/\//i.test(item.url)?item.url:null;
       return '<li>'+(url?'<a href="'+esc(url)+'" target="_blank" rel="noopener noreferrer">'+title+'</a>':title)+'<small>'+esc(item.publisher||"News source")+(item.published_at?' · '+esc(formatET(item.published_at)):"")+(item.scope==="team"?' · Team report; check game relevance':"")+'</small></li>';
@@ -1815,6 +1965,12 @@
       html += '<section class="md-section" aria-label="Where Russdex differs from the line"><h3>Where Russdex differs</h3>' + (mdGameFlags(g).length ? '<p class="md-warning md-common">' + mdGameFlags(g).map(esc).join(" ") + '</p>' : '') + (rows.some(function (r) { return !r.flags.length; }) ? mdGapKey() : "") + '<div class="md-list">' +
         rows.map(function (r) { return mdRow(g, r, mdGameFlags(g)); }).join("") + '</div><p class="md-note">' + esc(note) + "</p></section>";
     } else if (!Object.keys(shown).length) html += '<section class="md-section" aria-label="Where Russdex differs from the line"><h3>Where Russdex differs</h3><p class="md-close">' + esc(mdClose(g)) + "</p></section>";
+    // A move can merit investigation even when our current numbers agree
+    // with the market, or when an official play occupies the market card.
+    var reviewed = (g.news_review||{}).markets || [];
+    if(Array.isArray(reviewed)) reviewed.forEach(function(m){
+      if(!rows.some(function(r){return r.market===m;})) html+=mdNewsReview(g,{market:m,line:(marketOf(g,m).consensus||{}).line});
+    });
     return html;
   }
 
@@ -2094,10 +2250,11 @@
       var picks = allSignals().filter(function (s) { return gameKey(s) === id && verdict(s).level === "pick"; });
       var mine = plays("all").filter(function (p) { return p.g === g; });
       var bare = isUfc(g.sport) && !(g.markets || []).some(function (m) { return (m.books || []).length || num((m.consensus || {}).fair_prob_b); });      // no odds posted yet
-      html = (g.ahead ? '<p class="section-note">Early forecast, made ' + esc(clock(g.snapshot_captured_at)) + ". Injuries, starters and prices can still change it. Plays are picked on game day.</p>" : "") + headsUp(g) + safely("Matchup differences", function () { return matchupDiscrepancies(g, mine, picks); }) + safely("Soccer research", function () { return soccerResearchCard(g); }) + safely("My pick", function () { return gamePickBar(g); }) + forecastComparison(g, false) + (mine.length || picks.length ? "<h3>Odds</h3>" : "") +
+      var gaps = safely("Matchup differences", function () { return matchupDiscrepancies(g, mine, picks); });
+      html = (g.ahead ? '<p class="section-note">Early forecast, made ' + esc(clock(g.snapshot_captured_at)) + ". Injuries, starters and prices can still change it. Plays are picked on game day.</p>" : "") + headsUp(g) + gaps + safely("My pick", function () { return gamePickBar(g); }) + forecastComparison(g, false) + (mine.length || picks.length ? "<h3>Odds</h3>" : "") +
         (bare ? "" : oddsGrid(g)) + (isSoccer(g.sport) ? safely("Win, draw, win", function () { return soccerThreeWay(g); }) : "") +
-        (quality === "good" || bare ? "" : '<p class="card-verdict warn-text">Incomplete data: ' + esc(dqText(g) || "some inputs are missing") + ".</p>") +
-        projectionExplanation(g) + (availabilityReport(g).length || (Array.isArray(g.injury_report) && !COLLEGE[g.sport]) ? injuryLine(g) : "") + safely("Injury ripple", function () { return fxRipple(g, "overview"); }) + safely("Worth knowing", function () { return notesBlock(g); }) + safely("Community", function () { return communityMatchupFold(g); });
+        (quality === "good" || bare || gaps.indexOf("md-common") >= 0 ? "" : '<p class="card-verdict warn-text">Incomplete data: ' + esc(dqText(g) || "some inputs are missing") + ".</p>") +
+        projectionExplanation(g, true) + (availabilityReport(g).length || (Array.isArray(g.injury_report) && !COLLEGE[g.sport]) ? injuryLine(g) : "") + safely("Injury ripple", function () { return fxRipple(g, "overview"); }) + safely("Worth knowing", function () { return notesBlock(g); }) + safely("Live evidence adjustment", function () { return pilotCard(g); }) + safely("Soccer research", function () { return soccerResearchCard(g); }) + (!g.news_review?safely("Roster research", function () { return rosterResearchCard(g); }):"") + marketResearch(g) + safely("Community", function () { return communityMatchupFold(g); });
     } else if (cur === "main") {
       html = (live ? safely("Live tracker", function () { return liveTracker(g, false); }) : "") + (ended ? finalBlock(g) + safely("Recap", function () { return postgameBlock(g); }) : g.now ? nowBlock(g) : oddsGrid(g)) + donePlays(g) + (ended ? "" : safely("Worth knowing", function () { return notesBlock(g); })) + safely("Community", function () { return communityMatchupFold(g); });
     } else if (cur === "players") html = done ? propResultsBlock(g) : safely("Injury ripple", function () { return fxRipple(g, "players"); }) + (propsBlock(g) || keyBlock(g, all));
@@ -2292,6 +2449,8 @@
     nba_lineup_unavailable: "tonight's NBA lineups couldn't be worked out",
     league_injuries: "the injury report is missing",
     stadium_weather: "stadium weather is missing",
+    nhl_home_goalie_unconfirmed: "the home goalie isn't confirmed yet",
+    nhl_away_goalie_unconfirmed: "the away goalie isn't confirmed yet",
     mlb_schedule_match_missing: "the pitching matchup couldn't be confirmed",
     elo_insufficient_history_fallback: "not enough team rating history yet",
 <<<<<<< HEAD
@@ -2302,7 +2461,15 @@
 >>>>>>> origin/main
   };
   function dqText(g) {
+<<<<<<< HEAD
     var r = (g && g.data_quality_reasons || []).map(function (x) { return DQ_TEXT[x] || String(x).replace(/_/g, " "); });
+=======
+    var r = (g && g.data_quality_reasons || []).map(function (x) {
+      var n = /^(\d+) listed players have no quantified impact/.exec(x);      // college_outs.py, in everyday words
+      if (n) return n[1] + " player" + (n[1] === "1" ? "" : "s") + " on the injury report " + (n[1] === "1" ? "isn't" : "aren't") + " counted in our number, because we can't size " + (n[1] === "1" ? "his" : "their") + " effect";
+      if (/^QB absence estimate/.test(x)) return "we don't know how good the backup quarterback is";
+      return DQ_TEXT[x] || brandText(String(x).replace(/_/g, " ")); });
+>>>>>>> origin/main
     return r.length ? r.join("; ") : "";
   }
 
@@ -3520,7 +3687,7 @@
     return '<section class="card"><h2>Do roster adjustments help?</h2><p class="muted small">'+r.games+' finished games with estimated player impacts, saved before kickoff or tipoff.</p>'+
       (r.games?'<div class="table-scroll"><table class="data"><thead><tr><th>Average error</th><th>Before</th><th>Adjusted</th></tr></thead><tbody>'+
         [["Margin (pts)","margin_error",1],["Total (pts)","total_error",1],["Win probability score","brier",3]].map(function(x){return '<tr><td>'+x[0]+'</td><td>'+fixed(r["baseline_"+x[1]],x[2])+'</td><td>'+fixed(r["adjusted_"+x[1]],x[2])+'</td></tr>';}).join("")+'</tbody></table></div>':'<p>Waiting for the first adjusted forecast to finish.</p>')+
-      '<p class="muted small">Lower error is better. Experimental results are not proof of improvement, especially with small samples.</p></section>';
+      (r.replacement_study?'<p class="muted small">Replacement-aware margin test: '+r.replacement_study.games+' games · before '+fixed(r.replacement_study.replacement_baseline_margin_error,2)+' / adjusted '+fixed(r.replacement_study.replacement_margin_error,2)+' points average miss.</p>':'')+'<p class="muted small">Lower error is better. Experimental results are not proof of improvement, especially with small samples.</p></section>';
   }
   function forecastTrackerBlock(sport) {
     var tr=state.data.forecast_tracker||{}, sports=tr.sports||{}, pending=tr.pending||{}, selected=sport==="all"?SPORTS:[sport], rows=[];
@@ -3531,7 +3698,7 @@
         var r=x[2], min=Math.min(r.model,r.market);
         function cell(k){return '<td class="'+(r[k]===min?'best':'')+'">'+fixed(r[k],2)+'</td>';}
         return '<tr><th scope="row">'+(sport==="all"?esc(sportLabel(x[0]))+'<small>':'')+esc(x[1])+(sport==="all"?"</small>":"")+'</th><td>'+r.n+'</td>'+cell("model")+cell("market")+'</tr>';
-      }).join("")+'</tbody></table></div><p class="muted small">Margin and total errors are in score units. Win chance error is squared probability error × 100.</p>':'<p class="muted small">Waiting for the first newly recorded pregame comparisons to finish. Earlier forecasts aren’t recreated with today’s weights.</p>')+
+      }).join("")+'</tbody></table></div><p class="muted small">Margin and total compare the posted lines in score units. Win chance error is squared probability error × 100.</p>':'<p class="muted small">Waiting for the first newly recorded pregame comparisons to finish. Earlier forecasts aren’t recreated with today’s weights.</p>')+
       (wait?'<p class="muted small">'+wait+' recorded '+(wait===1?"game":"games")+' awaiting results.</p>':'')+'</section>';
   }
   function modelVersionBlock(sport) {
@@ -3542,7 +3709,7 @@
     if (!rows.length) return "";
     return '<section class="card"><details class="more"><summary>Accuracy by Russdex version</summary><p class="section-note">Version recorded with the first pregame forecast for each market. Older records without a saved version remain unrecorded. Lower error is better.</p><div class="table-scroll"><table class="data"><thead><tr><th>Sport / version / market</th><th>Games</th><th>Russdex</th><th>Test mix</th><th>Market</th></tr></thead><tbody>'+rows.map(function(x){
       var r=x[3];return '<tr><th scope="row">'+esc(sportLabel(x[0])+" · "+x[2])+'<small>'+esc(x[1]==="unrecorded"?"Version not recorded":x[1])+'</small></th><td>'+r.n+'</td><td>'+fixed(r.model,2)+'</td><td>'+fixed(r.experimental,2)+'</td><td>'+fixed(r.market,2)+'</td></tr>';
-    }).join("")+'</tbody></table></div><p class="muted small">Spread and total use score units; winner uses squared probability error × 100. Versions may have different game samples.</p></details></section>';
+    }).join("")+'</tbody></table></div><p class="muted small">Spread and total compare posted lines in score units; winner uses squared probability error × 100. Versions may have different game samples.</p></details></section>';
   }
   function weightStudyBlock(sport) {
     var tr=state.data.forecast_tracker||{}, study=tr.weight_study||{}, sports=study.sports||{}, weights=study.weights||TRIAL_WEIGHTS, selected=(sport==="all"?SPORTS:[sport]).filter(function(s){return sports[s]&&Object.keys(sports[s]).length;});
@@ -4318,6 +4485,32 @@
     });
     return monitorDisclosure("monitor-timing","Best time to forecast",withActual.length?withActual.length+" tested groups":"Collecting data","Compare forecasts hours before the game and near kickoff",body,"none");
   }
+  function diagnosticComparisons(blocks) {
+    var prices=[], factors=[];
+    blocks.forEach(function(pair) {
+      var sp=pair[0], data=pair[1];
+      ["margin","total"].forEach(function(m){
+        var r=(data.price_accuracy||{})[m]; if(r&&r.n) prices.push([sp,m,r]);
+      });
+      Object.keys(data.factor_accuracy||{}).forEach(function(k){
+        var r=data.factor_accuracy[k]; if(r&&r.n) factors.push([sp,k,r]);
+      });
+    });
+    var priceBody='<p class="rc-note">A puck line of ±1.5 does not mean a team is expected to win by 1.5. We remove the vig and use both prices to estimate the expected score. These are estimates based on the scoring distribution, not official book forecasts. Hockey and baseball use only book lines and prices for the scoring assumptions. At least two books and a saved pregame snapshot are required. All three columns use identical games.</p>'+
+      (prices.length?'<div class="table-scroll"><table class="data monitor-table"><thead><tr><th>Sport / metric</th><th>Games</th><th>Russdex</th><th>Book estimate</th><th>Posted line</th></tr></thead><tbody>'+prices.map(function(x){
+        var r=x[2]; return '<tr><th>'+esc(sportLabel(x[0]))+'<small>'+esc(RC_MARKETS[x[1]])+'</small></th><td>'+r.n+'</td><td>'+fixed(r.model,2)+'</td><td>'+fixed(r.market,2)+'</td><td>'+fixed(r.posted_line,2)+'</td></tr>';
+      }).join("")+'</tbody></table></div>':rcEmpty("Waiting for newly saved odds-implied score comparisons to finish."))+
+      '<p class="rc-note">Lower average miss is better. Older posted-line results are preserved separately above.</p>';
+    var factorBody='<p class="rc-note">Independent, fixed tests on identical saved games. No change to the production forecast. Lower error is better.</p>'+
+      (factors.length?factors.map(function(x){
+        var r=x[2], c=x[1]==="cbb_mismatch", title=c?"College basketball: mismatch scoring boost":"NBA: win chance before vs after simulation";
+        function row(label,v){return '<tr><th>'+esc(label)+'</th><td>'+v.n+'</td><td>'+fixed(v.baseline,2)+'</td><td>'+fixed(c?v.half:v.pre_sim,2)+'</td>'+(c?'<td>'+fixed(v.none,2)+'</td>':"")+'</tr>';}
+        return '<h3>'+esc(title)+'</h3><div class="table-scroll"><table class="data monitor-table"><thead><tr><th>Sample</th><th>Games</th><th>Current</th><th>'+(c?"Half boost":"Before sim")+'</th>'+(c?'<th>No boost</th>':"")+'</tr></thead><tbody>'+
+          row("All games",r)+(c&&r.affected&&r.affected.n?row("Boost applied",r.affected):"")+'</tbody></table></div>';
+      }).join(""):rcEmpty("Waiting for the first graded diagnostic tests."));
+    return monitorDisclosure("monitor-price-accuracy","Odds-implied score accuracy",prices.length?"Compare":"Collecting data","Account for the prices, not just the posted line",priceBody,"none")+
+      monitorDisclosure("monitor-factor-accuracy","Forecast diagnostics",factors.length?"Compare":"Collecting data","College scoring boost and NBA win probabilities",factorBody,"none");
+  }
   function resultsMonitorBlock(sport) {
     var report=state.data.results_monitor;
     if(!report||report.version!==1||!report.periods||!report.periods.week)return "";
@@ -4326,11 +4519,12 @@
     var dateRange=period.from===period.to?shortDay(period.to):(period.from?shortDay(period.from)+" – ":"Through ")+shortDay(period.to);
     var games=blocks.reduce(function(n,p){return n+(p[1].paired_games||0);},0);
     var pending=blocks.reduce(function(n,p){return n+(p[1].pending||0);},0);
-    var markets=[["win","Correct outcomes"],["margin","Spread accuracy"],["total","Total accuracy"]];
+    var markets=[["win","Correct outcomes"],["margin","Posted spread accuracy"],["total","Posted total accuracy"]];
     var html='<section class="card monitor-card" id="results-monitor"><div class="monitor-head"><h2>Performance</h2><span>'+esc(dateRange)+' · ET</span></div>'+filter+
       '<div class="monitor-group"><div class="monitor-head"><h3>Russdex vs books</h3><span>'+rcCount(games,"game")+'</span></div>';
-    html+='<p class="rc-note">First saved pregame forecasts vs the books at the same time.</p>';
+    html+='<p class="rc-note">First saved pregame forecasts vs the books at the same time. Spread and total above use posted lines, not odds-implied expected scores.</p>';
     html+=markets.map(function(pair){var rows=monitorMetricRows(blocks,pair[0]),x=monitorMetricSummary(rows,pair[0],sport);return monitorDisclosure("monitor-"+pair[0],pair[1],x[0],x[1],monitorMetricDetails(rows,pair[0]),x[2]);}).join("");
+    html+=diagnosticComparisons(blocks);
     if(pending)html+='<p class="rc-note">'+rcCount(pending,"game")+" waiting for a result.</p>";
     html+='</div><div class="monitor-group"><div class="monitor-head"><h3>Recorded plays</h3><span>By type</span></div>';
     var categories=Object.keys(MONITOR_CATEGORIES), any=false;
@@ -4411,7 +4605,7 @@
       safely("NHL/MLB challenger results", function () { return iceDiamondChallengerResults(sport); }) +
       safely("Internal weight research", function () { return weightResearchResults(sport); }));
     if (COLLEGE[sport]) html += fold("college-roster", "Roster adjustments", "", safely("College roster results", function () { return collegeRosterResults(sport); }));
-    html += experiments;
+    html += safely("Live model adjustments", function () { return pilotResults(sport); }) + experiments;
     html += fold("results-history", "Past seasons and updates", "", '<div class="rc-dashboard results-secondary">' +
       safely("Historical comparison", function () { return rcHistorical(sport, rcMarkets()); }) + "</div>" +
       safely("Updates", updatesBlock) + '<p><button class="btn" type="button" data-act="view" data-v="audit">How Russdex did on past seasons</button></p>');
@@ -5603,7 +5797,7 @@
     var t = g.sport === "nhl" || g.sport === "mlb" ? 0.5 : 3;
     return (num(m.spread) && Math.abs(m.spread) >= s) || (num(m.total) && Math.abs(m.total) >= t);
   }
-  // The line moved a long way and our number stayed near the old one: the market has probably heard something we haven't.
+  // The line moved a long way and our number stayed near the old one; the cause is unknown.
   function behindNews(g) {
     var m = moveOf(g).spread, open = (g.movement || {}).spread_open, n = numbers(g), need = { nfl: 4, ncaaf: 5, nba: 5, ncaab: 5 }[g.sport];
     if (!need || !num(m) || Math.abs(m) < need || !num(open) || !num(n.margin)) return false;
@@ -5637,13 +5831,13 @@
     else if (inj.q) tags.push(["star", "Questionable players"]);
     if (inj.out >= 3) tags.push(["injury", inj.out + " listed out"]);
     if (watchFlags(g).some(function (b) { return b.status === "open"; })) tags.push(["watch", "Price Watch"]);
-    if (behindNews(g)) tags.push(["model", "Our number is behind"]);
+    if (behindNews(g)) tags.push(["model", "Large unresolved gap"]);
     else if (num(gap) && Math.abs(gap) >= 0.06) tags.push(["model", "Russdex disagrees"]);
     if (roughWeather(g)) tags.push(["watch", "Bad weather"]);
     if (state.saved[gameKey(g)]) tags.push(["saved", "★ Watchlist"]);
     return tags;
   }
-  var TAG_ORDER = ["Bad weather", "Our number is behind", "New starting QB", "Star questionable", "Big line move", "Russdex disagrees"];
+  var TAG_ORDER = ["Bad weather", "Large unresolved gap", "New starting QB", "Star questionable", "Big line move", "Russdex disagrees"];
   // The two that matter most for a closed row. Our number being behind the news always comes first.
   function tagsHtml(g) {
     var t = gameTags(g).filter(function (x) { return TAG_ORDER.indexOf(x[1]) >= 0; }).sort(function (x, y) { return TAG_ORDER.indexOf(x[1]) - TAG_ORDER.indexOf(y[1]); }).slice(0, 2);
@@ -5882,7 +6076,7 @@
       (before ? foldIn("whatif:" + id, "Try your own line", safely("What-if", function () { return whatIf(g); })) : "");
   }
   // Said before anything else: the line ran past our number, so something is missing from ours.
-  // Our college football total leaves weather out (it didn't help in testing, model/research/cfb_wind.py), so say so when the forecast is rough.
+  // Our college football total takes a little off for wind and rain (sky_delta in model/college.py). Say so when the forecast is rough.
   function roughWeather(g) {
     var w = (g.football_challenger || {}).weather || {}, wind = num(w.wind_speed_10m) ? w.wind_speed_10m : 0, gust = num(w.wind_gusts_10m) ? w.wind_gusts_10m : 0, dry = w.roof === "canopy";
     if (g.sport !== "ncaaf" || w.status !== "outdoor" || started(g) || isFinal(g)) return "";
@@ -5892,12 +6086,25 @@
   }
   function headsUp(g) {
     var sky = roughWeather(g);
-    return (sky ? '<p class="heads-up"><b>Bad weather: ' + esc(sky) + ".</b> Our college total doesn't count weather, so don't rely on it for this game.</p>" : "") + lineAhead(g);
+    var off = (g.football_inputs || {}).baseline_weather_delta;
+    return (sky ? '<p class="heads-up"><b>Bad weather: ' + esc(sky) + ".</b> " + (num(off) && off <= -0.1 ? "We took " + fixed(-off, 1) + " points off our total for it. That's a small, careful adjustment, and books often move further." : "Our college total doesn't count weather for this game, so don't rely on it.") + "</p>" : "") + lineAhead(g);
   }
   function lineAhead(g) {
-    var pulled = ((g.proj || {}).line_pull || {}).margin;
-    if (num(pulled) && Math.abs(pulled) >= 0.5) return '<p class="heads-up"><b>We followed the line here.</b> It has moved ' + lineFmt(Math.abs(moveOf(g).spread)) + " points toward " + esc((pulled > 0 ? g.home : g.away).abbr) + " since it opened. A move that big usually means news, so we moved our number " + fixed(Math.abs(pulled), 1) + " points with it.</p>";
-    return behindNews(g) ? '<p class="heads-up"><b>Trust the line here.</b> It has moved ' + lineFmt(Math.abs(moveOf(g).spread)) + " points and our number hasn't caught up, so the market probably knows something we don't.</p>" : "";
+    var pulled=((g.proj||{}).line_pull||{});
+    if ((num(pulled.margin)&&Math.abs(pulled.margin)>=.1)||(num(pulled.total)&&Math.abs(pulled.total)>=.1))
+      return '<p class="heads-up"><b>Earlier market-adjusted snapshot.</b> The prior method moved toward the line without confirming why it changed. Awaiting the independent refresh.</p>';
+    return behindNews(g)?'<p class="heads-up"><b>Unexplained market move.</b> It has moved '+lineFmt(Math.abs(moveOf(g).spread))+' points and Russdex still differs. A move alone does not establish news or a model error.</p>':"";
+  }
+  // Comparisons that don't feed the forecast go below the numbers that do.
+  function marketResearch(g) {
+    var research=g.market_follow_research, bits=[];
+    if(research&&research.research_only===true) ["spread","total"].forEach(function(k){
+      var m=(research.metrics||{})[k];
+      if(!m||!num(m.independent)||!num(m.challenger)||!num(m.market_line))return;
+      var f=k==="spread"?function(v){return spreadFmt(-v);}:function(v){return fixed(v,1);};
+      bits.push('<p><b>'+ (k==="spread"?"Home spread":"Total") +'</b> · Russdex '+esc(f(m.independent))+' · Market '+esc(k==="spread"?spreadFmt(m.market_line):fixed(m.market_line,1))+' · Market-following test '+esc(f(m.challenger))+'</p>');
+    });
+    return (bits.length?foldIn("market-research:"+gameKey(g),"Market-following research (not used)",bits.join("")+'<p class="muted small">Comparison only. The live forecast, probabilities and plays do not use these numbers. No cause is assumed.</p>'):"");
   }
   function foldIn(key, title, body) { return body ? '<details class="more game-fold"' + (state.open["m:" + key] ? " open" : "") + '><summary data-act="more" data-id="' + esc(key) + '">' + esc(title) + "</summary>" + body + "</details>" : ""; }
   function teamPageLinks(g) {

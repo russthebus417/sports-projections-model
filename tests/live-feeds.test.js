@@ -1,4 +1,5 @@
 "use strict";
+const Date = require("./fixed-clock")("2026-12-25T17:00:00Z");
 // Offline tests for refreshing scores, odds and props straight from the public feeds.
 const assert = require("node:assert/strict");
 const vm = require("node:vm"), fs = require("node:fs"), path = require("node:path");

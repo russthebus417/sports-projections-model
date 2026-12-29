@@ -61,6 +61,35 @@ def recent_relief(day, tid):
         days.append(daily)
     return days
 
+def posted_order(box, side, team_id, player_ratings, team_rating, mu):
+    """The official preview box's nine explicitly posted starters, not a depth chart."""
+    block=(box.get("teams") or {}).get(side) or {}
+    out={"source":"MLB Stats API preview box score","status":"not_posted","players":[]}
+    if (block.get("team") or {}).get("id")!=team_id:
+        return {**out,"status":"team_mismatch"}
+    order=block.get("battingOrder")
+    if not isinstance(order,list) or len(order)!=9 or not all(type(pid) is int and pid>0 for pid in order) or len(set(order))!=9:
+        return out
+    for slot,pid in enumerate(order,1):
+        row=(block.get("players") or {}).get("ID"+str(pid)) or {}
+        person=row.get("person") or {}
+        if person.get("id")!=pid or not person.get("fullName"):
+            return {**out,"status":"identity_incomplete","players":[]}
+        position=row.get("battingOrder")
+        if position not in (None,"",str(slot*100),slot*100):
+            return {**out,"status":"order_conflict","players":[]}
+        out["players"].append({"slot":slot,"player_id":pid,"name":person["fullName"],"ops":round(player_ratings[pid],3) if pid in player_ratings else None})
+    out["status"]="posted"
+    out["rated"]=sum(p["ops"] is not None for p in out["players"])
+    out["team_ops"]=round(team_rating,3) if team_rating is not None else None
+    effect=lineup_delta(order,player_ratings,team_rating,mu)
+    if effect:
+        out.update(effect)
+    else:
+        out["detail"]="Insufficient prior hitter ratings; no numerical test."
+    return out
+
+
 def research_inputs(game,ctx,season,h_st,a_st,mu_h,mu_a,h_pen,a_pen,pf,fips):
     now=datetime.now(timezone.utc)
     if not game.start_utc or not now<game.start_utc<now+timedelta(hours=48):
@@ -73,8 +102,8 @@ def research_inputs(game,ctx,season,h_st,a_st,mu_h,mu_a,h_pen,a_pen,pf,fips):
     out={}
     try:
         today=games(day.isoformat())
-        matched=[g for g in today if ids(g)=={"home":h,"away":a}]
-        if len(matched)!=1 or matched[0]["gamePk"]!=pk:
+        matched=[g for g in today if ids(g)=={"home":h,"away":a} and g.get("gamePk")==pk]
+        if len(matched)!=1:
             return {}
         sched=matched[0]
         start=datetime.fromisoformat(sched["gameDate"].replace("Z","+00:00"))
@@ -84,10 +113,20 @@ def research_inputs(game,ctx,season,h_st,a_st,mu_h,mu_a,h_pen,a_pen,pf,fips):
         return {}
     try:
         box=http.get(f"{mlb.BASE}/game/{pk}/boxscore",cache_seconds=120)
-        players,teams=ratings(season,"player"),ratings(season,"team")
+        # Read the posted lineups even if the hitting stats source fails.
+        try:
+            players,teams=ratings(season,"player"),ratings(season,"team")
+        except Exception:
+            players,teams={},{}
+        out["batting_orders"]={}
         for side,tid,mu in (("home",h,mu_h),("away",a,mu_a)):
-            order=box["teams"][side].get("battingOrder") or []
-            out[side+"_lineup"]=lineup_delta(order,players,teams.get(tid),mu)
+            order=posted_order(box,side,tid,players,teams.get(tid),mu)
+            order["game_pk"]=pk
+            order["source_url"]=f"https://www.mlb.com/gameday/{pk}"
+            order["checked_at"]=now.isoformat()
+            out["batting_orders"][side]=order
+            if order.get("status")=="posted" and "delta" in order:
+                out[side+"_lineup"]={k:order[k] for k in ("delta","lineup_ops","team_ops","rated")}
     except Exception:
         pass
     for side,tid,pen in (("home",h,h_pen),("away",a,a_pen)):

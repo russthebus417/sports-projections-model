@@ -1,0 +1,36 @@
+name: MLB batting order research
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - 'model/research/mlb_lineup_study.py'
+      - 'model/tests/test_roster_expansion.py'
+      - '.github/workflows/mlb-lineup-research.yml'
+permissions:
+  contents: read
+jobs:
+  lineup-audit:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    env:
+      OMP_NUM_THREADS: '1'
+      OPENBLAS_NUM_THREADS: '1'
+    defaults:
+      run:
+        working-directory: model
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/setup-python@v6
+        with:
+          python-version: '3.13'
+          cache: pip
+          cache-dependency-path: model/requirements.txt
+      - run: python -m pip install -r requirements.txt
+      - run: python -m tests.test_roster_expansion
+      - run: python -u -m research.mlb_lineup_study --out output/mlb-lineup-study.json
+      - uses: actions/upload-artifact@v4
+        with:
+          name: mlb-lineup-study
+          path: model/output/mlb-lineup-study.json
+          if-no-files-found: error

@@ -11,7 +11,7 @@ SPORTS=("nfl","nba","nhl","mlb")
 
 def forecasts(g):
     x=g.get("ensemble_inputs") or {}
-    a,b,e=x.get("model_A") or {},x.get("model_B_elo") or {},x.get("ensemble") or {}
+    a,b,e=(g.get("live_pilot") or {}).get("baseline_model_A") or x.get("model_A") or {},x.get("model_B_elo") or {},x.get("ensemble") or {}
     if e.get("fallback_weights_used"):
         return {}
     markets={m.get("market"):(m.get("consensus") or {}) for m in g.get("markets") or []}

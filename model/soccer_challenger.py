@@ -15,8 +15,9 @@ from pathlib import Path
 import soccer
 import soccer_xg
 import soccer_availability as av
+import forecast_pilot as pilot
 
-VARIANTS = ("ridge2", "fpl_attack")
+VARIANTS = ("ridge2", "fpl_attack", "confirmed_xi_attack")
 PROB = ("home_win_prob", "draw_prob", "away_win_prob")
 SCORES = ("home_score", "away_score")
 HORIZON = 48*3600
@@ -115,19 +116,20 @@ def history_provider(candidates, boot, fixtures, state, now, get):
     cache = state.setdefault("history", {})
     args = {}
     for g in candidates:
-        f = av.match_fpl(g, boot, fixtures)
+        f = av.match_fpl_lineup(g, boot, fixtures)
         if not f: continue
+        near=av.stamp(g.get("start_utc"))-now<=7200
         for team in (f["team_h"], f["team_a"]):
             ids = sorted(fx["id"] for fx in fixtures if fx.get("finished") is True and
                          team in (fx.get("team_h"),fx.get("team_a")) and (av.stamp(fx.get("kickoff_time")) or now) < now)
             if not ids: continue
             players = [p for p in boot.get("elements",[]) if p.get("team")==team and
-                       p.get("element_type") in (2,3,4) and (av.number(p.get("minutes")) or 0)>=270]
+                       p.get("element_type") in (2,3,4) and (av.number(p.get("minutes")) or 0)>=(1 if near else 270)]
             affected = {p["element_type"] for p in players if p.get("status") in av.STATUS}
             for p in sorted(players,key=lambda p:(p.get("status") not in av.STATUS,-p["minutes"])):
-                if p["element_type"] not in affected or p.get("status") not in (*av.STATUS,"a"): continue
+                if not near and (p["element_type"] not in affected or p.get("status") not in (*av.STATUS,"a")): continue
                 key = f"{team}:{p['id']}"; signature = ",".join(map(str,ids))
-                if cache.get(key,{}).get("signature") != signature:
+                if cache.get(key,{}).get("signature") != signature or (near and cache.get(key,{}).get("version")!=2):
                     args[key]=(p["id"],team,signature)
     # Limit each run; never mark a failed call healthy.
     def read(item):
@@ -136,7 +138,7 @@ def history_provider(candidates, boot, fixtures, state, now, get):
         return key,sig,h
     with ThreadPoolExecutor(max_workers=6) as pool:
         for key,sig,h in pool.map(read,list(args.items())[:HISTORY_BUDGET]):
-            if h is not None: cache[key]={"signature":sig,"data":h}
+            if h is not None: cache[key]={"signature":sig,"data":h,"version":2}
     def lookup(p,team,fixtures,now):
         key=f"{team}:{p['id']}"
         ids=sorted(fx["id"] for fx in fixtures if fx.get("finished") is True and team in (fx.get("team_h"),fx.get("team_a"))
@@ -146,7 +148,55 @@ def history_provider(candidates, boot, fixtures, state, now, get):
     return lookup
 
 
-def apply(dash, store, state, now, get=av.fetch, key=""):
+def apply_xi_pilot(g, base, xi, policy, now):
+    """Recompute the complete Dixon-Coles distribution; existing market quotes stay intact."""
+    factor = "soccer_confirmed_xi"
+    if policy.get(factor) != pilot.FACTORS[factor]["weight"] or not xi:
+        return
+    if not all((xi.get(side) or {}).get("recent_starts_covered")==50 and
+               soccer.finite(xi[side].get("delta")) for side in ("home","away")):
+        return
+    import copy
+    import how
+    before=copy.deepcopy(g["proj"])
+    w=policy[factor]
+    h,a=max(.3,base["home"]+w*xi["home"]["delta"]),max(.25,base["away"]+w*xi["away"]["delta"])
+    after=projection(h,a)
+    after.update(margin_home=round(after["home_score"]-after["away_score"],2),total=round(after["home_score"]+after["away_score"],2))
+    if max(abs(after[k]-before[k]) for k in ("margin_home","total")) < pilot.MIN_MOVE["soccer"]:
+        return
+    grid=soccer.score_matrix(h,a)
+    markets=copy.deepcopy(g.get("markets") or [])
+    for m in markets:
+        line=(m.get("consensus") or {}).get("line")
+        if m["market"]=="moneyline":
+            m["model"]={"line":None,"prob_a":after["away_win_prob"],"prob_draw":after["draw_prob"],
+                        "prob_b":after["home_win_prob"],"proj_value":after["home_win_prob"]}
+        elif m["market"]=="total" and soccer.finite(line):
+            q=soccer.total_over_prob(grid,line)
+            m["model"]={"line":after["total"],"prob_a":q,"prob_b":round(1-q,4),"proj_value":after["total"]}
+        elif m["market"]=="spread" and soccer.finite(line):
+            q=soccer.spread_home_prob(grid,line)
+            m["model"]={"line":round(-after["margin_home"],2),"prob_a":round(1-q,4),"prob_b":q,"proj_value":after["margin_home"]}
+    info=pilot.metadata(factor,policy,datetime.fromtimestamp(now,timezone.utc),
+                         {"recent_starts_covered":100,"home_attack_delta":round(w*xi["home"]["delta"],4),
+                          "away_attack_delta":round(w*xi["away"]["delta"],4)})
+    bd=g.get("how")
+    if bd:
+        notes={**(bd.get("notes") or {}),"evidencepilot":{"text":info["source"]+"; attack only."}}
+        new_how=how.finish(list(bd["pieces"])+[("evidencepilot",after["margin_home"]-before["margin_home"])],after["margin_home"],notes)
+        if bd.get("total"):
+            t=bd["total"]
+            new_how["total"]=how.finish_total(t["start"],list(t["pieces"])+[("evidencepilot",after["total"]-before["total"])],after["total"])
+        g["how"]=new_how
+    g.update(proj=after,markets=markets,live_pilot={**info,"baseline":before,"forecast":after})
+    g["drivers"]=[f"Confirmed XI pilot (25% of the conservative attack-only test): {g['away']['abbr']} {after['away_score']:.2f} – {g['home']['abbr']} {after['home_score']:.2f}.",
+                  f"3-way win chances: {g['away']['abbr']} {after['away_win_prob']*100:.0f}% · Draw {after['draw_prob']*100:.0f}% · {g['home']['abbr']} {after['home_win_prob']*100:.0f}%."]
+    g["availability_coverage"]={"status":"partial","detail":"Confirmed starting XI attack is used at limited weight. Individual defense and other injury effects are not modeled by this pilot."}
+    g["context_chips"]=[c for c in g.get("context_chips",[]) if c.get("kind")!="availability"]+[{"kind":"availability","text":"Confirmed XI attack pilot"}]
+
+
+def apply(dash, store, state, now, get=av.fetch, key="", pilot_policy=None):
     games = (dash.get("slate") or [])+(dash.get("recent") or [])
     records = state.setdefault("records", {})
     grade(records,games,now)
@@ -160,6 +210,8 @@ def apply(dash, store, state, now, get=av.fetch, key=""):
     # Lineups are useful only close to kickoff. Reuse each league's fixture list within this run.
     pitch = {}
     n_lineups=0
+    prior_budget=8
+    history=state.setdefault("past_lineups",{})
     for g in candidates:
         i=identity(g); code=i[1]; h,a=g["home"],g["away"]
         research = {"checked_at": check,"variants":{}}
@@ -176,8 +228,26 @@ def apply(dash, store, state, now, get=av.fetch, key=""):
                 event=av.pitch_match(g,ratings,pitch[code])
                 if event:
                     n_lineups+=1
-                    lineup=av.pitch_lineup(get(f"{soccer_xg.BASE}/matches/{event}/lineups",key))
+                    clubs=[ratings.club(code,g[s]) for s in ("home","away")]
+                    lineup=av.pitch_lineup(get(f"{soccer_xg.BASE}/matches/{event}/lineups",key),event,*clubs)
+                    for side,club in zip(("home","away"),clubs):
+                        if not (lineup.get(side) or {}).get("confirmed"):continue
+                        old=av.previous_xi(store,code,club,day.isoformat())
+                        if not old:continue
+                        mid,m=old
+                        if mid not in history and prior_budget>0:
+                            prior_budget-=1
+                            past=av.pitch_lineup(get(f"{soccer_xg.BASE}/matches/{mid}/lineups",key),mid,m[1],m[2])
+                            if past.get("status")=="confirmed":history[mid]=past
+                        prior=history.get(mid)
+                        if prior:
+                            c=av.lineup_continuity(lineup[side],prior,"home" if m[1]==club else "away",m[0])
+                            if c:lineup[side]["continuity"]=c
             research["lineup"]=lineup
+            if code=="EPL" and lineup.get("status")=="confirmed":
+                xi=av.confirmed_xi_attack(g,lineup,boot,fixtures,lookup,now)
+                if xi:research["confirmed_xi_attack"]=xi
+                else:research["lineup"]["impact_detail"]="Confirmed names available, but complete exact-club player history is missing. No numerical XI test."
         else:
             research["lineup"]={"status":"not_due","detail":"Starting XIs are checked within two hours of kickoff."}
         g["soccer_research"]=research
@@ -195,10 +265,20 @@ def apply(dash, store, state, now, get=av.fetch, key=""):
         losses=research["availability"].get("attack_loss")
         if losses is not None:
             research["variants"]["fpl_attack"]=projection(max(.3,base["home"]-losses["home"]),max(.25,base["away"]-losses["away"]))
+        xi=research.get("confirmed_xi_attack")
+        if xi:
+            research["variants"]["confirmed_xi_attack"]=projection(max(.3,base["home"]+xi["home"]["delta"]),max(.25,base["away"]+xi["away"]["delta"]))
         for v,p in research["variants"].items():
             rid=json.dumps([i,v],separators=(",",":"))
             if rid not in records:
                 records[rid]={"identity":i,"variant":v,"captured":now,"baseline":baseline,"test":p,"market":market(g)}
+        if xi and pilot_policy and eligible(g,now):
+            try:
+                apply_xi_pilot(g,base,xi,pilot_policy,now)
+            except Exception as exc:
+                print(f"WARNING: soccer XI pilot skipped: {type(exc).__name__}")
+    if len(history)>500:
+        for mid in list(history)[:-500]:history.pop(mid,None)
     dash["soccer_challenger_results"]={"version":1,"checked_at":check,"variants":summarize(records)}
     return dash
 
@@ -206,11 +286,20 @@ def apply(dash, store, state, now, get=av.fetch, key=""):
 def main():
     p=argparse.ArgumentParser()
     for s in ("dashboard","xg","ledger"): p.add_argument("--"+s,type=Path,required=True)
+    p.add_argument("--cards-state",type=Path)
     args=p.parse_args()
     d=json.loads(args.dashboard.read_text())
     state=json.loads(args.ledger.read_text()) if args.ledger.exists() else {"version":1}
     if state.get("version")!=1: raise ValueError("Unknown soccer research ledger version")
-    apply(d,soccer_xg.load(args.xg),state,datetime.now(timezone.utc).timestamp(),key=os.getenv("PITCHAPI_API_KEY",""))
+    apply(d,soccer_xg.load(args.xg),state,datetime.now(timezone.utc).timestamp(),key=os.getenv("PITCHAPI_API_KEY",""),pilot_policy=pilot.load_policy())
+    # Soccer's independent cache freezes the last pregame forecast after kickoff.
+    # Save the treatment there as well, matched by the exact snapshot id.
+    if args.cards_state and args.cards_state.exists():
+        cache=json.loads(args.cards_state.read_text())
+        updated={g["snapshot_id"]:g for g in d.get("slate",[]) if g.get("sport")=="soccer"
+                 and g.get("snapshot_id") and g.get("live_pilot") and not g.get("result")}
+        cache["cards"]=[updated.get(g.get("snapshot_id"),g) for g in cache.get("cards",[])]
+        soccer.write_json(args.cards_state,cache)
     soccer.write_json(args.ledger,state)
     soccer.write_json(args.dashboard,d)
     print("Soccer challenger: "+str(len(state.get("records",{})))+" saved test forecasts")

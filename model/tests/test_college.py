@@ -137,6 +137,33 @@ def test_outs():
     assert C.match(g, ev("Connecticut Huskies", "Duke Blue Devils")) == (["x"], 5) and C.match(g, ev("Kansas Jayhawks", "Duke Blue Devils")) == ([], None)
 
 
+def test_weather():
+    from unittest import mock
+    W = lambda **k: {"status": "outdoor", "roof": "open", "wind_speed_10m": 4, "precipitation_4h": 0., **k}; d = lambda **k: C.sky_delta(W(**k))[0]
+    assert d() == .38 and C.sky_delta({"status": "indoor"})[0] == .38 and C.sky_delta(None) is None and C.sky_delta({"status": "forecast_unavailable"}) is None and C.sky_delta(W(wind_speed_10m=None)) is None
+    assert d(wind_speed_10m=22.5, precipitation_4h=.2) == round(.38 - .14 * 16.5 - 7.9 * .2, 2) and d(wind_speed_10m=90, precipitation_4h=3) == -7 and d(roof="canopy", wind_speed_10m=12, precipitation_4h=1.) == .38
+    assert d(wind_speed_10m=20) < d(wind_speed_10m=12) < d()
+    now = datetime(2026, 12, 28, 15, tzinfo=timezone.utc); r = R.CollegeRating("ncaaf", season()[0], "2026-12-28"); a, b = [t for t in r.m if t != R.OTHER][:2]
+    side = lambda i, x: dict(id=i, abbr=x, name=x, short=x, record="", rank=None, colors=[], score=None); g = dict(id="7", start=now + timedelta(hours=5), away=side(a, "A"), home=side(b, "B"), neutral=True, note="Bowl", status="STATUS_SCHEDULED", final=False, detail="")
+    plain, wet = (C.build("ncaaf", copy.deepcopy(g), [], None, r, None, now, weather=w) for w in (None, W(wind_speed_10m=20, precipitation_4h=.1))); off = d(wind_speed_10m=20, precipitation_4h=.1)
+    assert abs(wet["proj"]["total"] - plain["proj"]["total"] - off) < .011 and wet["proj"]["margin_home"] == plain["proj"]["margin_home"] and "football_inputs" not in plain
+    t = wet["how"]["total"]; assert dict(t["pieces"])["weather"] == off and abs(t["start"] + sum(v for _, v in t["pieces"]) - wet["proj"]["total"]) < .02 and "20 mph wind and 0.10 inches of rain" in wet["how"]["notes"]["weather"]["text"]
+    import football_challenger as F      # the research test swaps our weather piece for its own instead of adding a second one
+    e = F.candidates(wet, {**W(wind_speed_10m=20), "temperature_2m": 50, "snowfall": 0, "precipitation": 0}); assert abs(e["weather"]["total"]["challenger"] - (plain["proj"]["total"] + .75 * F.weather_effect({**W(wind_speed_10m=20), "temperature_2m": 50, "snowfall": 0, "precipitation": 0})["total"])) < .02
+    s = C.update("ncaaf", {}, [g], [], r, date(2026, 12, 28), now, sky={"7": W(wind_speed_10m=20)}); s = C.update("ncaaf", s, [g], [], r, date(2026, 12, 28), now, sky={}); assert s["cards"][0]["football_inputs"]["baseline_weather_delta"] == d(wind_speed_10m=20)
+    with mock.patch("football_challenger.fetch_weather", side_effect=RuntimeError("down")): assert C.skies(C.to_check([g], now), now) == {}
+    json.dumps(wet, allow_nan=False)
+
+
+def test_moved_bowls():
+    g=C.parse_scoreboard({"events":[event(1,"101","104",NOW+timedelta(hours=3))]})[0]
+    ev={"id":77,"home_team":"School 101 Bears","away_team":"School 104 Bears","commence_time":g["start"],
+        "lines":[quote("draftkings",sp=-9.5),quote("fanduel",sp=-9.0)]}
+    assert C.moved_bowls([g],[ev],NOW)==[g]
+    assert not C.moved_bowls([g],[{**ev,"lines":[quote("draftkings")]}],NOW)
+    assert not C.moved_bowls([g],[ev],NOW+timedelta(hours=4))
+
+
 def test_coach_news():
     import college_outs as A
     from unittest.mock import patch
@@ -155,6 +182,14 @@ def test_coach_news():
     assert player["status"]=="Out" and len(player["source_checks"])==2 and player["source_checks"][1]["url"].startswith("https://www.espn.com/")
     margin,total,audit=A.apply(g,2.27,51.99,report,{"150":[("Walker Eget",.8276,0),("Dan Mahan",.1492,0)]})
     assert round(margin,2)==5.46 and round(total,2)==50.25 and audit["players"][0]["status"]=="estimated"
+    backup={**article,"description":"Duke quarterback Walker Eget will miss the Holiday Bowl, coach Manny Diaz confirmed. Dan Mahan will make his first career start."}
+    repl=A.coach_news(pages,[g],[backup],NOW)
+    assert repl[g["id"]][0]["replacement"]["name"]=="dan mahan"
+    assert A.game_reports(pages,A.merge_coach_news({},repl,[g],NOW),[g],2026)[g["id"]][0]["replacement"]["team_id"]=="150"
+    for text in ("Dan Mahan might start.", "Dan Mahan will start practice.", "It is unclear whether Dan Mahan will start.", "Dan Mahan will make his first career start if healthy."):
+        uncertain={**backup,"description":article["description"]+" "+text}
+        candidate=A.coach_news(pages,[g],[uncertain],NOW)
+        assert not candidate or not candidate[g["id"]][0].get("replacement")
     # Incorrect athlete, team, game, timing, uncertainty, or no named tracker do not establish an adjustment.
     bad=[{**article,"description":"Duke quarterback Walker Eget might miss the Holiday Bowl, coach Manny Diaz said."},
          {**article,"description":"Duke quarterback Walker Eget will miss the Military Bowl, coach Manny Diaz said."},
@@ -189,4 +224,4 @@ def test_rosters():
 
 
 if __name__ == "__main__":
-    test_teams(); test_outs(); test_coach_news(); test_rosters(); print("college tests passed")
+    test_teams(); test_outs(); test_weather(); test_moved_bowls(); test_coach_news(); test_rosters(); print("college tests passed")

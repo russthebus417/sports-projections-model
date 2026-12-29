@@ -14,6 +14,7 @@ from __future__ import annotations
 
 import json
 import os
+import re
 from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any
@@ -57,28 +58,59 @@ def how_names(name) -> list[str]:
     return [name] if isinstance(name, str) and name.strip() else []
 
 
-def posted_starters(path: str | None = None, now: datetime | None = None) -> dict[str, str]:
-    """{team: quarterback} where three or more sportsbooks have passing lines on exactly one of a team's players."""
+def posted_starters(path: str | None = None, now: datetime | None = None) -> dict[tuple[str, str], str]:
+    """Fresh, game-specific quarterback listing leads. Prices never enter the rating."""
     path = path or os.environ.get("POSTED_PROPS")
     try:
         board = json.loads(Path(path).read_text()); now = now or datetime.now(timezone.utc)
-        if (now - datetime.fromisoformat(board["generated_at"])).total_seconds() > 12 * 3600:
+        captured = datetime.fromisoformat(board["generated_at"])
+        if not 0 <= (now - captured).total_seconds() <= 12 * 3600:
             return {}
-        found: dict[str, set[str]] = {}
+        found: dict[tuple[str, str], dict[str, set[str]]] = {}
         for key, players in board["games"].items():
-            if key.startswith("nfl:"):
-                for name, r in players.items():
-                    if len({b["book"] for b in ((r.get("stats") or {}).get("pass_yds") or {}).get("books") or []}) >= 3:
-                        found.setdefault(config.norm_nfl(str(r["team"])), set()).add(name)
-        return {t: next(iter(n)) for t, n in found.items() if len(n) == 1}
+            if not key.startswith("nfl:"):
+                continue
+            # New boards preserve the exact event kickoff. Older boards can still
+            # supply a game-specific lead, but never a lead from another fixture.
+            info = (board.get("game_info") or {}).get(key) or {}
+            if info:
+                start = datetime.fromisoformat(info["start_utc"])
+                if not captured <= now < start:
+                    continue
+            for name, r in players.items():
+                team = r.get("team")
+                if not team or not isinstance(name, str) or not name.strip():
+                    continue
+                books = {str(b["book"]).strip().lower() for b in ((r.get("stats") or {}).get("pass_yds") or {}).get("books") or [] if b.get("book")}
+                if books:
+                    found.setdefault((key, config.norm_nfl(str(team))), {})[name] = books
+        # Even a second QB with one or two valid listings is a conflicting lead.
+        return {k: next(iter(v)) for k, v in found.items() if len(v) == 1 and len(next(iter(v.values()))) >= 3}
     except (TypeError, OSError, ValueError, KeyError, AttributeError):
         return {}
 
 
-def _last(name: str) -> str:
-    """Last name in lower case, without Jr. or III."""
-    w = [x for x in name.lower().replace(".", " ").split() if x not in ("jr", "sr", "ii", "iii", "iv")]
-    return w[-1] if w else ""
+def qb_name_key(name: str) -> str:
+    """Match nflverse's abbreviated passer name to a full name, not surname alone."""
+    name = str(name).lower().strip()
+    name = re.sub(r"[ ,]+(?:jr|sr|ii|iii|iv)\.?$", "", name)
+    # Initial-dot names (P.Mahomes) and full names (Patrick Mahomes).
+    match = re.match(r"^([a-z])[a-z.'-]*[ .]+(.+)$", name)
+    if not match:
+        return ""
+    return match[1] + ":" + re.sub(r"[^a-z0-9]", "", match[2])
+
+
+def quarterback_names(rows) -> dict[tuple[str, str], str]:
+    """Only unambiguous team/name keys can identify a quarterback."""
+    found = {}
+    for tm, pid, name in rows:
+        if not isinstance(tm, str) or not isinstance(pid, str):
+            continue
+        k = qb_name_key(name)
+        if k:
+            found.setdefault((config.norm_nfl(tm), k), set()).add(pid)
+    return {k: next(iter(v)) for k, v in found.items() if len(v) == 1}
 
 
 class NFLEngine(ProjectionEngine):
@@ -302,10 +334,11 @@ class NFLEngine(ProjectionEngine):
                     week = 1 + int(self.max_week if self.max_week is not None else done.max())
                     seasons = [nfl_rating.dropbacks(advanced.nflverse_pbp(y)) for y in range(state["season"] + 1, self.season)]
                     rating = nfl_rating.NFLRating(games, pd.concat([*seasons, nfl_rating.dropbacks(pbp)]), self.season, week, state)
-                    names: dict[tuple[str, str], str] = {}
-                    sub = pbp[pbp["passer_player_id"].notna()][["posteam", "passer_player_id", "passer_player_name"]].drop_duplicates()
-                    for tm, qid, nm in sub.itertuples(index=False):
-                        names[(tm, _last(str(nm).split(".", 1)[-1]))] = qid
+                    # Only pregame-observed passers with a real QB history;
+                    # avoid a receiver's trick pass or a future/ambiguous ID.
+                    sub = pbp[pbp["passer_player_id"].notna() & (pbp["week"] < week)]
+                    sub = sub[sub["passer_player_id"].isin(rating.qb)]
+                    names = quarterback_names(sub[["posteam", "passer_player_id", "passer_player_name"]].drop_duplicates().itertuples(index=False, name=None))
                     hurt: set[str] = set()
                     try:
                         inj = advanced.nflverse_injuries(self.season)
@@ -334,15 +367,21 @@ class NFLEngine(ProjectionEngine):
             for x in inj:
                 if (x.get("position") or "").upper() == "QB":
                     pid = str(x.get("player_id") or "")
-                    q = pid[5:] if pid.startswith("gsis:") else m["names"].get((nf, _last(x.get("player") or "")))
+                    q = pid[5:] if pid.startswith("gsis:") else m["names"].get((nf, qb_name_key(x.get("player") or "")))
                     p = injury_miss_prob(x.get("status"))
                     if p == 0.5 and q in m.get("full", ()): p = QB_FULL_PRACTICE
                     if q: miss[q] = max(miss.get(q, 0.0), p); listed[q] = x.get("player") or "?"
             value[nf], who[side.abbr] = m["rating"].tonight(nf, miss, m["hurt"])
-            name = m.get("posted", {}).get(nf); pid = m["names"].get((nf, _last(name))) if name else None
-            if name and who[side.abbr] and pid != who[side.abbr]:      # the books know the starter before the injury report says so
+            name = m.get("posted", {}).get((f"nfl:{game.event_id}", nf))
+            pid = m["names"].get((nf, qb_name_key(name))) if name else None
+            blocked_name = any(qb_name_key(x.get("player") or "") == qb_name_key(name)
+                               and injury_miss_prob(x.get("status")) > .5 for x in inj) if name else False
+            by_books = bool(pid and who[side.abbr] and pid != who[side.abbr]
+                            and miss.get(pid, 0.0) <= .5 and not blocked_name
+                            and now_utc < game.start_utc and game.status == "STATUS_SCHEDULED")
+            if by_books:      # three or more books have passing lines on him alone, which usually beats the injury report. Never someone listed out or doubtful.
                 change = m["rating"].value(pid) - value[nf]
-                value[nf], who[side.abbr] = m["rating"].value(pid), pid or name
+                value[nf], who[side.abbr] = m["rating"].value(pid), pid
                 if starters is not None: starters.append(f"{side.abbr} QB {name} expected to start, going by sportsbooks' player lines ({change * (nfl_rating.BLEND + (1 - nfl_rating.BLEND) * nfl_rating.ELO_QB):+.1f} points)")
             elif research is not None and any(p > 0 for p in miss.values()) and who[side.abbr]:
                 try:
@@ -351,6 +390,14 @@ class NFLEngine(ProjectionEngine):
                 except Exception:
                     pass
             q = who[side.abbr]
+            if research is not None:
+                research.setdefault("qb_inputs", {})[side.abbr] = {
+                    "reference_qb_id": q, "reference_qb": name if by_books else next((n.replace(":", ". ").title() for (t, n), known in m["names"].items() if t == nf and known == q), None),
+                    "reference_miss_prob": miss.get(q, 0.0) if q else None,
+                    "expected_rating_points": round(value[nf], 3),
+                    "source": "Passing lines at three or more sportsbooks" if by_books else "Prior quarterback play-by-play and team injury reports",
+                    "market_listing_lead": name if name and not by_books and pid != q else None,
+                }
             for row in (details or {}).get(side.abbr, []):      # this rating's own price for the quarterback
                 if row["position"] == "QB":
                     worth = 0.0
@@ -377,10 +424,12 @@ class NFLEngine(ProjectionEngine):
             try:      # an explanation must never cost us the projection
                 rt, rest = m["rating"], nfl_rating.REST * max(-4, min(4, days[h_nf] - days[a_nf]))
                 full = {q: n for a, b in (("home_qb_id", "home_qb_name"), ("away_qb_id", "away_qb_name")) if b in g for q, n in zip(g[a], g[b])}
-                for nf, name in (m.get("posted") or {}).items():      # someone who hasn't started a game yet
-                    full.setdefault(m["names"].get((nf, _last(name))) or name, name)
+                for (event, nf), name in (m.get("posted") or {}).items():
+                    if event == f"nfl:{game.event_id}":
+                        pid = m["names"].get((nf, qb_name_key(name)))
+                        if pid: full.setdefault(pid, name)
                 for (_, short), q in m["names"].items():
-                    full.setdefault(q, short.title())
+                    full.setdefault(q, short.replace(":", ". ").title())
                 import how
                 now_playing = {t for t in rt.team if rt.starters(t)}; mid = sum(rt.team[t] for t in now_playing) / max(len(now_playing), 1); strength = {t: rt.team[t] for t in now_playing}
                 pieces, notes = [("home", 0.0 if game.neutral_site else rt.home), ("rest", rest)], {"rest": how.said(f"{game.away.abbr} had {days[a_nf]} days, {game.home.abbr} had {days[h_nf]}")}

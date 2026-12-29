@@ -13,7 +13,7 @@ import re
 
 VERSION = "college_availability_v1_experimental"
 VERSIONS = {"ncaaf": "college_absences_v1"}      # football uses college_outs.py, whose sizes were fitted on past seasons
-STATUSES = {"out": 1., "doubtful": .75, "questionable": .5, "game time decision": .5, "day-to-day": .5}
+STATUSES = {"probable": .25, "out": 1., "doubtful": .75, "questionable": .5, "game time decision": .5, "day-to-day": .5}
 PATHS = {"ncaaf": "football/college-football", "ncaab": "basketball/mens-college-basketball"}
 SITE = "https://site.api.espn.com/apis/site/v2/sports"
 
@@ -38,10 +38,12 @@ def bounded(v, lo, hi):
     return max(lo, min(hi, v))
 
 def probability(row):
-    return STATUSES.get(str(row.get("status", "")).lower(), 0.)
+    p = STATUSES.get(str(row.get("status", "")).lower(), 0.)
+    return p * .5 if row.get("report_kind") == "secondary" else p
 
 def fresh(row, now):
     checked = stamp(row.get("date"))
+    if row.get("report_stale"): return False
     # The existing official/news report is game-specific; an old or unparseable
     # timestamp never creates a new adjustment.
     return bool(checked and now - timedelta(days=14) <= checked <= now)
@@ -164,6 +166,7 @@ def apply(sport, game, margin, total, report, histories, now):
     """Return adjusted margin/total and audit; histories newest first per team ID."""
     details, reasons = [], []
     impacts = {"home": [0.,0.], "away": [0.,0.]}
+    generic = {"home": [0.,0.], "away": [0.,0.]}
     if report is None: reasons.append("no verified player availability report")
     for side in ("home","away"):
         team = game[side]
@@ -178,18 +181,38 @@ def apply(sport, game, margin, total, report, histories, now):
         boxes=histories.get(str(team["id"]),[])
         qb_used=False
         for r in sorted(unique,key=lambda x:bool(x.get("starting_qb")),reverse=True):
+            if r.get("report_kind")=="secondary": reasons.append("Secondary injury report; not an official game availability confirmation.")
             if not fresh(r,now):
                 details.append({"team":team["abbr"],"player":r["player"],"status":"unresolved","reason":"missing or stale report timestamp","offense_loss":0.,"defense_loss":0.})
-                reasons.append("stale or undated availability data"); continue
-            if sport=="ncaaf" and str(r.get("position","")).upper()=="QB" and qb_used:
+                reasons.append("Some injury reports are stale or undated; no new adjustment for them."); continue
+            if r.get("already_in_rating"):
+                off,def_,why,unc=0.,0.,"Prior missed-game adjustment retained; no duplicate charge",False
+            elif sport=="ncaaf" and str(r.get("position","")).upper()=="QB" and qb_used:
                 off,def_,why,unc=0.,0.,"additional QB absence; no double count",False
             else:
                 off,def_,why,unc=player_impact(sport,r,boxes,unavailable)
                 if sport=="ncaaf" and str(r.get("position","")).upper()=="QB" and off>0: qb_used=True
-            p=probability(r); off*=p; def_*=p
+            p=probability(r)
+            generic[side][0]+=off*p; generic[side][1]+=def_*p
+            replacement=None
+            if sport=="ncaab" and off+def_>0 and not unc and sum(fresh(x,now) and not x.get("already_in_rating") for x in unique)==1:
+                from college_basketball_health import replacement_value
+                # Do not reallocate minutes to anyone with a potentially
+                # meaningful absence report, including unconfirmed ones.
+                other_missing={key(x["player"]) for x in unique if fresh(x,now) and probability(x)>=.25}
+                try: replacement=replacement_value(key(r["player"]),boxes,other_missing)
+                except (KeyError,TypeError,ValueError): replacement=None
+                if replacement:
+                    current=off+def_; change=.25*(replacement["full_margin_estimate"]-current)
+                    # Alter only the margin; total remains the prior model's
+                    # estimate until offensive/defensive effects are measured.
+                    off+=change/2; def_+=change/2
+                    replacement.update(generic_margin=round(current,3),blended_margin=round(off+def_,3),weight=.25)
+                    why+="; observed replacement rotation (25% pilot)"
+            off*=p; def_*=p
             impacts[side][0]+=off; impacts[side][1]+=def_
             details.append({"team":team["abbr"],"player":r["player"],"status":"estimated" if off or def_ else "unresolved" if unc else "no_extra_adjustment",
-                            "offense_loss":round(off,3),"defense_loss":round(def_,3),"reason":why,"p_out":p})
+                            "offense_loss":round(off,3),"defense_loss":round(def_,3),"reason":why,"p_out":p,**({"replacement":replacement} if replacement else {})})
             if unc: reasons.append("some replacement or player-role inputs are missing")
             if p<1: reasons.append("some player statuses are uncertain")
     caps=(8.,3.) if sport=="ncaaf" else (7.,3.)
@@ -206,9 +229,14 @@ def apply(sport, game, margin, total, report, histories, now):
     # Widen the existing model uncertainty for missing/inexact roster inputs;
     # these are conservative policy increments, not a calibrated new SD.
     extra=2.5 if reasons else (1.5 if details else 0.)
+    replacement_used=any(x.get("replacement") for x in details)
+    gh,ga=generic["home"],generic["away"]
+    gh=[min(x,caps[i]) for i,x in enumerate(gh)];ga=[min(x,caps[i]) for i,x in enumerate(ga)]
+    old_h=max(0.,h0-gh[0]+ga[1]);old_a=max(0.,a0-ga[0]+gh[1])
     audit={"version":VERSION,"baseline":{"home_score":round(h0,2),"away_score":round(a0,2),"margin_home":round(margin,2),"total":round(total,2)},
            "adjusted":{"home_score":round(h,2),"away_score":round(a,2)},"margin_delta":round(h-a-margin,2),"total_delta":round(h+a-total,2),
-           "players":details,"limitations":sorted(set(reasons)),"sd_extra":extra,"validated":False}
+           "players":details,"limitations":sorted(set(reasons)),"sd_extra":extra,"validated":False,
+           **({"replacement_baseline":{"margin_home":round(old_h-old_a,3),"total":round(old_h+old_a,3)}, "replacement_pilot":True} if replacement_used else {})}
     return h-a,h+a,audit
 
 
@@ -228,10 +256,14 @@ def grade(saved, cards):
                    (h,a,b.get("margin_home"),b.get("total"),b.get("home_win_prob"),p.get("margin_home"),p.get("total"),p.get("home_win_prob"))): continue
         if h==a: continue
         gid=f"{c['sport']}:{c['event_id']}"
+        replacement=audit.get("replacement_baseline") or {}
+        extra={}
+        if all(isinstance(replacement.get(k),(int,float)) and math.isfinite(replacement[k]) for k in ("margin_home","total")):
+            extra={"replacement_baseline_margin_error":abs(replacement["margin_home"]-(h-a)),"replacement_margin_error":abs(p["margin_home"]-(h-a))}
         ledger.setdefault(gid,{"sport":c["sport"],"captured":c["snapshot_captured_at"],"start":c["start_utc"],"version":audit.get("version"),
                               "baseline_margin_error":abs(b["margin_home"]-(h-a)),"adjusted_margin_error":abs(p["margin_home"]-(h-a)),
                               "baseline_total_error":abs(b["total"]-(h+a)),"adjusted_total_error":abs(p["total"]-(h+a)),
-                              "baseline_brier":(b["home_win_prob"]-int(h>a))**2,"adjusted_brier":(p["home_win_prob"]-int(h>a))**2})
+                              "baseline_brier":(b["home_win_prob"]-int(h>a))**2,"adjusted_brier":(p["home_win_prob"]-int(h>a))**2,**extra})
     return {"games":ledger}
 
 
@@ -243,4 +275,8 @@ def validation(saved):
         if rows:
             for k in ("baseline_margin_error","adjusted_margin_error","baseline_total_error","adjusted_total_error","baseline_brier","adjusted_brier"):
                 out[sport][k]=round(mean(x[k] for x in rows),5)
+        replacements=[x for x in rows if "replacement_margin_error" in x]
+        if replacements:
+            out[sport]["replacement_study"]={"games":len(replacements),**{k:round(mean(x[k] for x in replacements),5)
+                for k in ("replacement_baseline_margin_error","replacement_margin_error")}}
     return out
