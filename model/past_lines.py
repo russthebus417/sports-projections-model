@@ -98,6 +98,20 @@ def apply(sport: str, proj, move: dict | None, home: str, away: str) -> None:
         if x: proj.adjustments[k] = explain(x, dl, dt, home, away, how, ds); break
 
 
+def nudge(sport: str, proj, dm: float, key: str, said: str) -> None:
+    """Move the margin and win chance by a tested amount, and add it to the breakdown."""
+    from models.distributions import game_pmfs
+    import how
+    m, t = float(proj.proj_margin_home), float(proj.proj_total); p = min(max(float(proj.home_win_prob if proj.home_win_prob is not None else .5), .01), .99); chance = lambda x: min(max(float(game_pmfs(sport, x, t)["ml_home"]), .005), .995)
+    proj.proj_margin_home = round(m + dm, 2); proj.home_win_prob = round(expit(logit(p) + logit(chance(m + dm)) - logit(chance(m))), 4); proj.proj_home_score, proj.proj_away_score = round((t + m + dm) / 2, 2), round((t - m - dm) / 2, 2)
+    for k in ("how_final", "how"):
+        x = proj.adjustments.get(k)
+        if x:
+            notes = {**(x.get("notes") or {}), key: {"text": said}}
+            proj.adjustments[k] = {**x, **how.finish([q for q in x["pieces"] if q[0] != "other"] + [(key, dm)], x["margin_home"] + dm, notes)} if "margin_home" in x else {**x, "pieces": list(x["pieces"]) + [(key, dm)], "notes": notes}
+            break
+
+
 def surer(sport: str, proj) -> None:
     """NBA and NFL, after the simulated games: the win chance alone, so spreads and totals stay as they are."""
     k = SURER.get(sport); p = proj.home_win_prob

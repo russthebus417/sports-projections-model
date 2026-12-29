@@ -41,6 +41,8 @@ on:
       - 'model/soccer_xg.py'
       - 'model/soccer_players.py'
       - 'model/past_lines.py'
+      - 'model/gap_reasons.py'
+      - 'model/tests/test_gap_reasons.py'
       - 'model/models/past_props_seed.json'
       - 'model/models/past_lines_seed.json'
       - 'model/tests/test_past_lines.py'
@@ -191,6 +193,7 @@ jobs:
           python -m tests.test_nhl_skaters
           python -m tests.test_soccer_players
           python -m tests.test_past_lines
+          python -m tests.test_gap_reasons
           python -m tests.test_catch_up
           python -m tests.test_college_hoops
           python -m tests.test_soccer_xg
@@ -243,6 +246,7 @@ jobs:
             git show FETCH_HEAD:dashboard.json > "$RUNNER_TEMP/previous-dashboard.json"
             git show FETCH_HEAD:props.json > "$RUNNER_TEMP/previous-props.json" || true
             git show FETCH_HEAD:past_lines.json > "$RUNNER_TEMP/past-lines.json" || true
+            git show FETCH_HEAD:prop_results.json > "$RUNNER_TEMP/prop-history.json" || true
           fi
           # Only initialize when the data branch has never contained a ledger.
           # A corrupt/unreadable existing ledger must not silently re-enable a rollback.
@@ -260,6 +264,7 @@ jobs:
         env:
           RUSSDEX_PILOT_STATE: ${{ runner.temp }}/forecast-pilot.json
           PAST_LINES: ${{ runner.temp }}/past-lines.json
+          PROP_HISTORY: ${{ runner.temp }}/prop-history.json
           POSTED_PROPS: ${{ runner.temp }}/previous-props.json     # the NFL model switches quarterbacks when three or more books agree
         run: python automation_cycle.py --out "$RUNNER_TEMP/dashboard.json" --previous "$RUNNER_TEMP/previous-dashboard.json"
       - name: Go faster from three hours before a game until it ends
@@ -324,9 +329,11 @@ jobs:
           python model/catch_up.py "$RUNNER_TEMP/dashboard.json" || echo "::warning::Market-following research did not update"
           # How far today's lines sit from our own numbers, for judging these teams' next games.
           python model/past_lines.py --dashboard "$RUNNER_TEMP/dashboard.json" --ledger "$dest/past_lines.json" || echo "::warning::Past lines were not saved"
+          # Why we differ from the books, once the news, props and lines above are in.
+          python model/gap_reasons.py --dashboard "$RUNNER_TEMP/dashboard.json" --past "$dest/past_lines.json" --props "$dest/props.json" --results "$dest/prop_results.json" || echo "::warning::Gap reasons did not update"
           cp "$RUNNER_TEMP/dashboard.json" "$dest/dashboard.json"
           # Forecasts for the coming days, for the day picker. Separate from the record; the last file stays up if this fails.
-          (cd model && PAST_LINES="$dest/past_lines.json" POSTED_PROPS="$dest/props.json" timeout 420 python ahead.py --dashboard "$dest/dashboard.json" --out "$dest/ahead.json") || echo "::warning::Coming days did not update"
+          (cd model && PAST_LINES="$dest/past_lines.json" PROP_HISTORY="$dest/prop_results.json" POSTED_PROPS="$dest/props.json" timeout 420 python ahead.py --dashboard "$dest/dashboard.json" --out "$dest/ahead.json") || echo "::warning::Coming days did not update"
           python model/catch_up.py "$dest/ahead.json" "$dest/college_ahead.json" || echo "::warning::Market-following research did not update for the coming days"
           (cd model && timeout 90 python team_stats.py --out "$dest/teams.json") || echo "::warning::Team stats did not update"
           (cd model && timeout 150 python team_pages.py --teams "$dest/teams.json" --dashboard "$dest/dashboard.json" --props "$dest/props.json" --out "$dest/teams") || echo "::warning::Team pages did not update"

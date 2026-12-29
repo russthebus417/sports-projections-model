@@ -19,6 +19,7 @@ from datetime import date, datetime, timedelta
 from zoneinfo import ZoneInfo
 
 import config
+import gap_reasons
 import past_lines
 from data import advanced, espn, mlb, nhl, odds_sources, weather
 from data.books import display_book
@@ -317,10 +318,17 @@ def collect(
         past = None
         try: past = past_lines.expect(sport, day.isoformat(), g.home.abbr, g.away.abbr, g.neutral_site) if pregame_only else None
         except Exception as e: print(f"WARNING: no past lines for {g.label}: {e!r}")
+        shift, tell = 0.0, None
+        if sport == "nba" and pregame_only:
+            try:
+                from datetime import timezone
+                shift, tell = gap_reasons.from_files(f"nba:{g.event_id}", g.home.abbr, g.away.abbr, datetime.now(timezone.utc))
+            except Exception as e: print(f"WARNING: props not read for {g.label}: {e!r}")
         gr = run_game_pipeline(
             g, ctx, proj,
             elo_pred=elo_pred, elo_games_home=gh, elo_games_away=ga,
             drift_downgrade=drift_downgrade, pilot_policy=pilot_policy, past=past, live=pregame_only,
+            shift=shift, shift_note=gap_reasons.note(tell, shift, g.home.abbr, g.away.abbr),
         )
         game_results.append(gr)
         alerts.extend(gr.alerts)
