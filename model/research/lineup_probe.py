@@ -1,14 +1,14 @@
-"""Which free feeds name NBA starters before tip, and how early?"""
-import requests, json
-S=requests.Session(); S.headers.update({"User-Agent":"Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 Chrome/126 Safari/537.36","Referer":"https://www.nba.com/","Origin":"https://www.nba.com"})
-for u in ("https://stats.nba.com/js/data/leaders/00_daily_lineups_20261229.json","https://stats.nba.com/js/data/leaders/00_daily_lineups_20261228.json","https://cdn.nba.com/static/json/liveData/scoreboard/todaysScoreboard_00.json"):
-    try:
-        r=S.get(u,timeout=25); print("PROP",r.status_code,u,r.headers.get("last-modified"),len(r.content),r.text[:900].replace("\n"," "))
-    except Exception as e: print("PROP ERR",u,repr(e)[:150])
-B="https://site.api.espn.com/apis/site/v2/sports/"
-for sp,lg in (("basketball","nba"),("hockey","nhl")):
-    for d in ("20261228","20261229"):
-        for e in S.get(f"{B}{sp}/{lg}/scoreboard?dates={d}",timeout=20).json().get("events",[])[:3]:
-            j=S.get(f"{B}{sp}/{lg}/summary?event={e['id']}",timeout=20).json(); bx=j.get("boxscore",{}).get("players",[]); n=sum(bool(a.get("starter")) for t in bx for s in t.get("statistics",[]) for a in s.get("athletes",[]))
-            c=e["competitions"][0]; pr=[(p.get("name"),p.get("status",{}),p.get("athlete",{}).get("displayName")) for x in c["competitors"] for p in x.get("probables",[])]
-            print("PROP",lg,d,e["shortName"],e["status"]["type"]["name"],"keys",[k for k in j][:25],"starters",n,"rosters",len(j.get("rosters",[])),"probables",str(pr)[:300])
+"""How complete is the NBA's free daily lineup file, and how early are lineups confirmed?"""
+import requests, collections
+from datetime import datetime, timedelta
+S=requests.Session(); S.headers.update({"User-Agent":"Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 Chrome/126 Safari/537.36","Referer":"https://www.nba.com/"})
+al=collections.Counter(); gaps=[]
+for k in range(0,12):
+    d=(datetime(2026,12,29)-timedelta(days=k)).strftime("%Y%m%d")
+    try: j=S.get(f"https://stats.nba.com/js/data/leaders/00_daily_lineups_{d}.json",timeout=25).json()
+    except Exception as e: print("PROP none",d,repr(e)[:80]); continue
+    for g in j["games"]:
+        for s in ("homeTeam","awayTeam"):
+            p=g[s]["players"]; c=collections.Counter((x["lineupStatus"],x["rosterStatus"],bool(x["position"])) for x in p); al.update(c)
+            if k in (0,1,5) and s=="homeTeam": print("PROP",d,g["gameStatusText"],g[s]["teamAbbreviation"],len(p),dict(c),max([x["timestamp"] for x in p if x["lineupStatus"]=="Confirmed"] or [""]),[(x["playerName"],x["rosterStatus"],x["lineupStatus"]) for x in p if x["rosterStatus"]!="Active"][:4])
+print("PROP all",dict(al))
