@@ -12,8 +12,8 @@ const communityJs = fs.readFileSync(path.join(ROOT, "community.js"), "utf8");
 test("index.html removes Refresh button and adds Log in button with bumped cache version", () => {
   assert.doesNotMatch(indexHtml, /id="refreshBtn"/);
   assert.match(indexHtml, /id="headerAuthBtn"[^>]*>Log in<\/button>/);
-  assert.match(indexHtml, /app\.js\?v=r1229145604/);
-  assert.match(indexHtml, /styles\.css\?v=r1229145604/);
+  assert.match(indexHtml, /app\.js\?v=r1229152500/);
+  assert.match(indexHtml, /styles\.css\?v=r1229152500/);
 });
 
 test("pick composer renders visual team logo tiles, market tabs, Over/Under tiles, units pills, and always-visible note box without banned words", async () => {

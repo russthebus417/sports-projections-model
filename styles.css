@@ -3197,3 +3197,196 @@ span.gd-lean-mk { cursor: default; }
   box-shadow: 0 8px 22px -8px rgba(109, 74, 255, .85);
 }
 .comm-submit-btn:disabled { opacity: .48; box-shadow: none; }
+
+/* ---------- Sign-up welcome popup ---------- */
+body.dsc-welcome-open { overflow: hidden; }
+.dsc-welcome-overlay {
+  position: fixed; inset: 0; z-index: 95;
+  display: flex; align-items: flex-end; justify-content: center;
+  padding: 12px 12px calc(12px + env(safe-area-inset-bottom));
+  background: rgba(4, 6, 20, .76);
+  backdrop-filter: blur(8px); -webkit-backdrop-filter: blur(8px);
+  animation: dscWelcomeFade .22s ease-out;
+}
+.dsc-welcome-overlay[hidden] { display: none; }
+.dsc-welcome-sheet {
+  position: relative; width: 100%; max-width: 420px;
+  max-height: calc(100dvh - 24px - env(safe-area-inset-bottom));
+  overflow-y: auto; overscroll-behavior: contain;
+  border-radius: 22px; padding: 18px 18px 16px;
+  background:
+    radial-gradient(120% 60% at 50% 0%, rgba(140, 34, 234, .28) 0%, rgba(42, 51, 210, .14) 38%, rgba(8, 12, 34, 0) 70%),
+    linear-gradient(170deg, #151238 0%, #0b112c 54%, #070b1f 100%);
+  border: 1px solid rgba(183, 148, 255, .34);
+  box-shadow:
+    0 24px 60px -16px rgba(0, 0, 0, .9),
+    0 0 0 1px rgba(98, 200, 255, .12) inset,
+    0 0 36px -12px rgba(140, 34, 234, .45);
+  color: var(--ink);
+  animation: dscWelcomeRise .26s cubic-bezier(.22, 1, .36, 1);
+}
+.dsc-welcome-sheet:focus { outline: none; }
+.dsc-welcome-close {
+  position: absolute; top: 10px; right: 10px; z-index: 2;
+  width: 38px; height: 38px; border-radius: 50%;
+  display: inline-flex; align-items: center; justify-content: center;
+  background: rgba(255, 255, 255, .06);
+  border: 1px solid rgba(183, 148, 255, .24);
+  color: var(--muted);
+  transition: background .15s ease, color .15s ease, border-color .15s ease;
+}
+.dsc-welcome-close:hover, .dsc-welcome-close:focus-visible {
+  background: rgba(183, 148, 255, .18); color: #ffffff; border-color: rgba(183, 148, 255, .55);
+}
+.dsc-welcome-close svg {
+  width: 17px; height: 17px; fill: none; stroke: currentColor;
+  stroke-width: 2.2; stroke-linecap: round;
+}
+.dsc-welcome-hero { text-align: center; padding: 2px 14px 10px; }
+.dsc-welcome-logo-wrap {
+  position: relative; display: inline-flex; align-items: center; justify-content: center;
+  width: 92px; height: 64px; margin: 0 auto 8px; overflow: hidden; border-radius: 16px;
+}
+.dsc-welcome-halo {
+  position: absolute; inset: 4px 8px; border-radius: 50%;
+  background: radial-gradient(circle, rgba(164, 98, 255, .62) 0%, rgba(98, 200, 255, .28) 52%, transparent 74%);
+  filter: blur(10px);
+  animation: dscLogoPulse 3.4s ease-in-out infinite;
+}
+.dsc-welcome-logo {
+  position: relative; z-index: 1; width: 76px; height: auto; display: block;
+  filter: drop-shadow(0 6px 14px rgba(100, 32, 226, .55));
+}
+.dsc-welcome-shimmer {
+  position: absolute; inset: 0; z-index: 2; pointer-events: none;
+  background: linear-gradient(115deg, transparent 22%, rgba(255, 255, 255, .36) 48%, rgba(214, 180, 255, .22) 56%, transparent 78%);
+  transform: translateX(-130%);
+  animation: dscLogoShimmer 3.8s ease-in-out infinite;
+}
+.dsc-welcome-eyebrow {
+  display: inline-block; padding: 3px 10px; margin-bottom: 6px; border-radius: 999px;
+  font-size: .68rem; font-weight: 750; letter-spacing: .12em; text-transform: uppercase;
+  color: #d8c6ff;
+  background: rgba(140, 34, 234, .2);
+  border: 1px solid rgba(183, 148, 255, .35);
+}
+.dsc-welcome-title {
+  margin: 0; font-size: 1.55rem; line-height: 1.1; font-weight: 800; letter-spacing: -.02em;
+  background: linear-gradient(95deg, #ffffff 10%, #d8c6ff 55%, #9ad8ff 100%);
+  -webkit-background-clip: text; background-clip: text; color: transparent;
+}
+.dsc-welcome-sub {
+  margin: 6px auto 0; max-width: 34ch; font-size: .86rem; line-height: 1.38; color: var(--muted);
+}
+.dsc-welcome-features {
+  display: grid; gap: 7px; margin: 10px 0 14px; padding: 0; list-style: none;
+}
+.dsc-welcome-feat {
+  display: grid; grid-template-columns: 36px minmax(0, 1fr); gap: 11px; align-items: center;
+  padding: 8px 10px; border-radius: 13px;
+  background: rgba(15, 23, 54, .72);
+  border: 1px solid rgba(183, 148, 255, .16);
+}
+.dsc-welcome-ico {
+  width: 36px; height: 36px; border-radius: 10px; flex: none;
+  display: flex; align-items: center; justify-content: center;
+  background: linear-gradient(145deg, rgba(140, 34, 234, .34), rgba(42, 51, 210, .34));
+  border: 1px solid rgba(183, 148, 255, .38);
+  color: #e4d8ff;
+}
+.dsc-welcome-ico svg {
+  display: block; width: 19px; height: 19px; flex: none;
+  fill: none; stroke: currentColor;
+  stroke-width: 1.9; stroke-linecap: round; stroke-linejoin: round;
+}
+.dsc-welcome-feat b {
+  display: block; font-size: .88rem; line-height: 1.2; font-weight: 700; color: #f6f8ff;
+}
+.dsc-welcome-feat > div > span {
+  display: block; margin-top: 2px; font-size: .77rem; line-height: 1.3; color: var(--muted);
+}
+.dsc-welcome-actions { display: grid; gap: 6px; }
+.dsc-welcome-cta {
+  display: inline-flex; align-items: center; justify-content: center; gap: 10px;
+  width: 100%; min-height: 46px; padding: 0 18px; border-radius: 13px;
+  background: linear-gradient(135deg, #8c22ea 0%, #6420e2 48%, #2e48e6 100%);
+  border: 1px solid rgba(214, 180, 255, .52);
+  box-shadow: 0 10px 24px -10px rgba(114, 52, 238, .85), inset 0 1px 0 rgba(255, 255, 255, .25);
+  color: #ffffff; font-size: .95rem; font-weight: 750; letter-spacing: .01em;
+  transition: transform .12s ease, filter .15s ease;
+}
+.dsc-welcome-cta:hover { filter: brightness(1.08); }
+.dsc-welcome-cta:active { transform: scale(.985); }
+.dsc-welcome-g { width: 18px; height: 18px; flex: none; }
+.dsc-welcome-later {
+  width: 100%; min-height: 38px; border-radius: 10px;
+  display: flex; align-items: center; justify-content: center; text-align: center;
+  font-size: .85rem; font-weight: 600; color: var(--muted);
+  transition: color .15s ease, background .15s ease;
+}
+.dsc-welcome-later:hover, .dsc-welcome-later:focus-visible {
+  color: var(--ink); background: rgba(255, 255, 255, .05);
+}
+.dsc-welcome-foot {
+  margin-top: 10px; padding-top: 10px;
+  border-top: 1px solid rgba(183, 148, 255, .16);
+  display: flex; flex-direction: column; align-items: center; gap: 4px;
+}
+.dsc-welcome-powered {
+  display: inline-flex; align-items: center; gap: 6px;
+}
+.dsc-welcome-powered-lbl {
+  font-size: .72rem; font-weight: 600; letter-spacing: .04em; text-transform: uppercase;
+  color: var(--muted);
+}
+.dsc-welcome-rx-mark {
+  width: 20px; height: 20px; border-radius: 5px; display: block; flex: none;
+  box-shadow: 0 0 10px rgba(139, 108, 255, .5);
+}
+.dsc-welcome-rx-word {
+  font-family: "Orbitron", Archivo, system-ui, sans-serif;
+  font-weight: 800; font-size: .88rem; letter-spacing: .06em; color: #f1f5ff;
+  filter: drop-shadow(0 0 8px rgba(139, 108, 255, .55));
+}
+.dsc-welcome-legal { font-size: .74rem; color: var(--muted); }
+.dsc-welcome-legal a {
+  color: #b794ff; text-decoration: underline; text-underline-offset: 2px;
+}
+
+@keyframes dscWelcomeFade { from { opacity: 0; } to { opacity: 1; } }
+@keyframes dscWelcomeRise {
+  from { opacity: 0; transform: translateY(18px) scale(.985); }
+  to { opacity: 1; transform: translateY(0) scale(1); }
+}
+@keyframes dscLogoPulse {
+  0%, 100% { opacity: .65; transform: scale(.96); }
+  50% { opacity: 1; transform: scale(1.06); }
+}
+@keyframes dscLogoShimmer {
+  0%, 55% { transform: translateX(-130%); }
+  100% { transform: translateX(150%); }
+}
+
+@media (min-width: 540px) {
+  .dsc-welcome-overlay { align-items: center; padding: 20px; }
+}
+@media (max-width: 380px) {
+  .dsc-welcome-sheet { padding: 15px 14px 13px; border-radius: 20px; }
+  .dsc-welcome-logo-wrap { width: 80px; height: 54px; margin-bottom: 6px; }
+  .dsc-welcome-logo { width: 66px; }
+  .dsc-welcome-title { font-size: 1.38rem; }
+  .dsc-welcome-sub { font-size: .81rem; }
+  .dsc-welcome-features { gap: 6px; margin: 8px 0 11px; }
+  .dsc-welcome-feat { padding: 7px 9px; gap: 9px; grid-template-columns: 30px minmax(0, 1fr); }
+  .dsc-welcome-ico { width: 30px; height: 30px; border-radius: 8px; }
+  .dsc-welcome-ico svg { width: 16px; height: 16px; }
+  .dsc-welcome-feat b { font-size: .83rem; }
+  .dsc-welcome-feat > div > span { font-size: .73rem; }
+  .dsc-welcome-cta { min-height: 44px; font-size: .9rem; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .dsc-welcome-overlay, .dsc-welcome-sheet, .dsc-welcome-halo, .dsc-welcome-shimmer {
+    animation: none !important;
+  }
+  .dsc-welcome-shimmer { display: none; }
+}
