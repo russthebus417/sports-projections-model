@@ -212,14 +212,14 @@ test("dismissal is remembered in localStorage for 7 days and Escape closes the d
   // Press Escape to dismiss
   env.emit("keydown", { key: "Escape", preventDefault() {} });
   assert.equal(env.getOverlay().hidden, true);
-  const storedTs = Number(env.storage.getItem("dsc_welcome_dismissed_v1"));
+  const storedTs = Number(env.storage.getItem("dsc_welcome_dismissed_v2"));
   assert.equal(storedTs, startNow);
 
   // New page load 3 days later -> still dismissed
   const threeDays = 3 * 24 * 60 * 60 * 1000;
   const envLater = createEnv({
     now: startNow + threeDays,
-    storage: { dsc_welcome_dismissed_v1: String(startNow) }
+    storage: { dsc_welcome_dismissed_v2: String(startNow) }
   });
   assert.equal(envLater.timers.length, 0);
   assert.equal(envLater.win.RussdexWelcome.shouldAutoShow(), false);
@@ -228,7 +228,7 @@ test("dismissal is remembered in localStorage for 7 days and Escape closes the d
   const eightDays = 8 * 24 * 60 * 60 * 1000;
   const envExpired = createEnv({
     now: startNow + eightDays,
-    storage: { dsc_welcome_dismissed_v1: String(startNow) }
+    storage: { dsc_welcome_dismissed_v2: String(startNow) }
   });
   assert.equal(envExpired.timers.length, 1);
   assert.equal(envExpired.win.RussdexWelcome.shouldAutoShow(), true);
@@ -262,4 +262,16 @@ test("first tap of a community/sign-in-gated action triggers popup early for sig
   assert.equal(env.timers[1].ms, 60);
   env.flushTimers();
   assert.equal(env.getOverlay().hidden, false);
+});
+
+test("signing in forgets an old Maybe later, so the popup is back after signing out", () => {
+  const key = "dsc_welcome_dismissed_v2", now = 1_770_000_000_000, token = "sb-abc-auth-token";
+  const env = createEnv({ now, storage: { [key]: String(now), [token]: JSON.stringify({ access_token: "x" }) } });
+  assert.equal(env.timers.length, 0); assert.equal(env.storage.getItem(key), null);
+  assert.equal(createEnv({ now }).timers.length, 1);      // signed out, next visit
+  const late = createEnv({ now, storage: { [key]: String(now) } });
+  late.win.RussdexWelcome.onAuthChange({ session: { user: { id: "u1" } } }); assert.equal(late.storage.getItem(key), null);
+  const tap = createEnv({ now }); tap.flushTimers();
+  const btn = { _inOverlay: true, closest: (q) => (q === "[data-welcome-act]" ? btn : null), getAttribute: () => "signup" };
+  tap.emit("click", { target: btn }); assert.equal(tap.storage.getItem(key), null);
 });

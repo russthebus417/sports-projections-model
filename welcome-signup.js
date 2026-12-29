@@ -1,7 +1,7 @@
 (function (global) {
   "use strict";
 
-  var STORAGE_KEY = "dsc_welcome_dismissed_v1";
+  var STORAGE_KEY = "dsc_welcome_dismissed_v2";
   var DISMISS_TTL_MS = 7 * 24 * 60 * 60 * 1000; // 7 days
   var AUTO_DELAY_MS = 5000; // 5s
 
@@ -98,6 +98,11 @@
       var ls = global.localStorage;
       if (ls) ls.setItem(STORAGE_KEY, String(typeof now === "number" ? now : Date.now()));
     } catch (e) {}
+  }
+
+  // Someone who has signed in is starting over if they sign out, so an old "Maybe later" no longer counts.
+  function forgetDismissal() {
+    try { var ls = global.localStorage; if (ls) ls.removeItem(STORAGE_KEY); } catch (e) {}
   }
 
   function shouldAutoShow() {
@@ -222,7 +227,7 @@
   }
 
   function triggerSignIn() {
-    close(true);
+    close(false);      // choosing to sign up isn't turning it down
     try {
       var host = global.RussdexWelcomeHost;
       if (host && typeof host.signIn === "function") {
@@ -294,6 +299,7 @@
     if (info && info.session) {
       clearTimer();
       if (state.open) close(false);
+      forgetDismissal();
     }
   }
 
@@ -384,6 +390,7 @@
       doc.addEventListener("click", onDocClick);
       doc.addEventListener("keydown", onDocKeyDown);
     }
+    if (isSignedIn()) forgetDismissal();
     schedule();
   }
 
