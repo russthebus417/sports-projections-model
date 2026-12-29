@@ -8,22 +8,26 @@
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
-<meta name="apple-mobile-web-app-title" content="The Russdex">
-<title>The Russdex</title>
-<link rel="manifest" href="./manifest.json?v=r1229130438">
-<link rel="icon" href="./icon-96.png?v=r1229130438" type="image/png" sizes="96x96">
-<link rel="apple-touch-icon" href="./apple-touch-icon.png?v=r1229130438">
+<meta name="apple-mobile-web-app-title" content="Degenerate Sports Club">
+<title>Degenerate Sports Club</title>
+<meta name="application-name" content="Degenerate Sports Club">
+<meta property="og:site_name" content="Degenerate Sports Club">
+<meta property="og:title" content="Degenerate Sports Club">
+<link rel="manifest" href="./manifest.json?v=r1229131134">
+<link rel="icon" href="./dsc-ticket.svg?v=r1229131134" type="image/svg+xml">
+<link rel="icon" href="./icon-96.png?v=r1229131134" type="image/png" sizes="96x96">
+<link rel="apple-touch-icon" href="./apple-touch-icon.png?v=r1229131134">
 <link rel="preconnect" href="https://raw.githubusercontent.com" crossorigin>
 <link rel="preconnect" href="https://a.espncdn.com" crossorigin>
 <link rel="preload" href="./fonts/archivo.woff" as="font" type="font/woff" crossorigin>
-<link rel="stylesheet" href="./styles.css?v=r1229130438">
+<link rel="stylesheet" href="./styles.css?v=r1229131134">
 </head>
 <body>
 <header class="topbar">
   <div class="brand">
-    <img src="./icon-192.png?v=r1229130438" alt="" width="52" height="52">
+    <img class="brand-mark" src="./dsc-ticket.svg?v=r1229131134" alt="" width="64" height="46">
     <div>
-      <h1>The Russdex</h1>
+      <h1 class="brand-name"><span class="bw-main">Degenerate</span><span class="bw-sub">Sports Club</span></h1>
       <div class="sub" id="updated">Loading data…</div>
     </div>
   </div>
@@ -37,7 +41,7 @@
 <nav class="tabs" aria-label="Views">
   <button class="tab active" data-view="slate" type="button"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6h16v4a2 2 0 0 0 0 4v4H4v-4a2 2 0 0 0 0-4z"/><path d="M14 6v12" stroke-dasharray="2 2.6"/></svg>Today</button>
   <button class="tab" data-view="props" type="button"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="8" r="3.6"/><path d="M5 20c.6-4 3.4-6 7-6s6.400 2 7 6"/></svg>Props</button>
-  <button class="tab" data-view="results" type="button"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 12.500l5 5L20 6.500"/></svg>Results</button>
+  <button class="tab" data-view="results" type="button"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 12.500l5 5L20 6.500"/></svg>Russdex</button>
   <button class="tab" data-view="community" type="button"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="9" cy="8.500" r="3.200"/><path d="M3 19.500c.5-3.500 2.800-5.200 6-5.200s5.500 1.700 6 5.200"/><path d="M15.500 5.600a3.200 3.200 0 0 1 0 5.800M17.600 14.900c2 .7 3.100 2.200 3.400 4.600"/></svg>Community</button>
   <button class="tab" data-view="stats" type="button"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 20v-7M12 20V5M19 20v-10"/></svg>Stats</button>
 </nav>
@@ -52,6 +56,6 @@
 <div id="shareToast" class="share-toast" role="status" aria-live="polite" hidden></div>
 
 <noscript><p style="padding:16px">This app needs JavaScript to show the projections.</p></noscript>
-<script src="./app.js?v=r1229130438"></script>
+<script src="./app.js?v=r1229131134"></script>
 </body>
 </html>

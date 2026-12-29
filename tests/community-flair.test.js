@@ -91,11 +91,11 @@ test("Brag cards draw the logo, username, pick and result without private data",
   const f = ctx.RussdexFlair;
   assert.ok(f);
   f.drawPickCard({ username: "Hot_Hand", away_abbr: "BUF", home_abbr: "MIA", market: "spread", side: "BUF", line: 3.5, price: 145, status: "won", net_units: 1.45, book: "DraftKings", start_utc: "2026-12-27T18:00:00Z", email: "secret@example.com" }, null);
-  for (const s of ["The Russdex", "Hot_Hand", "BUF 3.5  +145", "WON", "BUF @ MIA"]) assert.ok(drawn.includes(s), s + " on card: " + drawn.join(" | "));
+  for (const s of ["Degenerate Sports Club", "Hot_Hand", "BUF 3.5  +145", "WON", "BUF @ MIA"]) assert.ok(drawn.includes(s), s + " on card: " + drawn.join(" | "));
   assert.ok(!drawn.some(s => /secret|@example/.test(s)));
   drawn.length = 0;
   f.drawWeekCard({ username: "Hot_Hand", week: "2026-12-21" }, [["Posted picks", "5–2"], ["Units", "+3.10u"]], null);
-  for (const s of ["The Russdex", "Hot_Hand", "WEEKLY RECAP", "Week of Dec 21", "5–2"]) assert.ok(drawn.includes(s), s + " on week card: " + drawn.join(" | "));
+  for (const s of ["Degenerate Sports Club", "Hot_Hand", "WEEKLY RECAP", "Week of Dec 21", "5–2"]) assert.ok(drawn.includes(s), s + " on week card: " + drawn.join(" | "));
   assert.equal(f.flameHtml(2), "");
   assert.match(f.flameHtml(4), /flair-flame" .*4 wins in a row.*<b>4<\/b>/);
   assert.match(f.flameHtml(6), /flair-flame hot/);

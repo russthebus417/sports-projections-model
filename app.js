@@ -4459,7 +4459,9 @@
     var tabBar = '<div class="seg results-mode" role="group" aria-label="Results view">' +
       '<button type="button" data-act="results-tab" data-k="russdex" aria-pressed="' + (rTab === "russdex") + '">Russdex record</button>' +
       '<button type="button" data-act="results-tab" data-k="picks" aria-pressed="' + (rTab === "picks") + '">My Picks' + (pickCount ? " (" + pickCount + ")" : "") + "</button></div>";
-    var header = '<div class="results-header"><h1>Results</h1>' + tabBar + "</div>";
+    // Russdex branding for the Results page. Option A (committed): the old neon Russdex mark plus the name.
+    // Option B (text only): drop the <img> and add class "rx-text" to the h1; see styles.css.
+    var header = '<div class="results-header"><h1 class="rx-title"><img class="rx-mark" src="./russdex-mark.png?v=r1229131134" alt="" width="34" height="34"><span class="rx-word">Russdex</span></h1>' + tabBar + "</div>";
     if (rTab === "picks") return '<div class="results-page">' + header + safely("My Picks", function () { return renderMyPicks(); }) + "</div>";
     var sport = state.resultSport, all = allFinals(), list = all.filter(function (g) { return sport === "all" || g.sport === sport; });
     var monitor = safely("Performance",function(){return resultsMonitorBlock(sport);});
@@ -7714,7 +7716,7 @@
 
   async function shareItem(opts) {
     var url = opts.url || fullGameUrl(opts.id);
-    var title = opts.title || "The Russdex";
+    var title = opts.title || "Degenerate Sports Club";
     var text = opts.text || title;
     try {
       if (typeof navigator !== "undefined" && typeof navigator.share === "function") {
@@ -7738,14 +7740,14 @@
 
   function handleShareGame(id) {
     var g = gameFor(id) || gameByKey(id);
-    var title = g ? matchupName(g) + " — The Russdex" : "The Russdex";
-    var text = g ? sportLabel(g.sport) + ": " + matchupName(g) + " on The Russdex" : "Check out this matchup on The Russdex";
+    var title = g ? matchupName(g) + " — Degenerate Sports Club" : "Degenerate Sports Club";
+    var text = g ? sportLabel(g.sport) + ": " + matchupName(g) + " on Degenerate Sports Club" : "Check out this matchup on Degenerate Sports Club";
     return shareItem({ id: id, title: title, text: text, url: fullGameUrl(id) });
   }
 
   function handleSharePlay(t) {
     var id = t.getAttribute("data-id");
-    var title = t.getAttribute("data-share-title") || "The Russdex play";
+    var title = t.getAttribute("data-share-title") || "Degenerate Sports Club play";
     var text = t.getAttribute("data-share-text") || title;
     return shareItem({ id: id, title: title, text: text, url: fullGameUrl(id) });
   }
@@ -9146,7 +9148,7 @@
     var total = res.games.length + res.teams.length + res.players.length;
     var body = "";
     if (!trimmed) {
-      body = '<p class="gsearch-hint">Search any matchup, team, club, fighter, or player across The Russdex.</p>';
+      body = '<p class="gsearch-hint">Search any matchup, team, club, fighter, or player across Degenerate Sports Club.</p>';
     } else if (!total) {
       body = '<p class="gsearch-empty">No matches for "' + esc(trimmed) + '".</p>';
     } else {

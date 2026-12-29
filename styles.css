@@ -2588,3 +2588,68 @@ span.gd-lean-mk { cursor: default; }
 .gd-lean.disagree .gd-lean-cell.rx b { text-decoration: underline dotted color-mix(in srgb, var(--accent-2) 70%, transparent); text-underline-offset: 2px; }
 .gd-lean-flag { flex: none; font-size: .6rem; font-weight: 800; padding: 1px 5px; border-radius: 999px; color: var(--accent-2); border: 1px solid color-mix(in srgb, var(--accent-2) 55%, var(--line)); }
 @media (max-width: 420px) { .gd-sweat-item { gap: 6px; } .gd-lean { gap: 6px; padding: 5px 7px; } }
+
+/* ---------- Degenerate Sports Club rebrand: ticket mark + wordmark ---------- */
+.brand img.brand-mark {
+  width: auto; height: 46px; aspect-ratio: 489 / 352; flex: none;
+  border-radius: 0; box-shadow: none; background: none;
+  filter: drop-shadow(0 2px 6px rgba(106, 60, 255, .45));
+}
+.brand h1.brand-name {
+  display: flex; flex-direction: column; align-items: center; width: max-content; max-width: 100%;
+  font-family: Archivo, system-ui, sans-serif; font-style: normal; font-weight: 800;
+  text-transform: uppercase; line-height: 1; letter-spacing: 0;
+  background: none; -webkit-background-clip: border-box; background-clip: border-box; color: #fff;
+  white-space: nowrap;
+}
+.brand-name .bw-main { display: block; font-size: 1.22rem; font-weight: 800; letter-spacing: .035em; }
+.brand-name .bw-sub {
+  display: block; margin-top: 4px; font-size: .6rem; font-weight: 600; letter-spacing: .34em; padding-left: .34em;
+  color: #e6e1ff;
+}
+.brand .brand-name + .sub, .brand > div > .sub { margin-top: 5px; }
+@media (min-width: 860px) {
+  .brand img.brand-mark { height: 62px; }
+  .brand-name .bw-main { font-size: 1.9rem; }
+  .brand-name .bw-sub { font-size: .82rem; margin-top: 6px; }
+}
+@media (max-width: 520px) {
+  .brand img.brand-mark { height: 40px; }
+  .brand-name .bw-main { font-size: 1.08rem; }
+  .brand-name .bw-sub { font-size: .54rem; margin-top: 3px; }
+}
+@media (max-width: 370px) {
+  .brand img.brand-mark { height: 36px; }
+  .brand-name .bw-main { font-size: .96rem; letter-spacing: .02em; }
+  .brand-name .bw-sub { font-size: .5rem; letter-spacing: .3em; }
+}
+
+/* ---------- Russdex branding on the Results page ---------- */
+.results-header h1.rx-title {
+  display: flex; align-items: center; gap: 8px; min-width: 0;
+  font-family: "Barlow Condensed", Archivo, system-ui, sans-serif;
+  font-style: italic; font-weight: 800; text-transform: uppercase; letter-spacing: .02em; line-height: 1;
+}
+.rx-title .rx-mark {
+  width: 34px; height: 34px; flex: none; border-radius: 9px;
+  box-shadow: 0 0 0 1px rgba(150, 130, 255, .45), 0 0 14px rgba(120, 80, 255, .4);
+}
+.rx-title .rx-word {
+  background: linear-gradient(90deg, #f4f8ff 0%, #bceaff 48%, #c7a8ff 100%);
+  -webkit-background-clip: text; background-clip: text; color: transparent;
+  padding-right: .06em;
+}
+/* Option B: text-only styled wordmark (add class "rx-text" to h1.rx-title and remove the img). The bottom tab label is in index.html. */
+.results-header h1.rx-title.rx-text { gap: 7px; font-size: 2.35rem; }
+.rx-title.rx-text .rx-word { filter: drop-shadow(0 0 10px rgba(140, 110, 255, .45)); }
+@media (max-width: 420px) {
+  .results-header { flex-wrap: nowrap; gap: 6px; }
+  .results-header h1.rx-title { font-size: 1.7rem; gap: 6px; }
+  .rx-title .rx-mark { width: 30px; height: 30px; border-radius: 8px; }
+  .results-header h1.rx-title.rx-text { font-size: 1.95rem; }
+}
+@media (max-width: 370px) {
+  .results-header h1.rx-title { font-size: 1.5rem; gap: 5px; }
+  .rx-title .rx-mark { width: 26px; height: 26px; border-radius: 7px; }
+  .results-header .results-mode button { padding-inline: 7px; font-size: .86rem; }
+}

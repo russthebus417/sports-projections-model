@@ -362,7 +362,7 @@
   }
   function shareInvite() {
     var d = g.group, url = global.location.href.split("#")[0].split("?")[0] + "#join/" + d.code;
-    share({ title: d.name, text: "Join my group " + d.name + " on The Russdex", url: url });
+    share({ title: d.name, text: "Join my group " + d.name + " on Degenerate Sports Club", url: url });
   }
   function share(o) {
     if (navigator.share) { navigator.share(o).catch(function () {}); return; }
@@ -421,7 +421,7 @@
     c.width = W; c.height = H;
     var bg = x.createLinearGradient(0, 0, W, H); bg.addColorStop(0, "#0a2350"); bg.addColorStop(0.5, "#070d24"); bg.addColorStop(1, "#2a1250");
     x.fillStyle = bg; x.fillRect(0, 0, W, H);
-    x.textBaseline = "alphabetic"; x.fillStyle = "#62c8ff"; x.font = font(800, 40); x.fillText("The Russdex", 72, 104);
+    x.textBaseline = "alphabetic"; x.fillStyle = "#62c8ff"; x.font = font(800, 40); x.fillText("Degenerate Sports Club", 72, 104);
     x.fillStyle = "#ffffff"; fit(x, font, 800, 84, d.username, W - 144); x.fillText(d.username, 72, 206);
     x.fillStyle = "#a9b6dc"; x.font = font(500, 36); x.fillText("Week of " + weekName(d.week), 72, 262);
     lines.forEach(function (l, i) {

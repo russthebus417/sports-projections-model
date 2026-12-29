@@ -1,0 +1,36 @@
+<svg xmlns="http://www.w3.org/2000/svg" role="img" aria-label="Degenerate Sports Club" viewBox="7 1 489 352">
+  <defs>
+    <linearGradient id="dscTicket" x1="0" y1="0" x2="1" y2="0.35">
+      <stop offset="0" stop-color="#8c22ea"/>
+      <stop offset="0.45" stop-color="#6420e2"/>
+      <stop offset="1" stop-color="#2a33d2"/>
+    </linearGradient>
+    <mask id="dscNotch" maskUnits="userSpaceOnUse" x="-40" y="-40" width="560" height="400">
+      <rect x="0" y="0" width="455" height="294" rx="27" fill="#fff"/>
+      <circle cx="0" cy="146" r="27" fill="#000"/>
+      <circle cx="455" cy="146" r="27" fill="#000"/>
+    </mask>
+    <filter id="dscShadow" x="-10%" y="-10%" width="130%" height="130%">
+      <feDropShadow dx="4" dy="6" stdDeviation="3" flood-color="#12043a" flood-opacity=".55"/>
+    </filter>
+  </defs>
+  <g transform="translate(24 30) rotate(-8 227 147)">
+    <rect x="0" y="0" width="455" height="294" fill="url(#dscTicket)" mask="url(#dscNotch)"/>
+    <line x1="384" y1="8" x2="384" y2="286" stroke="#07031f" stroke-width="4" stroke-dasharray="13 11" stroke-linecap="round"/>
+    <circle cx="210" cy="151" r="118" fill="none" stroke="#fff" stroke-width="11"/>
+      <g fill="#fff" filter="url(#dscShadow)" transform="translate(320 150) skewX(-7) translate(-320 -150)">
+        <!-- D -->
+        <path fill-rule="evenodd" d="M93 100h72v91H89z M120 119h14v52h-14z"/>
+        <!-- dollar sign -->
+        <path d="M199 90h13v13h-13z M218 90h13v13h-13z
+                 M173 103h76v19h-76z
+                 M172 122h31v17h-31z
+                 M172 139h75v19h-75z
+                 M215 158h32v17h-32z
+                 M170 175h76v20h-76z
+                 M194 195h13v12h-13z M213 195h13v12h-13z"/>
+        <!-- C -->
+        <path d="M265 107h58v15h-58z M255 107h31v92h-31z M261 181h60v18h-60z"/>
+      </g>
+  </g>
+</svg>

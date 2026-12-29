@@ -175,7 +175,7 @@
   function header(x, W, img) {
     if (img) { x.save(); x.beginPath(); x.arc(118, 112, 42, 0, Math.PI * 2); x.clip(); x.drawImage(img, 76, 70, 84, 84); x.restore(); }
     x.textBaseline = "alphabetic"; x.textAlign = "left";
-    x.fillStyle = "#62c8ff"; x.font = font(800, 44); x.fillText("The Russdex", img ? 180 : 80, 126);
+    x.fillStyle = "#62c8ff"; x.font = font(800, 44); x.fillText("Degenerate Sports Club", img ? 180 : 80, 126);
   }
 
   function footer(x, W, H) {
@@ -247,7 +247,7 @@
       var file = null;
       try { file = new File([blob], name, { type: "image/png" }); } catch (e) {}
       if (file && navigator.share && navigator.canShare && navigator.canShare({ files: [file] })) {
-        navigator.share({ files: [file], title: "The Russdex" }).catch(function () {});
+        navigator.share({ files: [file], title: "Degenerate Sports Club" }).catch(function () {});
         return;
       }
       var a = document.createElement("a"); a.href = URL.createObjectURL(blob); a.download = name;
