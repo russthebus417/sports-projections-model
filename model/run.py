@@ -28,6 +28,7 @@ from markets.discrepancy import TIER_ORDER, find_discrepancies
 from models.base import GameContext, Projection
 from models.registry import get_engine
 from models.pipeline import GamePipelineResult, finalize_slate, run_game_pipeline
+from forecast_pilot import load_policy
 from models.simulator import attach_simulation
 from storage import db
 
@@ -247,6 +248,7 @@ def collect(
             errors.append(f"mlb probable pitchers: {e}")
 
     rows, alerts, game_results = [], [], []
+    pilot_policy = load_policy()
     for g in games:
         ctx = GameContext()
         if league_inj:
@@ -297,7 +299,7 @@ def collect(
         gr = run_game_pipeline(
             g, ctx, proj,
             elo_pred=elo_pred, elo_games_home=gh, elo_games_away=ga,
-            drift_downgrade=drift_downgrade,
+            drift_downgrade=drift_downgrade, pilot_policy=pilot_policy,
         )
         game_results.append(gr)
         alerts.extend(gr.alerts)

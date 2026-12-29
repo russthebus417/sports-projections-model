@@ -521,7 +521,9 @@ class NBAEngine(ProjectionEngine):
         try:
             hi, ai = nba_injury_split(h_det, h_inj), nba_injury_split(a_det, a_inj)
             if hi or ai:
-                injury_split_research = {"home": hi, "away": ai, "total_delta": (hi or {}).get("delta", 0.) + (ai or {}).get("delta", 0.)}
+                from forecast_pilot import injury_coverage
+                injury_split_research = {"home": hi, "away": ai, "total_delta": (hi or {}).get("delta", 0.) + (ai or {}).get("delta", 0.),
+                                         "live_eligible": injury_coverage(h_det) and injury_coverage(a_det)}
         except Exception:
             pass
         # Missing a star hurts team margin by full impact; ~70% on offense, ~30% on defense (opponent scores more)

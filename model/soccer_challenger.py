@@ -15,6 +15,7 @@ from pathlib import Path
 import soccer
 import soccer_xg
 import soccer_availability as av
+import forecast_pilot as pilot
 
 VARIANTS = ("ridge2", "fpl_attack", "confirmed_xi_attack")
 PROB = ("home_win_prob", "draw_prob", "away_win_prob")
@@ -147,7 +148,55 @@ def history_provider(candidates, boot, fixtures, state, now, get):
     return lookup
 
 
-def apply(dash, store, state, now, get=av.fetch, key=""):
+def apply_xi_pilot(g, base, xi, policy, now):
+    """Recompute the complete Dixon-Coles distribution; existing market quotes stay intact."""
+    factor = "soccer_confirmed_xi"
+    if policy.get(factor) != pilot.FACTORS[factor]["weight"] or not xi:
+        return
+    if not all((xi.get(side) or {}).get("recent_starts_covered")==50 and
+               soccer.finite(xi[side].get("delta")) for side in ("home","away")):
+        return
+    import copy
+    import how
+    before=copy.deepcopy(g["proj"])
+    w=policy[factor]
+    h,a=max(.3,base["home"]+w*xi["home"]["delta"]),max(.25,base["away"]+w*xi["away"]["delta"])
+    after=projection(h,a)
+    after.update(margin_home=round(after["home_score"]-after["away_score"],2),total=round(after["home_score"]+after["away_score"],2))
+    if max(abs(after[k]-before[k]) for k in ("margin_home","total")) < pilot.MIN_MOVE["soccer"]:
+        return
+    grid=soccer.score_matrix(h,a)
+    markets=copy.deepcopy(g.get("markets") or [])
+    for m in markets:
+        line=(m.get("consensus") or {}).get("line")
+        if m["market"]=="moneyline":
+            m["model"]={"line":None,"prob_a":after["away_win_prob"],"prob_draw":after["draw_prob"],
+                        "prob_b":after["home_win_prob"],"proj_value":after["home_win_prob"]}
+        elif m["market"]=="total" and soccer.finite(line):
+            q=soccer.total_over_prob(grid,line)
+            m["model"]={"line":after["total"],"prob_a":q,"prob_b":round(1-q,4),"proj_value":after["total"]}
+        elif m["market"]=="spread" and soccer.finite(line):
+            q=soccer.spread_home_prob(grid,line)
+            m["model"]={"line":round(-after["margin_home"],2),"prob_a":round(1-q,4),"prob_b":q,"proj_value":after["margin_home"]}
+    info=pilot.metadata(factor,policy,datetime.fromtimestamp(now,timezone.utc),
+                         {"recent_starts_covered":100,"home_attack_delta":round(w*xi["home"]["delta"],4),
+                          "away_attack_delta":round(w*xi["away"]["delta"],4)})
+    bd=g.get("how")
+    if bd:
+        notes={**(bd.get("notes") or {}),"evidencepilot":{"text":info["source"]+"; attack only."}}
+        new_how=how.finish(list(bd["pieces"])+[("evidencepilot",after["margin_home"]-before["margin_home"])],after["margin_home"],notes)
+        if bd.get("total"):
+            t=bd["total"]
+            new_how["total"]=how.finish_total(t["start"],list(t["pieces"])+[("evidencepilot",after["total"]-before["total"])],after["total"])
+        g["how"]=new_how
+    g.update(proj=after,markets=markets,live_pilot={**info,"baseline":before,"forecast":after})
+    g["drivers"]=[f"Confirmed XI pilot (25% of the conservative attack-only test): {g['away']['abbr']} {after['away_score']:.2f} – {g['home']['abbr']} {after['home_score']:.2f}.",
+                  f"3-way win chances: {g['away']['abbr']} {after['away_win_prob']*100:.0f}% · Draw {after['draw_prob']*100:.0f}% · {g['home']['abbr']} {after['home_win_prob']*100:.0f}%."]
+    g["availability_coverage"]={"status":"partial","detail":"Confirmed starting XI attack is used at limited weight. Individual defense and other injury effects are not modeled by this pilot."}
+    g["context_chips"]=[c for c in g.get("context_chips",[]) if c.get("kind")!="availability"]+[{"kind":"availability","text":"Confirmed XI attack pilot"}]
+
+
+def apply(dash, store, state, now, get=av.fetch, key="", pilot_policy=None):
     games = (dash.get("slate") or [])+(dash.get("recent") or [])
     records = state.setdefault("records", {})
     grade(records,games,now)
@@ -223,6 +272,11 @@ def apply(dash, store, state, now, get=av.fetch, key=""):
             rid=json.dumps([i,v],separators=(",",":"))
             if rid not in records:
                 records[rid]={"identity":i,"variant":v,"captured":now,"baseline":baseline,"test":p,"market":market(g)}
+        if xi and pilot_policy and eligible(g,now):
+            try:
+                apply_xi_pilot(g,base,xi,pilot_policy,now)
+            except Exception as exc:
+                print(f"WARNING: soccer XI pilot skipped: {type(exc).__name__}")
     if len(history)>500:
         for mid in list(history)[:-500]:history.pop(mid,None)
     dash["soccer_challenger_results"]={"version":1,"checked_at":check,"variants":summarize(records)}
@@ -232,11 +286,20 @@ def apply(dash, store, state, now, get=av.fetch, key=""):
 def main():
     p=argparse.ArgumentParser()
     for s in ("dashboard","xg","ledger"): p.add_argument("--"+s,type=Path,required=True)
+    p.add_argument("--cards-state",type=Path)
     args=p.parse_args()
     d=json.loads(args.dashboard.read_text())
     state=json.loads(args.ledger.read_text()) if args.ledger.exists() else {"version":1}
     if state.get("version")!=1: raise ValueError("Unknown soccer research ledger version")
-    apply(d,soccer_xg.load(args.xg),state,datetime.now(timezone.utc).timestamp(),key=os.getenv("PITCHAPI_API_KEY",""))
+    apply(d,soccer_xg.load(args.xg),state,datetime.now(timezone.utc).timestamp(),key=os.getenv("PITCHAPI_API_KEY",""),pilot_policy=pilot.load_policy())
+    # Soccer's independent cache freezes the last pregame forecast after kickoff.
+    # Save the treatment there as well, matched by the exact snapshot id.
+    if args.cards_state and args.cards_state.exists():
+        cache=json.loads(args.cards_state.read_text())
+        updated={g["snapshot_id"]:g for g in d.get("slate",[]) if g.get("sport")=="soccer"
+                 and g.get("snapshot_id") and g.get("live_pilot") and not g.get("result")}
+        cache["cards"]=[updated.get(g.get("snapshot_id"),g) for g in cache.get("cards",[])]
+        soccer.write_json(args.cards_state,cache)
     soccer.write_json(args.ledger,state)
     soccer.write_json(args.dashboard,d)
     print("Soccer challenger: "+str(len(state.get("records",{})))+" saved test forecasts")

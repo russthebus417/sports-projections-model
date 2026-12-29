@@ -1,4 +1,5 @@
 "use strict";
+const Date = require("./fixed-clock")("2026-12-27T17:00:00Z");
 // Offline tests for Price Watch v2 UI: power devig, BOOK_WEIGHTS, half-point comparison,
 // separate prop price watch display/records, and forbidden wording check.
 const assert = require("node:assert/strict");

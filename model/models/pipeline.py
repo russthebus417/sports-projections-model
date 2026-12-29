@@ -19,7 +19,8 @@ from __future__ import annotations
 
 import hashlib
 from dataclasses import dataclass, field
-from datetime import datetime
+from datetime import datetime, timezone
+from copy import deepcopy
 from pathlib import Path
 from typing import Any, Callable
 
@@ -194,16 +195,46 @@ def run_game_pipeline(
     apply_ensemble: bool = True,
     model_revision: str = MODEL_REVISION,
     param_revision: str | None = None,
+    pilot_policy: dict | None = None,
 ) -> GamePipelineResult:
     """Authoritative single-game pipeline (identical for live scans and historical replay)."""
     prev = param_revision or parameter_revision()
-    if apply_ensemble and proj.is_ready:
-        proj = canonical_ensemble_blend(
-            game.sport, proj, elo_pred, weights_sport,
-            elo_games_home=elo_games_home, elo_games_away=elo_games_away,
-        )
-    if proj.is_ready:
-        attach_simulation(game, proj, ctx, n_sims=n_sims)
+    def simulate(p):
+        if apply_ensemble and p.is_ready:
+            p = canonical_ensemble_blend(
+                game.sport, p, elo_pred, weights_sport,
+                elo_games_home=elo_games_home, elo_games_away=elo_games_away,
+            )
+        if p.is_ready:
+            attach_simulation(game, p, ctx, n_sims=n_sims)
+        return p
+
+    # Historical/replay callers never opt into a live-feed pilot.
+    candidate = None
+    if pilot_policy:
+        from forecast_pilot import raw_candidate, projection
+        try:
+            candidate = raw_candidate(game, ctx, proj, pilot_policy, now_utc or datetime.now(timezone.utc))
+        except Exception as exc:
+            print(f"WARNING: skipping evidence pilot: {type(exc).__name__}")
+    if candidate:
+        trial, info = candidate
+        baseline = simulate(deepcopy(proj))
+        try:
+            treated = simulate(trial)
+            before, after = projection(baseline), projection(treated)
+            if before != after:
+                treated.adjustments["live_pilot"] = {**info, "baseline": before, "forecast": after,
+                                                     "baseline_model_A": baseline.adjustments.get("model_A")}
+                proj = treated
+                prev += "-" + info["version"] + "-" + info["factor"]
+            else:
+                proj = baseline
+        except Exception as exc:
+            print(f"WARNING: pilot simulation failed; using original forecast: {type(exc).__name__}")
+            proj = baseline
+    else:
+        proj = simulate(proj)
     alerts = (
         find_discrepancies(
             game, proj,

@@ -1,4 +1,5 @@
 "use strict";
+const Date = require("./fixed-clock")("2026-12-25T17:00:00Z");
 // Offline tests for game cards, results, sport tabs and price comparison. No dependencies.
 const assert = require("node:assert/strict");
 const vm = require("node:vm"), fs = require("node:fs"), path = require("node:path");
@@ -176,12 +177,13 @@ const finished = (h, a) => game({start_utc: new Date(Date.now() - 4 * HOUR).toIS
   fc = (await launch(snap([game()], [], {recent: [past, Object.assign({}, past, {event_id: "78", proj: undefined})]}))).html();
   assert.match(fc, /Results from \w{3}, \w{3} \d{1,2} \(1\)<\/summary>.*<b>1-0<\/b> on spreads/); assert.match(fc, /data-game="nfl:77"/); assert.doesNotMatch(fc, /data-game="nfl:78"/);
 
-  // Every sport keeps its tab. An idle one says when it's back instead of vanishing.
+  // Every sport keeps its tab. An idle one opens its next scheduled day instead of vanishing.
   const up = {upcoming: [{sport: "nhl", event_id: "5", matchup: "TB @ FLA", start_time_et: "Sat Dec 26 06:00 PM ET"}]};
   let tabs = await launch(snap([game()], [], up));
   for (const s of ["nfl", "nba", "nhl", "mlb"]) assert.ok(tabs.html().includes('data-sport="' + s + '"'), s);
   tabs.click({"data-act": "game-filter", "data-sport": "nhl", "data-scope": "all"});
-  assert.match(tabs.html(), /No NHL games today\. Next: TB @ FLA, Sat Dec 26/);
+  assert.match(tabs.html(), /<h1>Saturday, Dec 26<\/h1>/);
+  assert.match(tabs.html(), /aria-label="Preview TB at FLA"/);
   // Choosing a sport on another page leaves Games alone.
   tabs = await launch(snap([game()], [], up)); tabs.click(view("results")); tabs.click({"data-act": "result-sport", "data-k": "nhl"});
   assert.match(tabs.html(), /No finished NHL games/); tabs.click(view("slate")); assert.match(tabs.html(), /data-game="nfl:1"/);
