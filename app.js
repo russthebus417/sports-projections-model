@@ -864,6 +864,7 @@
   }
   // The pieces of our line (model/how.py), in points for the home team. They add up to it exactly.
   var HOW = {
+    stretch: ["Favorites win more", "Our win chances used to sit too close to 50-50, so we lean a bit further towards the better team."],
     pastlines: ["Books' earlier lines", "How the sportsbooks priced these teams' last games, compared with our numbers."],
     evidencepilot: ["Verified data pilot", "Limited adjustment from verified player or lineup input."],
     team: ["Results this season", "Who they beat, who they lost to and by how much. Recent games count more."], attack_away: ["attack", "Chances made, against an average club."], attack_home: ["attack", "Chances made, against an average club."], defense_away: ["defense", "Chances allowed, against an average club."], defense_home: ["defense", "Chances allowed, against an average club."], goals: ["Finishing and saves", "Goals scored and allowed, against what the chances were worth."], chances: ["Chances and goals", "How many good chances each side creates and allows, and how many goals follow."], talent: ["Players", "How good each regular rotation is, beyond what the results show."],
@@ -1133,14 +1134,14 @@
   var STRENGTH = ["", "Weakest", "Weak", "Medium", "Strong", "Strongest"];
   function strength(p) {
     if (p.kind === "nhl" && num(p.us)) { var ev = p.us * americanToDecimal(p.price) - 1; return ev >= 0.06 ? 5 : ev >= 0.04 ? 4 : ev >= 0.03 ? 3 : ev >= 0.025 ? 2 : 1; }
-    if (p.kind === "nba" && num(p.gap)) return p.gap >= 0.16 ? 5 : p.gap >= 0.06 ? 3 : 2;
+    if (p.kind === "nba" && num(p.gap)) return p.gap >= 0.06 ? 3 : 2;
     return p.kind === "wind" ? 4 : 3;
   }
   function strengthNote(p) {
     var n = strength(p);
     if (p.kind === "wind") return "Windy unders did best of anything we've tested, but there are only about 45 a season, so they get Strong and not Strongest. More wind than 10 mph didn't pay more.";
     if (p.kind === "nhl") return n >= 4 ? "Our edge here is big. Bigger edges on NHL shots paid more in testing." : n === 3 ? "Our edge here is average for an NHL play." : "Our edge here is small. NHL plays this thin lost a little in testing.";
-    if (p.kind === "nba") return n === 5 ? "Our gap to the line is among the biggest. Gaps this size returned about 9% to 10% in testing, the best of any NBA group." : n === 3 ? "A normal-sized gap to the line. In testing, plays in this range all did about the same." : "A small gap to the line, close to the least we accept.";
+    if (p.kind === "nba") return n === 3 ? "A normal-sized gap to the line. In testing, plays in this range all did about the same." : "A small gap to the line, close to the least we accept.";
     return p.kind === "early" ? "Every early total gets Medium, because a bigger gap didn't reliably pay more in testing." : p.kind === "prop_gap" ? "Every better-price prop gets Medium and is tracked separately from main-line better prices." : "Every better-price play gets Medium, because a bigger discount didn't pay more in testing.";
   }
   function strengthKey() {

@@ -21,3 +21,4 @@ node_modules/
 .idea/
 
 .check/
+model/storage/cache/

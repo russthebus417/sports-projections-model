@@ -190,7 +190,7 @@ def top_props(rows: dict) -> list[dict]:
     Fixed in research/nba_top_props.py. Best price among three or more books at the main line, odds -167 to +160,
     ten games played, one per player.
     """
-    from models.nba_props import ALPHA, prob_over
+    from models.nba_props import over_chance
     best = []
     for name, r in rows.items():
         if "minutes" not in r or r.get("sit", 0) >= 0.25:
@@ -200,7 +200,7 @@ def top_props(rows: dict) -> list[dict]:
             at = [b for b in m["books"] if b["line"] == m["line"]]
             if len(at) < 3 or "proj" not in m or len(m.get("l10") or []) < 10:
                 continue
-            ours = prob_over(m["proj"], ALPHA[stat], m["line"])
+            ours = over_chance(stat, m["proj"], m["line"])
             for side, sign in (("over", 1), ("under", -1)):
                 b = max(at, key=lambda q: dec(q[side]))
                 rest = logit_mean([(1 / dec(q["over"])) / (1 / dec(q["over"]) + 1 / dec(q["under"])) for q in at if q is not b])
@@ -432,7 +432,7 @@ def strength(t: dict) -> int | None:
     if t.get("ours") is None or t.get("market") is None:
         return None
     gap = t["ours"] - t["market"]                   # NBA: our chance against the market's
-    return 5 if gap >= 0.16 else 3 if gap >= 0.06 else 2
+    return 3 if gap >= 0.06 else 2                  # bigger gaps did no better once our over chance was fixed (research/prop_unders.py)
 
 
 # Plays posted before strength was saved (Dec 26, 2026), worked out from the props file published at the time.

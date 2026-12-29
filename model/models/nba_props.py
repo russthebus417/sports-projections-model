@@ -149,6 +149,16 @@ def mean(coef, x) -> float:
     return math.exp(sum(c * v for c, v in zip(coef, x)))
 
 
+# Our over chance ran 1 to 4 points low on every stat, though the projections themselves were right on average. One shift each, in log odds
+# (model/research/prop_unders.py: 118,000 props, error smaller on all five stats after 2026-03-16).
+OVER_SHIFT = {"pts": 0.128, "reb": 0.073, "ast": 0.058, "fg3m": 0.073, "pra": 0.154}
+
+
+def over_chance(stat: str, mu: float, line: float) -> float:
+    p = min(max(prob_over(mu, ALPHA[stat], line), 1e-6), 1 - 1e-6)
+    return 1 / (1 + math.exp(-math.log(p / (1 - p)) - OVER_SHIFT[stat]))
+
+
 def prob_over(mu: float, alpha: float, line: float) -> float:
     """Chance of going over, ignoring a push. Negative binomial: variance = mu + alpha * mu^2."""
     r = 1.0 / alpha

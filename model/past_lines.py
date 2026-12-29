@@ -19,6 +19,10 @@ KEEP = {"nfl": 400, "ncaaf": 150}      # days; the others start each season fres
 CAP = {"nba": (6., 10.), "nhl": (.8, 1.2), "mlb": (1., 1.5), "nfl": (6., 6.), "ncaaf": (12., 10.), "ncaab": (8., 12.)}      # a bad line must never run away with a game
 WINNER = {"nhl", "mlb"}       # one-goal and one-run sports are compared by win chance, not by the spread
 VERSION = "past_lines_v1"
+# Win chances that ran too close to 50-50 (model/research/underdogs2.py). NHL and MLB: log odds times this, which moves the score too.
+# NBA and NFL: spreads were right on average, but the same spread should mean a slightly higher win chance.
+STRETCH = {"nhl": 1.2, "mlb": 1.15}
+SURER = {"nba": 1.14, "nfl": 1.05}
 finite = lambda v: isinstance(v, (int, float)) and not isinstance(v, bool) and math.isfinite(v)
 logit = lambda p: math.log(p / (1 - p))
 expit = lambda x: 1 / (1 + math.exp(-x))
@@ -76,12 +80,14 @@ def text(value: float, home: str, away: str, total: float = 0.) -> str:
 
 def apply(sport: str, proj, move: dict | None, home: str, away: str) -> None:
     """Move a pro game's number, keep its parts adding up, and note what was done."""
-    if not move or not proj.is_ready: return
+    if not proj.is_ready or not (move or sport in STRETCH): return
+    move = move or {"win": 0., "total": 0.}
     from models.distributions import game_pmfs
     m, t = float(proj.proj_margin_home), float(proj.proj_total); p = min(max(float(proj.home_win_prob if proj.home_win_prob is not None else .5), .01), .99)
     chance = lambda x: min(max(float(game_pmfs(sport, x, t)["ml_home"]), .005), .995)
     step = {"nba": 1., "nfl": 1.}.get(sport, .1); slope = max((logit(chance(m + step)) - logit(chance(m - step))) / (2 * step), 1e-3)
-    dm = move["win"] / slope if "win" in move else move["margin"]; dm = max(-CAP[sport][0], min(CAP[sport][0], dm)); dt = move["total"]
+    dl = max(-CAP[sport][0], min(CAP[sport][0], move["win"] / slope if "win" in move else move["margin"])); ds = (STRETCH.get(sport, 1.) - 1) * (logit(p) + dl * slope) / slope      # past lines, then the stretch
+    ds = max(-.6, min(.6, ds)); dm = dl + ds; dt = move["total"]
     dt = max(dt, abs(m + dm) + .5 - t)      # never a negative score
     proj.proj_margin_home, proj.proj_total = round(m + dm, 2), round(t + dt, 2); proj.home_win_prob = round(expit(logit(p) + dm * slope), 4)
     proj.proj_home_score, proj.proj_away_score = round((t + dt + m + dm) / 2, 2), round((t + dt - m - dm) / 2, 2)
@@ -89,11 +95,20 @@ def apply(sport: str, proj, move: dict | None, home: str, away: str) -> None:
     import how
     for k in ("how_final", "how"):
         x = proj.adjustments.get(k)
-        if x: proj.adjustments[k] = explain(x, dm, dt, home, away, how); break
+        if x: proj.adjustments[k] = explain(x, dl, dt, home, away, how, ds); break
 
 
-def explain(x: dict, dm: float, dt: float, home: str, away: str, how) -> dict:
-    out = {**x, **how.finish([p for p in x["pieces"] if p[0] != "other"] + [("pastlines", dm)], x["margin_home"] + dm, {**(x.get("notes") or {}), "pastlines": {"text": text(dm, home, away, dt)}})} if "margin_home" in x else {**x, "pieces": list(x["pieces"]) + [("pastlines", dm)], "notes": {**(x.get("notes") or {}), "pastlines": {"text": text(dm, home, away, dt)}}}
+def surer(sport: str, proj) -> None:
+    """NBA and NFL, after the simulated games: the win chance alone, so spreads and totals stay as they are."""
+    k = SURER.get(sport); p = proj.home_win_prob
+    if not k or p is None or not 0 < p < 1: return
+    up = lambda v: round(expit(k * logit(min(max(float(v), .001), .999))), 4); proj.home_win_prob = up(p); u = getattr(proj, "uncertainty", None) or {}
+    if u.get("home_win_prob_ci80"): u["home_win_prob_ci80"] = [up(v) for v in u["home_win_prob_ci80"]]
+
+
+def explain(x: dict, dm: float, dt: float, home: str, away: str, how, ds: float = 0.) -> dict:
+    new = ([("pastlines", dm)] if dm or dt else []) + ([("stretch", ds)] if ds else []); notes = {**(x.get("notes") or {}), **({"pastlines": {"text": text(dm, home, away, dt)}} if dm or dt else {})}
+    out = {**x, **how.finish([p for p in x["pieces"] if p[0] != "other"] + new, x["margin_home"] + dm + ds, notes)} if "margin_home" in x else {**x, "pieces": list(x["pieces"]) + new, "notes": notes}
     q = x.get("total")
     if q: out["total"] = how.finish_total(q["start"], [p for p in q["pieces"] if p[0] != "other"] + [("pastlines", dt)], q["total"] + dt) if "total" in q else {**q, "pieces": list(q["pieces"]) + [("pastlines", dt)]}
     return out

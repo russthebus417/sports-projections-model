@@ -197,16 +197,17 @@ def run_game_pipeline(
     param_revision: str | None = None,
     pilot_policy: dict | None = None,
     past: dict | None = None,
+    live: bool = False,
 ) -> GamePipelineResult:
     """Authoritative single-game pipeline (identical for live scans and historical replay)."""
-    prev = param_revision or parameter_revision()
+    prev = (param_revision or parameter_revision()) + ("-chance2" if live else "")      # records of win chances start over
     def simulate(p):
         if apply_ensemble and p.is_ready:
             p = canonical_ensemble_blend(
                 game.sport, p, elo_pred, weights_sport,
                 elo_games_home=elo_games_home, elo_games_away=elo_games_away,
             )
-        if past and p.is_ready:      # live only: what the books' lines for earlier games say (past_lines.py)
+        if (past or live) and p.is_ready:      # live only: what the books' lines for earlier games say (past_lines.py)
             import past_lines
             before = deepcopy(p)
             try: past_lines.apply(game.sport, p, past, game.home.abbr, game.away.abbr)
@@ -214,6 +215,9 @@ def run_game_pipeline(
                 print(f"WARNING: past lines skipped: {exc!r}"); p = before
         if p.is_ready:
             attach_simulation(game, p, ctx, n_sims=n_sims)
+            if live:
+                import past_lines
+                past_lines.surer(game.sport, p)
         return p
 
     # Historical/replay callers never opt into a live-feed pilot.
