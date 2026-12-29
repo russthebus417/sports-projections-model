@@ -26,6 +26,18 @@ class HoopsTest(unittest.TestCase):
     def setUpClass(cls):
         cls.g, cls.box, cls.good = season(); cls.full = K.enrich(cls.g, cls.box); cls.r = K.HoopsRating(cls.full, "2027-01-20")
 
+    def test_walk_forward_mismatch_ablation(self):
+        from research.cbb_mismatch_study import walk, summarize
+        rows=walk(self.full,None)
+        self.assertGreater(len(rows),0)
+        self.assertTrue(np.allclose(rows.full-rows.half,rows.gap*.5))
+        self.assertTrue(np.allclose(rows.full-rows.none,rows.gap))
+        day=rows.day.iloc[-1]; changed=self.full.copy()
+        changed.loc[changed.day>=day,["hs","xh"]]+=100
+        other=walk(changed,None)
+        self.assertTrue(np.allclose(rows.full,other.full))
+        self.assertEqual(summarize(rows)["n"],len(rows))
+
     def test_finds_the_better_team(self):
         r = self.r; pm, pt = r.predict("1", "24"); self.assertGreater(pm, 15); self.assertTrue(130 < pt < 170)
         true = [self.good[h] - self.good[a] for h in self.good for a in self.good if h != a]; ours = [r.predict(h, a, True)[0] for h in self.good for a in self.good if h != a]

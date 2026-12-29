@@ -382,6 +382,8 @@ def build_card(con, g: dict, snap: dict | None, downgrade: bool, results: dict) 
     card["snapshot_id"] = snap["snapshot_id"]
     card["snapshot_captured_at"] = snap["captured_at"]
     card["model_version"] = snap["model_version"]
+    if sport == "nba":
+        card["pre_sim_win_prob"] = ((proj.get("adjustments") or {}).get("pre_sim_projection") or {}).get("home_win_prob")
     lines = _lines_from_json(lines_raw)
     ref = parse_iso_utc(snap["captured_at"]) or datetime.now(timezone.utc)
     start = parse_iso_utc(g["start_utc"])
@@ -411,6 +413,24 @@ def build_card(con, g: dict, snap: dict | None, downgrade: bool, results: dict) 
                                         proj_total=proj.get("proj_total"), now_utc=ref, game_start_utc=start)
         except Exception:
             cons = {}
+    # A puck/run line is not an expected score margin. In low-scoring
+    # sports the standard market inversion uses Russdex's other score
+    # parameter as an anchor; for grading only, use book-only anchors and
+    # take the actual final-score PMF mean (including OT/extra innings).
+    if sport in ("nhl","mlb") and kept_by_market and start and ref < start and not card.get("result"):
+        try:
+            book_totals = [x.total for x in kept_by_market.get("total",[]) if x.total is not None]
+            book_spreads = [x.spread_home for x in kept_by_market.get("spread",[]) if x.spread_home is not None]
+            if len(book_totals)>=2 and len(book_spreads)>=2:
+                ta, ma = statistics.median(book_totals), -statistics.median(book_spreads)
+                book_cons,_ = C.build_consensus(lines,sport,proj_margin_home=ma,proj_total=ta,now_utc=ref,game_start_utc=start)
+                for m, fn, anchor in (("spread",C.market_margin_pmf,ta),("total",C.market_total_pmf,ma)):
+                    c=book_cons[m]
+                    if c.fair_value is not None and c.n_books>=2:
+                        pmf=fn(sport,c.fair_value,anchor)
+                        card.setdefault("score_benchmark",{})[m]={"fair_value":round(sum(k*v for k,v in pmf.items()),4),"n_books":c.n_books}
+        except Exception as exc:
+            print(f"Score benchmark unavailable: {type(exc).__name__}")
     stored_em = ((proj.get("simulation") or {}).get("evaluated_markets")) or []
     em_by_mkt = {em["market"]: em for em in stored_em if isinstance(em, dict) and em.get("market")}
     pm = None

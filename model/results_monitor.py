@@ -13,7 +13,7 @@ import json
 from pathlib import Path
 from zoneinfo import ZoneInfo
 
-from forecast_tracker import blend, finite, iso, probability, write
+from forecast_tracker import blend, diagnostic_scores, finite, iso, probability, write
 import soccer_outcomes as soccer
 
 ET = ZoneInfo("America/New_York")
@@ -90,7 +90,8 @@ def forecast_rows(ledger, now):
             score = metric_row(sport, metric, v, result) if now >= start else None
             if score:
                 metrics.append((metric, v.get("model_version") or "unrecorded", score))
-        yield {"key": key, "sport": sport, "day": day, "metrics": metrics,
+        prices, factors = diagnostic_scores(game) if now >= start else ({}, {})
+        yield {"key": key, "sport": sport, "day": day, "metrics": metrics, "prices": prices, "factors": factors,
                "finished": bool(result) and start <= now, "overdue": not result and now-start > timedelta(hours=6)}
 
 
@@ -157,12 +158,18 @@ def summarize(forecasts, plays):
     metric_groups = defaultdict(list)
     version_groups = defaultdict(list)
     play_groups = defaultdict(list)
+    price_groups = defaultdict(list)
+    factor_groups = defaultdict(list)
     for r in forecasts:
         s = sport_block(r["sport"])
         s["games"] += 1
         s["finished" if r["finished"] else "pending"] += 1
         s["overdue"] += int(r["overdue"])
         s["paired_games"] += int(bool(r["metrics"]))
+        for metric, x in r["prices"].items():
+            price_groups[r["sport"],metric].append(x)
+        for name, x in r["factors"].items():
+            factor_groups[r["sport"],name].append(x)
         for m, version, x in r["metrics"]:
             metric_groups[r["sport"], m].append((r["day"], x))
             version_groups[r["sport"], m, version].append((r["day"], x))
@@ -175,6 +182,22 @@ def summarize(forecasts, plays):
         return d
     for (sport,m), rows in metric_groups.items():
         sport_block(sport)["accuracy"][m] = summarize_metric(rows)
+    for (sport, metric), rows in price_groups.items():
+        n = len(rows)
+        sport_block(sport).setdefault("price_accuracy", {})[metric] = {"n": n, **{
+            k: round(sum(x[k] for x in rows)/n, 6) for k in ("model","market","posted_line")}}
+    for (sport, name), rows in factor_groups.items():
+        # Market comparison uses its own subset if prices are missing;
+        # do not compare a different sample with the ablation.
+        def group(rows):
+            n = len(rows)
+            return {"n":n, **{k:round(sum(x[k] for x in rows)/n,6)
+                for k in rows[0] if k not in ("market","affected")}} if n else {"n":0}
+        summary = group(rows)
+        matched = [x for x in rows if "market" in x]
+        if matched: summary["with_market"] = {**group(matched),"market":round(sum(x["market"] for x in matched)/len(matched),6)}
+        if name == "cbb_mismatch": summary["affected"] = group([x for x in rows if x["affected"]])
+        sport_block(sport).setdefault("factor_accuracy",{})[name] = summary
     evidence = []
     for (sport,m,version), rows in sorted(version_groups.items()):
         v = summarize_metric(rows)
@@ -217,7 +240,7 @@ def build(dash, forecast, watch, props, timing, now):
                 "props":props.get("updated_at"),"timing":timing.get("updated_at")},
             "periods":periods,"timing":(timing.get("summary") or {}).get("rows") or [],
             "minimum_games":MIN_GAMES,"minimum_days":MIN_DAYS,
-            "method":"Immutable first pregame forecasts; all recorded prices in full ledgers; ET game dates. Test blend is research only; no automatic promotion."}
+            "method":"Legacy posted-line comparisons and separate price-implied expected scores; immutable first pregame forecasts; all recorded prices in full ledgers; ET game dates. Test blend is research only; no automatic promotion."}
 
 
 def main():

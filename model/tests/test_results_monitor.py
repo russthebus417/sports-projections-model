@@ -90,6 +90,18 @@ class ResultsMonitorTests(unittest.TestCase):
         self.assertEqual(m["periods"]["all"]["sports"],{})
         self.assertEqual(m["timing"],[])
 
+    def test_separate_price_aware_and_factor_samples(self):
+        f=forecast()
+        f["diagnostic_result"]=f["result"]
+        f["price_metrics"]={"margin":{"model":8,"market":6,"posted_line":5}}
+        f["factor_metrics"]={"nba_probability":{"metric":"win","baseline":.6,"pre_sim":.7,"market":.55}}
+        m=rm.build({},{"games":{"nba:1":f,"nba:2":forecast()}},{},{},{},NOW)
+        s=m["periods"]["yesterday"]["sports"]["nba"]
+        self.assertEqual(s["accuracy"]["margin"]["n"],2)
+        self.assertEqual(s["price_accuracy"]["margin"],{"n":1,"model":2.,"market":4.,"posted_line":5.})
+        self.assertEqual(s["factor_accuracy"]["nba_probability"]["n"],1)
+        self.assertAlmostEqual(s["factor_accuracy"]["nba_probability"]["pre_sim"],9.)
+
     def test_pending_and_overdue(self):
         old=forecast(start="2026-12-27T13:00:00Z",result={})
         future=forecast(start="2026-12-28T20:00:00Z",result={})

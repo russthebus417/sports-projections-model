@@ -3602,7 +3602,7 @@
         var r=x[2], min=Math.min(r.model,r.market);
         function cell(k){return '<td class="'+(r[k]===min?'best':'')+'">'+fixed(r[k],2)+'</td>';}
         return '<tr><th scope="row">'+(sport==="all"?esc(sportLabel(x[0]))+'<small>':'')+esc(x[1])+(sport==="all"?"</small>":"")+'</th><td>'+r.n+'</td>'+cell("model")+cell("market")+'</tr>';
-      }).join("")+'</tbody></table></div><p class="muted small">Margin and total errors are in score units. Win chance error is squared probability error × 100.</p>':'<p class="muted small">Waiting for the first newly recorded pregame comparisons to finish. Earlier forecasts aren’t recreated with today’s weights.</p>')+
+      }).join("")+'</tbody></table></div><p class="muted small">Margin and total compare the posted lines in score units. Win chance error is squared probability error × 100.</p>':'<p class="muted small">Waiting for the first newly recorded pregame comparisons to finish. Earlier forecasts aren’t recreated with today’s weights.</p>')+
       (wait?'<p class="muted small">'+wait+' recorded '+(wait===1?"game":"games")+' awaiting results.</p>':'')+'</section>';
   }
   function modelVersionBlock(sport) {
@@ -3613,7 +3613,7 @@
     if (!rows.length) return "";
     return '<section class="card"><details class="more"><summary>Accuracy by Russdex version</summary><p class="section-note">Version recorded with the first pregame forecast for each market. Older records without a saved version remain unrecorded. Lower error is better.</p><div class="table-scroll"><table class="data"><thead><tr><th>Sport / version / market</th><th>Games</th><th>Russdex</th><th>Test mix</th><th>Market</th></tr></thead><tbody>'+rows.map(function(x){
       var r=x[3];return '<tr><th scope="row">'+esc(sportLabel(x[0])+" · "+x[2])+'<small>'+esc(x[1]==="unrecorded"?"Version not recorded":x[1])+'</small></th><td>'+r.n+'</td><td>'+fixed(r.model,2)+'</td><td>'+fixed(r.experimental,2)+'</td><td>'+fixed(r.market,2)+'</td></tr>';
-    }).join("")+'</tbody></table></div><p class="muted small">Spread and total use score units; winner uses squared probability error × 100. Versions may have different game samples.</p></details></section>';
+    }).join("")+'</tbody></table></div><p class="muted small">Spread and total compare posted lines in score units; winner uses squared probability error × 100. Versions may have different game samples.</p></details></section>';
   }
   function weightStudyBlock(sport) {
     var tr=state.data.forecast_tracker||{}, study=tr.weight_study||{}, sports=study.sports||{}, weights=study.weights||TRIAL_WEIGHTS, selected=(sport==="all"?SPORTS:[sport]).filter(function(s){return sports[s]&&Object.keys(sports[s]).length;});
@@ -4389,6 +4389,32 @@
     });
     return monitorDisclosure("monitor-timing","Best time to forecast",withActual.length?withActual.length+" tested groups":"Collecting data","Compare forecasts hours before the game and near kickoff",body,"none");
   }
+  function diagnosticComparisons(blocks) {
+    var prices=[], factors=[];
+    blocks.forEach(function(pair) {
+      var sp=pair[0], data=pair[1];
+      ["margin","total"].forEach(function(m){
+        var r=(data.price_accuracy||{})[m]; if(r&&r.n) prices.push([sp,m,r]);
+      });
+      Object.keys(data.factor_accuracy||{}).forEach(function(k){
+        var r=data.factor_accuracy[k]; if(r&&r.n) factors.push([sp,k,r]);
+      });
+    });
+    var priceBody='<p class="rc-note">A puck line of ±1.5 does not mean a team is expected to win by 1.5. We remove the vig and use both prices to estimate the expected score. These are estimates based on the scoring distribution, not official book forecasts. Hockey and baseball use only book lines and prices for the scoring assumptions. At least two books and a saved pregame snapshot are required. All three columns use identical games.</p>'+
+      (prices.length?'<div class="table-scroll"><table class="data monitor-table"><thead><tr><th>Sport / metric</th><th>Games</th><th>Russdex</th><th>Book estimate</th><th>Posted line</th></tr></thead><tbody>'+prices.map(function(x){
+        var r=x[2]; return '<tr><th>'+esc(sportLabel(x[0]))+'<small>'+esc(RC_MARKETS[x[1]])+'</small></th><td>'+r.n+'</td><td>'+fixed(r.model,2)+'</td><td>'+fixed(r.market,2)+'</td><td>'+fixed(r.posted_line,2)+'</td></tr>';
+      }).join("")+'</tbody></table></div>':rcEmpty("Waiting for newly saved odds-implied score comparisons to finish."))+
+      '<p class="rc-note">Lower average miss is better. Older posted-line results are preserved separately above.</p>';
+    var factorBody='<p class="rc-note">Independent, fixed tests on identical saved games. No change to the production forecast. Lower error is better.</p>'+
+      (factors.length?factors.map(function(x){
+        var r=x[2], c=x[1]==="cbb_mismatch", title=c?"College basketball: mismatch scoring boost":"NBA: win chance before vs after simulation";
+        function row(label,v){return '<tr><th>'+esc(label)+'</th><td>'+v.n+'</td><td>'+fixed(v.baseline,2)+'</td><td>'+fixed(c?v.half:v.pre_sim,2)+'</td>'+(c?'<td>'+fixed(v.none,2)+'</td>':"")+'</tr>';}
+        return '<h3>'+esc(title)+'</h3><div class="table-scroll"><table class="data monitor-table"><thead><tr><th>Sample</th><th>Games</th><th>Current</th><th>'+(c?"Half boost":"Before sim")+'</th>'+(c?'<th>No boost</th>':"")+'</tr></thead><tbody>'+
+          row("All games",r)+(c&&r.affected&&r.affected.n?row("Boost applied",r.affected):"")+'</tbody></table></div>';
+      }).join(""):rcEmpty("Waiting for the first graded diagnostic tests."));
+    return monitorDisclosure("monitor-price-accuracy","Odds-implied score accuracy",prices.length?"Compare":"Collecting data","Account for the prices, not just the posted line",priceBody,"none")+
+      monitorDisclosure("monitor-factor-accuracy","Forecast diagnostics",factors.length?"Compare":"Collecting data","College scoring boost and NBA win probabilities",factorBody,"none");
+  }
   function resultsMonitorBlock(sport) {
     var report=state.data.results_monitor;
     if(!report||report.version!==1||!report.periods||!report.periods.week)return "";
@@ -4397,11 +4423,12 @@
     var dateRange=period.from===period.to?shortDay(period.to):(period.from?shortDay(period.from)+" – ":"Through ")+shortDay(period.to);
     var games=blocks.reduce(function(n,p){return n+(p[1].paired_games||0);},0);
     var pending=blocks.reduce(function(n,p){return n+(p[1].pending||0);},0);
-    var markets=[["win","Correct outcomes"],["margin","Spread accuracy"],["total","Total accuracy"]];
+    var markets=[["win","Correct outcomes"],["margin","Posted spread accuracy"],["total","Posted total accuracy"]];
     var html='<section class="card monitor-card" id="results-monitor"><div class="monitor-head"><h2>Performance</h2><span>'+esc(dateRange)+' · ET</span></div>'+filter+
       '<div class="monitor-group"><div class="monitor-head"><h3>Russdex vs books</h3><span>'+rcCount(games,"game")+'</span></div>';
-    html+='<p class="rc-note">First saved pregame forecasts vs the books at the same time.</p>';
+    html+='<p class="rc-note">First saved pregame forecasts vs the books at the same time. Spread and total above use posted lines, not odds-implied expected scores.</p>';
     html+=markets.map(function(pair){var rows=monitorMetricRows(blocks,pair[0]),x=monitorMetricSummary(rows,pair[0],sport);return monitorDisclosure("monitor-"+pair[0],pair[1],x[0],x[1],monitorMetricDetails(rows,pair[0]),x[2]);}).join("");
+    html+=diagnosticComparisons(blocks);
     if(pending)html+='<p class="rc-note">'+rcCount(pending,"game")+" waiting for a result.</p>";
     html+='</div><div class="monitor-group"><div class="monitor-head"><h3>Recorded plays</h3><span>By type</span></div>';
     var categories=Object.keys(MONITOR_CATEGORIES), any=false;

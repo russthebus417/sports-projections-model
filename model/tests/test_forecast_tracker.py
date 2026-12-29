@@ -92,6 +92,48 @@ class TrackerTest(unittest.TestCase):
         self.assertIsNone(sx.recover(k,ts,r["model"][0]+.01,r["market"][0]))
         self.assertIsNone(sx.recover(k,"2000-01-01T00:00:00Z",r["model"][0],r["market"][0]))
 
+    def test_price_benchmark_and_factor_are_frozen_separately(self):
+        from forecast_tracker import diagnostic_scores
+        g=self.g(); g["sport"]="nba"
+        c=g["markets"][0]["consensus"]; c.update(line=-1.5, fair_value=.4, n_books=3)
+        g["markets"][1]["consensus"].update(fair_value=46.,n_books=1)
+        g["pre_sim_win_prob"]=.65
+        _,l=update({"slate":[g]}, {}, self.time(17))
+        r=l["games"]["nba:1"]; self.assertEqual(r["metrics"]["margin"]["market"],1.5)
+        self.assertEqual(r["price_metrics"]["margin"]["market"],.4)
+        self.assertNotIn("total",r["price_metrics"])
+        self.assertEqual(r["factor_metrics"]["nba_probability"]["pre_sim"],.65)
+        c["fair_value"]=4.;g["pre_sim_win_prob"]=.9
+        _,l=update({"slate":[g]},l,self.time(18))
+        self.assertEqual(r["price_metrics"]["margin"]["market"],.4)
+        g["result"]={"home_score":24,"away_score":20};g["status"]="STATUS_IN_PROGRESS"
+        _,l=update({"recent":[g]},l,self.time(22));self.assertEqual(diagnostic_scores(r),({},{}))
+        g["status"]="STATUS_FINAL";g["start_utc"]="2026-12-26T21:00:00Z"
+        _,l=update({"recent":[g]},l,self.time(23));self.assertEqual(diagnostic_scores(r),({},{}))
+        g["start_utc"]="2026-12-26T20:00:00Z"
+        _,l=update({"recent":[g]},l,self.time(23))
+        price,factor=diagnostic_scores(r)
+        self.assertAlmostEqual(price["margin"]["market"],3.6)
+        self.assertAlmostEqual(price["margin"]["posted_line"],2.5)
+        self.assertAlmostEqual(factor["nba_probability"]["pre_sim"],12.25)
+
+    def test_low_scoring_benchmark_requires_book_only_estimate(self):
+        from forecast_tracker import price_comparison
+        g=self.g();g["sport"]="nhl"
+        g["markets"][0]["consensus"].update(fair_value=.2,n_books=3)
+        self.assertEqual(price_comparison(g,comparison(g)),{})
+        g["score_benchmark"]={"spread":{"fair_value":.7,"n_books":3}}
+        self.assertEqual(price_comparison(g,comparison(g))["margin"]["market"],.7)
+
+    def test_cbb_mismatch_ablation(self):
+        from forecast_tracker import diagnostic_scores
+        g=self.g();g["sport"]="ncaab";g["how"]={"total":{"start":40.,"total":46.7,"pieces":[["mismatch",2.],["other",4.7]]}}
+        _,l=update({"slate":[g]}, {}, self.time(17));r=l["games"]["ncaab:1"]
+        self.assertAlmostEqual(r["factor_metrics"]["cbb_mismatch"]["half"],45.7)
+        g["result"]={"home_score":24,"away_score":20}
+        _,l=update({"recent":[g]},l,self.time(23))
+        _,f=diagnostic_scores(r);self.assertAlmostEqual(f["cbb_mismatch"]["none"],.7)
+
     def test_missing_and_blend(self):
         g=self.g();g["model_weight"].pop("moneyline")
         self.assertIsNone(comparison(g)["win"]["calibrated"])

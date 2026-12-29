@@ -6,6 +6,10 @@ on:
     paths:
       - '.github/workflows/free-projections.yml'
       - 'model/forecast_tracker.py'
+      - 'model/props.py'
+      - 'model/research/cbb_mismatch_study.py'
+      - 'model/tests/test_nfl_rating.py'
+      - 'model/tests/test_props.py'
       - 'model/forecast_pilot.py'
       - 'model/tests/test_forecast_pilot.py'
       - 'model/catch_up.py'

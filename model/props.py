@@ -61,7 +61,8 @@ def parse(sport: str, stat: str, j: dict, slate: dict) -> dict:
         two = [g.get("away_team") or {}, g.get("home_team") or {}]
         ab = {x.get("id"): norm(ALIASES.get(x.get("abbr"), str(x.get("abbr")))) for x in two}
         pair, start = tuple(ab.values()), when(g.get("start_time"))
-        key = next((k for k, s in slate.get(pair, []) if start and abs(start - s) < timedelta(hours=12)), None)
+        matches = [k for k, s in slate.get(pair, []) if start and abs(start - s) < timedelta(hours=2)]
+        key = matches[0] if len(matches) == 1 else None
         if key and g.get("status", "scheduled") == "scheduled":
             where[g["id"]], teams = key, {**teams, **ab}
     for p in j.get("players") or []:
@@ -303,7 +304,7 @@ def top_shots(rows: dict) -> list[dict]:
 
 
 def build(dash: dict, now: datetime, get=fetch, projector=NbaProjector, history=recent_games, skill=SkillProjector) -> dict:
-    out = {"generated_at": now.isoformat(timespec="seconds"), "games": {}, "top": {}, "missing": []}
+    out = {"generated_at": now.isoformat(timespec="seconds"), "games": {}, "game_info": {}, "top": {}, "missing": []}
     today = now.astimezone(ET).date().isoformat()
     for sport in TYPES:
         slate: dict = {}
@@ -314,6 +315,7 @@ def build(dash: dict, now: datetime, get=fetch, projector=NbaProjector, history=
                 pair, key = (NORM[sport](g["away"]["abbr"]), NORM[sport](g["home"]["abbr"])), f"{sport}:{g['event_id']}"
                 slate.setdefault(pair, []).append((key, start))
                 info[key] = (*pair, start)
+                out["game_info"][key] = {"start_utc": start.isoformat(), "away": pair[0], "home": pair[1]}
         if not slate:
             continue
         days = sorted({s.astimezone(ET).strftime("%Y%m%d") for v in info.values() for s in v[2:]}) if sport != "nfl" else [None]

@@ -53,6 +53,67 @@ def comparison(game):
                           calibrated3=sx.blend_triplets(model3,market3,out["win"]["model_weight"]))
     return out
 
+def price_comparison(game, raw):
+    """Separate expected-score benchmark. Do not rewrite the posted line or
+    use these implied scores to alter the independent projection."""
+    if game.get("sport") not in ("nhl", "mlb", "nba", "nfl"):
+        return {}
+    markets = {m.get("market"): m.get("consensus") or {} for m in game.get("markets") or []}
+    out = {}
+    for metric in ("margin", "total"):
+        c = ((game.get("score_benchmark") or {}).get(METRICS[metric], {})
+             if game.get("sport") in ("nhl","mlb") else markets.get(METRICS[metric], {}))
+        v = raw.get(metric, {})
+        implied, n = c.get("fair_value"), c.get("n_books")
+        if all(finite(x) for x in (v.get("model"), v.get("market"), implied, n)) and n >= 2:
+            out[metric] = {"model": v["model"], "market": implied, "posted_line": v["market"], "n_books": n}
+    return out
+
+
+def factor_comparison(game, raw):
+    """Fixed diagnostic ablations; frozen before the game, not live changes."""
+    out = {}
+    if game.get("sport") == "ncaab":
+        total = ((game.get("how") or {}).get("total") or {})
+        pieces = total.get("pieces") or []
+        matchup = [v for k, v in pieces if k == "mismatch" and finite(v)]
+        v = raw["total"]
+        # how.finish_total omits zero pieces, so include those too if a
+        # complete total breakdown exists and matches the published total.
+        if finite(v["model"]) and finite(total.get("total")) and abs(total["total"]-v["model"]) <= .02 and finite(total.get("start")):
+            delta = sum(matchup)
+            out["cbb_mismatch"] = {"baseline": v["model"], "half": v["model"]-.5*delta,
+                                    "none": v["model"]-delta, "mismatch": delta,
+                                    "market": v["market"], "metric": "total"}
+    if game.get("sport") == "nba":
+        pre = game.get("pre_sim_win_prob")
+        v = raw["win"]
+        if all(probability(x) for x in (pre, v["model"], v["market"])):
+            out["nba_probability"] = {"baseline": v["model"], "pre_sim": pre,
+                                      "market": v["market"], "metric": "win"}
+    return out
+
+
+def diagnostic_scores(record):
+    """Price/factor evidence only; results must belong to this exact kickoff."""
+    result = record.get("diagnostic_result") or {}
+    h, a = result.get("home"), result.get("away")
+    if not (finite(h) and finite(a)): return {}, {}
+    prices, factors = {}, {}
+    for metric, v in (record.get("price_metrics") or {}).items():
+        y = h-a if metric == "margin" else h+a
+        prices[metric] = {k: abs(v[k]-y) for k in ("model", "market", "posted_line")}
+    for name, v in (record.get("factor_metrics") or {}).items():
+        if v["metric"] == "win" and h == a: continue
+        y = h+a if v["metric"] == "total" else int(h>a)
+        fields = ("baseline", "half", "none", "market") if name == "cbb_mismatch" else ("baseline", "pre_sim", "market")
+        loss = (lambda x: abs(x-y)) if v["metric"] == "total" else (lambda x: 100*(x-y)**2)
+        factors[name] = {k: loss(v[k]) for k in fields if finite(v.get(k))}
+        if name == "cbb_mismatch":
+            factors[name]["affected"] = int(v["mismatch"] > 0)
+    return prices, factors
+
+
 def key(g):
     return str(g.get("sport"))+":"+str(g.get("event_id")) if g.get("sport") and g.get("event_id") is not None else None
 def teams(g): return ((g.get("away") or {}).get("abbr"),(g.get("home") or {}).get("abbr"))
@@ -65,20 +126,26 @@ def update(dashboard,ledger,now):
         k=key(g); start=iso(g.get("start_utc")); captured=iso(g.get("snapshot_captured_at"))
         # Do not reconstruct forecasts on already started games, on stale fallback cards,
         # or from a snapshot timestamp that cannot be authenticated as pregame.
-        if not k or not start or not captured or not captured<=now<start or g.get("result") or g.get("carried_snapshot"): continue
+        if not k or not start or not captured or not captured<=now<start or g.get("result") or g.get("carried_snapshot") or any(x in str(g.get("status") or "").upper() for x in ("FINAL","IN_PROGRESS","CANCEL","POSTPON")): continue
         c=comparison(g); g["forecast_comparison"]=c
         if not all(teams(g)): continue
         r=records.get(k)
         if r is not None and g["sport"]=="soccer" and sum(a==b for a,b in zip(r["teams"],teams(g)))==1: r["teams"]=list(teams(g))   # one club's code changed
-        if r is not None and tuple(r["teams"])!=teams(g): continue
+        if r is not None and (tuple(r["teams"])!=teams(g) or iso(r.get("start_utc"))!=start): continue
         complete={m:v for m,v in c.items() if all(finite(v[x]) for x in ("model","market","calibrated"))
                   and (g["sport"]!="soccer" or m!="win" or v.get("calibrated3") is not None)}
-        if not complete: continue
+        prices=price_comparison(g,c); factors=factor_comparison(g,c)
+        if not complete and not prices and not factors: continue
         if r is None:
             r={"sport":g["sport"],"teams":list(teams(g)),"start_utc":g["start_utc"],"metrics":{}}
             records[k]=r
         for m,v in complete.items():
             r["metrics"].setdefault(m,{**v,"captured_at":g["snapshot_captured_at"],"recorded_at":now.isoformat(),"model_version":g.get("model_version") or "unrecorded"})
+        for field, values in (("price_metrics", prices), ("factor_metrics", factors)):
+            for m,v in values.items():
+                r.setdefault(field,{}).setdefault(m,{**v,"captured_at":g["snapshot_captured_at"],
+                    "recorded_at":now.isoformat(),"model_version":g.get("model_version") or "unrecorded"})
+
     # The official actual result may be corrected; forecasts are immutable.
     for g in (dashboard.get("slate") or [])+(dashboard.get("recent") or []):
         r=records.get(key(g)); actual=g.get("result") or {}
@@ -89,6 +156,11 @@ def update(dashboard,ledger,now):
             if finite(actual.get("total_rounds")) and actual["total_rounds"]>=0:
                 res_entry["total_rounds"]=actual["total_rounds"]
             r["result"]=res_entry
+            # New diagnostics never settle against a moved kickoff, live score,
+            # or a card whose final status explicitly contradicts its result.
+            status = str(g.get("status") or "").upper()
+            if start == iso(r.get("start_utc")) and (not status or "FINAL" in status or status in ("COMPLETED", "POST")):
+                r["diagnostic_result"] = res_entry
     acc={}; pending={}; studies={}; versions={}
     for record_key,r in records.items():
         sport=r["sport"]; result=r.get("result")
