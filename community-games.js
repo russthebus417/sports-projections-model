@@ -30,6 +30,9 @@
     gameChat: {},          // game_id -> { loading, error, data, text, busy, ask }
     myGameIds: {},         // game_id -> true (from signed-in user's community picks)
     myPicksLoadedFor: "",
+    followingFeed: [],     // recent picks from people the signed-in user follows
+    followingLoadedFor: "",
+    boardPickPrefetched: {}, // game_id -> timestamp (quiet unit-split prefetch for cards)
     leaders: {},           // user_id -> { rank, wins, losses, pushes, net_units }
     leadersLoaded: false,
     streaks: {},           // user_id -> win streak count (>=3)
@@ -336,6 +339,171 @@
     return avail[0];
   }
 
+  function followingSetMap() {
+    if (S.demoData && S.demoData.followingSet && typeof S.demoData.followingSet === "object") {
+      return S.demoData.followingSet;
+    }
+    if (!signedIn()) return {};
+    if (S.followingSet && typeof S.followingSet === "object") return S.followingSet;
+    return {};
+  }
+
+  function picksForGame(gid) {
+    if (!gid) return [];
+    var out = [];
+    var seen = {};
+    function addList(arr) {
+      if (!Array.isArray(arr)) return;
+      for (var i = 0; i < arr.length; i++) {
+        var p = arr[i];
+        if (!p || p.status === "void") continue;
+        if (p.game_id && p.game_id !== gid) continue;
+        var key = p.id ? String(p.id) : [p.user_id, p.market, p.side, p.created_at].join("|");
+        if (seen[key]) continue;
+        seen[key] = true;
+        out.push(p);
+      }
+    }
+    if (S.demoData) {
+      if (S.demoData.gameFeeds && S.demoData.gameFeeds[gid]) addList(S.demoData.gameFeeds[gid]);
+      if (Array.isArray(S.demoData.following)) addList(S.demoData.following.filter(function (p) { return p && p.game_id === gid; }));
+      if (Array.isArray(S.demoData.latest)) addList(S.demoData.latest.filter(function (p) { return p && p.game_id === gid; }));
+      return out;
+    }
+    if (st.gamePicks[gid] && Array.isArray(st.gamePicks[gid].items)) addList(st.gamePicks[gid].items);
+    if (Array.isArray(st.followingFeed)) addList(st.followingFeed.filter(function (p) { return p && p.game_id === gid; }));
+    if (Array.isArray(S.feed)) addList(S.feed.filter(function (p) { return p && p.game_id === gid; }));
+    return out;
+  }
+
+  function unitSplitFor(gid, market, sideKeys) {
+    if (!gid || !market || !sideKeys || !sideKeys.length) return null;
+    var sp = splitFor(gid);
+    var ms = sp && sp[market];
+    var bySide = {};
+    var totalUnits = 0;
+    var pickCount = 0;
+
+    if (ms && ms.units && typeof ms.units === "object") {
+      Object.keys(ms.units).forEach(function (k) {
+        var u = toNum(ms.units[k]);
+        if (u != null && u > 0) {
+          bySide[k] = u;
+          totalUnits += u;
+        }
+      });
+      pickCount = Number(ms.total) || 0;
+    } else {
+      var rows = picksForGame(gid);
+      for (var i = 0; i < rows.length; i++) {
+        var p = rows[i];
+        if (!p || p.market !== market || !p.side) continue;
+        var uVal = toNum(p.units);
+        if (uVal == null || uVal <= 0) continue;
+        bySide[p.side] = (bySide[p.side] || 0) + uVal;
+        totalUnits += uVal;
+        pickCount++;
+      }
+    }
+
+    if (pickCount < MIN_SPLIT_PICKS || totalUnits <= 0) return null;
+    var aKey = sideKeys[0], bKey = sideKeys[1];
+    var aUnits = bySide[aKey] || 0;
+    var bUnits = bKey ? (bySide[bKey] || 0) : 0;
+    var aPct = Math.round(100 * aUnits / totalUnits);
+    var bPct = bKey
+      ? (sideKeys.length <= 2 ? Math.max(0, 100 - aPct) : Math.round(100 * bUnits / totalUnits))
+      : 0;
+    return {
+      totalUnits: Math.round(totalUnits * 10) / 10,
+      aUnits: Math.round(aUnits * 10) / 10,
+      bUnits: Math.round(bUnits * 10) / 10,
+      aPct: aPct,
+      bPct: bPct
+    };
+  }
+
+  function reverseLineMoveInfo(g, market) {
+    if (!g || (market !== "spread" && market !== "total")) return null;
+    var gid = gameKey(g);
+    var sp = splitFor(gid);
+    var ms = sp && sp[market];
+    var total = ms ? Number(ms.total) || 0 : 0;
+    if (!ms || total < MIN_SPLIT_PICKS) return null;
+    var sides = ms.sides || {};
+    var keys = Object.keys(sides).sort(function (a, b) { return (sides[b] || 0) - (sides[a] || 0) || a.localeCompare(b); });
+    if (!keys.length) return null;
+    var aKey = keys[0];
+    var aCount = Number(sides[aKey]) || 0;
+    if (aCount * 100 < total * 60) return null;
+    var aPct = Math.round(100 * aCount / total);
+    var mv = lineMovementInfo(g);
+    if (!mv) return null;
+
+    if (market === "spread" && mv.spread) {
+      var delta = mv.spread.delta;
+      var crowdSide = String(aKey || "").toLowerCase();
+      var homeAbbr = String((g.home && g.home.abbr) || "").toLowerCase();
+      var awayAbbr = String((g.away && g.away.abbr) || "").toLowerCase();
+      if (crowdSide && crowdSide === homeAbbr && delta > 0) {
+        return {
+          market: "spread",
+          crowdSide: aKey,
+          crowdPct: aPct,
+          movedToward: g.away.abbr,
+          label: "Line moving vs crowd",
+          detail: aPct + "% of picks on " + sideLabel(aKey) + ", line moved toward " + g.away.abbr
+        };
+      }
+      if (crowdSide && crowdSide === awayAbbr && delta < 0) {
+        return {
+          market: "spread",
+          crowdSide: aKey,
+          crowdPct: aPct,
+          movedToward: g.home.abbr,
+          label: "Line moving vs crowd",
+          detail: aPct + "% of picks on " + sideLabel(aKey) + ", line moved toward " + g.home.abbr
+        };
+      }
+    }
+
+    if (market === "total" && mv.total) {
+      var tDelta = mv.total.delta;
+      var tCrowd = String(aKey || "").toLowerCase();
+      if (tCrowd === "over" && tDelta < 0) {
+        return {
+          market: "total",
+          crowdSide: aKey,
+          crowdPct: aPct,
+          movedToward: "Under",
+          label: "Line moving vs crowd",
+          detail: aPct + "% of picks on Over, total moved down"
+        };
+      }
+      if (tCrowd === "under" && tDelta > 0) {
+        return {
+          market: "total",
+          crowdSide: aKey,
+          crowdPct: aPct,
+          movedToward: "Over",
+          label: "Line moving vs crowd",
+          detail: aPct + "% of picks on Under, total moved up"
+        };
+      }
+    }
+    return null;
+  }
+
+  function followingPicksForGame(gid) {
+    var fset = followingSetMap();
+    if (!Object.keys(fset).length) return [];
+    var me = myUid();
+    var rows = picksForGame(gid).filter(function (p) {
+      return p && p.user_id && fset[p.user_id] && (!me || p.user_id !== me);
+    });
+    return rows.length ? rankPickItems(rows) : [];
+  }
+
   function streakOf(uid) {
     if (!uid) return 0;
     if (S.demoData && S.demoData.streaks && S.demoData.streaks[uid]) return Number(S.demoData.streaks[uid]) || 0;
@@ -372,11 +540,50 @@
     anonRpc("get_community_split", { p_game_ids: need }).then(function (data) {
       if (data && typeof data === "object") {
         need.forEach(function (id) { st.splits[id] = data[id] || {}; });
+        prefetchBoardUnitsFor(need);
         redraw();
       }
     }).catch(function () {
       need.forEach(function (id) { delete st.splitAsked[id]; });
     });
+  }
+
+  function prefetchBoardUnitsFor(gameIds) {
+    if (S.demoData) return;
+    var now = Date.now();
+    var targets = [];
+    for (var i = 0; i < gameIds.length; i++) {
+      var id = gameIds[i];
+      if (!id || totalPicksFor(id) < MIN_SPLIT_PICKS) continue;
+      if (st.gamePicks[id] && (st.gamePicks[id].loaded || st.gamePicks[id].loading)) continue;
+      if (st.boardPickPrefetched[id] && now - st.boardPickPrefetched[id] < 60000) continue;
+      st.boardPickPrefetched[id] = now;
+      targets.push(id);
+      if (targets.length >= 6) break;
+    }
+    targets.forEach(function (gid) {
+      anonRpc("get_community_feed", { p_mode: "game", p_game_id: gid, p_limit: 20 }).then(function (rows) {
+        if (Array.isArray(rows)) {
+          st.gamePicks[gid] = { loading: false, error: "", items: rows, loaded: true };
+          redraw();
+        }
+      }).catch(function () {});
+    });
+  }
+
+  function loadFollowingFeed() {
+    if (S.demoData || !signedIn() || !S.client) return;
+    var fset = followingSetMap();
+    if (!Object.keys(fset).length) return;
+    var uid = myUid();
+    if (!uid || st.followingLoadedFor === uid) return;
+    st.followingLoadedFor = uid;
+    clientRpc("get_community_feed", { p_mode: "following", p_limit: 20 }).then(function (rows) {
+      if (Array.isArray(rows)) {
+        st.followingFeed = rows;
+        redraw();
+      }
+    }).catch(function () { st.followingLoadedFor = ""; });
   }
 
   function loadLeadersOnce() {
@@ -612,6 +819,49 @@
     var aKey = keys[0], bKey = keys[1];
     var aPct = Math.round(100 * (sides[aKey] || 0) / total);
     var bPct = bKey ? Math.max(0, 100 - aPct) : 0;
+    var us = unitSplitFor(gid, market, keys);
+    if (us) {
+      if (compact) {
+        return '<div class="cg-split has-units" aria-label="Community picks and units split">' +
+          '<div class="cg-split-labels">' +
+            '<span class="cg-split-a"><b>' + esc(sideLabel(aKey)) + '</b> <small>Picks ' + aPct + '% / Units ' + us.aPct + '%</small></span>' +
+            (bKey ? '<span class="cg-split-b"><small>' + bPct + '% / ' + us.bPct + '%</small> <b>' + esc(sideLabel(bKey)) + '</b></span>' : "") +
+          "</div>" +
+          '<div class="cg-split-bars">' +
+            '<div class="cg-split-track" role="img" aria-label="' + esc("Picks: " + sideLabel(aKey) + " " + aPct + "%" + (bKey ? ", " + sideLabel(bKey) + " " + bPct + "%" : "")) + '">' +
+              '<i class="a" style="width:' + aPct + '%"></i>' +
+              (bKey ? '<i class="b" style="width:' + bPct + '%"></i>' : "") +
+            "</div>" +
+            '<div class="cg-split-track units" role="img" aria-label="' + esc("Units: " + sideLabel(aKey) + " " + us.aPct + "%" + (bKey ? ", " + sideLabel(bKey) + " " + us.bPct + "%" : "")) + '">' +
+              '<i class="a" style="width:' + us.aPct + '%"></i>' +
+              (bKey ? '<i class="b" style="width:' + us.bPct + '%"></i>' : "") +
+            "</div>" +
+          "</div>" +
+        "</div>";
+      }
+      return '<div class="cg-split has-units" aria-label="Community picks and units split">' +
+        '<div class="cg-split-sub">' +
+          '<div class="cg-split-labels">' +
+            '<span class="cg-split-a"><em class="cg-split-kind">Picks</em> <b>' + aPct + "%</b> " + esc(sideLabel(aKey)) + " <small>(" + sides[aKey] + ")</small></span>" +
+            (bKey ? '<span class="cg-split-b"><small>(' + sides[bKey] + ") </small>" + esc(sideLabel(bKey)) + " <b>" + bPct + "%</b></span>" : "") +
+          "</div>" +
+          '<div class="cg-split-track" role="img" aria-label="' + esc("Picks: " + sideLabel(aKey) + " " + aPct + "%" + (bKey ? ", " + sideLabel(bKey) + " " + bPct + "%" : "")) + '">' +
+            '<i class="a" style="width:' + aPct + '%"></i>' +
+            (bKey ? '<i class="b" style="width:' + bPct + '%"></i>' : "") +
+          "</div>" +
+        "</div>" +
+        '<div class="cg-split-sub">' +
+          '<div class="cg-split-labels">' +
+            '<span class="cg-split-a"><em class="cg-split-kind">Units</em> <b>' + us.aPct + "%</b> " + esc(sideLabel(aKey)) + " <small>(" + esc(fmtDec(us.aUnits)) + "u)</small></span>" +
+            (bKey ? '<span class="cg-split-b"><small>(' + esc(fmtDec(us.bUnits)) + "u) </small>" + esc(sideLabel(bKey)) + " <b>" + us.bPct + "%</b></span>" : "") +
+          "</div>" +
+          '<div class="cg-split-track units" role="img" aria-label="' + esc("Units: " + sideLabel(aKey) + " " + us.aPct + "%" + (bKey ? ", " + sideLabel(bKey) + " " + us.bPct + "%" : "")) + '">' +
+            '<i class="a" style="width:' + us.aPct + '%"></i>' +
+            (bKey ? '<i class="b" style="width:' + us.bPct + '%"></i>' : "") +
+          "</div>" +
+        "</div>" +
+      "</div>";
+    }
     return '<div class="cg-split" aria-label="Community pick split">' +
       '<div class="cg-split-labels">' +
         '<span class="cg-split-a"><b>' + aPct + "%</b> " + esc(sideLabel(aKey)) + (compact ? "" : " <small>(" + sides[aKey] + ")</small>") + "</span>" +
@@ -668,9 +918,30 @@
         ? '<span class="cg-status final">' + esc((score && score.clock) || "Final") + "</span>"
         : '<span class="cg-status">' + esc(fmtStartEt(g.start_utc)) + "</span>";
 
+    var rlm = reverseLineMoveInfo(g, mkt);
+    var folPicks = followingPicksForGame(gid);
+    var folStripHtml = "";
+    if (folPicks.length) {
+      var seenU = {};
+      var folUsers = [];
+      folPicks.forEach(function (p) {
+        if (p && p.user_id && !seenU[p.user_id]) { seenU[p.user_id] = true; folUsers.push(p); }
+      });
+      var avHtml = folUsers.slice(0, 3).map(function (u) { return kit.avatar(u, "sm"); }).join("");
+      var folLabel = folUsers.length === 1
+        ? esc(folUsers[0].username) + " picked"
+        : folUsers.length + " following";
+      var folTitle = folUsers.map(function (u) { return u.username; }).join(", ");
+      folStripHtml = '<div class="cg-fol-strip" title="' + esc("People you follow: " + folTitle) + '">' +
+        '<span class="cg-fol-avatars">' + avHtml + "</span>" +
+        '<span class="cg-fol-label">' + folLabel + "</span>" +
+      "</div>";
+    }
+
     var metaPills = [];
     if (rx) metaPills.push('<span class="cg-chip rx">Russdex: <b>' + esc(sideLabel(rx)) + "</b></span>");
     if (mv && mv.badge) metaPills.push('<span class="cg-chip mv">' + esc(mv.badge) + "</span>");
+    if (rlm) metaPills.push('<span class="cg-chip rlm" title="' + esc(rlm.detail) + '">' + esc(rlm.label) + "</span>");
 
     return '<article class="cg-card ' + phase + '" data-cg-card="' + esc(gid) + '">' +
       '<div class="cg-card-head">' +
@@ -688,6 +959,7 @@
       '<div class="cg-pulse">' +
         splitBarHtml(g, mkt, true) +
         (metaPills.length ? '<div class="cg-meta-pills">' + metaPills.join("") + "</div>" : "") +
+        folStripHtml +
       "</div>" +
       '<div class="cg-card-foot">' +
         '<button type="button" class="cg-foot-btn primary" data-cg-act="open-game" data-gid="' + esc(gid) + '">Game hub</button>' +
@@ -727,6 +999,7 @@
     var visibleIds = groups.live.concat(groups.upcoming, groups.final).slice(0, 40).map(gameKey);
     if (visibleIds.length) loadSplitsFor(visibleIds);
     loadMyCommunityGames();
+    loadFollowingFeed();
     loadLeadersOnce();
 
     // Compact Clubhouse quick strip (keeps Pick'em, Streak, Groups, Rivals 1 tap away)
@@ -937,10 +1210,16 @@
       movementHtml = '<div class="cg-movement"><h4>Line movement</h4>' + rows.join("") + "</div>";
     }
 
+    var detailRlm = reverseLineMoveInfo(g, curMarket);
+    var detailRlmHtml = detailRlm
+      ? '<div class="cg-rlm-row"><span class="cg-chip rlm">' + esc(detailRlm.label) + '</span><small class="muted">' + esc(detailRlm.detail) + "</small></div>"
+      : "";
+
     var marketCardHtml = '<section class="card cg-panel">' +
       '<div class="cg-panel-head"><h3>Community split &amp; Russdex</h3>' + (totalPicksFor(gid) ? '<span class="cg-pick-cnt">' + totalPicksFor(gid) + ' total</span>' : "") + "</div>" +
       marketTabsHtml +
       splitBarHtml(g, curMarket, false) +
+      detailRlmHtml +
       '<div class="cg-rx-row">' +
         '<div><small>Russdex side</small><b>' + esc(rx ? sideLabel(rx) : "\u2014") + "</b></div>" +
         '<div><small>Books</small><b>' + esc(curMarket === "total" ? (consensusTotalText(g) || "\u2014") : curMarket === "moneyline" ? (consensusMlText(g) || "\u2014") : (consensusSpreadText(g) || "\u2014")) + "</b></div>" +
@@ -962,6 +1241,41 @@
       "</div></section>";
     }
 
+    function pickRowHtml(p, extraCls) {
+      var ldr = st.leaders[p.user_id];
+      var stRun = streakOf(p.user_id);
+      var recBadge = ldr ? '<span class="cg-rank-pill">#' + ldr.rank + " · " + esc(ldr.wins + "-" + ldr.losses) + " (" + esc(kit.fmtUnits(Number(ldr.net_units || 0))) + ")</span>" : "";
+      var statusCls = p.status === "won" ? "up" : p.status === "lost" ? "down" : "";
+      var pickText = kit.fmtLine(p.market, p.side, p.line) + " (" + kit.fmtPrice(p.price) + ")";
+      return '<li class="cg-pick-item' + (extraCls ? " " + extraCls : "") + '">' +
+        '<div class="cg-pick-top">' +
+          '<button type="button" class="comm-user-btn" data-comm-act="filter-user" data-u="' + esc(p.username) + '">' +
+            kit.avatar(p, "sm") + "<b>" + esc(p.username) + "</b>" + flameHtml(stRun) +
+          "</button>" +
+          recBadge +
+        "</div>" +
+        '<div class="cg-pick-main">' +
+          '<span class="cg-pick-side ' + statusCls + '"><b>' + esc(pickText) + "</b>" +
+            (p.book ? '<small class="muted"> · ' + esc(p.book) + "</small>" : "") +
+          "</span>" +
+          '<span class="cg-pick-meta">' +
+            (p.units != null ? esc(Number(p.units) + "u") : "") +
+            (Number(p.tails) > 0 ? " · " + Number(p.tails) + " tail" + (Number(p.tails) === 1 ? "" : "s") : "") +
+          "</span>" +
+        "</div>" +
+        (p.note ? '<p class="cg-pick-note">' + esc(p.note) + "</p>" : "") +
+      "</li>";
+    }
+
+    // People you follow on this game (hidden quietly if signed out or no matching picks)
+    var followingPicks = followingPicksForGame(gid);
+    var followingCardHtml = followingPicks.length
+      ? '<section class="card cg-panel cg-following-panel">' +
+          '<div class="cg-panel-head"><h3>People you follow</h3><small class="muted">' + followingPicks.length + (followingPicks.length === 1 ? " pick" : " picks") + "</small></div>" +
+          '<ul class="cg-picks-list">' + followingPicks.map(function (p) { return pickRowHtml(p, "fol"); }).join("") + "</ul>" +
+        "</section>"
+      : "";
+
     // Top Community Picks for this game
     var picksBody = "";
     if (picksState.loading && !picksState.items.length) {
@@ -972,31 +1286,7 @@
       picksBody = '<p class="muted small">No community picks on this game yet.' + (phase === "upcoming" ? " Be the first to post one." : "") + "</p>";
     } else {
       var ranked = rankPickItems(picksState.items);
-      picksBody = '<ul class="cg-picks-list">' + ranked.map(function (p) {
-        var ldr = st.leaders[p.user_id];
-        var stRun = streakOf(p.user_id);
-        var recBadge = ldr ? '<span class="cg-rank-pill">#' + ldr.rank + " \u00b7 " + esc(ldr.wins + "-" + ldr.losses) + " (" + esc(kit.fmtUnits(Number(ldr.net_units || 0))) + ")</span>" : "";
-        var statusCls = p.status === "won" ? "up" : p.status === "lost" ? "down" : "";
-        var pickText = kit.fmtLine(p.market, p.side, p.line) + " (" + kit.fmtPrice(p.price) + ")";
-        return '<li class="cg-pick-item">' +
-          '<div class="cg-pick-top">' +
-            '<button type="button" class="comm-user-btn" data-comm-act="filter-user" data-u="' + esc(p.username) + '">' +
-              kit.avatar(p, "sm") + "<b>" + esc(p.username) + "</b>" + flameHtml(stRun) +
-            "</button>" +
-            recBadge +
-          "</div>" +
-          '<div class="cg-pick-main">' +
-            '<span class="cg-pick-side ' + statusCls + '"><b>' + esc(pickText) + "</b>" +
-              (p.book ? '<small class="muted"> \u00b7 ' + esc(p.book) + "</small>" : "") +
-            "</span>" +
-            '<span class="cg-pick-meta">' +
-              (p.units != null ? esc(Number(p.units) + "u") : "") +
-              (Number(p.tails) > 0 ? " \u00b7 " + Number(p.tails) + " tail" + (Number(p.tails) === 1 ? "" : "s") : "") +
-            "</span>" +
-          "</div>" +
-          (p.note ? '<p class="cg-pick-note">' + esc(p.note) + "</p>" : "") +
-        "</li>";
-      }).join("") + "</ul>";
+      picksBody = '<ul class="cg-picks-list">' + ranked.map(function (p) { return pickRowHtml(p, ""); }).join("") + "</ul>";
     }
 
     var picksCardHtml = '<section class="card cg-panel">' +
@@ -1057,7 +1347,7 @@
       chatBody +
     "</section>";
 
-    return '<div class="cg-detail">' + navHtml + scoreboardHtml + marketCardHtml + playersHtml + picksCardHtml + chatCardHtml + "</div>";
+    return '<div class="cg-detail">' + navHtml + scoreboardHtml + marketCardHtml + playersHtml + followingCardHtml + picksCardHtml + chatCardHtml + "</div>";
   }
 
   function openGame(gid, scrollToChat) {
@@ -1066,6 +1356,7 @@
     st.focusChat = !!scrollToChat;
     loadSplitsFor([gid]);
     loadLeadersOnce();
+    loadFollowingFeed();
     loadGamePicks(gid, false);
     loadGameChat(gid, false);
     redraw();
@@ -1170,6 +1461,7 @@
     isDetailOpen: function () { return !!st.selectedId; },
     onShow: function () {
       loadMyCommunityGames();
+      loadFollowingFeed();
       loadLeadersOnce();
     },
     _state: st,
@@ -1181,7 +1473,10 @@
       russdexSide: russdexSide,
       filterGames: filterGames,
       groupGames: groupGames,
-      rankPickItems: rankPickItems
+      rankPickItems: rankPickItems,
+      unitSplitFor: unitSplitFor,
+      reverseLineMoveInfo: reverseLineMoveInfo,
+      followingPicksForGame: followingPicksForGame
     }
   };
 })(typeof window !== "undefined" ? window : globalThis);

@@ -43,7 +43,8 @@ function setup(opts = {}) {
     route: null,
     session: opts.signedIn === false ? null : { user: { id: "u-me" } },
     profile: opts.signedIn === false ? null : { user_id: "u-me", username: "Russ" },
-    feed: [],
+    feed: opts.feed || [],
+    followingSet: opts.followingSet || {},
     demoData: opts.demoData || null,
     client: {
       rpc: async (fn, args) => {
@@ -232,6 +233,148 @@ test("Rich game view shows top pickers with records & hot-streak flames, tappabl
 test("community-games.js has no banned words and index.html cache version was bumped", () => {
   assert.doesNotMatch(cgJs, /(paper|bankroll|stake)/i);
   const indexHtml = read("index.html");
-  assert.match(indexHtml, /app\.js\?v=r1229143500/);
-  assert.match(indexHtml, /styles\.css\?v=r1229143500/);
+  assert.match(indexHtml, /app\.js\?v=r1229144337/);
+  assert.match(indexHtml, /styles\.css\?v=r1229144337/);
+});
+
+test("picks vs units split renders on card and detail view, and falls back to picks-only when units missing", () => {
+  // DEN has 4 of 6 picks (67%), MIN has 2 of 6 picks (33%),
+  // but MIN has 6.5u of 12.5u (52%) vs DEN 6u of 12.5u (48%) -> Picks 67% / Units 48%
+  const gWithUnits = makeGame({ event_id: "5001" });
+  const gNoUnits = makeGame({ event_id: "5002", away: { abbr: "BOS", name: "Boston Celtics", short: "Celtics" }, home: { abbr: "NYK", name: "New York Knicks", short: "Knicks" } });
+  const gTooFew = makeGame({ event_id: "5003", away: { abbr: "MIA", name: "Miami Heat", short: "Heat" }, home: { abbr: "ORL", name: "Orlando Magic", short: "Magic" } });
+
+  const s = setup({
+    demoData: {
+      boardGames: [gWithUnits, gNoUnits, gTooFew],
+      splits: {
+        "nba:5001": { spread: { total: 6, sides: { DEN: 4, MIN: 2 } } },
+        "nba:5002": { spread: { total: 5, sides: { BOS: 3, NYK: 2 } } },
+        "nba:5003": { spread: { total: 2, sides: { MIA: 2 } } }
+      },
+      gameFeeds: {
+        "nba:5001": [
+          { id: "p1", user_id: "u1", username: "A1", market: "spread", side: "DEN", line: -6.5, price: -110, units: 1.5, status: "pending" },
+          { id: "p2", user_id: "u2", username: "A2", market: "spread", side: "DEN", line: -6.5, price: -110, units: 1.5, status: "pending" },
+          { id: "p3", user_id: "u3", username: "A3", market: "spread", side: "DEN", line: -6.5, price: -110, units: 1.5, status: "pending" },
+          { id: "p4", user_id: "u4", username: "A4", market: "spread", side: "DEN", line: -6.5, price: -110, units: 1.5, status: "pending" },
+          { id: "p5", user_id: "u5", username: "B1", market: "spread", side: "MIN", line: 6.5, price: -108, units: 3.5, status: "pending" },
+          { id: "p6", user_id: "u6", username: "B2", market: "spread", side: "MIN", line: 6.5, price: -108, units: 3.0, status: "pending" }
+        ]
+      }
+    }
+  });
+
+  const boardHtml = s.CG.html();
+  assert.match(boardHtml, /Picks 67% \/ Units 48%/);
+  assert.match(boardHtml, /33% \/ 52%/);
+  // BOS/NYK has >=3 picks but no units data -> picks only, no Units label for BOS
+  assert.match(boardHtml, /60%<\/b> BOS/);
+  assert.doesNotMatch(boardHtml, /BOS<\/b> <small>Picks/);
+  // MIA/ORL has <3 picks -> hidden
+  assert.match(boardHtml, /Not enough picks yet/);
+
+  s.CG.openGame("nba:5001", false);
+  const detailHtml = s.CG.html();
+  assert.match(detailHtml, /<em class="cg-split-kind">Picks<\/em> <b>67%<\/b> DEN/);
+  assert.match(detailHtml, /<em class="cg-split-kind">Units<\/em> <b>48%<\/b> DEN <small>\(6u\)<\/small>/);
+  assert.match(detailHtml, /\(6\.5u\) <\/small>MIN <b>52%<\/b>/);
+  assert.doesNotMatch(detailHtml, /\b(paper|bankroll|stake)\b/i);
+});
+
+test("reverse line move tag shows only when >=60% crowd (min 3) and line moves opposite way", () => {
+  // Home DEN has 70% of picks, but spread_open -6.5 -> spread_now -4.5 (delta +2.0, moved toward away MIN) => RLM!
+  const gRlmSpread = makeGame({
+    event_id: "6001",
+    movement: { spread_open: -6.5, spread_now: -4.5, total_open: 229.5, total_now: 229.5 }
+  });
+  // Home DEN has 70% of picks, and spread_open -4.5 -> spread_now -6.5 (delta -2.0, moved WITH crowd toward DEN) => NOT RLM
+  const gWithCrowd = makeGame({
+    event_id: "6002",
+    movement: { spread_open: -4.5, spread_now: -6.5, total_open: 229.5, total_now: 229.5 }
+  });
+  // Only 55% majority => NOT RLM
+  const gCloseSplit = makeGame({
+    event_id: "6003",
+    movement: { spread_open: -6.5, spread_now: -4.5 }
+  });
+  // Total: 67% on Over, but total moved down 231.5 -> 228.5 => RLM on total!
+  const gRlmTotal = makeGame({
+    event_id: "6004",
+    movement: { spread_open: -4.5, spread_now: -4.5, total_open: 231.5, total_now: 228.5 }
+  });
+
+  const s = setup({
+    demoData: {
+      boardGames: [gRlmSpread, gWithCrowd, gCloseSplit, gRlmTotal],
+      splits: {
+        "nba:6001": { spread: { total: 10, sides: { DEN: 7, MIN: 3 } } },
+        "nba:6002": { spread: { total: 10, sides: { DEN: 7, MIN: 3 } } },
+        "nba:6003": { spread: { total: 20, sides: { DEN: 11, MIN: 9 } } },
+        "nba:6004": { total: { total: 6, sides: { over: 4, under: 2 } } }
+      }
+    }
+  });
+
+  const rlm1 = s.CG._helpers.reverseLineMoveInfo(gRlmSpread, "spread");
+  assert.ok(rlm1);
+  assert.equal(rlm1.label, "Line moving vs crowd");
+  assert.equal(rlm1.movedToward, "MIN");
+
+  assert.equal(s.CG._helpers.reverseLineMoveInfo(gWithCrowd, "spread"), null);
+  assert.equal(s.CG._helpers.reverseLineMoveInfo(gCloseSplit, "spread"), null);
+
+  const rlmTot = s.CG._helpers.reverseLineMoveInfo(gRlmTotal, "total");
+  assert.ok(rlmTot);
+  assert.equal(rlmTot.movedToward, "Under");
+
+  const boardHtml = s.CG.html();
+  const rlmMatches = boardHtml.match(/Line moving vs crowd/g) || [];
+  assert.equal(rlmMatches.length, 2); // gRlmSpread + gRlmTotal
+
+  s.CG.openGame("nba:6001", false);
+  const detailHtml = s.CG.html();
+  assert.match(detailHtml, /Line moving vs crowd/);
+  assert.match(detailHtml, /70% of picks on DEN, line moved toward MIN/);
+});
+
+test("following picks appear on game card and detail view when signed in, and hide quietly when signed out", () => {
+  const g = makeGame({ event_id: "7001" });
+  const sharedDemo = {
+    boardGames: [g],
+    splits: { "nba:7001": { spread: { total: 4, sides: { MIN: 3, DEN: 1 } } } },
+    gameFeeds: {
+      "nba:7001": [
+        { id: "fp1", user_id: "u-friend-1", username: "SharpSam", market: "spread", side: "MIN", line: 6.5, price: -108, units: 2, status: "pending", note: "Love the dog" },
+        { id: "fp2", user_id: "u-friend-2", username: "HoopsKim", market: "total", side: "under", line: 229.5, price: -110, units: 1, status: "pending" },
+        { id: "fp3", user_id: "u-stranger", username: "RandomJoe", market: "spread", side: "DEN", line: -6.5, price: -110, units: 1, status: "pending" }
+      ]
+    }
+  };
+
+  // Signed in following SharpSam & HoopsKim
+  const sIn = setup({
+    signedIn: true,
+    followingSet: { "u-friend-1": true, "u-friend-2": true },
+    demoData: sharedDemo
+  });
+  const cardIn = sIn.CG.html();
+  assert.match(cardIn, /cg-fol-strip/);
+  assert.match(cardIn, /2 following/);
+
+  sIn.CG.openGame("nba:7001", false);
+  const detailIn = sIn.CG.html();
+  assert.match(detailIn, /People you follow/);
+  assert.match(detailIn, /SharpSam/);
+  assert.match(detailIn, /HoopsKim/);
+
+  // Signed out -> hidden quietly
+  const sOut = setup({
+    signedIn: false,
+    followingSet: { "u-friend-1": true },
+    demoData: sharedDemo
+  });
+  assert.doesNotMatch(sOut.CG.html(), /cg-fol-strip/);
+  sOut.CG.openGame("nba:7001", false);
+  assert.doesNotMatch(sOut.CG.html(), /People you follow/);
 });
