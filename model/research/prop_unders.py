@@ -54,6 +54,7 @@ def nhl():
     for s in F:
         for lab, v in (("older", z[(z.stat == s) & (z.date < T.CUT_NHL)]), ("newer", z[(z.stat == s) & (z.date >= T.CUT_NHL)])):
             if len(v) > 200: ro, ru = v.w * v.o - 1, (1 - v.w) * v.u - 1; say("NHL", s, lab, len(v), "projection", round(float(v.mu.mean()), 2), "real", round(float(v.y.mean()), 2), "| over: ours", round(float(v.po.mean()), 3), "books", round(float(v.p.mean()), 3), "real", round(float(v.w.mean()), 3), "| every over returned", round(float(ro.mean()), 3), "every under", round(float(ru.mean()), 3), boot(ru.values, v.date.values))
-for f in (nba,):
-    try: f()
-    except Exception: say("ERROR", traceback.format_exc()[-1300:].replace("\n", " / "))
+if __name__ == "__main__":
+    for f in (nba,):
+        try: f()
+        except Exception: say("ERROR", traceback.format_exc()[-1300:].replace("\n", " / "))
