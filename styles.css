@@ -3951,3 +3951,4 @@ body.dsc-welcome-open { overflow: hidden; }
 .gd-lean-cell.wide { flex: 1 1 74px; }
 .gd-lean-none { white-space: normal; line-height: 1.2; }
 .subtabs .share-game { min-height: 36px; margin-bottom: 0; border: 1px solid var(--line2); }
+.comm-live-note { margin: 6px 0; }

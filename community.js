@@ -185,7 +185,7 @@
       var cq = chosenQuote();
       var pickLbl = cq ? " · " + fmtLine(cq.market, cq.side, cq.line) : "";
       button.disabled = postDisabled();
-      button.textContent = cstate.postSubmitting ? "Posting…" : "Post pick" + pickLbl + (validUnits() === null ? "" : " · " + validUnits() + "u");
+      button.textContent = cstate.postSubmitting ? "Posting…" : (cstate.postLive ? "Post live pick" : "Post pick") + pickLbl + (validUnits() === null ? "" : " · " + validUnits() + "u");
     }
     if (typeof document !== "undefined" && document.querySelectorAll) {
       var curU = String(cstate.postUnits || "").trim();
@@ -1106,17 +1106,17 @@
     }).catch(function (e) { done([], null, humanizeError(e && e.message)); });
   }
 
-  function loadLiveLine(gameId, seq, keep, said) {
-    cstate.postLive = cstate.postLive || {}; cstate.postDecimal = true; cstate.postLoading = !keep;
+  var LIVE_EVERY = 5000;
+  function loadLiveLine(gameId, seq) {
+    cstate.postLive = cstate.postLive || {}; cstate.postDecimal = true; cstate.postLoading = true;
     renderPostModal();
     return pickRead(function (signal) { return init().then(function () { return abortable(cstate.client.rpc("get_live_line", { p_game_id: gameId }), signal); }); }, "The live line is taking too long. Please retry.").then(function (res) {
       if (seq !== postSeq) return;
       cstate.postLoading = false;
       if (res.error) { cstate.postQuotes = []; cstate.postError = /AUTH_REQUIRED/.test(res.error.message || "") ? "" : humanizeError(res.error.message); renderPostModal(); return; }
-      var d = res.data || {}; cstate.postLive = d; cstate.postError = said || "";
-      cstate.postQuotes = (d.quotes || []).map(function (q) { return Object.assign({ game_id: gameId }, q); });
-      if (!cstate.postQuotes.length) cstate.postError = d.state === "post" ? "This game is over." : d.state === "pre" ? "This game hasn't started yet." : "The sportsbook has paused live lines right now. Try again in a moment.";
-      if (!chosenQuote()) { cstate.postSelectedKey = cstate.postQuotes.length ? quoteKey(cstate.postQuotes[0]) : ""; cstate.postMarket = cstate.postQuotes.length ? cstate.postQuotes[0].market : ""; }
+      useLiveLine(gameId, res.data || {});
+      if (!chosenQuote() && cstate.postQuotes.length) { cstate.postSelectedKey = quoteKey(cstate.postQuotes[0]); cstate.postMarket = cstate.postQuotes[0].market; }
+      keepLiveLine(gameId, seq);
       renderPostModal();
     }).catch(function (e) {
       if (seq !== postSeq) return;
@@ -1124,27 +1124,80 @@
     });
   }
 
+  // The live line keeps itself current while the window is open. Only the numbers change: the chosen side, units and note stay.
+  function keepLiveLine(gameId, seq) {
+    if (typeof setTimeout !== "function") return;
+    setTimeout(function () {
+      if (seq !== postSeq || !cstate.postLive || cstate.postMessage) return;
+      if (cstate.postSubmitting || cstate.postLoading || (typeof document !== "undefined" && document.hidden) || !cstate.session) { keepLiveLine(gameId, seq); return; }
+      cstate.client.rpc("get_live_line", { p_game_id: gameId }).then(function (res) {
+        if (seq !== postSeq || cstate.postSubmitting || cstate.postMessage) return;
+        if (!res.error && res.data) { useLiveLine(gameId, res.data); renderPostModal(); }
+        keepLiveLine(gameId, seq);
+      }).catch(function () { keepLiveLine(gameId, seq); });
+    }, LIVE_EVERY);
+  }
+
+  function useLiveLine(gameId, d) {
+    cstate.postLive = d;
+    cstate.postQuotes = (d.quotes || []).map(function (q) { return Object.assign({ game_id: gameId }, q); });
+    if (cstate.postQuotes.length) cstate.postError = "";
+    else if (!cstate.postOwn) cstate.postError = d.state === "post" ? "This game is over." : d.state === "pre" ? "This game hasn't started yet." : "The sportsbook has paused live lines right now. They usually come back within a minute.";
+    // A paused line keeps the choice, so it is still selected when it returns.
+    if (!cstate.postSelectedKey && cstate.postQuotes.length) cstate.postSelectedKey = quoteKey(cstate.postQuotes[0]);
+    if (!cstate.postMarket && cstate.postQuotes.length) cstate.postMarket = cstate.postQuotes[0].market;
+  }
+
+  // Close enough to post without asking again: 2 points in football and basketball, half a goal or run elsewhere, and about 5% in price.
+  function smallMove(a, b, sport) {
+    var chance = function (p) { p = Number(p); return p > 0 ? 100 / (p + 100) : -p / (100 - p); };
+    return Math.abs(chance(a.price) - chance(b.price)) <= 0.05 && (a.market === "moneyline" || Math.abs(Number(a.line) - Number(b.line)) <= (["nba", "ncaab", "nfl", "ncaaf"].indexOf(sport) >= 0 ? 2 : 0.5));
+  }
+
   function submitLivePick(q, units) {
-    var seq = postSeq, live = cstate.postLive;
-    cstate.client.rpc("post_live_pick", { p_game_id: q.game_id, p_market: q.market, p_side: q.side, p_displayed_price: q.price, p_displayed_line: q.market === "moneyline" ? null : q.line,
-      p_units: units, p_note: cstate.postNote.trim(), p_away_score: live.away_score, p_home_score: live.home_score }).then(function (res) {
+    var seq = postSeq, shown = Object.assign({}, q), sport = (cstate.postGameMeta || {}).sport, own = cstate.postLive.flexible ? ownLine(q) : null, tries = 0, note = cstate.postNote.trim();
+    function stop(text) { cstate.postSubmitting = false; if (seq !== postSeq) return; cstate.postError = text; renderPostModal(); }
+    function send(now) {
+      var live = cstate.postLive, got = own || now, args = { p_game_id: q.game_id, p_market: q.market, p_side: q.side, p_displayed_price: got.price, p_displayed_line: q.market === "moneyline" ? null : got.line, p_units: units, p_note: note, p_away_score: live.away_score, p_home_score: live.home_score };
+      if (own) { args.p_custom = true; args.p_book = own.book; }
+      cstate.client.rpc("post_live_pick", args).then(function (res) {
+        var msg = res.error ? String(res.error.message || "") : "";
+        if (seq !== postSeq) { cstate.postSubmitting = false; return; }
+        if (!msg) { posted(own ? got : Object.assign({}, now, res.data && res.data.price ? { line: res.data.line, price: res.data.price, book: res.data.book || now.book } : {})); return; }
+        if (msg.indexOf("PRICE_CHANGED|") === 0) {
+          var x = msg.split("|"), moved = Object.assign({}, now, { line: x[1] ? Number(x[1]) : null, price: Number(x[2]), book: x[3] || now.book });
+          cstate.postQuotes = cstate.postQuotes.map(function (y) { return quoteKey(y) === quoteKey(moved) ? moved : y; });
+          if (++tries <= 6 && smallMove(shown, moved, sport)) send(moved); else stop("The live line moved a lot, to " + fmtLine(moved.market, moved.side, moved.line) + " (" + fmtPrice(moved.price) + "). Tap Post again to take it.");
+          return;
+        }
+        // The score changed: get the new score and line, then carry on if the line is close to the one they chose.
+        if (/^(SCORE_CHANGED|QUOTE_NOT_FOUND)/.test(msg) && ++tries <= 6) { setTimeout(newest, tries === 1 ? 50 : 2500); return; }
+        stop(/^SCORE/.test(msg) ? "The score keeps changing. Try again in a moment." : humanizeError(msg));
+      }).catch(function (e) { stop(humanizeError(e && e.message)); });
+    }
+    function newest() {
+      if (seq !== postSeq) { cstate.postSubmitting = false; return; }
+      cstate.client.rpc("get_live_line", { p_game_id: q.game_id }).then(function (res) {
+        if (seq !== postSeq) { cstate.postSubmitting = false; return; }
+        if (res.error || !res.data) { stop(humanizeError((res.error || {}).message)); return; }
+        useLiveLine(q.game_id, res.data);
+        var now = cstate.postQuotes.filter(function (y) { return quoteKey(y) === quoteKey(shown); })[0];
+        if (!now) { if (++tries <= 6) setTimeout(newest, 2500); else stop("The sportsbook has paused that live line. Try again in a moment."); return; }
+        if (!own && !smallMove(shown, now, sport)) { stop("The live line moved a lot, to " + fmtLine(now.market, now.side, now.line) + " (" + fmtPrice(now.price) + "). Tap Post again to take it."); return; }
+        send(now);
+      }).catch(function (e) { stop(humanizeError(e && e.message)); });
+    }
+    function posted(got) {
       cstate.postSubmitting = false;
-      if (seq !== postSeq) return;
-      if (res.error) {
-        var msg = String(res.error.message || "");
-        // The score or line moved while they were deciding: show the new one and let them choose again.
-        if (/^(PRICE_CHANGED|SCORE_CHANGED|QUOTE_NOT_FOUND)/.test(msg)) { loadLiveLine(q.game_id, seq, true, /^SCORE/.test(msg) ? "The score changed. Check the new line, then post again." : "The live line moved. Check it, then post again."); return; }
-        cstate.postError = humanizeError(msg);
-      } else {
-        cstate.postMessage = "Posted live: " + fmtLine(q.market, q.side, q.line) + " (" + fmtPrice(q.price) + ", " + q.book + ") for " + fmtSize(units) + ". Live picks can't be deleted.";
-        notify("Live pick posted");
-        cstate.postNote = "";
-        if (typeof document !== "undefined" && document.getElementById("communityRoot") && !cstate.route && onFeed()) loadFeed(true);
-        if (cstate.route) { loadProfile(cstate.route); loadFeed(true); }
-        if (cstate.gameFeeds[q.game_id] && cstate.gameFeeds[q.game_id].loaded) loadGameFeed(q.game_id);
-      }
+      cstate.postMessage = "Posted live: " + fmtLine(q.market, q.side, got.line) + " (" + fmtPrice(got.price) + ", " + got.book + ") for " + fmtSize(units) + "." + (!own && (Number(got.price) !== Number(shown.price) || got.line != shown.line) ? " The line moved a little while you were posting, so this is the newest one." : "") + " Live picks can't be deleted.";
+      notify("Live pick posted");
+      cstate.postNote = ""; cstate.postOwn = null;
+      if (typeof document !== "undefined" && document.getElementById("communityRoot") && !cstate.route && onFeed()) loadFeed(true);
+      if (cstate.route) { loadProfile(cstate.route); loadFeed(true); }
+      if (cstate.gameFeeds[q.game_id] && cstate.gameFeeds[q.game_id].loaded) loadGameFeed(q.game_id);
       renderPostModal();
-    }).catch(function (e) { cstate.postSubmitting = false; if (seq !== postSeq) return; cstate.postError = humanizeError(e && e.message); renderPostModal(); });
+    }
+    send(shown);
   }
 
   function quoteKey(q) {
@@ -1964,8 +2017,8 @@
           inner += composerTileHtml(q, gInfo, sel);
         });
         inner += '</div>';
-        if (cstate.postLive) inner += '<button type="button" class="text-link small" data-comm-act="retry-post-lines">Refresh live line</button>';
-        else if (chosen && !own) inner += '<button type="button" class="text-link small comm-own-link" data-comm-act="own-line">Edit line or odds</button>';
+        if (cstate.postLive) inner += '<p class="muted small comm-live-note">Updates every few seconds. If the line moves a little while you post, you get the newest one.</p>';
+        if (chosen && !own && (!cstate.postLive || cstate.postLive.flexible)) inner += '<button type="button" class="text-link small comm-own-link" data-comm-act="own-line">Edit line or odds</button>';
         if (chosen && own) {
           var signed = function (id, label, act, sign, value) {
             return '<label for="' + id + '">' + label + '</label><div class="comm-signed">' + (act ? '<button type="button" class="btn" data-comm-act="' + act + '" aria-label="' + (sign < 0 ? "Minus, tap for plus" : "Plus, tap for minus") + '">' + (sign < 0 ? "−" : "+") + '</button>' : "") + '<input id="' + id + '" type="text" inputmode="decimal" maxlength="6" autocomplete="off" value="' + esc(value) + '"></div>';

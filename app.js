@@ -6242,6 +6242,8 @@
         else loadData(false);
       }
     }, 60000);
+    // Scores and clocks while games are being played. The full refresh above still runs every minute.
+    setInterval(function () { if (!document.hidden && !state.refreshing && !editingField() && state.data && gamesOn()) pullLive(false); }, 20000);
   }
 
 
