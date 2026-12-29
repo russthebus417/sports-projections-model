@@ -3914,3 +3914,17 @@ body.dsc-welcome-open { overflow: hidden; }
 .gc-3 .gc-oh span { color: var(--muted); font-size: .64rem; font-weight: 700; }
 .gc-lean { flex-wrap: wrap; white-space: normal; flex-direction: column; align-items: flex-end; gap: 0; }
 .gc-lean b { white-space: normal; }
+
+/* Today Games: each game is its own card with a small gap between games. */
+.board > .sheet:not(:has(> .row-head)) {
+  display: flex; flex-direction: column; gap: 9px;
+  background: none; border: 0; box-shadow: none; overflow: visible; border-radius: 0;
+}
+.board > .sheet:not(:has(> .row-head)) > .row {
+  border: 1px solid transparent; border-radius: 12px; overflow: hidden;
+  background:
+    linear-gradient(145deg, #0e1b3c, #0a122a) padding-box,
+    linear-gradient(120deg, rgba(65,190,255,.62), rgba(105,105,220,.40) 48%, rgba(183,116,255,.62)) border-box;
+  box-shadow: 0 0 12px -5px rgba(75,130,255,.38), 0 10px 28px -20px rgba(0,0,0,.85);
+}
+.board > .sheet:not(:has(> .row-head)) > .row + .row { border-top: 1px solid transparent; }
