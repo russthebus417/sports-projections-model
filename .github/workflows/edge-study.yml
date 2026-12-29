@@ -26,7 +26,7 @@ jobs:
         working-directory: model
       - run: test -s research/data/props_nba.csv.gz || python -m research.cfb_wind
         working-directory: model
-      - run: python -m research.bsky_probe
+      - run: python -m research.lineup_probe
         working-directory: model
-      - run: python -m research.cbb_people
+      - run: python -m research.lineup_probe
         working-directory: model
