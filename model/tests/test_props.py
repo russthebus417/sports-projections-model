@@ -186,6 +186,10 @@ class PropTests(unittest.TestCase):
         self.assertEqual([(t["player"], t["line"], t["price"], t["status"], t.get("beat")) for t in saved["posted"]["nba:1"]["plays"]],
                          [("A", 9.5, 100, "W", True), ("B", 5.5, -110, "L", False), ("C", 2.5, 100, "V", None)])
         self.assertEqual(saved["posted_record"]["nba"], {"w": 1, "l": 1, "p": 0, "units": 0.0, "beat": 1, "closed": 2})
+        more = [{"player": n, "stat": "pts", "side": "over", "line": 9.5, "price": 100, "strength": k, "entry": e, "status": "W", "close": {"at": (START - timedelta(minutes=5)).isoformat(), "line": 9.5, "p": .52}} for n, k, e in (("D", 1, "2026-12-01T01:00:00+00:00"), ("E", 3, "2026-12-01T01:00:00+00:00"), ("F", 2, "2026-12-01T01:00:00+00:00"), ("G", 5, "2026-12-01T00:00:00+00:00"))]
+        box = {"posted": {"nba:2": {"start": START.isoformat(), "plays": more}}}; props.tally(box); self.assertEqual({t["player"] for t in more if t["official"]}, {"G", "E", "F"})      # the first three posted
+        self.assertEqual((box["official_record"]["nba"]["w"], box["posted_record"]["nba"]["w"], box["posted_record"]["nba"]["beat"]), (3, 4, 4)); self.assertAlmostEqual(box["posted_record"]["nba"]["value"], .16)
+        found = {"top": {"nba:3": [pick("H", "pts", 9.5, 100), pick("A", "pts", 9.5, 100)]}}; props.mark_official(found, {"games": {"nba:3": {"clv_picks": {f"{t['player']}:pts:over": t for t in more[1:]}}}}); self.assertEqual([t["official"] for t in found["top"]["nba:3"]], [False, False])
 
     def test_an_old_price_is_not_called_the_close(self):
         t = {"line": 9.5, "price": 100, "side": "over", "entry": NOW.isoformat(), "close": {"at": (START - timedelta(minutes=90)).isoformat(), "line": 10.5, "p": .5}}

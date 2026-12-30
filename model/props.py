@@ -444,6 +444,41 @@ def strength(t: dict) -> int | None:
 EARLIER = Path(__file__).with_name("strength_backfill.json")
 
 
+OFFICIAL = 3      # also counted on their own: the first three plays posted on a game, which one person could have followed. The main record is still every play.
+
+
+def official(plays) -> None:
+    """Mark plays from before this rule (Dec 30, 2026) by it too: the first three posted, best strength first when they went up together."""
+    plays = [t for t in plays if not t.get("held")]
+    if any("official" not in t for t in plays):
+        for i, t in enumerate(sorted(plays, key=lambda t: (str(t.get("entry")), -(t.get("strength") or 0)))): t["official"] = i < OFFICIAL
+
+
+def mark_official(found: dict, saved: dict) -> None:
+    """Say on each pick shown whether it is, or will be, one of its game's official three."""
+    for key, picks in found["top"].items():
+        have = ((saved.get("games") or {}).get(key) or {}).get("clv_picks") or {}; official(have.values()); n = sum(bool(x.get("official")) for x in have.values() if not x.get("held"))
+        for t in picks:
+            old = have.get(f"{t['player']}:{t['stat']}:{t['side']}")
+            if old and "official" in old: t["official"] = old["official"]
+            else: t["official"] = n < OFFICIAL; n += t["official"]
+
+
+def tally(saved: dict) -> None:
+    """Every record of posted plays, worked out again from the plays themselves so old and new ones follow one rule."""
+    alpha = clv_gate.alphas(); every, chosen = {}, {}
+    for key, g in (saved.get("posted") or {}).items():
+        sport = key.split(":")[0]; official(g["plays"])
+        for t in g["plays"]:
+            if t.get("status") not in ("W", "L", "P") or not dec(t["price"]): continue
+            v = clv_gate.prop_value(sport, t, g["start"], alpha); t["beat"] = None if v is None else v > 0
+            for box in (every, chosen) if t.get("official") else (every,):
+                r = box.setdefault(sport, {"w": 0, "l": 0, "p": 0, "units": 0.0, "beat": 0, "closed": 0, "value": 0.0}); r[t["status"].lower()] += 1
+                r["units"] = round(r["units"] + (dec(t["price"]) - 1 if t["status"] == "W" else -1 if t["status"] == "L" else 0), 4)
+                if v is not None: r["closed"] += 1; r["beat"] += int(v > 0); r["value"] = round(r["value"] + v, 4)
+    if every: saved["posted_record"], saved["official_record"] = every, chosen
+
+
 def track_prop_prices(g, rows, picks, now, game_key=None, held=()):
     """First observed flagged prop and later pregame consensus, separate from last-pick grading."""
     tracked = g.setdefault("clv_picks", {})
@@ -452,10 +487,12 @@ def track_prop_prices(g, rows, picks, now, game_key=None, held=()):
         for k, t in tracked.items():
             now_shown = next((x for x in picks if f"{x['player']}:{x['stat']}:{x['side']}" == k and (x["line"], x["price"]) == (t["line"], t["price"])), None)
             t.setdefault("strength", known.get(k) or (strength(now_shown) if now_shown else None))
+    official(tracked.values())
     for t in picks:
-        key = f"{t['player']}:{t['stat']}:{t['side']}"
+        key = f"{t['player']}:{t['stat']}:{t['side']}"; new = key not in tracked
         tracked.setdefault(key, {"player": t["player"], "stat": t["stat"], "side": t["side"], "line": t["line"], "price": t["price"],
                                  "book": t.get("book"), "team": t.get("team"), "proj": t.get("proj"), "strength": strength(t), "entry": now.isoformat()})
+        if new: tracked[key]["official"] = sum(bool(x.get("official")) for x in tracked.values()) < OFFICIAL
     for t in held:
         tracked.setdefault(f"{t['player']}:{t['stat']}:{t['side']}", {"player": t["player"], "stat": t["stat"], "side": t["side"], "line": t["line"], "price": t["price"],
                                                                        "book": t.get("book"), "team": t.get("team"), "strength": strength(t), "entry": now.isoformat(), "held": True})
@@ -511,15 +548,13 @@ def grade_prop_prices(saved, game, sport):
             a["moved_positive"] += int(c["line"] > t["line"] if t["side"] == "over" else c["line"] < t["line"])
 
 
-def beat_close(t, start):
-    """Was the posted number better than the market's fair one in the last hour before the start? None if we have no late price."""
+def beat_close(t, start, sport="nba"):
+    """Was the posted bet worth more than it cost at the last price before the start? A moved line is priced the same way as in clv_gate.py. None if we have no late price."""
     c = t.get("close") or {}
     at, entry, d = when(c.get("at")), when(t.get("entry")), dec(t["price"])
     if not at or not start or not entry or not d or not entry < at < start or start - at > timedelta(minutes=60):
         return None
-    if c["line"] != t["line"]:
-        return c["line"] > t["line"] if t["side"] == "over" else c["line"] < t["line"]
-    return c["p"] * d > 1
+    v = clv_gate.prop_value(sport, t, start.isoformat(), clv_gate.alphas()); return None if v is None else v > 0
 
 
 def grade_posted(saved, key, game, sport):
@@ -535,7 +570,7 @@ def grade_posted(saved, key, game, sport):
             t["status"] = "V"
             continue
         diff = (value - t["line"]) * (1 if t["side"] == "over" else -1)
-        t["status"], t["result"], t["beat"] = "W" if diff > 0 else "L" if diff < 0 else "P", value, beat_close(t, when(game["start"]))
+        t["status"], t["result"], t["beat"] = "W" if diff > 0 else "L" if diff < 0 else "P", value, beat_close(t, when(game["start"]), sport)
         if t.get("held"):
             record = saved.setdefault("held_record", {}).setdefault(f"{sport}:{t['stat']}", {"w": 0, "l": 0, "p": 0, "units": 0.0, "beat": 0, "closed": 0})
         else:
@@ -684,13 +719,14 @@ def main(argv=None) -> None:
     found = build(dash, now, past=past)
     one_side(found["top"], saved)
     hold_back(found, saved)
+    mark_official(found, saved)
     write(args.out, found, indent=None)
     rows = [r for g in found["games"].values() for r in g.values()]
     print(f"Props: {len(found['games'])} games, {len(rows)} players, {sum('minutes' in r for r in rows)} projected, missing {found['missing']}")
     if args.results:
         from data import espn
         saved = update_results(saved, found, dash, datetime.now(timezone.utc), espn.summary)
-        saved["kinds"] = clv_gate.prop_kinds(saved)
+        tally(saved); saved["kinds"] = clv_gate.prop_kinds(saved)
         write(args.results, saved, indent=None)
         print("Closing value:", ", ".join(f"{k} {r['avg']:+.1%} over {r['n']} ({r['status']})" for k, r in saved["kinds"].items() if r["n"]))
 

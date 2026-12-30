@@ -1067,7 +1067,7 @@
         if (!d || d < floor - 1e-9) return;                               // the price has gone
         var high = t.side === "under" ? t.proj > t.line : t.proj < t.line;
         out.push({ track: { market: "prop", side: t.side, line: t.line, player: t.player, stat: t.stat, team: row.team || "" }, id: gameKey(g) + ":" + t.player + ":" + t.stat, g: g, kind: g.sport, title: t.player, pick: titleCase(t.side) + " " + lineFmt(t.line) + " " + statName(t.stat), price: price, book: book, floor: floor, m: m, side: t.side, sit: row.sit, team: row.team,
-          gap: num(t.ours) && num(t.market) ? t.ours - t.market : t.gap, playerStat: t.stat, us: num(t.chance) ? t.chance : null, need: 1 / d, why: num(t.chance) ? "" : high ? "We project " + fixed(t.proj, 1) + ", but the odds pay enough for the " + t.side + "." : "We project " + fixed(t.proj, 1) + " against a line of " + lineFmt(t.line) + "." });
+          gap: num(t.ours) && num(t.market) ? t.ours - t.market : t.gap, playerStat: t.stat, us: num(t.chance) ? t.chance : null, need: 1 / d, why: (num(t.chance) ? "" : high ? "We project " + fixed(t.proj, 1) + ", but the odds pay enough for the " + t.side + "." : "We project " + fixed(t.proj, 1) + " against a line of " + lineFmt(t.line) + ".") });
       });
     });
     games().forEach(function (g) {
@@ -2498,6 +2498,7 @@ facts+='<p><b>'+esc(q.name)+'</b> '+(q.confirmed===false?'should start':'starts'
   function loadAhead() {
     var ok = function (x) { return Array.isArray(x.games); };
     lazyFile("ahead.json", ok, function (x) { state.ahead = x; });
+    lazyFile("early_watch.json", function (x) { return Array.isArray(x.watch); }, function (x) { state.earlyLines = x; });
     lazyFile("college_preview.json", ok, function (x) { state.collegePreview = x; });
     lazyFile("college_ahead.json", ok, function (x) { state.collegeAhead = x; });
   }
@@ -3543,6 +3544,19 @@ facts+='<p><b>'+esc(q.name)+'</b> '+(q.confirmed===false?'should start':'starts'
     var item = function (b) { return "<li><span><b>" + esc(String(b.matchup || "").replace(" @ ", " at ")) + ": " + esc(titleCase(b.side)) + " " + lineFmt(b.line) + "</b><small>" + esc(calendarDate(b.start_utc)) + " · we have " + fixed(b.ours, 1) + ", it opened at " + lineFmt(b.open) + '</small></span><span class="end"><b>' + american(b.price) + "</b><small>" + esc(b.book || "") + "</small></span></li>"; };
     return '<section class="card early-college"><h2>Early totals we\'re testing</h2><p class="section-note">Our total is 5 or more points from where the line opened. That won 56% to 60% in each of the last three seasons, if you got the opening number. These become plays if they hold up at prices we can really get: ' + Math.min(k.n || 0, need) + " of " + need + ' checked so far.</p><ul class="lines">' + list.slice(0, 5).map(item).join("") + "</ul>" + (list.length > 5 ? foldIn("early-college", (list.length - 5) + " more", '<ul class="lines">' + list.slice(5).map(item).join("") + "</ul>") : "") + "</section>";
   }
+  // Coming games where our number was far from the first line and the line has hardly moved (model/early_record.py). Being tested, never a play.
+  function earlyLines(sport) {
+    var E = state.earlyLines || {}, now = Date.now(), R = E.record || {}, name = { total: "totals", spread: "spreads" };
+    var list = (E.watch || []).filter(function (x) { return (sport === "all" || x.sport === sport) && Date.parse(x.start_utc) > now; });
+    var fresh = Object.keys(R).filter(function (k) { return /:fresh$/.test(k) && (sport === "all" || k.indexOf(sport + ":") === 0); }).map(function (k) { var r = R[k], p = k.split(":"); return sportLabel(p[0]) + " " + (name[p[1]] || p[1]) + " " + recordText(r); });
+    if (!list.length && !fresh.length) return "";
+    var num1 = function (x, v) { return x.market === "total" ? lineFmt(v) : v === 0 ? "even" : (v > 0 ? x.home : x.away) + " −" + lineFmt(Math.abs(v)); };
+    var item = function (x) {
+      return '<li><span><b>' + esc(x.away + " at " + x.home) + ": " + esc(x.market === "total" ? x.side + " " + lineFmt(x.now) : x.side + (x.side === x.home ? spreadFmt(-x.now).replace(/^/, " ") : spreadFmt(x.now).replace(/^/, " "))) + "</b><small>" + esc(sportLabel(x.sport) + " · " + calendarDate(x.start_utc)) + " · we have " + esc(num1(x, Math.round(x.ours * 10) / 10)) + (x.fresh ? " · saw it go up" : "") + '</small></span><span class="end"><b>' + fixed(x.gap, 1) + "</b><small>points apart</small></span></li>";
+    };
+    return fold("early-lines", "Early lines", "Testing, not plays" + (list.length ? " · " + list.length + " now" : ""), '<p class="muted small">Our number is far from the first line we saw, and the line has hardly moved. In past games, getting the first line paid. Live, it hasn’t yet, so watch these and don’t bet on them.</p>' +
+      (list.length ? '<ul class="lines">' + list.slice(0, 12).map(item).join("") + "</ul>" : '<p class="muted">None right now.</p>') + '<p class="muted small">' + (fresh.length ? "Lines we saw go up, record so far: " + esc(fresh.join(", ")) + "." : "No finished games yet from lines we saw go up.") + "</p>");
+  }
   function noGames(sport) {
     var next = (state.data.upcoming || []).filter(function (u) { return u.sport === sport; })[0], month = new Date().getMonth();
     return '<div class="empty">' + (next ? "No " + sportLabel(sport) + " games today. Next: " + esc(next.matchup) + ", " + esc(next.start_time_et || "") + "." :
@@ -3803,6 +3817,7 @@ facts+='<p><b>'+esc(q.name)+'</b> '+(q.confirmed===false?'should start':'starts'
     if (plain && ncaa && shown.length) html += '<header class="lead"><h1>' + titleCase(ncaa) + "</h1><p>Our independent projections come first. Compare them with the sportsbooks' lines. College predictions are still being validated.</p></header>" + booksLine(state.sport);
     else if (plain && groups[0][1].length) html += n ? '<header class="lead"><h1>Today\'s plays</h1><p>They fit rules we tested, but none is proven yet. <button type="button" class="text-link" data-act="view" data-v="results">See the record</button></p></header>' + playsBlock(state.sport, 3) + booksLine(state.sport) : '<header class="lead"><h1>Today\'s games</h1><p>' + (propsMinutes() > MAX_PRICE_AGE ? "The prices we have are too old to trust. Tap Refresh to try again." : "No tested plays right now.") + "</p></header>" + booksLine(state.sport);
     if (plain && state.sport === "ncaab") html += safely("Early college totals", function () { return earlyCollege(); });
+    if (plain) html += safely("Early lines", function () { return earlyLines(state.sport); });
     if (plain && window.RussdexParlays && typeof window.RussdexParlays.renderEvSection === "function") {
       html += safely("+EV Parlays", function () {
         var pool = state.sport === "all" ? games() : games().filter(function (g) { return g.sport === state.sport; });
@@ -5631,7 +5646,7 @@ facts+='<p><b>'+esc(q.name)+'</b> '+(q.confirmed===false?'should start':'starts'
     function item(label, value, note) {
       return "<div><dt>" + label + "</dt><dd><b>" + value + "</b><span>" + note + "</span></dd></div>";
     }
-    var log = c.official + " official + " + c.aside + " tracked only + " + c.voids + " void" + (c.other ? " + " + c.other + " other" : "") + ". Recent plays only.";
+    var log = c.official + " official + " +  c.aside + " tracked only + " + c.voids + " void" + (c.other ? " + " + c.other + " other" : "") + ". Recent plays only.";
     return '<details class="result-counts"' + (state.open["m:result-counts"] ? " open" : "") + '><summary data-act="more" data-id="result-counts">Why these counts differ</summary><dl>' +
       item("Official plays graded", n, t.w + " won, " + t.l + " lost" + (t.p ? ", " + t.p + " pushed" : "") + ". All time, excluding voids.") +
       item("Beat the close", t.closed, "Official plays with a closing price from the final hour. " + Math.max(0, n - t.closed) + " had none.") +
@@ -5644,6 +5659,7 @@ facts+='<p><b>'+esc(q.name)+'</b> '+(q.confirmed===false?'should start':'starts'
   function asideRecord(sport, t) {
     var R = state.propResults || {}, A = ((state.data.price_watch || {}).aside || {}).by_kind || {}, H = R.held_record || {}, top = sport === "all" ? R.record : ((R.record || {}).by_sport || {})[sport], rows = [], sum = Object.assign({}, t), any = false;
     var line = function (name, x, note) { var k = x.w + x.l; return "<tr><td>" + esc(name) + (note ? "<small>" + note + "</small>" : "") + "</td><td>" + recordText(x) + '</td><td class="' + (k && x.units > 0 ? "up" : k && x.units < 0 ? "down" : "") + '">' + (k ? signedPct(x.units / k) : "–") + "</td></tr>"; };
+    ["nba", "nhl"].forEach(function (k) { var x = (R.official_record || {})[k]; if (x && x.w + x.l && (sport === "all" || sport === k)) rows.push(line("First three " + sportLabel(k) + " props per game", x, "What you’d have if you took only the first three we posted on each game" + (x.closed && num(x.value) ? ". Worth " + signedPct(x.value / x.closed) + " at the closing price" : ""))); });
     if (top && top.w + top.l) rows.push(line("Our top picks at game time", top, "The best few per game, only if still available at the start"));
     var put = function (k, x, why) {
       if (sport !== "all" && k.split(":").indexOf(sport) < 0) return;

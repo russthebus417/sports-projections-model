@@ -17,6 +17,8 @@ on:
       - 'model/tests/test_results_monitor.py'
       - 'tests/results-monitor.test.js'
       - 'model/price_watch.py'
+      - 'model/early_record.py'
+      - 'model/tests/test_early_record.py'
       - 'model/soccer_outcomes.py'
       - 'model/soccer_1x2_archive.json'
       - 'model/tests/test_pregame.py'
@@ -203,6 +205,7 @@ jobs:
           python -m tests.test_college_hoops
           python -m tests.test_college_football_start
           python -m tests.test_college_starters
+          python -m tests.test_early_record
           python -m tests.test_soccer_xg
           python -m tests.test_soccer_challenger
           python -m tests.test_matchup
@@ -341,6 +344,8 @@ jobs:
           python model/catch_up.py "$RUNNER_TEMP/dashboard.json" || echo "::warning::Market-following research did not update"
           # How far today's lines sit from our own numbers, for judging these teams' next games.
           python model/past_lines.py --dashboard "$RUNNER_TEMP/dashboard.json" --ledger "$dest/past_lines.json" || echo "::warning::Past lines were not saved"
+          # What each line was when it went up, and where we were then.
+          python model/early_record.py --dashboard "$RUNNER_TEMP/dashboard.json" --data-dir "$dest" --out "$dest/early_lines.json" || echo "::warning::First lines were not saved"
           # Why we differ from the books, once the news, props and lines above are in.
           python model/gap_reasons.py --dashboard "$RUNNER_TEMP/dashboard.json" --past "$dest/past_lines.json" --props "$dest/props.json" --results "$dest/prop_results.json" || echo "::warning::Gap reasons did not update"
           cp "$RUNNER_TEMP/dashboard.json" "$dest/dashboard.json"
