@@ -134,11 +134,31 @@ def qb_record(pid, player):
     return a+n, v+player.get("season_pass_yards",0)+20*player.get("season_pass_td",0)-45*player.get("season_pass_int",0)
 
 
+TYPICAL = (50, 315)      # a usual bowl backup's college throws and their value, for when nobody knows who is next
+
+
 def backup_relief(new, old):
-    """Share of a missing quarterback's cost that a backup's own record takes back, in points for a full-time starter.
-    Fitted on the closing lines of 2015-21; on 641 games from 2022 to 2026 it came closer to the closing line than one flat number for everybody."""
+    """What the two quarterbacks' own records do to the cost, in points for a full-time starter. Positive: the backup has played and holds up. Negative: the man who is
+    out was a good one. It used to stop at zero, so losing a star cost no more than losing anybody else (research/cfb_absence_size.py: 718 games since 2022 with a
+    regular quarterback out came closer to the closing line, 2.91 to 2.88, and to the result, 15.15 to 15.11, once it could go below)."""
     rate=lambda r:(r[1]+6.5*100)/(r[0]+100)
-    return max(0.,min(2.86+.75, QB_RATE*max(-2.5,min(2.5,rate(new)-rate(old)))+QB_USED*new[0]/(new[0]+100)))
+    return min(2.86+.75, QB_RATE*max(-2.5,min(2.5,rate(new)-rate(old)))+QB_USED*new[0]/(new[0]+100))
+
+
+def unknown_backup(game, team, mine, d, audit):
+    """No idea who replaces him: the starter's own record still counts, against a usual backup."""
+    from college_outs import qb_margin
+    outs=[p for p in mine if p.get("starting_qb") and p.get("status")=="Out"]
+    if len(outs)!=1:return 0.
+    old=[(p,v) for p,v in d.get("players",{}).items() if name_key(v["name"])==name_key(outs[0]["player"])]
+    rows=[p for p in audit["players"] if p["team"]==team["abbr"] and p["player"]==outs[0]["player"] and p["status"]=="estimated"]
+    if len(old)!=1 or len(rows)!=1:return 0.
+    row=rows[0]; cost=row["offense_loss"]+row["defense_loss"]
+    if cost<=0:return 0.
+    dm=round(min(cost/qb_margin(game)*backup_relief(TYPICAL,qb_record(*old[0])),cost+.5),3)
+    row["offense_loss"]=round(row["offense_loss"]-dm/2,2); row["defense_loss"]=round(row["defense_loss"]-dm/2,2)
+    row["reason"]="regular quarterback. We don't know his backup yet, so this counts how good he was against a usual backup"
+    return dm
 
 
 def apply_replacement(game, reports, prof, margin, total, audit, now):
@@ -203,6 +223,14 @@ def apply_replacement(game, reports, prof, margin, total, audit, now):
         updates.append({**starter,"name":who,"others":others,"team":team["abbr"],"replaces":out["player"],
                         **({"source":"Sportsbook passing props"} if props else {}),"career_attempts":int(new[0]),"margin_home_delta":round(sign*dm,3),
                         "total_delta":0.,"provisional":True,"confirmed":confirmed})
+    done={u["team"] for u in updates}; guessed=False
+    for side,sign in (("home",1),("away",-1)):
+        team=game[side]
+        if team["abbr"] in done or not now<game["start"]: continue
+        dm=unknown_backup(game,team,[p for p in reports or [] if p.get("team")==team["abbr"]],prof.get(str(team["id"]),{}),audit); margin+=sign*dm; guessed=guessed or bool(dm)
+    if guessed and not updates:
+        audit["adjusted"]={"home_score":round((total+margin)/2,2),"away_score":round((total-margin)/2,2)}
+        audit["margin_delta"]=round(margin-audit["baseline"]["margin_home"],2)
     if updates:
         audit["replacement_qbs"]=updates
         audit["replacement_baseline"]={"margin_home":round(old_margin,3),"total":round(old_total,3)}

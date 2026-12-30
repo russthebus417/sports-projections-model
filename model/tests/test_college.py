@@ -131,7 +131,7 @@ def test_outs():
     # regular defenders count a little, by their share of the tackles
     d2 = pd.concat([box, pd.DataFrame([dict(game_id=i, team_id=101, athlete_id=20 + k, athlete_name=f"Tackler N{chr(97 + k)}", totalTackles=n) for i in range(1, 6) for k, n in enumerate((15, 5, 10, 10, 10))])]); u2 = A.usage(d2, {str(i): f"2026-09-0{i}" for i in range(1, 6)})
     rep = [{"team": "A101", "player": "Tackler Na", "position": "LB", "status": "Out"}]; m2, t2, au = A.apply({"home": {"abbr": "A101", "id": 101}, "away": {"abbr": "A104", "id": 104}}, 7., 50., rep, u2)
-    assert abs(m2 - (7 - 2 * .3)) < .02 and abs(t2 - (50 + 4.5 * (.3 - .075))) < .02 and au["players"][0]["status"] == "estimated" and "30% of the team's recent tackles" in au["players"][0]["reason"] and not any("no quantified" in x for x in au["limitations"])
+    assert abs(m2 - (7 - 2 * .3)) < .02 and abs(t2 - (50 + 4.5 * (.3 - .075))) < .02 and au["players"][0]["status"] == "estimated" and "30% of the team's tackles this season" in au["players"][0]["reason"] and not any("no quantified" in x for x in au["limitations"])
     assert A.apply({"home": {"abbr": "A101", "id": 101}, "away": {"abbr": "A104", "id": 104}}, 7., 50., [{**rep[0], "status": "Questionable"}], u2)[0] == 7. - 2 * .3 * .3
     # men no box score covers are sized by how often they started
     G2 = {"home": {"abbr": "A101", "id": 101}, "away": {"abbr": "A104", "id": 104}}; rep = [{"team": "A101", "player": n, "position": q, "status": st} for n, q, st in (("Lyle Tackle", "LT", "Out"), ("Greg Guard", "LG", "Out"), ("Ben Bench", "C", "Out"), ("Unknown Guy", "RG", "Out"), ("Maybe Man", "RT", "Questionable"))]

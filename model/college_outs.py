@@ -29,7 +29,10 @@ SITES = {"Sports Betting Dime": lambda y: f"https://www.sportsbettingdime.com/ne
 EVERY, KEEP = 3 * 3600, 36 * 3600         # seconds between reads, and how long the last good copy of a page may stand in
 # QB_MARGIN: what a missing regular quarterback costs when his backup has hardly thrown a college pass. college_player_context.apply_replacement() takes some of it back
 # for a backup who has (research/cfb_qb_out.py: 1,330 games without the regular quarterback, 2015 to 2026).
-QB_MARGIN, SKILL_MARGIN, QB_TOTAL, SKILL_TOTAL, USUAL = 2.86, 8.0, -2.1, -7.8, 0.107      # USUAL: share of yards missing in an ordinary game
+# SKILL_MARGIN: per whole share of a team's yards missing. research/cfb_absence_size.py, 2,364 games from 2022 to 2026: 8 was right in bowls, where whole groups sit out, and far too
+# much before them. At 3 we were closer to the closing line in all five seasons.
+SKILL_BOWL = 8.0
+QB_MARGIN, SKILL_MARGIN, QB_TOTAL, SKILL_TOTAL, USUAL = 2.86, 3.0, -2.1, -7.8, 0.107      # USUAL: share of yards missing in an ordinary game
 # Bowls and playoffs cost a team far more when its regular quarterback is gone. research/cfb_bowl_qb.py: 77 such games since 2016. Closing lines put it at about 7 points
 # and final margins higher still. Every size from 4 to 7 beat the old one in each season from 2022 to 2026, on both; 6 is in the middle.
 QB_BOWL = 6.0
@@ -40,8 +43,9 @@ DEF_MARGIN, DEF_TOTAL, DEF_USUAL, DEFENDERS = 2.0, 4.5, 0.075, 12
 # (Oct 2025), so these are about half of what that small sample showed. Points of margin, then of total, for a man who had started every game.
 STARTS = {"offensive_line": (.4, -.8), "defensive_line": (.3, .3), "linebackers": (.3, .3), "secondary": (.3, .3), "skill": (.3, 0.0)}
 START_USUAL = .5      # linemen an ordinary team is missing, for the total
-VERSION = "college_absences_v3"
+VERSION = "college_absences_v4"
 FADE, QB_SHARE = 0.85, 0.40               # older games count less; the regular quarterback has at least this share of recent passes
+SEASON = 0.97                             # yards and tackles fade as slowly as our ratings do: a man hurt three games ago is still in most of what we rate
 WEIGHT = {"Out": 1.0, "Doubtful": .75, "In portal": .75, "Questionable": 0.3}       # a judgement: most portal players sit, some don't. NFL players listed questionable sat 31% of the time.
 COACH = re.compile(r"^(HC|OC|DC|AC|STC|GM|QBC|Co-?.*|.*coach.*)$", re.I)
 squash = lambda s: re.sub(r"[^a-z0-9]", "", str(s or "").lower())
@@ -316,7 +320,7 @@ def usage(d: pd.DataFrame, order: dict[str, str]) -> dict:
     for t, g in x.groupby("t"):
         days = sorted(g["day"].unique())
         if len(days) < 4: continue
-        w = g["day"].map({k: FADE ** (len(days) - 1 - i) for i, k in enumerate(days)}); s = g.assign(att=g["att"] * w, yds=g["yds"] * w, tk=g["tk"] * w).groupby("p").agg(name=("name", "last"), att=("att", "sum"), yds=("yds", "sum"), tk=("tk", "sum"))
+        ago = {k: len(days) - 1 - i for i, k in enumerate(days)}; w, slow = (g["day"].map({k: f ** n for k, n in ago.items()}) for f in (FADE, SEASON)); s = g.assign(att=g["att"] * w, yds=g["yds"] * slow, tk=g["tk"] * slow).groupby("p").agg(name=("name", "last"), att=("att", "sum"), yds=("yds", "sum"), tk=("tk", "sum"))
         out[t] = [(r.name_, r.a, r.y, r.k) for r in pd.DataFrame({"name_": s["name"], "a": s["att"] / max(s["att"].sum(), 1), "y": s["yds"] / max(s["yds"].sum(), 1), "k": s["tk"] / max(s["tk"].sum(), 1)}).itertuples() if r.a > .02 or r.y > .01 or r.k > .01]
     return out
 
@@ -327,10 +331,14 @@ def read_box(season: int) -> pd.DataFrame:
     return pd.read_csv(io.BytesIO(http.get(BOX.format(season=season), as_json=False, cache_seconds=6 * 3600)), usecols=lambda c: c in want, low_memory=False)
 
 
-def qb_margin(game: dict) -> float:
-    """What a missing regular quarterback costs, before any credit for his backup."""
+def bowl(game: dict) -> bool:
     d = game.get("start"); d = d.astimezone(ZoneInfo(config.LOCAL_TZ)) if d else None
-    return QB_BOWL if d and (d.month == 1 or (d.month == 12 and d.day >= 14)) else QB_MARGIN
+    return bool(d and (d.month == 1 or (d.month == 12 and d.day >= 14)))
+
+
+def qb_margin(game: dict) -> float:
+    """What a missing regular quarterback costs, before his own quality and his backup's are counted."""
+    return QB_BOWL if bowl(game) else QB_MARGIN
 
 
 def names(name: str) -> set[tuple[str, str]]:
@@ -386,7 +394,7 @@ def cost(players: list[dict], use: list[tuple] | None) -> tuple[float, float, di
 
 
 def defense(players: list[dict], use: list[tuple] | None) -> dict[str, float]:
-    """Share of the team's recent tackles each missing regular defender made."""
+    """Share of the team's tackles this season each missing regular defender made."""
     if not use or len(use[0]) < 4: return {}
     top = {u[0] for u in sorted(use, key=lambda u: -u[3])[:DEFENDERS] if u[3] >= .02}; out: dict[str, float] = {}
     for x in players:
@@ -430,12 +438,12 @@ def apply(game: dict, margin: float, total: float, report: list[dict] | None, us
         t = game[side]; mine = [x for x in report or [] if x["team"] == t["abbr"]]; u = use.get(str(t["id"]))
         if any(weight(x["status"]) for x in mine) and not u: limits.append(f"no box scores to size {t['abbr']}'s absences")
         qb, skill, part = cost(mine, u); back = defense(mine, u); gone = sum(back.values()); more = max(0.0, gone - DEF_USUAL)
-        q0 = qb_margin(game); m = q0 * qb + SKILL_MARGIN * skill + DEF_MARGIN * gone; low = -QB_TOTAL * qb - SKILL_TOTAL * max(0.0, skill - USUAL) - DEF_TOTAL * more; loss[side] = ((m + low) / 2, (m - low) / 2)
+        q0, s0 = qb_margin(game), SKILL_BOWL if bowl(game) else SKILL_MARGIN; m = q0 * qb + s0 * skill + DEF_MARGIN * gone; low = -QB_TOTAL * qb - SKILL_TOTAL * max(0.0, skill - USUAL) - DEF_TOTAL * more; loss[side] = ((m + low) / 2, (m - low) / 2)
         for x in mine:
-            q, y = part.get(x["player"], (0.0, 0.0)); pm = q0 * q + SKILL_MARGIN * y; pl = -QB_TOTAL * q - SKILL_TOTAL * (max(0.0, skill - USUAL) * y / skill if skill else 0.0)
+            q, y = part.get(x["player"], (0.0, 0.0)); pm = q0 * q + s0 * y; pl = -QB_TOTAL * q - SKILL_TOTAL * (max(0.0, skill - USUAL) * y / skill if skill else 0.0)
             z = back.get(x["player"], 0.0); pm += DEF_MARGIN * z; pl -= DEF_TOTAL * more * z / gone if gone else 0.0
             coverage = "usage_estimate" if q or y or z else "impact_not_quantified"
-            why = ("regular quarterback; replacement-specific ability not estimated" if q else f"{y / weight(x['status']):.0%} of the team's recent rushing and receiving yards" if y else f"{z / weight(x['status']):.0%} of the team's recent tackles, counted lightly because tests found only a small effect" if z else "availability listed; no tested player-impact estimate for this role") + (f", counted at {weight(x['status']):.0%} because he may play" if (q or y or z) and weight(x["status"]) < 1 else "")
+            why = ("regular quarterback; replacement-specific ability not estimated" if q else f"{y / weight(x['status']):.0%} of the team's rushing and receiving yards this season" if y else f"{z / weight(x['status']):.0%} of the team's tackles this season, counted lightly because tests found only a small effect" if z else "availability listed; no tested player-impact estimate for this role") + (f", counted at {weight(x['status']):.0%} because he may play" if (q or y or z) and weight(x["status"]) < 1 else "")
             rows.append({"team": t["abbr"], "player": x["player"], "status": "estimated" if pm >= .05 or (z and pm > 0) else "no_extra_adjustment", "offense_loss": round((pm + pl) / 2, 2), "defense_loss": round((pm - pl) / 2, 2), "reason": why, "coverage": coverage, "position": x.get("position"), "p_out": weight(x["status"])})
     uncovered = [r for r in rows if r["coverage"] == "impact_not_quantified"]
     if uncovered:

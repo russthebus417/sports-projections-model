@@ -43,18 +43,20 @@ class ContextTest(unittest.TestCase):
             m,t,a=apply(g,4,50,reports,{"10":[("Regular QB",.8,0),("Backup QB",.2,0)]})
             return (m,t,a),apply_replacement(g,reports,prof,m,t,a,now)
         before,after=forecast(r)
-        self.assertEqual(after[1],before[1]); self.assertGreaterEqual(after[0],before[0]); self.assertLessEqual(after[0],4.01)      # a weak backup gives little back
+        self.assertEqual(after[1],before[1]); self.assertEqual(after[1],before[1]); self.assertLessEqual(after[0],4.01)
         from college_player_context import backup_relief
-        self.assertEqual(backup_relief((5,20),(300,2400)),0.); self.assertGreater(backup_relief((300,2400),(300,2400)),2.); self.assertLessEqual(backup_relief((900,9900),(300,1500)),3.61)
+        self.assertLess(backup_relief((5,20),(300,2400)),-.5); self.assertLess(backup_relief((50,315),(400,3800)),backup_relief((50,315),(400,2400)));      # a star costs more than an ordinary starter
+        self.assertGreater(backup_relief((300,2400),(300,2400)),2.); self.assertLessEqual(backup_relief((900,9900),(300,1500)),3.61)
         self.assertTrue(after[2]["replacement_qbs"][0]["provisional"])
         self.assertAlmostEqual(after[2]["adjusted"]["home_score"]-after[2]["adjusted"]["away_score"],after[0],places=1)
         for candidate in ({"name":"Unknown QB"},{"team_id":"20"},{"event_id":"901"},{"published_at":(now+timedelta(minutes=1)).isoformat()}):
             before,after=forecast([{**r[0],"replacement":{**starter,**candidate}}])
-            self.assertEqual(before[:2],after[:2]); self.assertNotIn("replacement_qbs",after[2])
+            self.assertNotIn("replacement_qbs",after[2]); self.assertIn("usual backup",after[2]["players"][0]["reason"]); self.assertLess(abs(after[0]-before[0]),2.5)      # his own record still counts
+            self.assertAlmostEqual(after[2]["adjusted"]["home_score"]-after[2]["adjusted"]["away_score"],after[0],places=1); self.assertAlmostEqual(after[2]["margin_delta"],after[0]-4,places=1)
         before,after=forecast(r,{})
         self.assertEqual(before[:2],after[:2])
         before,after=forecast(r+[{"team":"H","player":"Backup QB","position":"QB","status":"Questionable"}])
-        self.assertEqual(before[:2],after[:2])
+        self.assertNotIn("replacement_qbs",after[2])
 
     def test_likely_backup_requires_current_roster(self):
         from datetime import datetime, timedelta, timezone
@@ -70,13 +72,13 @@ class ContextTest(unittest.TestCase):
             m,t,a=apply(g,4,50,rows,{"10":[("Regular QB",.8,0),("Backup QB",.2,0)]})
             return (m,t),apply_replacement(g,rows,prof,m,t,a,now)
         before,after=run(p,[dict(x) for x in r])
-        self.assertGreaterEqual(after[0],before[0])
+        self.assertLess(after[0],before[0])      # a good starter and a poor backup: worse than an ordinary loss
         self.assertFalse(after[2]["replacement_qbs"][0]["confirmed"])
         self.assertIn("replacement_baseline",after[2])
         before,after=run({k:v for k,v in p.items() if k!="_starter_history"},[dict(x) for x in r])
-        self.assertEqual(before,after[:2])
+        self.assertNotIn("replacement_qbs",after[2]); self.assertLess(after[0],before[0]); self.assertEqual(after[1],before[1])      # backup unknown: only his own record counts
         before,after=run(p,[dict(x) for x in r]+[{"team":"H","player":"Backup QB","position":"QB","status":"Questionable"}])
-        self.assertEqual(before,after[:2])
+        self.assertNotIn("replacement_qbs",after[2])
 
     def test_interceptions_and_duplicate_rows(self):
         b=pd.DataFrame([raw(1),raw(1),
