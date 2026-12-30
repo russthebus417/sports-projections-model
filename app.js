@@ -3737,6 +3737,14 @@ facts+='<p><b>'+esc(q.name)+'</b> '+(q.confirmed===false?'should start':'starts'
     if (plain && ncaa && shown.length) html += '<header class="lead"><h1>' + titleCase(ncaa) + "</h1><p>Our independent projections come first. Compare them with the sportsbooks' lines. College predictions are still being validated.</p></header>" + booksLine(state.sport);
     else if (plain && groups[0][1].length) html += n ? '<header class="lead"><h1>Today\'s plays</h1><p>They fit rules we tested, but none is proven yet. <button type="button" class="text-link" data-act="view" data-v="results">See the record</button></p></header>' + playsBlock(state.sport, 3) + booksLine(state.sport) : '<header class="lead"><h1>Today\'s games</h1><p>' + (propsMinutes() > MAX_PRICE_AGE ? "The prices we have are too old to trust. Tap Refresh to try again." : "No tested plays right now.") + "</p></header>" + booksLine(state.sport);
     if (plain && state.sport === "ncaab") html += safely("Early college totals", function () { return earlyCollege(); });
+    if (plain && window.RussdexParlays && typeof window.RussdexParlays.renderEvSection === "function") {
+      html += safely("+EV Parlays", function () {
+        var pool = state.sport === "all" ? games() : games().filter(function (g) { return g.sport === state.sport; });
+        var kinds = playKinds(), paused = {};
+        Object.keys(kinds).forEach(function (k) { if (kinds[k] && kinds[k].status === "paused") paused[k] = 1; });
+        return window.RussdexParlays.renderEvSection(pool, { snapshotAgeMin: snapshotAge(), pausedKinds: paused });
+      });
+    }
     var preFilterCount = shown.length;
     var filteredGroups = applySlateSortFilter(groups);
     var visibleCount = filteredGroups[0][1].length + filteredGroups[1][1].length + filteredGroups[2][1].length;
@@ -9128,6 +9136,18 @@ facts+='<p><b>'+esc(q.name)+'</b> '+(q.confirmed===false?'should start':'starts'
         (num(p.price) ? ' data-price="' + esc(p.price) + '" data-book="' + esc(p.book || "") + '"' : "") +
         (sel.market === "prop" ? ' data-player="' + esc(sel.player) + '" data-stat="' + esc(sel.stat) + '" data-team="' + esc(sel.team || "") + '"' : "") +
         ' aria-pressed="' + saved + '" aria-label="' + (saved ? "Remove saved pick" : "Save pick") + '" title="' + (saved ? "Saved to My Picks" : "Save to My Picks") + '">' + (saved ? "✓" : "+") + "</button>";
+      if (sel.market !== "prop" && num(p.price) && !started(p.g) && !isFinal(p.g)) {
+        pickHtml += '<button type="button" class="slip-icon-btn slip-parlay-btn" data-parlay-act="add-leg"' +
+          ' data-game-id="' + esc(gid) + '" data-sport="' + esc(p.g.sport) + '"' +
+          ' data-away="' + esc(p.g.away.abbr) + '" data-home="' + esc(p.g.home.abbr) + '"' +
+          ' data-away-name="' + esc(p.g.away.name || p.g.away.abbr) + '" data-home-name="' + esc(p.g.home.name || p.g.home.abbr) + '"' +
+          ' data-away-logo="' + esc(p.g.away.logo || "") + '" data-home-logo="' + esc(p.g.home.logo || "") + '"' +
+          ' data-start="' + esc(p.g.start_utc || "") + '"' +
+          ' data-market="' + esc(sel.market) + '" data-side="' + esc(sel.side) + '"' +
+          ' data-line="' + (num(sel.line) ? esc(sel.line) : "") + '"' +
+          ' data-price="' + esc(p.price) + '" data-book="' + esc(p.book || "") + '"' +
+          ' aria-label="Add to parlay" title="Add to parlay">+P</button>';
+      }
     }
     return '<div class="slip-corner-acts">' +
       pickHtml +
@@ -10299,6 +10319,11 @@ facts+='<p><b>'+esc(q.name)+'</b> '+(q.confirmed===false?'should start':'starts'
       });
     }
   };
+  // Logo helpers for parlay suggestions and the slip, which render before the community host exists.
+  globalThis.RussdexParlayMarks = {
+    mark: function (sport, abbr) { try { return matchLogo({ sport: sport }, { abbr: abbr }, "comm-logo"); } catch (e) { return ""; } },
+    sportMark: function (sport) { try { return sportLogo(sport); } catch (e) { return ""; } }
+  };
   function handleHeaderAuthClick() {
     if (headerAuthState.session && headerAuthState.profile && headerAuthState.profile.username) {
       openCommunityUser(headerAuthState.profile.username);
@@ -10321,6 +10346,7 @@ facts+='<p><b>'+esc(q.name)+'</b> '+(q.confirmed===false?'should start':'starts'
     window.RussdexCommunityHost = { toast: showToast, openUser: openCommunityUser, openTeam: goTeam, tabChanged: communityTabChanged, authChanged: function (info) { headerAuthState = info || { session: null, profile: null, avatarHtml: "" }; renderHeaderAuth(); if (window.RussdexWelcome && typeof window.RussdexWelcome.onAuthChange === "function") window.RussdexWelcome.onAuthChange(headerAuthState); }, colors: function (sport, abbr) { return (TEAM_COLORS[sport] || {})[mediaTeam(sport, abbr)] || null; }, logo: function (sport, abbr) { try { return matchLogo({ sport: sport }, { abbr: abbr }, "gp-logo"); } catch (e) { return ""; } },
       go: function (tab) { state.commUser = null; state.commTab = tab; setView("community"); }, openGame: goGame, teams: communityTeams, gameInfo: function(id) { var g = gameFor(id); return g ? {game_id:id, sport:g.sport, away_name:g.away.name || g.away.abbr, home_name:g.home.name || g.home.abbr, away_abbr:g.away.abbr, home_abbr:g.home.abbr, away_record:g.away.record || "", home_record:g.home.record || "", away_rank:g.away.rank || null, home_rank:g.home.rank || null, start_utc:g.start_utc} : null; },
       mark: function (sport, abbr) { try { return matchLogo({ sport: sport }, { abbr: abbr }, "comm-logo"); } catch (e) { return ""; } },
+      sportMark: function (sport) { try { return sportLogo(sport); } catch (e) { return ""; } },
       allGames: function () { var seen = {}, out = []; games().concat(lateGames(), allFinals(), aheadGames()).forEach(function (g) { if (!g || !g.away || !g.home) return; var k = gameKey(g); if (!seen[k]) { seen[k] = 1; out.push(g); } }); return out; },
       liveScores: function () { return (state.live && state.live.scores) || {}; },
       myPicks: function () { return state.myPicks || []; },
