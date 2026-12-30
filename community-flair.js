@@ -134,8 +134,22 @@
     // Profile header
     var pu = S.prof && S.prof.data && S.prof.data.user;
     if (pu) {
-      var strip = document.querySelector(".comm-prof-name .comm-profile-badges"), h1 = document.querySelector(".comm-prof-name h1");
-      if (strip) putFlame(strip, pu.user_id); else if (h1) putFlame(h1, pu.user_id);
+      var h1 = document.querySelector(".comm-prof-name h1");
+      if (h1) {
+        // Keep the profile name and its streak together; other badges may wrap below them.
+        if (streakOf(pu.user_id) && !h1.parentNode.classList.contains("flair-profile-title")) {
+          var title = document.createElement("span");
+          title.className = "flair-profile-title";
+          h1.parentNode.insertBefore(title, h1);
+          title.appendChild(h1);
+        }
+        putFlame(h1, pu.user_id);
+        var group = h1.parentNode;
+        if (group.classList.contains("flair-profile-title") && !streakOf(pu.user_id)) {
+          group.parentNode.insertBefore(h1, group);
+          group.remove();
+        }
+      }
       // Tier frames on the badge cards
       var tiles = document.querySelectorAll(".comm-badges > *");
       for (var t = 0; t < tiles.length; t++) {

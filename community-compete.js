@@ -335,6 +335,13 @@
       return '<button type="button" class="cx-div-' + d[1].toLowerCase() + '" data-cx-act="division" data-k="' + d[0] + '" aria-pressed="' + (div === d[0]) + '">' + d[1] + (Number(l.my_division) === d[0] ? " · you" : "") + "</button>";
     }).join("") + "</div>";
     var rows = l.rows || [];
+    var rankedLadder = false;
+    if (rows.length && rows.every(global.RussdexRanking.hasRecord)) {
+      rankedLadder = true;
+      var eligible = global.RussdexRanking.rank(rows.filter(function (r) { return r.place != null; }), "net_units");
+      var others = global.RussdexRanking.sort(rows.filter(function (r) { return r.place == null; }), "net_units");
+      rows = eligible.rows.map(function (r, i) { return Object.assign({}, r, { place: eligible.ranks[i] }); }).concat(others);
+    }
     if (!rows.length) return html + '<p class="muted small">Nobody is in this division yet.</p>';
     html += '<div class="table-scroll"><table class="data cx-ladder-table"><thead><tr><th>#</th><th>User</th><th>Graded</th><th>Net</th><th></th></tr></thead><tbody>' + rows.map(function (r) {
       var me = myId() && r.user_id === myId();
@@ -343,6 +350,7 @@
         '<td><button type="button" class="comm-user-btn" data-comm-act="filter-user" data-u="' + esc(r.username) + '">' + kit.avatar(r, "sm") + "<b>" + esc(r.username) + "</b>" + crown(r.user_id) + "</button></td>" +
         "<td>" + esc(r.graded) + '</td><td class="' + tone(r.net_units) + '"><b>' + esc(units(r.net_units)) + "</b></td><td>" + zone + "</td></tr>";
     }).join("") + "</tbody></table></div>";
+    if (rankedLadder) html += global.RussdexRanking.note(rows);
     return html;
   }
 

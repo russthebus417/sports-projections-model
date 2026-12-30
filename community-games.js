@@ -624,31 +624,24 @@
     }).catch(function () { st.followingLoadedFor = ""; });
   }
 
+  function setLeaders(rows) {
+    st.leaders = {};
+    var ranked = global.RussdexRanking.rank(rows, "net_units");
+    ranked.rows.forEach(function (r, idx) {
+      if (r && r.user_id) st.leaders[r.user_id] = Object.assign({ rank: ranked.ranks[idx] }, r, { rank: ranked.ranks[idx] });
+    });
+  }
   function loadLeadersOnce() {
     if (S.demoData && S.demoData.leaderboard) {
-      st.leaders = {};
-      var dsrc = S.demoData.leaderboard.all || S.demoData.leaderboard.week || [];
-      dsrc.forEach(function (r, idx) {
-        if (r && r.user_id) st.leaders[r.user_id] = Object.assign({ rank: idx + 1 }, r);
-      });
+      setLeaders(S.demoData.leaderboard.all || S.demoData.leaderboard.week || []);
       st.leadersLoaded = true;
       return;
     }
     if (st.leadersLoaded) return;
-    if (false) {
-      var src = S.demoData.leaderboard.all || S.demoData.leaderboard.week || [];
-      src.forEach(function (r, idx) {
-        if (r && r.user_id) st.leaders[r.user_id] = Object.assign({ rank: idx + 1 }, r);
-      });
-      st.leadersLoaded = true;
-      return;
-    }
     st.leadersLoaded = true;
     anonRpc("get_leaderboard", { p_period: "all" }).then(function (rows) {
       if (Array.isArray(rows)) {
-        rows.forEach(function (r, idx) {
-          if (r && r.user_id) st.leaders[r.user_id] = Object.assign({ rank: idx + 1 }, r);
-        });
+        setLeaders(rows);
         if (st.selectedId) redraw();
       }
     }).catch(function () { st.leadersLoaded = false; });

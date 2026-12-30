@@ -100,7 +100,7 @@ function setup(opts = {}) {
       render() {}
     }
   };
-  vm.runInNewContext(cgJs, ctx);
+  vm.runInNewContext(read("community.js").split("// End community ranking")[0] + "\n" + cgJs, ctx);
   const tap = (attrs) => {
     on.click({
       stopPropagation() {},

@@ -154,3 +154,79 @@
 .comm-user-btn b .flair-flame { margin-left: 5px; }
 .comm-user-btn b .flair-flame + .comm-badge-icon.sm { margin-left: 4px; }
 .comm-pick-name { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+/* Keep every streak badge horizontal; only the username shortens when space is tight. */
+html body span.flair-flame,
+html body .comm-user-btn span.flair-flame,
+html body .comm-me span.flair-flame {
+  display: inline-flex; flex-direction: row; flex-flow: row nowrap; align-items: center; justify-content: center;
+  align-self: center; flex: 0 0 auto; gap: 3px; width: max-content; min-width: max-content; max-width: none;
+  box-sizing: border-box; height: 19px; padding: 0 6px 0 4px; vertical-align: middle; white-space: nowrap;
+}
+html body span.flair-flame > svg { flex: none; display: block; }
+html body span.flair-flame > b,
+html body .comm-user-btn b span.flair-flame > b {
+  display: block; flex: none; margin: 0; overflow: visible; font: inherit; line-height: 1; white-space: nowrap;
+}
+html body .comm-prof-name span.flair-flame { height: 22px; }
+
+html body .comm-pick-top:has(.flair-flame) {
+  align-items: center;
+}
+html body .comm-pick-top .comm-user-btn > span > b:has(> .flair-flame) {
+  display: flex; flex-wrap: nowrap; align-items: center; gap: 4px; width: 100%; white-space: nowrap;
+}
+html body .comm-pick-top .comm-user-btn span.comm-pick-name:has(+ .flair-flame),
+html body .cg-pick-top .comm-user-btn:has(> .flair-flame) > b,
+html body .comm-lb-table .comm-user-btn:has(> .flair-flame) > b,
+html body .cx-ladder-table .comm-user-btn:has(> .flair-flame) > b {
+  display: block; flex: 0 1 auto; width: auto; min-width: 0; max-width: 100%;
+  overflow: hidden; overflow-wrap: normal; text-overflow: ellipsis; white-space: nowrap;
+}
+html body .comm-pick-top .comm-user-btn b > span.flair-flame,
+html body .cg-pick-top .comm-user-btn > span.flair-flame { margin-left: 0; }
+html body .comm-pick-top .comm-user-btn b:has(> .flair-flame) > :is(.cx-crown, .comm-badge-icon) { flex: none; margin-left: 0; }
+html body .comm-pick-top:has(.flair-flame) .comm-pick-top-right .comm-badge { white-space: nowrap; }
+
+html body span.flair-profile-title {
+  display: inline-flex; flex: 0 1 auto; flex-wrap: nowrap; align-items: center; gap: 6px;
+  min-width: 0; max-width: 100%;
+}
+html body .flair-profile-title > h1 {
+  flex: 0 1 auto; min-width: 0; max-width: 100%; overflow: hidden; overflow-wrap: normal;
+  text-overflow: ellipsis; white-space: nowrap;
+}
+html body .flair-profile-title > span.flair-flame { margin-left: 0; }
+
+html body :is(.cg-pick-top, .comm-lb-table, .cx-ladder-table) .comm-user-btn:has(> .flair-flame) {
+  display: inline-flex; flex-wrap: nowrap; align-items: center; max-width: 100%; min-width: 0; white-space: nowrap;
+}
+@media (max-width: 430px) {
+  html body .comm-pick-top:has(.flair-flame) { gap: 6px; }
+  html body .comm-pick-top:has(.flair-flame) .comm-user-btn { gap: 7px; }
+}
+
+/* Constrain grid children so a long username cannot widen the game hub. */
+html body .cg-panel:has(.flair-flame),
+html body .cg-picks-list:has(.flair-flame),
+html body .cg-pick-item:has(.flair-flame) {
+  min-width: 0; grid-template-columns: minmax(0, 1fr);
+}
+html body .cg-pick-top:has(.flair-flame) { min-width: 0; }
+html body .cg-pick-top:has(.flair-flame) .comm-user-btn {
+  display: flex; flex: 1 1 150px; min-width: 0; max-width: 100%; gap: 6px;
+}
+html body .cg-pick-top:has(.flair-flame) > .cg-rank-pill { flex: none; max-width: 100%; }
+
+@media (max-width: 600px) {
+  html body .comm-lb-table .comm-user-btn:has(> .flair-flame) {
+    gap: 5px; max-width: calc(100vw - 140px);
+  }
+  html body .comm-lb-table .comm-user-btn:has(> .flair-flame) > b {
+    max-width: calc(100vw - 265px);
+  }
+  html body :is(.comm-lb-table, .cx-ladder-table) .comm-user-btn > b {
+    max-width: calc(100vw - 180px); overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+  }
+  html body .cx-ladder[open] { grid-template-columns: minmax(0, 1fr); }
+}
