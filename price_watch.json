@@ -285,7 +285,7 @@
     "line": 2.5,
     "p": 0.5931,
     "books": 4,
-    "captured_at": "2026-12-30T02:41:04+00:00"
+    "captured_at": "2026-12-30T02:48:13+00:00"
    },
    "held": true,
    "why": "untested"
@@ -310,7 +310,7 @@
     "line": 2.5,
     "p": 0.4716,
     "books": 3,
-    "captured_at": "2026-12-30T02:41:04+00:00"
+    "captured_at": "2026-12-30T02:48:13+00:00"
    },
    "held": true,
    "why": "untested"
@@ -335,7 +335,7 @@
     "line": 2.5,
     "p": 0.5408,
     "books": 3,
-    "captured_at": "2026-12-30T02:41:04+00:00"
+    "captured_at": "2026-12-30T02:48:13+00:00"
    },
    "held": true,
    "why": "untested"
@@ -360,7 +360,7 @@
     "line": 2.5,
     "p": 0.5659,
     "books": 5,
-    "captured_at": "2026-12-30T02:41:04+00:00"
+    "captured_at": "2026-12-30T02:48:13+00:00"
    },
    "held": true,
    "why": "untested"
@@ -414,7 +414,7 @@
     "line": 2.5,
     "p": 0.5289,
     "books": 3,
-    "captured_at": "2026-12-30T02:41:04+00:00"
+    "captured_at": "2026-12-30T02:48:13+00:00"
    },
    "held": true,
    "why": "untested"
@@ -631,7 +631,7 @@
     "line": 2.5,
     "p": 0.5697,
     "books": 5,
-    "captured_at": "2026-12-30T02:41:04+00:00"
+    "captured_at": "2026-12-30T02:48:13+00:00"
    },
    "held": true,
    "why": "untested"
@@ -911,7 +911,7 @@
     "line": 3.5,
     "p": 0.4798,
     "books": 5,
-    "captured_at": "2026-12-30T02:41:04+00:00"
+    "captured_at": "2026-12-30T02:48:13+00:00"
    },
    "held": true,
    "why": "untested"
@@ -963,9 +963,9 @@
    "status": "open",
    "close": {
     "line": null,
-    "p": 0.4929,
+    "p": 0.4976,
     "books": 4,
-    "captured_at": "2026-12-30T02:40:17+00:00"
+    "captured_at": "2026-12-30T02:47:42+00:00"
    }
   },
   {
@@ -1020,7 +1020,7 @@
     "line": null,
     "p": 0.7734,
     "books": 3,
-    "captured_at": "2026-12-30T02:40:17+00:00"
+    "captured_at": "2026-12-30T02:47:42+00:00"
    }
   },
   {
@@ -1241,7 +1241,7 @@
    "exact_others": 3,
    "interp_others": 0,
    "rule_version": "pw_v2",
-   "status": "open",
+   "status": "L",
    "close": {
     "line": null,
     "p": 0.7606,
@@ -1249,7 +1249,8 @@
     "captured_at": "2026-12-30T00:29:30+00:00"
    },
    "held": true,
-   "why": "untested"
+   "why": "untested",
+   "score": "NWST 74, SFA 73"
   },
   {
    "game": "nba:401910219",
@@ -1272,9 +1273,9 @@
    "status": "open",
    "close": {
     "line": null,
-    "p": 0.4996,
+    "p": 0.5035,
     "books": 3,
-    "captured_at": "2026-12-30T02:40:17+00:00"
+    "captured_at": "2026-12-30T02:47:42+00:00"
    }
   },
   {
@@ -1298,9 +1299,9 @@
    "status": "open",
    "close": {
     "line": null,
-    "p": 0.803,
+    "p": 0.7885,
     "books": 4,
-    "captured_at": "2026-12-30T02:40:51+00:00"
+    "captured_at": "2026-12-30T02:48:08+00:00"
    },
    "held": true,
    "why": "untested"
@@ -1326,15 +1327,15 @@
    "status": "open",
    "close": {
     "line": null,
-    "p": 0.7074,
+    "p": 0.7087,
     "books": 4,
-    "captured_at": "2026-12-30T02:40:51+00:00"
+    "captured_at": "2026-12-30T02:48:08+00:00"
    },
    "held": true,
    "why": "untested"
   }
  ],
- "updated_at": "2026-12-30T02:41:26+00:00",
+ "updated_at": "2026-12-30T02:48:29+00:00",
  "started_at": "2026-12-25T16:53:44+00:00",
  "alerts_on": false,
  "performance_since": "2026-12-26T06:40:56+00:00",
@@ -2569,7 +2570,7 @@
     ]
    },
    "last": {
-    "captured_at": "2026-12-30T02:41:04+00:00",
+    "captured_at": "2026-12-30T02:48:13+00:00",
     "margin": -0.68,
     "total": 3.16,
     "win": 0.236,
@@ -2613,7 +2614,7 @@
     ]
    },
    "last": {
-    "captured_at": "2026-12-30T02:41:04+00:00",
+    "captured_at": "2026-12-30T02:48:13+00:00",
     "margin": -0.24,
     "total": 3.22,
     "win": 0.3239,
@@ -2657,23 +2658,23 @@
     ]
    },
    "last": {
-    "captured_at": "2026-12-30T02:41:04+00:00",
+    "captured_at": "2026-12-30T02:48:13+00:00",
     "margin": -0.91,
     "total": 2.51,
     "win": 0.1646,
     "draw": 0.2549,
     "spread": 1.5,
     "total_line": 2.5,
-    "market_win": 0.1427,
+    "market_win": 0.1429,
     "model3": [
      0.1646,
      0.2549,
      0.5805
     ],
     "market3": [
-     0.1427,
-     0.219,
-     0.6383
+     0.1429,
+     0.218,
+     0.6391
     ]
    }
   },
@@ -2701,7 +2702,7 @@
     ]
    },
    "last": {
-    "captured_at": "2026-12-30T02:41:04+00:00",
+    "captured_at": "2026-12-30T02:48:13+00:00",
     "margin": 0.89,
     "total": 3.03,
     "win": 0.572,
@@ -2745,7 +2746,7 @@
     ]
    },
    "last": {
-    "captured_at": "2026-12-30T02:41:04+00:00",
+    "captured_at": "2026-12-30T02:48:13+00:00",
     "margin": 0.34,
     "total": 2.76,
     "win": 0.4433,
@@ -2789,7 +2790,7 @@
     ]
    },
    "last": {
-    "captured_at": "2026-12-30T02:41:04+00:00",
+    "captured_at": "2026-12-30T02:48:13+00:00",
     "margin": 0.03,
     "total": 2.99,
     "win": 0.3759,
@@ -2833,7 +2834,7 @@
     ]
    },
    "last": {
-    "captured_at": "2026-12-30T02:41:04+00:00",
+    "captured_at": "2026-12-30T02:48:13+00:00",
     "margin": -0.67,
     "total": 3.29,
     "win": 0.2432,
@@ -2877,7 +2878,7 @@
     ]
    },
    "last": {
-    "captured_at": "2026-12-30T02:41:04+00:00",
+    "captured_at": "2026-12-30T02:48:13+00:00",
     "margin": 0.04,
     "total": 2.18,
     "win": 0.355,
@@ -2921,7 +2922,7 @@
     ]
    },
    "last": {
-    "captured_at": "2026-12-30T02:41:04+00:00",
+    "captured_at": "2026-12-30T02:48:13+00:00",
     "margin": -0.23,
     "total": 2.81,
     "win": 0.3125,
@@ -2965,7 +2966,7 @@
     ]
    },
    "last": {
-    "captured_at": "2026-12-30T02:41:04+00:00",
+    "captured_at": "2026-12-30T02:48:13+00:00",
     "margin": 0.02,
     "total": 2.76,
     "win": 0.368,
@@ -3009,7 +3010,7 @@
     ]
    },
    "last": {
-    "captured_at": "2026-12-30T02:41:04+00:00",
+    "captured_at": "2026-12-30T02:48:13+00:00",
     "margin": 0.29,
     "total": 2.77,
     "win": 0.4306,
@@ -3053,7 +3054,7 @@
     ]
    },
    "last": {
-    "captured_at": "2026-12-30T02:41:04+00:00",
+    "captured_at": "2026-12-30T02:48:13+00:00",
     "margin": 0.07,
     "total": 2.67,
     "win": 0.3771,
@@ -3097,7 +3098,7 @@
     ]
    },
    "last": {
-    "captured_at": "2026-12-30T02:41:04+00:00",
+    "captured_at": "2026-12-30T02:48:13+00:00",
     "margin": 0.3,
     "total": 3.34,
     "win": 0.4402,
@@ -3141,7 +3142,7 @@
     ]
    },
    "last": {
-    "captured_at": "2026-12-30T02:41:04+00:00",
+    "captured_at": "2026-12-30T02:48:13+00:00",
     "margin": 1.42,
     "total": 4.3,
     "win": 0.6666,
@@ -3185,7 +3186,7 @@
     ]
    },
    "last": {
-    "captured_at": "2026-12-30T02:41:04+00:00",
+    "captured_at": "2026-12-30T02:48:13+00:00",
     "margin": 0.59,
     "total": 3.03,
     "win": 0.5042,
@@ -3229,7 +3230,7 @@
     ]
    },
    "last": {
-    "captured_at": "2026-12-30T02:41:04+00:00",
+    "captured_at": "2026-12-30T02:48:13+00:00",
     "margin": -0.29,
     "total": 2.95,
     "win": 0.305,
@@ -3273,7 +3274,7 @@
     ]
    },
    "last": {
-    "captured_at": "2026-12-30T02:41:04+00:00",
+    "captured_at": "2026-12-30T02:48:13+00:00",
     "margin": -1.45,
     "total": 3.33,
     "win": 0.1248,
@@ -3317,7 +3318,7 @@
     ]
    },
    "last": {
-    "captured_at": "2026-12-30T02:41:04+00:00",
+    "captured_at": "2026-12-30T02:48:13+00:00",
     "margin": 0.94,
     "total": 3.12,
     "win": 0.5836,
@@ -3361,7 +3362,7 @@
     ]
    },
    "last": {
-    "captured_at": "2026-12-30T02:41:04+00:00",
+    "captured_at": "2026-12-30T02:48:13+00:00",
     "margin": 1.05,
     "total": 2.53,
     "win": 0.6171,
@@ -3405,7 +3406,7 @@
     ]
    },
    "last": {
-    "captured_at": "2026-12-30T02:41:04+00:00",
+    "captured_at": "2026-12-30T02:48:13+00:00",
     "margin": 1.16,
     "total": 2.62,
     "win": 0.6406,
@@ -3449,7 +3450,7 @@
     ]
    },
    "last": {
-    "captured_at": "2026-12-30T02:41:04+00:00",
+    "captured_at": "2026-12-30T02:48:13+00:00",
     "margin": 0.12,
     "total": 3.38,
     "win": 0.4032,
@@ -3493,7 +3494,7 @@
     ]
    },
    "last": {
-    "captured_at": "2026-12-30T02:41:04+00:00",
+    "captured_at": "2026-12-30T02:48:13+00:00",
     "margin": 2.06,
     "total": 3.86,
     "win": 0.7878,
@@ -3537,7 +3538,7 @@
     ]
    },
    "last": {
-    "captured_at": "2026-12-30T02:41:04+00:00",
+    "captured_at": "2026-12-30T02:48:13+00:00",
     "margin": 0.91,
     "total": 2.81,
     "win": 0.5797,
@@ -3581,7 +3582,7 @@
     ]
    },
    "last": {
-    "captured_at": "2026-12-30T02:41:04+00:00",
+    "captured_at": "2026-12-30T02:48:13+00:00",
     "margin": 0.02,
     "total": 2.84,
     "win": 0.3693,
@@ -3625,7 +3626,7 @@
     ]
    },
    "last": {
-    "captured_at": "2026-12-30T02:41:04+00:00",
+    "captured_at": "2026-12-30T02:48:13+00:00",
     "margin": 1.52,
     "total": 2.7,
     "win": 0.7226,
@@ -3669,7 +3670,7 @@
     ]
    },
    "last": {
-    "captured_at": "2026-12-30T02:41:04+00:00",
+    "captured_at": "2026-12-30T02:48:13+00:00",
     "margin": -0.52,
     "total": 2.96,
     "win": 0.2593,
@@ -3713,7 +3714,7 @@
     ]
    },
    "last": {
-    "captured_at": "2026-12-30T02:41:04+00:00",
+    "captured_at": "2026-12-30T02:48:13+00:00",
     "margin": 1.91,
     "total": 2.71,
     "win": 0.8039,
@@ -3757,7 +3758,7 @@
     ]
    },
    "last": {
-    "captured_at": "2026-12-30T02:41:04+00:00",
+    "captured_at": "2026-12-30T02:48:13+00:00",
     "margin": 0.59,
     "total": 2.77,
     "win": 0.5036,
@@ -3801,7 +3802,7 @@
     ]
    },
    "last": {
-    "captured_at": "2026-12-30T02:41:04+00:00",
+    "captured_at": "2026-12-30T02:48:13+00:00",
     "margin": 1.08,
     "total": 2.84,
     "win": 0.6186,
@@ -3845,7 +3846,7 @@
     ]
    },
    "last": {
-    "captured_at": "2026-12-30T02:41:04+00:00",
+    "captured_at": "2026-12-30T02:48:13+00:00",
     "margin": -1.05,
     "total": 2.37,
     "win": 0.1307,
@@ -3879,7 +3880,7 @@
     "market_win": null
    },
    "last": {
-    "captured_at": "2026-12-30T02:41:04+00:00",
+    "captured_at": "2026-12-30T02:48:13+00:00",
     "margin": -0.17,
     "total": 2.81,
     "win": 0.3259,
@@ -3919,7 +3920,7 @@
     ]
    },
    "last": {
-    "captured_at": "2026-12-30T02:41:04+00:00",
+    "captured_at": "2026-12-30T02:48:13+00:00",
     "margin": -0.68,
     "total": 3.5,
     "win": 0.2505,
@@ -3963,7 +3964,7 @@
     ]
    },
    "last": {
-    "captured_at": "2026-12-30T02:41:04+00:00",
+    "captured_at": "2026-12-30T02:48:13+00:00",
     "margin": -0.33,
     "total": 3.27,
     "win": 0.3067,
@@ -4007,7 +4008,7 @@
     ]
    },
    "last": {
-    "captured_at": "2026-12-30T02:41:04+00:00",
+    "captured_at": "2026-12-30T02:48:13+00:00",
     "margin": -0.55,
     "total": 2.41,
     "win": 0.2268,
@@ -4051,7 +4052,7 @@
     ]
    },
    "last": {
-    "captured_at": "2026-12-30T02:41:04+00:00",
+    "captured_at": "2026-12-30T02:48:13+00:00",
     "margin": 0.56,
     "total": 2.44,
     "win": 0.4923,
@@ -4085,7 +4086,7 @@
     "market_win": null
    },
    "last": {
-    "captured_at": "2026-12-30T02:41:04+00:00",
+    "captured_at": "2026-12-30T02:48:13+00:00",
     "margin": 0.4,
     "total": 2.92,
     "win": 0.4584,
@@ -4125,7 +4126,7 @@
     ]
    },
    "last": {
-    "captured_at": "2026-12-30T02:41:04+00:00",
+    "captured_at": "2026-12-30T02:48:13+00:00",
     "margin": -0.08,
     "total": 2.7,
     "win": 0.3431,
@@ -4169,7 +4170,7 @@
     ]
    },
    "last": {
-    "captured_at": "2026-12-30T02:41:04+00:00",
+    "captured_at": "2026-12-30T02:48:13+00:00",
     "margin": -0.99,
     "total": 3.15,
     "win": 0.1841,
@@ -4213,7 +4214,7 @@
     ]
    },
    "last": {
-    "captured_at": "2026-12-30T02:41:04+00:00",
+    "captured_at": "2026-12-30T02:48:13+00:00",
     "margin": 0.67,
     "total": 2.83,
     "win": 0.5226,
@@ -5041,7 +5042,7 @@
     ]
    },
    "last": {
-    "captured_at": "2026-12-30T02:41:04+00:00",
+    "captured_at": "2026-12-30T02:48:13+00:00",
     "margin": 0.77,
     "total": 2.69,
     "win": 0.548,
@@ -5085,7 +5086,7 @@
     ]
    },
    "last": {
-    "captured_at": "2026-12-30T02:41:04+00:00",
+    "captured_at": "2026-12-30T02:48:13+00:00",
     "margin": 1.3,
     "total": 2.64,
     "win": 0.6739,
@@ -5129,7 +5130,7 @@
     ]
    },
    "last": {
-    "captured_at": "2026-12-30T02:41:04+00:00",
+    "captured_at": "2026-12-30T02:48:13+00:00",
     "margin": 0.23,
     "total": 3.69,
     "win": 0.4316,
@@ -5173,7 +5174,7 @@
     ]
    },
    "last": {
-    "captured_at": "2026-12-30T02:41:04+00:00",
+    "captured_at": "2026-12-30T02:48:13+00:00",
     "margin": 0.38,
     "total": 2.2,
     "win": 0.4429,
@@ -5217,7 +5218,7 @@
     ]
    },
    "last": {
-    "captured_at": "2026-12-30T02:41:04+00:00",
+    "captured_at": "2026-12-30T02:48:13+00:00",
     "margin": -0.3,
     "total": 2.78,
     "win": 0.2974,
@@ -5261,7 +5262,7 @@
     ]
    },
    "last": {
-    "captured_at": "2026-12-30T02:41:04+00:00",
+    "captured_at": "2026-12-30T02:48:13+00:00",
     "margin": -0.66,
     "total": 3.2,
     "win": 0.244,
@@ -6031,7 +6032,7 @@
     ]
    },
    "last": {
-    "captured_at": "2026-12-30T02:41:04+00:00",
+    "captured_at": "2026-12-30T02:48:13+00:00",
     "margin": 0.9,
     "total": 3.32,
     "win": 0.571,
@@ -6076,7 +6077,7 @@
     ]
    },
    "last": {
-    "captured_at": "2026-12-30T02:41:04+00:00",
+    "captured_at": "2026-12-30T02:48:13+00:00",
     "margin": 2.08,
     "total": 3.16,
     "win": 0.8149,
@@ -6121,7 +6122,7 @@
     ]
    },
    "last": {
-    "captured_at": "2026-12-30T02:41:04+00:00",
+    "captured_at": "2026-12-30T02:48:13+00:00",
     "margin": 0.94,
     "total": 3.3,
     "win": 0.5816,
@@ -6166,7 +6167,7 @@
     ]
    },
    "last": {
-    "captured_at": "2026-12-30T02:41:04+00:00",
+    "captured_at": "2026-12-30T02:48:13+00:00",
     "margin": 1.65,
     "total": 3.33,
     "win": 0.7301,
@@ -6211,7 +6212,7 @@
     ]
    },
    "last": {
-    "captured_at": "2026-12-30T02:41:04+00:00",
+    "captured_at": "2026-12-30T02:48:13+00:00",
     "margin": 0.64,
     "total": 2.64,
     "win": 0.5161,
@@ -6256,7 +6257,7 @@
     ]
    },
    "last": {
-    "captured_at": "2026-12-30T02:41:04+00:00",
+    "captured_at": "2026-12-30T02:48:13+00:00",
     "margin": 0.16,
     "total": 2.32,
     "win": 0.3874,
@@ -6301,7 +6302,7 @@
     ]
    },
    "last": {
-    "captured_at": "2026-12-30T02:41:04+00:00",
+    "captured_at": "2026-12-30T02:48:13+00:00",
     "margin": 0.56,
     "total": 3.14,
     "win": 0.4971,
@@ -7327,6 +7328,10 @@
     "spread": -8.5,
     "total_line": 137.5,
     "market_win": 0.7611
+   },
+   "result": {
+    "home": 73,
+    "away": 74
    }
   },
   "nba:401910214": {
@@ -7602,6 +7607,10 @@
     "spread": -22.5,
     "total_line": 148.5,
     "market_win": 0.9818
+   },
+   "result": {
+    "home": 91,
+    "away": 56
    }
   },
   "ncaab:401919055": {
@@ -8094,13 +8103,13 @@
     "market_win": 0.6844
    },
    "last": {
-    "captured_at": "2026-12-30T02:40:17+00:00",
+    "captured_at": "2026-12-30T02:47:42+00:00",
     "margin": 7.63,
     "total": 218.47,
     "win": 0.735,
     "draw": null,
     "spread": -9.5,
-    "total_line": 223.0,
+    "total_line": 223.5,
     "market_win": 0.7734
    }
   },
@@ -8119,14 +8128,14 @@
     "market_win": 0.243
    },
    "last": {
-    "captured_at": "2026-12-30T02:40:17+00:00",
-    "margin": -10.13,
+    "captured_at": "2026-12-30T02:47:42+00:00",
+    "margin": -10.12,
     "total": 223.41,
-    "win": 0.2013,
+    "win": 0.2017,
     "draw": null,
-    "spread": 10.5,
+    "spread": 11.0,
     "total_line": 228.5,
-    "market_win": 0.1875
+    "market_win": 0.1821
    }
   },
   "nhl:401893029": {
@@ -8144,14 +8153,14 @@
     "market_win": 0.5239
    },
    "last": {
-    "captured_at": "2026-12-30T02:40:17+00:00",
+    "captured_at": "2026-12-30T02:47:42+00:00",
     "margin": 0.01,
     "total": 6.33,
     "win": 0.5052,
     "draw": null,
     "spread": 1.5,
     "total_line": 6.5,
-    "market_win": 0.4929
+    "market_win": 0.4976
    }
   },
   "ncaab:401906768": {
@@ -8169,7 +8178,7 @@
     "market_win": 0.9896
    },
    "last": {
-    "captured_at": "2026-12-30T02:40:51+00:00",
+    "captured_at": "2026-12-30T02:48:08+00:00",
     "margin": 25.24,
     "total": 170.83,
     "win": 0.9825,
@@ -8194,14 +8203,14 @@
     "market_win": 0.8791
    },
    "last": {
-    "captured_at": "2026-12-30T02:40:51+00:00",
+    "captured_at": "2026-12-30T02:48:08+00:00",
     "margin": 11.34,
     "total": 160.76,
     "win": 0.8283,
     "draw": null,
     "spread": -11.5,
     "total_line": 163.5,
-    "market_win": 0.8621
+    "market_win": 0.8598
    }
   },
   "ncaab:401911464": {
@@ -8219,14 +8228,14 @@
     "market_win": 0.9632
    },
    "last": {
-    "captured_at": "2026-12-30T02:40:51+00:00",
+    "captured_at": "2026-12-30T02:48:08+00:00",
     "margin": 18.5,
     "total": 148.12,
     "win": 0.939,
     "draw": null,
     "spread": -17.5,
     "total_line": 150.5,
-    "market_win": 0.9552
+    "market_win": 0.9535
    }
   },
   "ncaab:401917591": {
@@ -8244,14 +8253,14 @@
     "market_win": 0.9239
    },
    "last": {
-    "captured_at": "2026-12-30T02:40:51+00:00",
+    "captured_at": "2026-12-30T02:48:08+00:00",
     "margin": 14.99,
     "total": 151.54,
     "win": 0.8948,
     "draw": null,
-    "spread": -14.5,
-    "total_line": 151.5,
-    "market_win": 0.9162
+    "spread": -13.5,
+    "total_line": 152.5,
+    "market_win": 0.9061
    }
   },
   "ncaab:401917594": {
@@ -8269,7 +8278,7 @@
     "market_win": 0.4537
    },
    "last": {
-    "captured_at": "2026-12-30T02:40:51+00:00",
+    "captured_at": "2026-12-30T02:48:08+00:00",
     "margin": 0.58,
     "total": 146.11,
     "win": 0.5192,
@@ -8294,14 +8303,14 @@
     "market_win": 0.6955
    },
    "last": {
-    "captured_at": "2026-12-30T02:40:51+00:00",
+    "captured_at": "2026-12-30T02:48:08+00:00",
     "margin": 5.03,
     "total": 134.21,
     "win": 0.6628,
     "draw": null,
     "spread": -6.5,
     "total_line": 138.5,
-    "market_win": 0.7089
+    "market_win": 0.71
    }
   },
   "ncaab:401926140": {
@@ -8319,14 +8328,14 @@
     "market_win": 0.8094
    },
    "last": {
-    "captured_at": "2026-12-30T02:40:51+00:00",
+    "captured_at": "2026-12-30T02:48:08+00:00",
     "margin": 7.47,
     "total": 146.87,
     "win": 0.7338,
     "draw": null,
     "spread": -8.5,
     "total_line": 147.5,
-    "market_win": 0.803
+    "market_win": 0.7879
    }
   },
   "nba:401910219": {
@@ -8344,14 +8353,14 @@
     "market_win": 0.4559
    },
    "last": {
-    "captured_at": "2026-12-30T02:40:17+00:00",
-    "margin": -3.68,
-    "total": 227.16,
-    "win": 0.3848,
+    "captured_at": "2026-12-30T02:47:42+00:00",
+    "margin": -3.62,
+    "total": 227.17,
+    "win": 0.3858,
     "draw": null,
     "spread": 1.5,
     "total_line": 226.0,
-    "market_win": 0.5004
+    "market_win": 0.4965
    }
   },
   "soccer:401884691": {
@@ -8379,7 +8388,7 @@
     ]
    },
    "last": {
-    "captured_at": "2026-12-30T02:41:04+00:00",
+    "captured_at": "2026-12-30T02:48:13+00:00",
     "margin": 1.03,
     "total": 3.13,
     "win": 0.6025,
@@ -8424,7 +8433,7 @@
     ]
    },
    "last": {
-    "captured_at": "2026-12-30T02:41:04+00:00",
+    "captured_at": "2026-12-30T02:48:13+00:00",
     "margin": 0.38,
     "total": 2.0,
     "win": 0.4366,
@@ -8747,9 +8756,9 @@
    "status": "open",
    "close": {
     "line": 163.5,
-    "p": 0.5033,
-    "books": 3,
-    "captured_at": "2026-12-30T02:40:51+00:00"
+    "p": 0.5,
+    "books": 2,
+    "captured_at": "2026-12-30T02:48:08+00:00"
    },
    "held": true,
    "why": "untested",
@@ -8851,7 +8860,7 @@
     "line": 228.5,
     "p": 0.4987,
     "books": 3,
-    "captured_at": "2026-12-30T02:40:17+00:00"
+    "captured_at": "2026-12-30T02:47:42+00:00"
    }
   },
   {
@@ -8925,9 +8934,9 @@
    "status": "open",
    "close": {
     "line": 223.5,
-    "p": 0.5033,
-    "books": 2,
-    "captured_at": "2026-12-30T02:40:17+00:00"
+    "p": 0.5038,
+    "books": 3,
+    "captured_at": "2026-12-30T02:47:42+00:00"
    }
   },
   {
@@ -16676,9 +16685,9 @@
    "status": "open",
    "close": {
     "line": 3.5,
-    "p": 0.5343,
+    "p": 0.5357,
     "books": 5,
-    "captured_at": "2026-12-30T02:41:14+00:00"
+    "captured_at": "2026-12-30T02:48:20+00:00"
    },
    "result": null
   },
@@ -16760,9 +16769,9 @@
    "status": "open",
    "close": {
     "line": 17.5,
-    "p": 0.4824,
-    "books": 3,
-    "captured_at": "2026-12-30T02:41:14+00:00"
+    "p": 0.4807,
+    "books": 4,
+    "captured_at": "2026-12-30T02:48:20+00:00"
    },
    "result": null
   },
@@ -16899,10 +16908,10 @@
    "flagged_at": "2026-12-29T08:49:33+00:00",
    "status": "open",
    "close": {
-    "line": 20.5,
-    "p": 0.4818,
-    "books": 3,
-    "captured_at": "2026-12-30T02:41:14+00:00"
+    "line": 21.5,
+    "p": 0.5224,
+    "books": 4,
+    "captured_at": "2026-12-30T02:48:20+00:00"
    },
    "result": null
   },
@@ -16956,9 +16965,9 @@
    "status": "open",
    "close": {
     "line": 6.5,
-    "p": 0.5406,
+    "p": 0.5384,
     "books": 5,
-    "captured_at": "2026-12-30T02:41:14+00:00"
+    "captured_at": "2026-12-30T02:48:20+00:00"
    },
    "result": null
   },
@@ -17208,9 +17217,9 @@
    "status": "open",
    "close": {
     "line": 4.5,
-    "p": 0.4519,
+    "p": 0.4498,
     "books": 5,
-    "captured_at": "2026-12-30T02:41:14+00:00"
+    "captured_at": "2026-12-30T02:48:20+00:00"
    },
    "result": null
   },
@@ -17266,7 +17275,7 @@
     "line": 3.5,
     "p": 0.443,
     "books": 5,
-    "captured_at": "2026-12-30T02:41:14+00:00"
+    "captured_at": "2026-12-30T02:48:20+00:00"
    },
    "result": null
   },
@@ -17292,9 +17301,9 @@
    "status": "open",
    "close": {
     "line": 2.5,
-    "p": 0.5121,
+    "p": 0.5171,
     "books": 5,
-    "captured_at": "2026-12-30T02:41:14+00:00"
+    "captured_at": "2026-12-30T02:48:20+00:00"
    },
    "result": null
   },
@@ -17544,9 +17553,9 @@
    "status": "open",
    "close": {
     "line": 6.5,
-    "p": 0.5395,
+    "p": 0.5396,
     "books": 5,
-    "captured_at": "2026-12-30T02:41:14+00:00"
+    "captured_at": "2026-12-30T02:48:20+00:00"
    },
    "result": null
   },
@@ -17714,7 +17723,7 @@
     "line": 2.5,
     "p": 0.5421,
     "books": 5,
-    "captured_at": "2026-12-30T02:41:14+00:00"
+    "captured_at": "2026-12-30T02:48:20+00:00"
    },
    "result": null
   },
@@ -17852,9 +17861,9 @@
    "status": "open",
    "close": {
     "line": 4.5,
-    "p": 0.5256,
+    "p": 0.5282,
     "books": 5,
-    "captured_at": "2026-12-30T02:41:14+00:00"
+    "captured_at": "2026-12-30T02:48:20+00:00"
    },
    "result": null
   },
@@ -17880,9 +17889,9 @@
    "status": "open",
    "close": {
     "line": 11.5,
-    "p": 0.5043,
+    "p": 0.51,
     "books": 4,
-    "captured_at": "2026-12-30T02:41:14+00:00"
+    "captured_at": "2026-12-30T02:48:20+00:00"
    },
    "result": null
   },
@@ -17992,9 +18001,9 @@
    "status": "open",
    "close": {
     "line": 4.5,
-    "p": 0.4579,
+    "p": 0.4576,
     "books": 5,
-    "captured_at": "2026-12-30T02:41:14+00:00"
+    "captured_at": "2026-12-30T02:48:20+00:00"
    },
    "result": null
   },
@@ -18020,9 +18029,9 @@
    "status": "open",
    "close": {
     "line": 3.5,
-    "p": 0.5689,
+    "p": 0.5658,
     "books": 5,
-    "captured_at": "2026-12-30T02:41:14+00:00"
+    "captured_at": "2026-12-30T02:48:20+00:00"
    },
    "result": null
   },
@@ -18045,14 +18054,14 @@
    "others": 3,
    "rule_version": "pw_v2",
    "flagged_at": "2026-12-29T16:36:36+00:00",
-   "status": "open",
+   "status": "W",
    "close": {
     "line": 2.5,
     "p": 0.5945,
     "books": 4,
     "captured_at": "2026-12-29T23:57:44+00:00"
    },
-   "result": null
+   "result": 2.0
   },
   {
    "kind": "prop_price",
@@ -18188,9 +18197,9 @@
    "status": "open",
    "close": {
     "line": 3.5,
-    "p": 0.5803,
+    "p": 0.581,
     "books": 5,
-    "captured_at": "2026-12-30T02:41:14+00:00"
+    "captured_at": "2026-12-30T02:48:20+00:00"
    },
    "result": null
   },
@@ -18300,9 +18309,9 @@
    "status": "open",
    "close": {
     "line": 3.5,
-    "p": 0.4666,
+    "p": 0.4721,
     "books": 5,
-    "captured_at": "2026-12-30T02:41:14+00:00"
+    "captured_at": "2026-12-30T02:48:20+00:00"
    },
    "result": null
   },
@@ -18384,9 +18393,9 @@
    "status": "open",
    "close": {
     "line": 7.5,
-    "p": 0.444,
+    "p": 0.4451,
     "books": 2,
-    "captured_at": "2026-12-30T02:41:14+00:00"
+    "captured_at": "2026-12-30T02:48:20+00:00"
    },
    "result": null
   },
@@ -18412,9 +18421,9 @@
    "status": "open",
    "close": {
     "line": 3.5,
-    "p": 0.5351,
+    "p": 0.5338,
     "books": 5,
-    "captured_at": "2026-12-30T02:41:14+00:00"
+    "captured_at": "2026-12-30T02:48:20+00:00"
    },
    "result": null
   },
@@ -18663,10 +18672,10 @@
    "flagged_at": "2026-12-29T18:20:10+00:00",
    "status": "open",
    "close": {
-    "line": 30.5,
-    "p": 0.4884,
-    "books": 3,
-    "captured_at": "2026-12-30T02:41:14+00:00"
+    "line": 29.5,
+    "p": 0.5079,
+    "books": 4,
+    "captured_at": "2026-12-30T02:48:20+00:00"
    },
    "result": null
   },
@@ -18776,9 +18785,9 @@
    "status": "open",
    "close": {
     "line": 3.5,
-    "p": 0.5565,
+    "p": 0.5555,
     "books": 5,
-    "captured_at": "2026-12-30T02:41:14+00:00"
+    "captured_at": "2026-12-30T02:48:20+00:00"
    },
    "result": null
   },
@@ -18860,9 +18869,9 @@
    "status": "open",
    "close": {
     "line": 10.5,
-    "p": 0.5233,
+    "p": 0.5209,
     "books": 3,
-    "captured_at": "2026-12-30T02:41:14+00:00"
+    "captured_at": "2026-12-30T02:48:20+00:00"
    },
    "result": null
   },
@@ -18888,9 +18897,9 @@
    "status": "open",
    "close": {
     "line": 3.5,
-    "p": 0.4821,
+    "p": 0.4806,
     "books": 5,
-    "captured_at": "2026-12-30T02:41:14+00:00"
+    "captured_at": "2026-12-30T02:48:20+00:00"
    },
    "result": null
   },
@@ -18916,9 +18925,9 @@
    "status": "open",
    "close": {
     "line": 5.5,
-    "p": 0.438,
-    "books": 4,
-    "captured_at": "2026-12-30T02:41:14+00:00"
+    "p": 0.4421,
+    "books": 3,
+    "captured_at": "2026-12-30T02:48:20+00:00"
    },
    "result": null
   },
@@ -19112,9 +19121,9 @@
    "status": "open",
    "close": {
     "line": 3.5,
-    "p": 0.5924,
+    "p": 0.5946,
     "books": 4,
-    "captured_at": "2026-12-30T02:41:14+00:00"
+    "captured_at": "2026-12-30T02:48:20+00:00"
    },
    "result": null
   },
@@ -19224,9 +19233,9 @@
    "status": "open",
    "close": {
     "line": 2.5,
-    "p": 0.431,
+    "p": 0.4306,
     "books": 5,
-    "captured_at": "2026-12-30T02:41:14+00:00"
+    "captured_at": "2026-12-30T02:48:20+00:00"
    },
    "result": null
   },
@@ -19616,9 +19625,9 @@
    "status": "open",
    "close": {
     "line": 2.5,
-    "p": 0.5293,
+    "p": 0.5303,
     "books": 5,
-    "captured_at": "2026-12-30T02:41:14+00:00"
+    "captured_at": "2026-12-30T02:48:20+00:00"
    },
    "result": null
   },
@@ -19646,7 +19655,7 @@
     "line": 17.5,
     "p": 0.5102,
     "books": 3,
-    "captured_at": "2026-12-30T02:41:14+00:00"
+    "captured_at": "2026-12-30T02:48:20+00:00"
    },
    "result": null
   },
@@ -19756,9 +19765,9 @@
    "status": "open",
    "close": {
     "line": 2.5,
-    "p": 0.5945,
+    "p": 0.5975,
     "books": 4,
-    "captured_at": "2026-12-30T02:41:14+00:00"
+    "captured_at": "2026-12-30T02:48:20+00:00"
    },
    "result": null
   },
@@ -19898,7 +19907,7 @@
     "line": 1.5,
     "p": 0.4256,
     "books": 5,
-    "captured_at": "2026-12-30T02:41:14+00:00"
+    "captured_at": "2026-12-30T02:48:20+00:00"
    },
    "result": null
   },
@@ -20064,9 +20073,9 @@
    "status": "open",
    "close": {
     "line": 5.5,
-    "p": 0.4753,
+    "p": 0.4754,
     "books": 5,
-    "captured_at": "2026-12-30T02:41:14+00:00"
+    "captured_at": "2026-12-30T02:48:20+00:00"
    },
    "result": null
   },
@@ -20204,9 +20213,9 @@
    "status": "open",
    "close": {
     "line": 1.5,
-    "p": 0.4753,
+    "p": 0.4746,
     "books": 5,
-    "captured_at": "2026-12-30T02:41:14+00:00"
+    "captured_at": "2026-12-30T02:48:20+00:00"
    },
    "result": null
   },
@@ -20316,9 +20325,9 @@
    "status": "open",
    "close": {
     "line": 8.5,
-    "p": 0.4589,
-    "books": 4,
-    "captured_at": "2026-12-30T02:41:14+00:00"
+    "p": 0.4469,
+    "books": 5,
+    "captured_at": "2026-12-30T02:48:20+00:00"
    },
    "result": null
   },
@@ -20624,9 +20633,9 @@
    "status": "open",
    "close": {
     "line": 3.5,
-    "p": 0.4246,
-    "books": 2,
-    "captured_at": "2026-12-30T02:41:14+00:00"
+    "p": 0.4035,
+    "books": 4,
+    "captured_at": "2026-12-30T02:48:20+00:00"
    },
    "result": null
   },
@@ -20652,9 +20661,9 @@
    "status": "open",
    "close": {
     "line": 4.5,
-    "p": 0.4165,
+    "p": 0.4184,
     "books": 4,
-    "captured_at": "2026-12-30T02:41:14+00:00"
+    "captured_at": "2026-12-30T02:48:20+00:00"
    },
    "result": null
   },
@@ -20766,7 +20775,7 @@
     "line": 2.5,
     "p": 0.4428,
     "books": 4,
-    "captured_at": "2026-12-30T02:41:14+00:00"
+    "captured_at": "2026-12-30T02:48:20+00:00"
    },
    "result": null
   },
@@ -20792,9 +20801,9 @@
    "status": "open",
    "close": {
     "line": 5.5,
-    "p": 0.5801,
-    "books": 3,
-    "captured_at": "2026-12-30T02:41:14+00:00"
+    "p": 0.5806,
+    "books": 4,
+    "captured_at": "2026-12-30T02:48:20+00:00"
    },
    "result": null
   },
@@ -20820,9 +20829,9 @@
    "status": "open",
    "close": {
     "line": 10.5,
-    "p": 0.4791,
+    "p": 0.4813,
     "books": 5,
-    "captured_at": "2026-12-30T02:41:14+00:00"
+    "captured_at": "2026-12-30T02:48:20+00:00"
    },
    "result": null
   },
@@ -20848,9 +20857,9 @@
    "status": "open",
    "close": {
     "line": 3.5,
-    "p": 0.5423,
+    "p": 0.5401,
     "books": 4,
-    "captured_at": "2026-12-30T02:41:14+00:00"
+    "captured_at": "2026-12-30T02:48:20+00:00"
    },
    "result": null
   },
@@ -20878,7 +20887,7 @@
     "line": 5.5,
     "p": 0.4165,
     "books": 3,
-    "captured_at": "2026-12-30T02:41:14+00:00"
+    "captured_at": "2026-12-30T02:48:20+00:00"
    },
    "result": null
   },
@@ -20904,9 +20913,9 @@
    "status": "open",
    "close": {
     "line": 2.5,
-    "p": 0.4699,
+    "p": 0.4679,
     "books": 4,
-    "captured_at": "2026-12-30T02:41:14+00:00"
+    "captured_at": "2026-12-30T02:48:20+00:00"
    },
    "result": null
   },
@@ -20932,9 +20941,9 @@
    "status": "open",
    "close": {
     "line": 6.5,
-    "p": 0.4698,
+    "p": 0.4715,
     "books": 5,
-    "captured_at": "2026-12-30T02:41:14+00:00"
+    "captured_at": "2026-12-30T02:48:20+00:00"
    },
    "result": null
   },
@@ -20960,9 +20969,9 @@
    "status": "open",
    "close": {
     "line": 1.5,
-    "p": 0.4957,
+    "p": 0.4947,
     "books": 4,
-    "captured_at": "2026-12-30T02:41:14+00:00"
+    "captured_at": "2026-12-30T02:48:20+00:00"
    },
    "result": null
   },
@@ -21016,9 +21025,9 @@
    "status": "open",
    "close": {
     "line": 1.5,
-    "p": 0.6102,
+    "p": 0.6097,
     "books": 5,
-    "captured_at": "2026-12-30T02:41:14+00:00"
+    "captured_at": "2026-12-30T02:48:20+00:00"
    },
    "result": null
   },
@@ -21044,9 +21053,9 @@
    "status": "open",
    "close": {
     "line": 4.5,
-    "p": 0.4968,
+    "p": 0.5313,
     "books": 3,
-    "captured_at": "2026-12-30T02:41:14+00:00"
+    "captured_at": "2026-12-30T02:48:20+00:00"
    },
    "result": null
   },
@@ -21072,9 +21081,9 @@
    "status": "open",
    "close": {
     "line": 1.5,
-    "p": 0.5617,
+    "p": 0.5639,
     "books": 5,
-    "captured_at": "2026-12-30T02:41:14+00:00"
+    "captured_at": "2026-12-30T02:48:20+00:00"
    },
    "result": null
   },
@@ -21100,9 +21109,9 @@
    "status": "open",
    "close": {
     "line": 2.5,
-    "p": 0.5145,
+    "p": 0.5171,
     "books": 4,
-    "captured_at": "2026-12-30T02:41:14+00:00"
+    "captured_at": "2026-12-30T02:48:20+00:00"
    },
    "result": null
   },
@@ -21128,9 +21137,9 @@
    "status": "open",
    "close": {
     "line": 5.5,
-    "p": 0.4783,
+    "p": 0.4772,
     "books": 5,
-    "captured_at": "2026-12-30T02:41:14+00:00"
+    "captured_at": "2026-12-30T02:48:20+00:00"
    },
    "result": null
   },
@@ -21156,9 +21165,121 @@
    "status": "open",
    "close": {
     "line": 1.5,
-    "p": 0.4545,
+    "p": 0.4541,
     "books": 5,
-    "captured_at": "2026-12-30T02:41:14+00:00"
+    "captured_at": "2026-12-30T02:48:20+00:00"
+   },
+   "result": null
+  },
+  {
+   "kind": "prop_price",
+   "game": "nba:401910217",
+   "sport": "nba",
+   "matchup": "BKN @ POR",
+   "start_utc": "2026-12-30T03:00:00+00:00",
+   "player": "Day'Ron Sharpe",
+   "team": "BKN",
+   "stat": "reb",
+   "market": "prop:reb",
+   "side": "under",
+   "line": 8.5,
+   "price": -106,
+   "book": "BetRivers",
+   "ev": 0.056,
+   "p": 0.5434,
+   "others": 3,
+   "rule_version": "pw_v2",
+   "flagged_at": "2026-12-30T02:48:29+00:00",
+   "status": "open",
+   "close": {
+    "line": 8.5,
+    "p": 0.5286,
+    "books": 4,
+    "captured_at": "2026-12-30T02:48:20+00:00"
+   },
+   "result": null
+  },
+  {
+   "kind": "prop_price",
+   "game": "nba:401910217",
+   "sport": "nba",
+   "matchup": "BKN @ POR",
+   "start_utc": "2026-12-30T03:00:00+00:00",
+   "player": "Scoot Henderson",
+   "team": "POR",
+   "stat": "pts",
+   "market": "prop:pts",
+   "side": "under",
+   "line": 8.5,
+   "price": 100,
+   "book": "DraftKings",
+   "ev": 0.0418,
+   "p": 0.5209,
+   "others": 3,
+   "rule_version": "pw_v2",
+   "flagged_at": "2026-12-30T02:48:29+00:00",
+   "status": "open",
+   "close": {
+    "line": 8.5,
+    "p": 0.5051,
+    "books": 4,
+    "captured_at": "2026-12-30T02:48:20+00:00"
+   },
+   "result": null
+  },
+  {
+   "kind": "prop_price",
+   "game": "nba:401910219",
+   "sport": "nba",
+   "matchup": "HOU @ LAL",
+   "start_utc": "2026-12-30T03:30:00+00:00",
+   "player": "Alperen Sengun",
+   "team": "HOU",
+   "stat": "ast",
+   "market": "prop:ast",
+   "side": "over",
+   "line": 6.5,
+   "price": 108,
+   "book": "DraftKings",
+   "ev": 0.0592,
+   "p": 0.5092,
+   "others": 4,
+   "rule_version": "pw_v2",
+   "flagged_at": "2026-12-30T02:48:29+00:00",
+   "status": "open",
+   "close": {
+    "line": 6.5,
+    "p": 0.4929,
+    "books": 5,
+    "captured_at": "2026-12-30T02:48:20+00:00"
+   },
+   "result": null
+  },
+  {
+   "kind": "prop_price",
+   "game": "nba:401910219",
+   "sport": "nba",
+   "matchup": "HOU @ LAL",
+   "start_utc": "2026-12-30T03:30:00+00:00",
+   "player": "Quentin Grimes",
+   "team": "LAL",
+   "stat": "pts",
+   "market": "prop:pts",
+   "side": "under",
+   "line": 9.5,
+   "price": -108,
+   "book": "BetRivers",
+   "ev": 0.0316,
+   "p": 0.5356,
+   "others": 3,
+   "rule_version": "pw_v2",
+   "flagged_at": "2026-12-30T02:48:29+00:00",
+   "status": "open",
+   "close": {
+    "line": 9.5,
+    "p": 0.5254,
+    "books": 4,
+    "captured_at": "2026-12-30T02:48:20+00:00"
    },
    "result": null
   }
@@ -21211,12 +21332,12 @@
   },
   "price:ncaab": {
    "status": "learning",
-   "n": 8,
+   "n": 9,
    "days": 2,
-   "avg": 0.0014,
+   "avg": 0.0019,
    "since": null,
    "next": [
-    8,
+    9,
     2
    ],
    "need": [
@@ -21301,12 +21422,12 @@
   },
   "prop_price:nhl": {
    "status": "learning",
-   "n": 23,
+   "n": 24,
    "days": 3,
-   "avg": 0.0002,
+   "avg": 0.001,
    "since": null,
    "next": [
-    23,
+    24,
     3
    ],
    "need": [
