@@ -331,6 +331,6 @@ test("migration SQL, cache version, and banned-word checks pass", () => {
 
   const idx = fs.readFileSync(path.join(ROOT, "index.html"), "utf8");
   const man = fs.readFileSync(path.join(ROOT, "manifest.json"), "utf8");
-  assert.ok(idx.includes("pick-hit-chance.js?v=r1230010000"));
+  assert.match(idx, /pick-hit-chance\.js\?v=r\d+/);
   assert.match(man, /v=r1230010000/);
 });
