@@ -230,3 +230,13 @@ html body .cg-pick-top:has(.flair-flame) > .cg-rank-pill { flex: none; max-width
   }
   html body .cx-ladder[open] { grid-template-columns: minmax(0, 1fr); }
 }
+
+/* --- Share card preview: compact on phones, Share is the main action --- */
+.flair-overlay { padding: 12px; background: rgba(3,6,18,.92); backdrop-filter: blur(8px); -webkit-backdrop-filter: blur(8px); }
+.flair-dialog { width: min(100%, 350px); max-height: calc(100dvh - 24px); gap: 10px; padding: 12px 12px 14px; }
+.flair-dialog img { width: auto; max-width: 100%; max-height: calc(100dvh - 150px); margin: 0 auto; object-fit: contain; }
+.flair-dialog .flair-dialog-actions { display: grid; grid-template-columns: 1fr; gap: 8px; }
+.flair-dialog .flair-dialog-actions:has(.flair-copy-btn) { grid-template-columns: 1.6fr 1fr; }
+.flair-send-btn { display: inline-flex; align-items: center; justify-content: center; gap: 8px; min-height: 46px; font-weight: 800; }
+.flair-send-btn svg { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+.flair-copy-btn { min-height: 46px; }
