@@ -858,6 +858,7 @@
     var oldCount = !report && (g.context_chips||[]).find(function(c){return c.kind==="injury" && /listed Out\/IR/.test(c.text||"");});
     var noData = !active.length ? (report?"No unresolved entries in this saved report. This does not confirm starting lineups.": "No detailed injury report saved for this game.") : "";
     return '<section class="analysis-card availability-card"><div class="analysis-heading"><h3>Injuries</h3></div>' +
+      (g.conference_report ? '<p class="small">' + esc(g.conference_report.label + " · Published " + formatET(g.conference_report.published) + " · Checked " + formatET(g.conference_report.checked)) + '</p>' : '') +
       (counts?'<p class="availability-counts">'+esc(counts)+'</p>':'') +
       (oldCount?'<p class="muted small">'+esc(oldCount.text)+' in the report; older snapshots may omit names.</p>':'') +
       (active.length?'<details class="availability-list"' + (state.open["m:availability:"+gameKey(g)]?" open":"") + '><summary data-act="more" data-id="availability:'+esc(gameKey(g))+'">See who</summary><ul>'+active.map(function(r){
@@ -2071,10 +2072,10 @@ facts+='<p><b>'+esc(q.name)+'</b> '+(q.confirmed===false?'should start':'starts'
   // ---------- Finished games: factual recap and the analysis saved before the start ----------
   var extraFiles = Object.create(null), localPregame = null;
   var PREGAME_KEY = "russdex-pregame-analysis";
-  function lazyFile(file, ok, set) {
+  function lazyFile(file, ok, set, interval) {
     if (!state.automationUrl) return;
     var had = extraFiles[file], now = Date.now();
-    if (had && (had.busy || now - had.at < 15 * 60 * 1000)) return;
+    if (had && (had.busy || now - had.at < (interval || 15 * 60 * 1000))) return;
     extraFiles[file] = { busy: true, at: now };
     getJSON(state.automationUrl.replace("dashboard.json", file)).then(function (x) {
       extraFiles[file] = { busy: false, at: Date.now() };
@@ -2297,6 +2298,9 @@ facts+='<p><b>'+esc(q.name)+'</b> '+(q.confirmed===false?'should start':'starts'
     return html;
   }
   function loadGameExtras() {
+    if (state.view === "slate" || state.view === "results") {
+      lazyFile("daily_five.json", function (x) { return x.version === "five_v1" && Array.isArray(x.today); }, function (x) { state.dailyFive = x; }, 60000);
+    }
     if (state.view === "slate") {
       loadAhead();
     }
@@ -2334,7 +2338,7 @@ facts+='<p><b>'+esc(q.name)+'</b> '+(q.confirmed===false?'should start':'starts'
       html = (g.ahead ? '<p class="section-note">Early forecast, made ' + esc(clock(g.snapshot_captured_at)) + ". Injuries, starters and prices can still change it. Plays are picked on game day.</p>" : "") + headsUp(g) + gaps + safely("My pick", function () { return gamePickBar(g); }) + forecastComparison(g, false) + (mine.length || picks.length ? "<h3>Odds</h3>" : "") +
         (bare ? "" : oddsGrid(g)) + (isSoccer(g.sport) ? safely("Win, draw, win", function () { return soccerThreeWay(g); }) : "") +
         (bare || gaps.indexOf("dq-note") >= 0 ? "" : dqBox(g)) +
-        safely("Why we differ", function () { return gapReasons(g); }) + safely("Starters", function () { return startersCard(g); }) + projectionExplanation(g, true) + (availabilityReport(g).length || (Array.isArray(g.injury_report) && !COLLEGE[g.sport]) ? injuryLine(g) : "") + safely("Injury ripple", function () { return fxRipple(g, "overview"); }) + safely("Worth knowing", function () { return notesBlock(g); }) + safely("Live evidence adjustment", function () { return pilotCard(g); }) + safely("Soccer research", function () { return soccerResearchCard(g); }) + (!g.news_review?safely("Roster research", function () { return rosterResearchCard(g); }):"") + marketResearch(g) + safely("Community", function () { return communityMatchupFold(g); });
+        safely("Why we differ", function () { return gapReasons(g); }) + safely("Starters", function () { return startersCard(g); }) + projectionExplanation(g, true) + (g.conference_report || availabilityReport(g).length || (Array.isArray(g.injury_report) && !COLLEGE[g.sport]) ? injuryLine(g) : "") + safely("Injury ripple", function () { return fxRipple(g, "overview"); }) + safely("Worth knowing", function () { return notesBlock(g); }) + safely("Live evidence adjustment", function () { return pilotCard(g); }) + safely("Soccer research", function () { return soccerResearchCard(g); }) + (!g.news_review?safely("Roster research", function () { return rosterResearchCard(g); }):"") + marketResearch(g) + safely("Community", function () { return communityMatchupFold(g); });
     } else if (cur === "main") {
       html = (live ? safely("Live tracker", function () { return liveTracker(g, false); }) : "") + (ended ? finalBlock(g) + safely("Recap", function () { return postgameBlock(g); }) : g.now ? nowBlock(g) : oddsGrid(g)) + donePlays(g) + (ended ? "" : safely("Worth knowing", function () { return notesBlock(g); })) + safely("Community", function () { return communityMatchupFold(g); });
     } else if (cur === "players") html = done ? propResultsBlock(g) : safely("Injury ripple", function () { return fxRipple(g, "players"); }) + (propsBlock(g) || keyBlock(g, all));
@@ -3793,6 +3797,59 @@ facts+='<p><b>'+esc(q.name)+'</b> '+(q.confirmed===false?'should start':'starts'
     return html + "</div></section>";
   }
 
+  function fiveRow(t, results) {
+    var title = titleCase(t.side) + " " + lineFmt(t.line) + " " + statName(t.stat);
+    var price = american(t.price) + " · " + t.book, grade = { W: "Won", L: "Lost", V: "Void", P: "Push" }[t.status];
+    var note = grade ? grade + (num(t.result) ? " · " + t.result + " " + statName(t.stat) : " · " + t.reason) :
+      (Date.parse(t.start) <= Date.now() ? "Awaiting result" : "Locked");
+    if (!results && !grade && Date.parse(t.start) > Date.now()) {
+      var row = (((state.props || {}).games || {})[t.game] || {})[t.player];
+      var market = row && row.stats && row.stats[t.stat];
+      var quote = market && (market.books || []).find(function (b) { return b.book === t.book && b.line === t.line; });
+      note = !mine(t.book) ? "Outside your books" : !quote || !num(quote[t.side]) || !(propsMinutes() <= 15) ? "Price unconfirmed" :
+        americanToDecimal(quote[t.side]) < americanToDecimal(t.limit) ? "Below price limit" : "Last seen " + american(quote[t.side]);
+    }
+    return '<li><div class="five-head"><b>' + esc("#" + t.rank + " " + t.player) + '</b><span>' + esc(note) + '</span></div>' +
+      '<div>' + esc(title + " · " + price) + '</div><small>' + esc(t.away + " at " + t.home + " · Locked " + formatET(t.entry)) +
+      '</small><small>' + esc("Model " + lineFmt(t.proj) + " · Adjusted chance " + pct(t.probability) + " vs " + pct(t.peers) +
+        " at other books · Limit " + american(t.limit)) + (num(t.cv) ? " · Closing value " + signedPct(t.cv) : "") + '</small></li>';
+  }
+
+  function dailyFive(sport, results) {
+    var d = state.dailyFive;
+    if (!d || !d.records || !d.records[sport] || (!results && d.day !== etDay(Date.now()))) return "";
+    var r = d.records[sport], list = (results ? d.recent : d.today).filter(function (t) { return sport === "all" || t.sport === sport; });
+    var title = results ? "Top 5 record" : "Today's Top 5";
+    var html = '<section class="daily-five"><div class="five-head"><h2>' + title + '</h2><span>Testing</span></div>';
+    var rows = '<ul>' + list.map(function (t) { return fiveRow(t, results); }).join("") + '</ul>';
+    if (!results) {
+      var reason = list.length ? rows : '<p>No picks locked here yet.</p>';
+      return html + '<p>Up to five NBA and NHL props across all books. We lock picks on the first fresh update within an hour of 11 am, 5:30 pm and 8:30 pm ET.</p>' +
+        reason +
+        '<button class="text-link" data-act="view" data-v="results">See the Top 5 record</button></section>';
+    }
+    html += '<p>' + esc(recordText(r) + " · " + r.void + " void · " + fixed(r.units, 2) + " units · Return " + signedPct(r.roi) +
+        " · Closing value " + signedPct(r.cv) + " (" + r.closed + " comparisons)") + '</p><p>Since ' + esc(formatET(d.since)) +
+        '. Each pick counts once at the locked price. No replacements. The full prop record is separate.</p></section>';
+    if (list.length) html += fold("five-history", "Recent locked picks", "Latest 50 across sports", '<div class="daily-five">' + rows + '</div>');
+    var groups = Object.keys(d.calibration).filter(function (k) { return sport === "all" || k.split(":")[0] === sport; }).sort();
+    var body = '<p class="muted small">The first two-book forecast for each player and stat counts, including props outside the Top 5. We start with 25% of the model’s difference from the market and learn a weight after 100 results over 20 game days. Pushes and missing results are excluded. Lower Brier scores mean smaller probability errors. Ranges use game days and appear after 20 days.</p>';
+    groups.forEach(function (k) {
+      var a = d.calibration[k], b = a.brier, parts = k.split(":"), diff = a.brier_difference_range;
+      body += '<h3>' + esc(sportLabel(parts[0]) + " " + statName(parts[1])) + '</h3><p class="small">' +
+        esc(a.n + " results · " + a.days + " days · Model weight " + pct(a.weight, 0)) +
+        '</p><p class="small">Brier scores · Market ' + fixed(b.market,4) + ' · Current ' + fixed(b.current,4) + ' · Adjusted ' + fixed(b.adjusted,4) + '</p>' +
+        (diff ? '<p class="small">Adjusted minus market, 95% range · ' + fixed(diff[0],4) + " to " + fixed(diff[1],4) + '</p>' : "") +
+        '<div class="table-scroll"><table class="data"><thead><tr><th>Over chance</th><th>Average</th><th>Hit rate</th><th>Count</th></tr></thead><tbody>' +
+        Object.keys(a.bins).map(function (bin) {
+          var x = a.bins[bin], range = x.actual_range;
+          return '<tr><th>' + Number(bin) + "–" + (Number(bin)+5) + '%</th><td>' + pct(x.forecast) + '</td><td>' + pct(x.actual) +
+            (range ? '<br><small>' + pct(Math.max(0,range[0])) + "–" + pct(Math.min(1,range[1])) + '</small>' : "") + '</td><td>' + esc(x.n) + '</td></tr>';
+        }).join("") + '</tbody></table></div>';
+    });
+    return html + fold("five-calibration", "How accurate are our prop chances?", groups.length ? "Testing" : "Waiting for results", body);
+  }
+
   function renderSlate() {
     var shown = filteredGames(), groups = [["Upcoming", []], ["Live", []], ["Final", []]], all = games(), plain = state.scope === "all";
     if (plain) shown = shown.concat(lateGames().filter(function (g) { return state.sport === "all" || g.sport === state.sport; }));
@@ -3815,6 +3872,7 @@ facts+='<p><b>'+esc(q.name)+'</b> '+(q.confirmed===false?'should start':'starts'
       html += dayPicker();
       var chosenDay = selectedSlateDay();
       if (chosenDay) return renderFutureDay(html, chosenDay);
+      html += safely("Daily Top 5", function () { return dailyFive(state.sport, false); });
       if (state.sport === "all") html += '<div id="liveStrip">' + safely("Live picks", liveStrip) + "</div>";
     }
     if (view === "gaps") return html + safely("Biggest Russdex gaps", function () { return biggestGapsBlock(); }) + HELPLINE;
@@ -5521,6 +5579,7 @@ facts+='<p><b>'+esc(q.name)+'</b> '+(q.confirmed===false?'should start':'starts'
         safely("Our plays", function () { return proofBlock(sport, "summary"); })) +
       safely("Results dashboard", function () { return resultsDashboard(sport, "summary"); })));
 
+    html += safely("Locked props", function () { return dailyFive(sport, true); });
     html += '<section class="results-details" aria-label="Detailed results"><h2>More details</h2>'+(monitor?'<p class="rc-note">The sections below show the full recent game log and lifetime research, independent of the date filter above.</p>':"");
     if(monitor)html+=fold("recent-performance","Recent game accuracy","Last saved numbers, by game and market",safely("Results dashboard",function(){return resultsDashboard(sport,"summary");}));
     if (!COLLEGE[sport]) html += safely("Play details", function () { return proofBlock(sport, "details"); });
@@ -8253,7 +8312,7 @@ facts+='<p><b>'+esc(q.name)+'</b> '+(q.confirmed===false?'should start':'starts'
     var sport = state.team.sport;
     if (["ncaab", "ncaaf", "mlb", "soccer", "ufc"].indexOf(sport) < 0) return;
     var file = profileFile(sport, profileAbbr(sport, state.team.abbr)), now = Date.now(), had = profileFiles[file];
-    if (!state.automationUrl || (had && (had.busy || now - had.at < 15 * 60 * 1000))) return;
+    if (!state.automationUrl || (had && (had.busy || now - had.at < (interval || 15 * 60 * 1000)))) return;
     profileFiles[file] = { busy: true, at: now, data: had ? had.data : null };
     getJSON(state.automationUrl.replace("dashboard.json", file)).then(function (x) {
       var valid = x && x.sport === sport && x.teams && typeof x.teams === "object";

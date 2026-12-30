@@ -6,6 +6,9 @@ college_ahead.json
 college_availability_results.json
 college_preview.json
 college_unit_study.json
+conference_history
+daily_five.json
+daily_five_state.json
 early_lines.json
 early_lines_v1.json
 early_observations
@@ -21,6 +24,7 @@ news_review_state.json
 pregame_analysis
 price_watch.json
 prices
+prop_calibration
 prop_results.json
 props.json
 soccer.json
