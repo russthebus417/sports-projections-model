@@ -203,11 +203,118 @@
       !p.line_locked_at && p.game_status !== "live" && p.game_status !== "final" && Date.parse(p.start_utc) > Date.now();
   }
 
-  // Every copy of a pick on screen: the feed, waiting picks, and matchup lists.
+  // Every copy of a pick on screen: the feed, waiting picks, matchup lists, and community games hub.
   function eachCopy(id, fn) {
-    var hit = function (p) { if (p.id === id) fn(p); };
+    var hit = function (p) { if (p && p.id === id) fn(p); };
     cstate.feed.forEach(hit); cstate.fresh.forEach(hit);
     Object.keys(cstate.gameFeeds).forEach(function (k) { ((cstate.gameFeeds[k] || {}).items || []).forEach(hit); });
+    var cgState = global.RussdexCommunityGames && global.RussdexCommunityGames._state;
+    if (cgState) {
+      if (Array.isArray(cgState.followingFeed)) cgState.followingFeed.forEach(hit);
+      if (cgState.gamePicks) {
+        Object.keys(cgState.gamePicks).forEach(function (k) {
+          ((cgState.gamePicks[k] || {}).items || []).forEach(hit);
+        });
+      }
+    }
+  }
+
+  var likeBusy = {};
+  function togglePickLike(id) {
+    if (!id || likeBusy[id]) return;
+    if (!cstate.session) {
+      if (global.RussdexWelcome && typeof global.RussdexWelcome.open === "function") {
+        global.RussdexWelcome.open({ force: true });
+      } else {
+        notify("Sign in to like picks.");
+      }
+      return;
+    }
+    if (!cstate.profile) {
+      notify("Choose a username first to like picks.");
+      return;
+    }
+    var found = null;
+    eachCopy(id, function (p) { if (!found) found = p; });
+    if (!found) return;
+    var prevLiked = !!found.liked_by_me;
+    var prevLikes = Math.max(0, Number(found.likes) || 0);
+    var nextLiked = !prevLiked;
+    var nextLikes = Math.max(0, prevLikes + (nextLiked ? 1 : -1));
+    eachCopy(id, function (p) { p.liked_by_me = nextLiked; p.likes = nextLikes; });
+    renderAll();
+    if (cstate.demoData) return;
+    if (!cstate.client) return;
+    likeBusy[id] = true;
+    cstate.client.rpc("toggle_pick_like", { p_pick_id: id }).then(function (res) {
+      delete likeBusy[id];
+      if (!res || res.error) {
+        eachCopy(id, function (p) { p.liked_by_me = prevLiked; p.likes = prevLikes; });
+        notify(humanizeError(res && res.error && res.error.message || "Could not update like."));
+        renderAll();
+        return;
+      }
+      var d = res.data || {};
+      var srvLiked = typeof d.liked === "boolean" ? d.liked : nextLiked;
+      var srvLikes = typeof d.likes === "number" ? d.likes : nextLikes;
+      eachCopy(id, function (p) { p.liked_by_me = srvLiked; p.likes = srvLikes; });
+      renderAll();
+    }).catch(function (e) {
+      delete likeBusy[id];
+      eachCopy(id, function (p) { p.liked_by_me = prevLiked; p.likes = prevLikes; });
+      notify(humanizeError(e && e.message || "Could not update like."));
+      renderAll();
+    });
+  }
+
+  function likeButtonHtml(p) {
+    var liked = !!p.liked_by_me;
+    var cnt = Math.max(0, Number(p.likes) || 0);
+    var aria = (liked ? "Unlike pick" : "Like pick") + (cnt ? ", " + cnt + (cnt === 1 ? " like" : " likes") : "");
+    return '<button type="button" class="comm-like-btn' + (liked ? " on" : "") + '" data-comm-act="like-pick" data-pid="' + esc(p.id) + '" aria-pressed="' + (liked ? "true" : "false") + '" aria-label="' + esc(aria) + '">' +
+      '<svg class="comm-heart" viewBox="0 0 24 24" width="15" height="15" aria-hidden="true"><path d="M12 21.35l-1.45-1.32C5.4 15.36 2 12.28 2 8.5 2 5.42 4.42 3 7.5 3c1.74 0 3.41.81 4.5 2.09C13.09 3.81 14.76 3 16.5 3 19.58 3 22 5.42 22 8.5c0 3.78-3.4 6.86-8.55 11.54L12 21.35z"/></svg>' +
+      (cnt > 0 ? '<span class="comm-like-cnt">' + cnt + "</span>" : "") +
+    "</button>";
+  }
+
+  function gameObjFor(gid) {
+    if (!gid) return null;
+    if (cstate.demoData && Array.isArray(cstate.demoData.boardGames)) {
+      for (var di = 0; di < cstate.demoData.boardGames.length; di++) {
+        var dg = cstate.demoData.boardGames[di];
+        if (dg && (dg.game_id === gid || (dg.sport + ":" + dg.event_id) === gid)) return dg;
+      }
+    }
+    var h = host();
+    if (typeof h.allGames !== "function") return null;
+    var list = h.allGames() || [];
+    for (var i = 0; i < list.length; i++) {
+      var g = list[i];
+      if (g && (g.game_id === gid || (g.sport + ":" + g.event_id) === gid)) return g;
+    }
+    return null;
+  }
+
+  function liveScoreFor(gid) {
+    if (!gid) return null;
+    if (cstate.demoData && cstate.demoData.liveScores && cstate.demoData.liveScores[gid]) return cstate.demoData.liveScores[gid];
+    var h = host();
+    if (typeof h.liveScores !== "function") return null;
+    var map = h.liveScores() || {};
+    return map[gid] || null;
+  }
+
+  function hitBarHtml(p, compact) {
+    var ph = global.RussdexPickHit;
+    if (!ph || !p) return "";
+    var g = gameObjFor(p.game_id);
+    var ls = liveScoreFor(p.game_id);
+    var info = ph.computeHitChance(p, { game: g, liveScore: ls });
+    if (!info) return "";
+    if (info.state === "live" && !cstate.demoData && typeof ph.ensureEspnLive === "function") {
+      ph.ensureEspnLive(p.game_id, g, function () { renderAll(); });
+    }
+    return ph.renderHitBar(info, !!compact);
   }
 
   function openPeople(kind) {
@@ -1347,9 +1454,11 @@
         '<div class="comm-pick-sel"><b>' + esc(pickTxt) + '</b><small class="muted">' + esc(p.book) + '</small></div><div class="comm-ticket-price"><strong class="comm-price">' + esc(fmtPrice(p.price)) + '</strong>' +
         (p.units != null ? '<small>' + esc(fmtSize(p.units)) + '</small>' : "") + "</div></div>" +
         (p.custom || rx || locked || p.live ? '<div class="comm-ticket-tags">' + (p.live ? '<span class="comm-live-tag">Live pick</span><span class="muted small">at ' + esc(liveScore({ away_score: p.live_away_score, home_score: p.live_home_score, detail: p.live_detail }, p.away_abbr, p.home_abbr)) + "</span>" : "") + (p.custom ? '<span class="comm-size own">Own line</span>' : "") + rx +
-          (locked ? '<span class="comm-lock-label" title="The posted line or odds moved. This pick can no longer be deleted."><svg viewBox="0 0 16 16" aria-hidden="true"><rect x="3" y="7" width="10" height="7" rx="2"/><path d="M5 7V5a3 3 0 0 1 6 0v2"/></svg>Locked · line moved</span>' : "") + '</div>' : "") + "</div>" +
+          (locked ? '<span class="comm-lock-label" title="The posted line or odds moved. This pick can no longer be deleted."><svg viewBox="0 0 16 16" aria-hidden="true"><rect x="3" y="7" width="10" height="7" rx="2"/><path d="M5 7V5a3 3 0 0 1 6 0v2"/></svg>Locked · line moved</span>' : "") + '</div>' : "") +
+        hitBarHtml(p, false) + "</div>" +
       (p.note ? '<p class="comm-note">' + esc(p.note) + "</p>" : "") + reactionsHtml(p, isOwn) +
       '<div class="comm-pick-meta">' +
+        likeButtonHtml(p) +
         '<button type="button" class="comm-chat-link" data-comm-act="pick-chat" data-gid="' + esc(p.game_id) + '">Game chat</button>' +
         (p.note && !isOwn && canModerate() ? '<button type="button" class="comm-report-link" data-comm-act="clear-note" data-pid="' + esc(p.id) + '">Remove text</button>' : "") +
         (!isOwn && cstate.session && cstate.profile
@@ -2197,6 +2306,7 @@
     else if (act === "drop-team" && cstate.edit) { cstate.edit.teams = cstate.edit.teams.filter(function (k) { return k !== t.getAttribute("data-k"); }); renderEditor(); }
     else if (act === "main-team" && cstate.edit) { var mk = t.getAttribute("data-k"); cstate.edit.teams = [mk].concat(cstate.edit.teams.filter(function (k) { return k !== mk; })); renderEditor(); }
     else if (act === "react") react(t.getAttribute("data-pid"), t.getAttribute("data-kind"));
+    else if (act === "like-pick") togglePickLike(t.getAttribute("data-pid"));
     else if (act === "ask-del-pick") { cstate.delPick = { id: t.getAttribute("data-pid"), busy: false, error: "" }; renderAll(); }
     else if (act === "keep-pick") { cstate.delPick = null; renderAll(); }
     else if (act === "del-pick") deletePick();
@@ -2727,7 +2837,7 @@
     mountResults: function () { return mount(null); },
     openChat: function (id) { withGames(function (m) { m.openChat(id); }); },
     // Shared with games.js
-    _kit: { competeKit: competeKit, withCompete: withCompete, state: cstate, esc: esc, notify: notify, humanizeError: humanizeError, host: host, avatar: avatar, badgeIcon: badgeIcon, overlay: ensureOverlay, canModerate: canModerate, init: init, fmtRelTime: fmtRelTime, fmtLine: fmtLine, fmtPrice: fmtPrice, fmtUnits: fmtUnits, render: function () { if (!cstate.route && cstate.tab === "games") renderCommunityRoot(); } },
+    _kit: { competeKit: competeKit, withCompete: withCompete, state: cstate, esc: esc, notify: notify, humanizeError: humanizeError, host: host, avatar: avatar, badgeIcon: badgeIcon, overlay: ensureOverlay, canModerate: canModerate, init: init, fmtRelTime: fmtRelTime, fmtLine: fmtLine, fmtPrice: fmtPrice, fmtUnits: fmtUnits, likeButtonHtml: likeButtonHtml, hitBarHtml: hitBarHtml, render: function () { if (!cstate.route && cstate.tab === "games") renderCommunityRoot(); } },
     openPost: function (gameId) { openPostModal(gameId); },
     openPicker: openPostPicker,
     signIn: signInWithGoogle,

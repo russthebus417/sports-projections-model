@@ -599,7 +599,8 @@
       if (targets.length >= 6) break;
     }
     targets.forEach(function (gid) {
-      anonRpc("get_community_feed", { p_mode: "game", p_game_id: gid, p_limit: 20 }).then(function (rows) {
+      var call = S.client ? clientRpc("get_community_feed", { p_mode: "game", p_game_id: gid, p_limit: 20 }).catch(function () { return anonRpc("get_community_feed", { p_mode: "game", p_game_id: gid, p_limit: 20 }); }) : anonRpc("get_community_feed", { p_mode: "game", p_game_id: gid, p_limit: 20 });
+      call.then(function (rows) {
         if (Array.isArray(rows)) {
           st.gamePicks[gid] = { loading: false, error: "", items: rows, loaded: true };
           redraw();
@@ -694,7 +695,8 @@
     if (cur && cur.loaded && !force) return;
     st.gamePicks[gid] = { loading: true, error: "", items: (cur && cur.items) || [], loaded: false };
     redraw();
-    anonRpc("get_community_feed", { p_mode: "game", p_game_id: gid, p_limit: 50 }).then(function (rows) {
+    var call = S.client ? clientRpc("get_community_feed", { p_mode: "game", p_game_id: gid, p_limit: 50 }).catch(function () { return anonRpc("get_community_feed", { p_mode: "game", p_game_id: gid, p_limit: 50 }); }) : anonRpc("get_community_feed", { p_mode: "game", p_game_id: gid, p_limit: 50 });
+    call.then(function (rows) {
       var items = Array.isArray(rows) ? rows : [];
       st.gamePicks[gid] = { loading: false, error: "", items: items, loaded: true };
       var uids = [];
@@ -1142,7 +1144,11 @@
       if (ub !== ua) return ub - ua;
       var sa = streakOf(a.user_id), sb = streakOf(b.user_id);
       if (sb !== sa) return sb - sa;
-      return (Number(b.tails || 0) - Number(a.tails || 0)) || String(b.created_at || "").localeCompare(String(a.created_at || ""));
+      var ea = Number(a.likes || 0) + Number(a.tails || 0);
+      var eb = Number(b.likes || 0) + Number(b.tails || 0);
+      if (eb !== ea) return eb - ea;
+      if (Number(b.likes || 0) !== Number(a.likes || 0)) return Number(b.likes || 0) - Number(a.likes || 0);
+      return String(b.created_at || "").localeCompare(String(a.created_at || ""));
     });
   }
 
@@ -1313,8 +1319,10 @@
           '<span class="cg-pick-meta">' +
             (p.units != null ? esc(Number(p.units) + "u") : "") +
             (Number(p.tails) > 0 ? " · " + Number(p.tails) + " tail" + (Number(p.tails) === 1 ? "" : "s") : "") +
+            (typeof kit.likeButtonHtml === "function" ? kit.likeButtonHtml(p) : "") +
           "</span>" +
         "</div>" +
+        (typeof kit.hitBarHtml === "function" ? kit.hitBarHtml(p, true) : "") +
         (p.note ? '<p class="cg-pick-note">' + esc(p.note) + "</p>" : "") +
       "</li>";
     }

@@ -245,7 +245,7 @@
         if (!by.home || !by.away || !/^(in|post)$/.test(t.state)) return;
         var h = Number(by.home.score), a = Number(by.away.score);
         if (!isFinite(h) || !isFinite(a)) return;
-        state.live.scores[p[0] + ":" + e.id] = { h: h, a: a, state: t.state, final: t.completed === true && (p[2] ? /^STATUS_FULL_TIME$/ : /FINAL/).test(t.name || ""), text: String(t.shortDetail || t.detail || "") };
+        state.live.scores[p[0] + ":" + e.id] = { h: h, a: a, state: t.state, final: t.completed === true && (p[2] ? /^STATUS_FULL_TIME$/ : /FINAL/).test(t.name || ""), text: String(t.shortDetail || t.detail || ""), period: Number((c.status || {}).period) || null, clock: String((c.status || {}).displayClock || "") };
       });
     });
   }
