@@ -1925,13 +1925,35 @@
     var sameLegBook = legBooks.length === 1 && legs.every(function (l) { return !!l.book; });
     var legsHtml = legs.map(function (l) {
       var hasScore = l.away_score != null && l.home_score != null;
-      var matchup = '<button type="button" class="comm-game-btn" data-comm-act="open-game" data-gid="' + esc(l.game_id) + '">' +
-        mark(l.sport, l.away_abbr) + "<span>" + esc(l.away_abbr) + (hasScore ? " " + esc(l.away_score) : "") + "</span><i>@</i>" +
-        mark(l.sport, l.home_abbr) + "<span>" + esc(l.home_abbr) + (hasScore ? " " + esc(l.home_score) : "") + "</span></button>";
       var sportMark = host().sportMark ? host().sportMark(l.sport) : "";
-      return '<li class="comm-parlay-leg leg-' + esc(["won", "lost", "push", "void"].indexOf(l.status) >= 0 ? l.status : "pending") + '">' +
-        '<div class="comm-ticket-matchup">' + (sportMark ? '<span class="parlay-sport-badge">' + sportMark + "</span>" : "") + matchup + "</div>" +
-        '<div class="comm-parlay-leg-pick"><b>' + esc(fmtLine(l.market, l.side, l.line)) + '</b><small class="muted">' + esc(fmtPrice(l.price)) + (l.book && !sameLegBook ? " · " + esc(l.book) : "") + "</small></div>" +
+      var leftPart;
+      if (l.market === "prop" && l.player_name) {
+        var pm = host().playerMark ? host().playerMark(l.sport, l.player_team || "", l.player_name) : "";
+        leftPart = '<button type="button" class="comm-player-btn" data-comm-act="open-player" data-s="' + esc(l.sport) + '" data-t="' + esc(l.player_team || "") + '" data-n="' + esc(l.player_name) + '">' +
+          pm + '<span class="comm-player-name">' + esc(l.player_name) + '</span>' +
+          (l.player_team ? '<small class="muted">' + esc(l.player_team) + '</small>' : '') +
+          '</button>';
+      } else {
+        leftPart = '<button type="button" class="comm-game-btn" data-comm-act="open-game" data-gid="' + esc(l.game_id) + '">' +
+          mark(l.sport, l.away_abbr) + "<span>" + esc(l.away_abbr) + (hasScore ? " " + esc(l.away_score) : "") + "</span><i>@</i>" +
+          mark(l.sport, l.home_abbr) + "<span>" + esc(l.home_abbr) + (hasScore ? " " + esc(l.home_score) : "") + "</span></button>";
+      }
+      var pickTxt = l.market === "prop" && global.RussdexParlays && typeof global.RussdexParlays.fmtLegPick === "function"
+        ? global.RussdexParlays.fmtLegPick(l)
+        : fmtLine(l.market, l.side, l.line);
+      var isProp = l.market === "prop" && !!l.player_name;
+      if (isProp) host().hydrate && host().hydrate();
+      var pickHtml = '<div class="comm-parlay-leg-pick"><b>' + esc(pickTxt) + '</b><small class="muted">' + esc(fmtPrice(l.price)) + (l.book && !sameLegBook ? " · " + esc(l.book) : "") + "</small></div>";
+      if (isProp) {
+        var propImg = host().playerMark ? host().playerMark(l.sport, l.player_team || "", l.player_name) : "";
+        return '<li class="comm-parlay-leg comm-parlay-prop leg-' + esc(["won", "lost", "push", "void"].indexOf(l.status) >= 0 ? l.status : "pending") + '">' +
+          '<div class="comm-ticket-matchup"><button type="button" class="comm-player-btn" data-comm-act="open-player" data-s="' + esc(l.sport) + '" data-t="' + esc(l.player_team || "") + '" data-n="' + esc(l.player_name) + '">' +
+          propImg + '<span class="comm-prop-copy"><span class="comm-player-name">' + esc(l.player_name) + '</span>' + pickHtml.replace(/<div /g, "<span ").replace(/<\/div>$/, "</span>") + '</span></button></div>' +
+          legStatusPill(l.status) + "</li>";
+      }
+      return '<li class="comm-parlay-leg' + (isProp ? " comm-parlay-prop" : "") + ' leg-' + esc(["won", "lost", "push", "void"].indexOf(l.status) >= 0 ? l.status : "pending") + '">' +
+        '<div class="comm-ticket-matchup">' + (sportMark ? '<span class="parlay-sport-badge">' + sportMark + "</span>" : "") + leftPart + "</div>" +
+        '<div class="comm-parlay-leg-pick"><b>' + esc(pickTxt) + '</b><small class="muted">' + esc(fmtPrice(l.price)) + (l.book && !sameLegBook ? " · " + esc(l.book) : "") + "</small></div>" +
         legStatusPill(l.status) +
       "</li>";
     }).join("");
@@ -1950,12 +1972,15 @@
     }
 
     var effChanged = pa.status === "won" && pa.effective_price != null && pa.effective_price !== pa.combined_price;
+    var cardSameGame = !!(global.RussdexParlays && global.RussdexParlays.hasSameGameLegs && global.RussdexParlays.hasSameGameLegs(legs));
     var priceHtml = effChanged
-      ? '<strong class="comm-price">' + esc(fmtPrice(pa.effective_price)) + '</strong><small class="muted comm-parlay-was">was ' + esc(fmtPrice(pa.combined_price)) + "</small>"
-      : '<strong class="comm-price">' + esc(fmtPrice(pa.combined_price)) + "</strong>";
+      ? '<strong class="comm-price">' + esc(fmtPrice(pa.effective_price)) + (cardSameGame ? ' est.' : '') + '</strong><small class="muted comm-parlay-was">was ' + esc(fmtPrice(pa.combined_price)) + "</small>"
+      : '<strong class="comm-price">' + esc(fmtPrice(pa.combined_price)) + (cardSameGame ? ' est.' : '') + "</strong>";
     var books = [];
     legs.forEach(function (l) { if (l.book && books.indexOf(l.book) < 0) books.push(l.book); });
     var bookLabel = books.length ? books.join(", ") : (pa.book || "");
+    var sameGame = !!(global.RussdexParlays && global.RussdexParlays.hasSameGameLegs && global.RussdexParlays.hasSameGameLegs(legs));
+    if (sameGame) priceHtml += '<small class="muted comm-parlay-estimate">Estimated SGP odds</small>';
     var canDel = canDeleteParlay(pa);
 
     return '<article class="comm-pick-card comm-parlay-card pick-' + stateClass + '" data-parlay-id="' + esc(pa.id) + '">' +
@@ -1968,9 +1993,10 @@
       "</div>" +
       '<div class="comm-pick-ticket comm-parlay-ticket"><div class="comm-pick-main">' +
         '<ol class="comm-parlay-legs">' + legsHtml + "</ol>" +
-        '<div class="comm-parlay-total"><div class="comm-pick-sel"><b>' + n + '-leg parlay</b><small class="muted">' + esc(bookLabel) + '</small></div>' +
+        '<div class="comm-parlay-total"><div class="comm-pick-sel"><b' + (pa.name ? ' class="comm-parlay-name"' : '') + '>' + (pa.name ? esc(pa.name) : n + '-leg parlay') + '</b><small class="muted">' + esc(bookLabel) + '</small></div>' +
           '<div class="comm-ticket-price">' + priceHtml + (pa.units != null ? "<small>" + esc(fmtSize(pa.units)) + "</small>" : "") + "</div></div>" +
         (locked ? '<div class="comm-ticket-tags"><span class="comm-lock-label" title="A leg\'s posted line or odds moved. This parlay can no longer be deleted."><svg viewBox="0 0 16 16" aria-hidden="true"><rect x="3" y="7" width="10" height="7" rx="2"/><path d="M5 7V5a3 3 0 0 1 6 0v2"/></svg>Locked · line moved</span></div>' : "") +
+        (sameGame ? '<p class="muted small comm-parlay-estimate-note" style="margin:4px 0 0">Estimated SGP odds adjusted for correlation. Books may price this differently.</p>' : '') +
         hitBar + "</div></div>" +
       (pa.note ? '<p class="comm-note">' + esc(pa.note) + "</p>" : "") +
       '<div class="comm-pick-meta">' +
@@ -2511,6 +2537,7 @@
     }
     else if (act === "wear-badge") wearBadge(t.getAttribute("data-b"));
     else if (act === "open-team") { if (host().openTeam) host().openTeam(t.getAttribute("data-s"), t.getAttribute("data-a")); }
+    else if (act === "open-player") { if (host().openPlayer) host().openPlayer(t.getAttribute("data-s"), t.getAttribute("data-t"), t.getAttribute("data-n")); }
     else if (act === "drop-team" && cstate.edit) { cstate.edit.teams = cstate.edit.teams.filter(function (k) { return k !== t.getAttribute("data-k"); }); renderEditor(); }
     else if (act === "main-team" && cstate.edit) { var mk = t.getAttribute("data-k"); cstate.edit.teams = [mk].concat(cstate.edit.teams.filter(function (k) { return k !== mk; })); renderEditor(); }
     else if (act === "react") react(t.getAttribute("data-pid"), t.getAttribute("data-kind"));
@@ -3093,11 +3120,11 @@
       if (host().tabChanged) host().tabChanged(cstate.tab);
       loadFeed(true);
     },
-    postParlay: function (legs, units, note) {
+    postParlay: function (legs, units, note, name) {
       return init().then(function () {
         if (!cstate.session) return { ok: false, error: "Sign in to post a parlay." };
         return withTimeout(
-          cstate.client.rpc("post_parlay", { p_legs: legs, p_units: units, p_note: note || "" }),
+          cstate.client.rpc("post_parlay", { p_legs: legs, p_units: units, p_note: note || "", p_name: name || null }),
           RPC_TIMEOUT_MS,
           "Posting parlay timed out. Please try again."
         ).then(function (res) {
