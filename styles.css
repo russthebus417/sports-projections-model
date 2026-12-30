@@ -4821,3 +4821,12 @@ button.rx-hero-tile:focus-visible, .rx-vs-row:focus-visible { outline: 2px solid
   .slip:has(.slip-parlay-btn) > .slip-corner-acts { grid-column: 1; grid-row: 2; }
   .slip:has(.slip-parlay-btn) > .slip-more { grid-column: 1 / -1; }
 }
+
+/* Prospective record. Keep the posted terms visible when a price changes. */
+.daily-five { background:var(--paper); border:1px solid var(--line2); border-radius:16px; padding:16px; margin:14px 0; }
+.daily-five .five-head { display:flex; align-items:baseline; justify-content:space-between; gap:5px 14px; flex-wrap:wrap; }
+.daily-five h2 { margin:0; }
+.daily-five .five-head span { color:var(--blue); font-weight:650; font-size:.8rem; }
+.daily-five small, .daily-five p { color:var(--muted); display:block; font-size:.84rem; margin-top:5px; }
+.daily-five li { padding:12px 0 4px; border-top:1px solid var(--line); margin-top:10px; overflow-wrap:anywhere; }
+.daily-five button { padding-top:10px; font-size:.88rem; }

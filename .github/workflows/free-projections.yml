@@ -35,6 +35,12 @@ on:
       - 'model/ufc.py'
       - 'model/tests/test_ufc.py'
       - 'model/college.py'
+      - 'model/conference_reports.py'
+      - 'model/daily_five.py'
+      - 'model/prop_calibration.py'
+      - 'model/tests/test_daily_five.py'
+      - 'model/tests/test_conference_reports.py'
+      - 'tests/daily-five.test.js'
       - 'model/college_outs.py'
       - 'model/college_player_context.py'
       - 'model/college_units.py'
@@ -208,6 +214,8 @@ jobs:
           python -m tests.test_college_hoops
           python -m tests.test_college_football_start
           python -m tests.test_college_starters
+          python -m tests.test_conference_reports
+          python -m tests.test_daily_five
           python -m tests.test_early_record
           python -m tests.test_teammate_watch
           python -m tests.test_soccer_xg
@@ -220,6 +228,7 @@ jobs:
         continue-on-error: true
         run: |
           node tests/repo-safety.test.js
+          node tests/daily-five.test.js
           node tests/publication-qc.test.js
           node tests/results-monitor.test.js
           node tests/results-cleanup.test.js
@@ -373,6 +382,8 @@ jobs:
           else
             timeout 15 python model/pregame_archive.py --dashboard "$dest/dashboard.json" --previous "$RUNNER_TEMP/previous-dashboard.json" --out-dir "$dest/pregame_analysis" || echo "::warning::Pregame analysis did not update"
           fi
+          # Lock only at publication time, after long-running supplements have finished.
+          python model/daily_five.py --data-dir "$dest" || echo "::warning::Locked props study did not update"
           git rev-parse HEAD > "$dest/code_version.txt"
           git -C "$dest" add -A -- dashboard.json $(cd "$dest" && ls -d $(cat "$GITHUB_WORKSPACE/.github/published-files.txt") 2>/dev/null || true)
           if ! git -C "$dest" diff --cached --quiet; then
