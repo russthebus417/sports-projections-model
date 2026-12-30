@@ -1,4 +1,6 @@
 "use strict";
+// A fixed midday, so "in 2 hours" is always today.
+const Date = require("./fixed-clock")("2026-12-29T17:00:00Z");
 const test = require("node:test");
 const assert = require("node:assert/strict");
 const vm = require("node:vm");
