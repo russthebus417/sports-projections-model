@@ -134,6 +134,7 @@ def qb_record(pid, player):
     return a+n, v+player.get("season_pass_yards",0)+20*player.get("season_pass_td",0)-45*player.get("season_pass_int",0)
 
 
+GONE = ("Out","In portal","Doubtful")      # counted for less when he might still play; his backup matters just as much
 TYPICAL = (50, 315)      # a usual bowl backup's college throws and their value, for when nobody knows who is next
 
 
@@ -148,7 +149,7 @@ def backup_relief(new, old):
 def unknown_backup(game, team, mine, d, audit):
     """No idea who replaces him: the starter's own record still counts, against a usual backup."""
     from college_outs import qb_margin
-    outs=[p for p in mine if p.get("starting_qb") and p.get("status")=="Out"]
+    outs=[p for p in mine if p.get("starting_qb") and p.get("status") in GONE]
     if len(outs)!=1:return 0.
     old=[(p,v) for p,v in d.get("players",{}).items() if name_key(v["name"])==name_key(outs[0]["player"])]
     rows=[p for p in audit["players"] if p["team"]==team["abbr"] and p["player"]==outs[0]["player"] and p["status"]=="estimated"]
@@ -169,7 +170,7 @@ def apply_replacement(game, reports, prof, margin, total, audit, now):
     for side,sign in (("home",1),("away",-1)):
         team=game[side]; d=prof.get(str(team["id"]),{})
         mine=[p for p in reports or [] if p.get("team")==team["abbr"]]
-        outs=[p for p in mine if p.get("starting_qb") and p.get("status")=="Out"]
+        outs=[p for p in mine if p.get("starting_qb") and p.get("status") in GONE]
         if len(outs)!=1: continue
         out=outs[0]; starter=out.get("replacement"); confirmed=bool(starter); props={}
         if confirmed:
@@ -194,12 +195,13 @@ def apply_replacement(game, reports, prof, margin, total, audit, now):
                 attempts=v.get("recent",{}).get("att",0)
                 if attempts>0 or v.get("season_pass_attempts",0)>0:candidates.append((attempts,v.get("season_pass_attempts",0),p,v))
             candidates.sort(key=lambda x:(-x[0],-x[1]))
-            if not candidates:continue
-            attempts,_,pid,player=candidates[0]
             # The man sportsbooks have passing props on is the main passer 96% of the time (college_starters.py).
+            # He may be a freshman no box score has seen, so he counts even with no record.
             props=(prof.get("_qb") or {}).get(str(team["id"])) or {}
-            if props.get("from")=="props" and props["id"] in d.get("players",{}) and name_key(props["name"]) not in banned: pid=props["id"]; player=d["players"][pid]
-            else: props={}
+            if not (props.get("from")=="props" and props.get("id") and name_key(props["name"]) not in banned): props={}
+            if not candidates and not props:continue
+            attempts,_,pid,player=candidates[0] if candidates else (0,0,None,None)
+            if props: pid=props["id"]; player=d.get("players",{}).get(pid) or {"name":props["name"]}
             starter={"name":player["name"],"event_id":str(game["id"]),"team_id":str(team["id"]),
                      "source":"ESPN roster and prior passing usage","url":f"https://site.api.espn.com/apis/site/v2/sports/football/college-football/teams/{team['id']}/roster",
                      "prior_backup_attempt_share":round(attempts/max(sum(x[0] for x in candidates),1),3)}
@@ -217,7 +219,7 @@ def apply_replacement(game, reports, prof, margin, total, audit, now):
         others=[] if confirmed or props or player.get("season_pass_attempts",0)>=20 else sorted((v["name"] for p,v in d["players"].items() if p not in (pid,old[0][0]) and v.get("season_pass_attempts",0)>=3
                 and name_key(v["name"]) not in {name_key(q["player"]) for q in mine}),key=str)[:2]
         who=" or ".join([player["name"]]+others)
-        row["reason"]=f"regular quarterback. {who} "+("starts" if confirmed else "should start")+("" if others else f", and we have {int(new[0])} college passes on record for him")
+        row["reason"]=f"regular quarterback. {who} "+("starts" if confirmed else "should start")+("" if others else f", and we have {int(new[0]) or 'no'} college passes on record for him")
         row["coverage"]="usage_and_backup_record"
         margin+=sign*dm; total+=dt
         updates.append({**starter,"name":who,"others":others,"team":team["abbr"],"replaces":out["player"],

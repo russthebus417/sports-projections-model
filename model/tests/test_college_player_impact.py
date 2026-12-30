@@ -80,6 +80,20 @@ class ContextTest(unittest.TestCase):
         before,after=run(p,[dict(x) for x in r]+[{"team":"H","player":"Backup QB","position":"QB","status":"Questionable"}])
         self.assertNotIn("replacement_qbs",after[2])
 
+    def test_props_name_a_freshman(self):
+        from datetime import datetime, timedelta, timezone
+        from college_player_context import apply_replacement
+        from college_outs import apply
+        now=datetime(2026,12,29,12,tzinfo=timezone.utc)
+        p=profiles(pd.DataFrame([raw(i,y=220,att="18/25") for i in range(1,6)]),schedule(),"2026-09-06")
+        p["_qb"]={"10":{"id":"99","name":"New Kid","from":"props"}}
+        g={"id":"900","start":now+timedelta(hours=30),"home":{"id":"10","abbr":"H"},"away":{"id":"20","abbr":"A"}}
+        def run(status,prof=p):
+            r=[{"team":"H","player":"Regular QB","position":"QB","status":status}]; m,t,a=apply(g,4,50,r,{"10":[("Regular QB",.9,0),("Back",.1,0)]}); return m,apply_replacement(g,r,prof,m,t,a,now)
+        m,(new,_,a)=run("Out"); self.assertIn("New Kid should start, and we have no college passes",a["players"][0]["reason"]); self.assertEqual(a["replacement_qbs"][0]["source"],"Sportsbook passing props")
+        _,(unknown,_,_)=run("Out",{k:v for k,v in p.items() if k!="_qb"}); self.assertLess(new,unknown)      # no record at all is worse than a usual backup
+        q,(portal,_,b)=run("In portal"); self.assertIn("New Kid",b["players"][0]["reason"]); self.assertGreater(portal,new)      # he may still play
+
     def test_interceptions_and_duplicate_rows(self):
         b=pd.DataFrame([raw(1),raw(1),
                        raw(1,cat="interceptions")|{"interceptions":2}])
