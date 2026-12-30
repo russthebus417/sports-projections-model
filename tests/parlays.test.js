@@ -497,3 +497,37 @@ test("enabling untested sports shows one untested suggestion before See more", (
     assert.equal(new Set(ids).size, ids.length);
   }
 });
+
+test("+EV Parlays shows Powered by Russdex branding in populated and empty states", () => {
+  const { Parlays: P } = freshEnv();
+  const books = () => [bk("FanDuel", 220.5, -125, 105), bk("DraftKings", 220.5, -110, -110), bk("BetMGM", 220.5, -110, -110)];
+  const games = [
+    pwGame("b1", "nba", "BOS", "NYK", books()),
+    pwGame("b2", "nhl", "EDM", "TOR", books()),
+    pwGame("b3", "ncaab", "DUKE", "UNC", books())
+  ];
+  const opts = { nowMs: FIXED_NOW_MS, snapshotAgeMin: 5 };
+  const populated = P.renderEvSection(games, Object.assign({ includeUntested: true }, opts));
+  const empty = P.renderEvSection([], opts);
+  const cards = populated.split("<article").slice(1);
+  assert.ok(cards.length >= 1);
+  const branding = /<span class="ev-parlays-powered"><span class="ev-powered-lbl">Powered by<\/span><img class="ev-powered-mark" src="\.\/russdex-mark\.png"[^>]*><span class="ev-powered-word">Russdex<\/span><\/span>/;
+  for (const card of cards) {
+    assert.equal((card.match(/class="ev-parlays-powered"/g) || []).length, 1);
+    assert.match(card, branding);
+  }
+  assert.match(empty, /class="ev-parlays-empty[^"]*"><div class="ev-parlays-empty-brand">/);
+  assert.match(empty, branding);
+  assert.equal((empty.match(/class="ev-parlays-powered"/g) || []).length, 1);
+
+  const before = global.document;
+  try {
+    global.document = { querySelector: () => ({ getAttribute: () => "./parlays.js?v=rTEST123" }) };
+    assert.match(P.renderEvSection([], opts), /src="\.\/russdex-mark\.png\?v=rTEST123"/);
+    assert.match(P.renderEvSection(games, opts), /src="\.\/russdex-mark\.png\?v=rTEST123"/);
+  } finally {
+    if (before === undefined) delete global.document;
+    else global.document = before;
+  }
+  assert.ok(fs.existsSync(path.join(REPO, "russdex-mark.png")));
+});

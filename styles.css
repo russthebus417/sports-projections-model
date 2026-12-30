@@ -4762,6 +4762,32 @@ button.rx-hero-tile:focus-visible, .rx-vs-row:focus-visible { outline: 2px solid
 .ev-parlays-head .ev-parlays-title { grid-column: 1; grid-row: 1; margin: 0; }
 .ev-parlays-head .ev-untested-toggle { grid-column: 2; grid-row: 1; padding: 5px 8px; font-size: 11px; }
 .ev-parlays-head .ev-parlays-sub { grid-column: 1 / -1; grid-row: 2; margin: 0; }
+.ev-parlay-title-tags {
+  display: inline-flex; align-items: center; justify-content: flex-end; flex-wrap: wrap;
+  gap: 4px; margin-left: auto;
+}
+.ev-parlay-title-row { flex-wrap: wrap; }
+.ev-parlays-empty-brand { display: flex; justify-content: flex-end; margin-bottom: 8px; }
+.ev-parlays-powered {
+  display: inline-flex; align-items: center; gap: 4px;
+  padding: 2px 7px; border-radius: 999px;
+  border: 1px solid rgba(183, 148, 255, .24);
+  background: rgba(139, 108, 255, .09);
+  line-height: 1; white-space: nowrap; flex: none;
+}
+.ev-powered-lbl {
+  font-size: .58rem; font-weight: 600; letter-spacing: .04em; text-transform: uppercase;
+  color: var(--muted, #b0a9d6);
+}
+.ev-powered-mark {
+  width: 16px; height: 16px; border-radius: 4px; display: block; flex: none;
+  box-shadow: 0 0 8px rgba(139, 108, 255, .5);
+}
+.ev-powered-word {
+  font-family: "Orbitron", Archivo, system-ui, sans-serif;
+  font-weight: 800; font-size: .66rem; letter-spacing: .05em; color: #f1f5ff;
+  filter: drop-shadow(0 0 8px rgba(139, 108, 255, .55));
+}
 
 .slip-icon-btn.slip-parlay-btn {
   width: auto; height: 28px; padding: 0 8px; border-radius: 999px;

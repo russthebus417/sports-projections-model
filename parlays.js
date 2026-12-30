@@ -1833,6 +1833,21 @@
       '<span class="ev-toggle-dot" aria-hidden="true"></span>Include untested sports' +
     '</button>';
 
+    var brandVersion = "";
+    try {
+      var doc = global.document;
+      var tag = doc && doc.querySelector && doc.querySelector('script[src*="parlays.js?v="], script[src*="app.js?v="]');
+      var src = tag && tag.getAttribute("src");
+      var vm = src && /\?v=([a-z0-9_-]+)/i.exec(src);
+      if (vm) brandVersion = "?v=" + vm[1];
+    } catch (_) {}
+
+    var powered = '<span class="ev-parlays-powered">' +
+        '<span class="ev-powered-lbl">Powered by</span>' +
+        '<img class="ev-powered-mark" src="./russdex-mark.png' + esc(brandVersion) + '" alt="" width="16" height="16">' +
+        '<span class="ev-powered-word">Russdex</span>' +
+      '</span>';
+
     var header = '<div class="ev-parlays-head">' +
       '<div><h2 class="ev-parlays-title">+EV Parlays</h2>' +
       '<p class="muted small ev-parlays-sub">2–3 legs, one per game, at one sportsbook.</p></div>' +
@@ -1850,7 +1865,7 @@
         : 'No +EV parlays qualify right now. Suggestions need at least two upcoming games with a tested prop play or better-price play at the same sportsbook.';
       return '<section class="ev-parlays-sec" aria-label="Suggested +EV parlays">' +
         header +
-        '<div class="ev-parlays-empty muted small">' + emptyMsg + '</div>' +
+        '<div class="ev-parlays-empty muted small"><div class="ev-parlays-empty-brand">' + powered + '</div>' + emptyMsg + '</div>' +
         '</section>';
     }
 
@@ -1884,7 +1899,10 @@
       return '<article class="ev-parlay-card' + (idx >= EV_RULES.collapsedCount && !slipState.evMore ? " ev-extra" : "") + '">' +
         '<div class="ev-parlay-title-row">' +
           '<h3 class="ev-parlay-name">' + esc(c.name || generateParlayName(c.legs)) + '</h3>' +
-          (c.untested ? '<span class="ev-untested-badge" title="Includes a sport not yet proven in testing">Untested</span>' : '') +
+          '<span class="ev-parlay-title-tags">' +
+            (c.untested ? '<span class="ev-untested-badge" title="Includes a sport not yet proven in testing">Untested</span>' : '') +
+            powered +
+          '</span>' +
         '</div>' +
         '<div class="ev-parlay-top">' +
           '<span class="ev-parlay-meta">' + c.leg_count + '-leg · ' + esc(c.book) + '</span>' +
