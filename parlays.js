@@ -154,71 +154,472 @@
     return a || "Squad";
   }
 
-  var NAME_STATS = {
-    pts: { over:["Bucket Brigade","Point Storm","Rain of Points","Rim Rockets"], under:["Bucket Drought","Low-Point Night","Scoring on Mute","Point Pause"] },
-    reb: { over:["Glass Act","Board Walk","Off the Glass","Board Games"], under:["Hands Off Glass","Boarded Up","Box-Out Blues","Glass Half Empty"] },
-    ast: { over:["Dime Delivery","Assist-ant Stars","Assist Express","Pass Parade"], under:["Return to Sender","Dime Shortage","No-Pass Zone","Mail on Hold"] },
-    fg3m: { over:["Splash Zone","Threes Company","Deep End","Arc Angels"], under:["No Splash Zone","Dry Arc","Arc Blackout","Brick by Brick"] },
-    sog: { over:["Puck Parade","Net Results","Snap Shots","Slapshot Party"], under:["Low Puck Energy","Quiet on the Ice","Pucks on Pause","Wide of the Net"] },
-    pra: { over:["Stat Stuffers","Full Stat Sheet","Triple Threat"], under:["Stat Diet","Slim Stat Sheet","Stat Nap"] },
-    pass_yds: { over:["Air Mail","Flight Club","Fly Balls"], under:["No-Fly Zone","Grounded Flights","Short Flights"] },
-    pass_tds: { over:["Air Mail TDs","End Zone Express"], under:["Short Flights","Grounded Flights"] },
-    rush_yds: { over:["Rush Hour","Ground Swell","Running Riot"], under:["Traffic Jam","No Rush","Stalled Drive"] },
-    rec: { over:["Sticky Hands","Catch of the Day","Catching On"], under:["Drop Zone","Quiet Hands","Few Catches"] },
-    rec_yds: { over:["Yard Sale","Deep Routes","Route Runners"], under:["Short Hops","Tight Coverage","Short Routes"] }
-  };
-  NAME_STATS.hast = NAME_STATS.ast;
-  NAME_STATS.hpts = { over:["Point Storm","Ice Cream Scoop","Puck Points"], under:["Low-Point Night","Frozen Stats","Quiet on the Ice"] };
+  function normName(s) {
+    s = String(s || "").toLowerCase();
+    if (s.normalize) s = s.normalize("NFD").replace(/[\u0300-\u036f]/g, "");
+    return s.replace(/[’']/g, "").replace(/\s+/g, " ").trim();
+  }
+  // Each line: key | neutral jokes | over or winning jokes | under jokes.
+  function parseNameTable(text) {
+    var out = Object.create(null);
+    text.trim().split("\n").forEach(function (line) {
+      line = line.trim();
+      if (!line || line.charAt(0) === "#") return;
+      var c = line.split("|");
+      while (c.length < 4) c.push("");
+      var cols = c.map(function (x) {
+        return x.split(";").map(function (y) { return y.trim(); }).filter(Boolean);
+      });
+      cols[0].forEach(function (k) { out[normName(k)] = { any:cols[1], over:cols[2], under:cols[3] }; });
+    });
+    return out;
+  }
+  function nameTable(lines) { return parseNameTable(lines.join("\n")); }
 
-  var NAME_TOTALS = {
-    nba: { over:["Hoop Fireworks","Fast-Break Frenzy","Uptempo Express"], under:["Slow Dance Floor","Snooze-Ball","Defense First"] },
-    nhl: { over:["Lamp Lighters","Red Light Rush","Puck Parade"], under:["Ice Age","Zamboni Duty","Cold Shoulder"] },
-    soccer: { over:["Goal Avalanche","Net Busters","Back of the Net"], under:["Park the Bus","Low-Block Party","Quiet Pitch"] },
-    nfl: { over:["End Zone Express","Touchdown Traffic"], under:["Field Goal Folks","Gridiron Gridlock","Punt Club"] },
-    mlb: { over:["Home Run Derby","Over the Fence"], under:["Pitchers' Nap","Strike Zone Blues"] }
-  };
-  var NAME_WINS = {
-    nba:["Buzzer Beaters","Hardwood Heroes","Tip-Off Takers"],
-    nhl:["Ice Breakers","Rink Runners","Puck Power"],
-    soccer:["Final Whistle","Matchday Makers","Pitch Perfect"],
-    nfl:["Gridiron Glory","Sunday Thrillers","First Down Dare"],
-    mlb:["Home Stretch","Bases Loaded","Grand Slam Club"],
-    ncaaf:["Campus Takeover","Top of the Class","Hall Pass"],
-    ncaab:["Campus Takeover","Top of the Class","Hall Pass"],
-    ufc:["Octagon Echo","Main Event","Fight Night Finish"]
-  };
-  var TEAM_PUNS = {
-    Lakers:"Lake House Party", Bulls:"Bull Run", Thunder:"Thunder Rolls", Heat:"Heat Check",
-    Magic:"Abracadabra", Nets:"All Net", Suns:"Sunny Side", Kings:"King Me", Caps:"Hats Off to Caps",
-    Leafs:"New Leaf", Stars:"Star Struck", Bruins:"Bear Hug", Wild:"Into the Wild",
-    Flames:"Flame On", Avalanche:"Snowball Effect", Ducks:"Lucky Ducks", Sabres:"Sabre Rattle",
-    Knicks:"Nick of Time", Wolves:"Wolf Pack", Raptors:"Raptor Pack", Spurs:"Spur of Moment",
-    Rockets:"Blast Off", Pacers:"Full Pace", Hornets:"Hornet Sting", Pistons:"Full Throttle",
-    Wizards:"Wizard Wand", Jazz:"All That Jazz", Eagles:"Eagle Eye", Lions:"Lion's Share",
-    Giants:"Giant Steps", Jets:"Jet Set", Inter:"Inter the Chat",
-    Arsenal:"Gunners Up"
-  };
-  var SHORT_PROP_PUNS = {
-    pts: { over:["Bucket {n}", "{n} Goes Boom", "Showtime {n}"], under:["{n} on Mute", "Cold {n}", "Low-Key {n}"] },
-    reb: { over:["Board Boss {n}", "{n} Clears Glass", "{n} Grabs Boards"], under:["{n} Shuts Glass", "Board-Free {n}", "{n} Skips Boards"] },
-    ast: { over:["Dime-Time {n}", "{n} Delivers Dimes", "Playmaker {n}"], under:["{n} Hoards Dimes", "No Dimes from {n}", "{n} Holds Passes"] },
-    fg3m: { over:["Splash {n}", "{n} Makes Rain", "Deep-End {n}"], under:["Dry-Arc {n}", "{n} Lays Bricks", "No Threes {n}"] },
-    pra: { over:["Stat Machine {n}", "{n} Fills the Sheet"], under:["Slim Stats {n}", "{n} Takes a Nap"] },
-    sog: { over:["Sniper {n}", "{n} Fires Away"], under:["{n} Holds Fire", "{n} Skips Shots"] },
-    hpts: { over:["{n} Breaks Ice", "Hot-Ice {n}"], under:["Frozen {n}", "{n} on Ice"] },
-    hast: { over:["{n} Dishes Ice", "Puck Courier {n}"], under:["{n} Holds the Puck", "No Passes {n}"] },
-    pass_yds: { over:["Air Mail {n}", "{n} Takes Flight"], under:["Grounded {n}", "{n} Stays Grounded"] },
-    pass_tds: { over:["TD Tosser {n}", "{n} Airs It Out"], under:["{n} Short-Circuits", "Quiet Arm {n}"] },
-    rush_yds: { over:["Rush-Hour {n}", "{n} Runs Wild"], under:["{n} Hits Traffic", "No-Rush {n}"] },
-    rec: { over:["Sticky-Hands {n}", "{n} Catches On"], under:["Empty-Hands {n}", "{n} Drops Out"] },
-    rec_yds: { over:["Deep-Route {n}", "{n} Gains Ground"], under:["{n} Runs Short", "Short-Hop {n}"] }
-  };
-  SHORT_PROP_PUNS.reb.under[0] = "{n} Leaves Glass";
-  SHORT_PROP_PUNS.pts.over[0] = "Bucket-Getter {n}";
+  // Player | stat (* means any stat) | overs | unders.
+  var PLAYER_NAME_PUNS = Object.create(null);
+  [
+    "Jeremiah Fears|ast|Fear the Dimes|Don't Fear the Dimes",
+    "Jeremiah Fears|reb|Fear the Boards|Nothing to Fear on Glass",
+    "Jeremiah Fears|pts|Face Your Fears|No Fears at All",
+    "Jeremiah Fears|fg3m|Fearsome from Deep|",
+    "Jeremiah Fears|pra|Fear the Fears|No Fears Tonight",
+    "OG Anunoby|reb||Anno-No-Boards",
+    "OG Anunoby|*|Hello There, Anunoby|Hello There, Anunoby",
+    "LeBron James|pts|Long Live King LeBron|LeBron Loses His Crown",
+    "LeBron James|*|The King James Version|The King James Version",
+    "Stephen Curry;Steph Curry|fg3m|Curry Season Is Open|Curry's Kitchen Is Closed",
+    "Stephen Curry;Steph Curry|pts|Chef Curry's Special|Chef Curry's Day Off",
+    "Stephen Curry;Steph Curry|*|Curry on My Wayward Son|Curry on My Wayward Son",
+    "Giannis Antetokounmpo|*|My Big Greek Giannis|My Big Greek Giannis",
+    "Luka Doncic|*|Luka, I Am Your Father|Luka, I Am Your Father",
+    "Nikola Jokic|ast|The Jokic of All Trades|",
+    "Nikola Jokic|*|Why So Jokic?|Why So Jokic?",
+    "Jayson Tatum|pts|Tatum Totally Cooks|Side Order of Tatum",
+    "Jalen Brunson|*|Son of a Brunson|Son of a Brunson",
+    "Anthony Edwards|pts|Ant-Man Gets Giant|",
+    "Anthony Edwards|*|Ant-Man Edwards|Ant-Man Edwards",
+    "Shai Gilgeous-Alexander|pts|Shai's the Limit|Shai Gets Shy",
+    "Victor Wembanyama|reb|Wemby Reaches for Boards|",
+    "Victor Wembanyama|*|Wemby, Phone Home|Wemby, Phone Home",
+    "Jalen Green|fg3m|Jalen Gets the Green Light|Jalen Green's Red Light",
+    "Jalen Green|pts|Green Eggs and Jalen|Jalen Green's Red Light",
+    "Jalen Green|*|Jalen Green Lantern|Jalen Green Lantern",
+    "Devin Booker|ast|Booker Writes the Plot|Booker's Blank Pages",
+    "Devin Booker|pts|Booker's Latest Bestseller|Booker's Closed Chapter",
+    "Devin Booker|*|Don't Judge a Booker|Don't Judge a Booker",
+    "Trae Young|*|Forever Trae Young|Forever Trae Young",
+    "Trae Young|pts|Forever Trae Young|Trae Young's Early Bedtime",
+    "Zion Williamson|*|Welcome to Zion|Welcome to Zion",
+    "Karl-Anthony Towns|pts|Towns Goes Downtown|Ghost Towns Tonight",
+    "Karl-Anthony Towns|fg3m|Downtown Towns|Ghost Towns Tonight",
+    "Cooper Flagg|*|Plant the Cooper Flagg|Cooper Raises White Flagg",
+    "Derik Queen|pts|Long Live Derik Queen|Queen Derik Dethroned",
+    "Marcus Smart|ast||Marcus Plays Dumb",
+    "Marcus Smart|*|Get Smart, Marcus|Get Smart, Marcus",
+    "Josh Hart|reb|Hart of the Glass|",
+    "LaMelo Ball|ast|LaMelo on the Ball|",
+    "LaMelo Ball|pts|LaMelo Drama|LaMelo Drops the Ball",
+    "Tyrese Maxey|*|Mad Maxey|Mad Maxey",
+    "Paul George|*|Curious Paul George|Curious Paul George",
+    "Amen Thompson|*|Amen to That|Amen to That",
+    "De'Aaron Fox|ast|Fantastic De'Aaron Fox|",
+    "Jimmy Butler|*|The Butler Did It|Butler's Night Off",
+    "Immanuel Quickley|ast|Quickley Sends the Mail|Quickley Takes His Time",
+    "Immanuel Quickley|pts|Quickley, Make It Snappy|Quickley Takes His Time",
+    "Miles Bridges|ast||Miles Burns His Bridges",
+    "Reed Sheppard|*|Reed Sheppard's Pie|Reed Sheppard's Pie",
+    "Bam Adebayo|pts|Bam Goes the Dynamite|",
+    "Donovan Mitchell|*|Mitchell's Spida-Sense|Mitchell's Spida-Sense",
+    "Josh Giddey|ast|Giddey Up, Josh|",
+    "Ryan Dunn|pts||Ryan Dunn and Done",
+    "Connor McDavid|hpts|McDavid Goes Super Size|McDavid's Kitchen Closed",
+    "Connor McDavid|hast|McDavid's Happy Meal|",
+    "Connor McDavid|*|I'm Lovin' McDavid|I'm Lovin' McDavid",
+    "Auston Matthews|sog|Auston Powers Up|Auston Powers Down",
+    "Auston Matthews|*|Auston Powers Plays Hockey|Auston Powers Plays Hockey",
+    "Alex Ovechkin|*|The Great Ovechkin|The Great Ovechkin",
+    "Sidney Crosby|*|Crosby, Stills Scoring|",
+    "David Pastrnak|hpts;sog|Extra Pasta for Pastrnak|Pastrnak Cuts Carbs",
+    "David Pastrnak|*|Pasta la Vista, Pastrnak|Pasta la Vista, Pastrnak",
+    "William Nylander|*|Willy Wonka Nylander|Willy Wonka Nylander",
+    "Artemi Panarin|hast|Panarin Shares the Bread|Panarin Goes Gluten-Free",
+    "Artemi Panarin|hpts|Panarin Makes Dough|Panarin Goes Gluten-Free",
+    "Brad Marchand|*|Marchand Madness|Marchand Madness",
+    "Cale Makar|*|Meet the Makar|Meet the Makar",
+    "Jack Eichel|*|The Eichel Tower|The Eichel Tower",
+    "Adam Fox|*|Fantastic Adam Fox|Fantastic Adam Fox",
+    "Morgan Geekie|*|Geekie Gets Geeky|Geekie Gets Geeky",
+    "Aleksander Barkov|sog||Barkov Loses His Bark",
+    "Quinton Byfield|*|Byfield of Dreams|Byfield of Dreams",
+    "Kaapo Kakko|*|Cuckoo for Kakko|Cuckoo for Kakko",
+    "Matthew Tkachuk;Brady Tkachuk|*|The Tkachuk Bunch|The Tkachuk Bunch",
+    "Casey Mittelstadt|*|Casey at the Bat|Casey at the Bat",
+    "Patrick Mahomes|pass_yds;pass_tds|Mahomes Sweet Mahomes|",
+    "Patrick Mahomes|*|Mahomes Sweet Mahomes|",
+    "Joe Burrow|*|Burrow Me a Minute|Burrow Goes Underground",
+    "Jalen Hurts|*|Hurts So Good|Hurts So Good",
+    "Derrick Henry|rush_yds|Long Live King Henry|King Henry's Empty Table",
+    "Saquon Barkley|rush_yds|Barkley Off the Leash|Barkley on a Leash",
+    "Tyreek Hill|*|King of Tyreek Hill|Tyreek Goes Downhill",
+    "CeeDee Lamb|rec;rec_yds||The Silence of CeeDee Lamb",
+    "Brock Purdy|*|Purdy in Pink|Purdy in Pink",
+    "Cooper Kupp|rec;rec_yds|Kupp Half Full|Kupp Half Empty",
+    "Baker Mayfield|pass_tds|Baker's Dozen Touchdowns|",
+    "Davante Adams|*|The Davante Adams Family|The Davante Adams Family",
+    "Rashee Rice|rec|Rice to the Occasion|",
+    "Aaron Rodgers|*|Rodgers and Hammerstein|Rodgers and Hammerstein",
+    "Tom Brady|*|The Brady Bunch|The Brady Bunch",
+    "Aaron Judge|*|All Rise for Judge|Judge Dismisses the Case",
+    "Mookie Betts|*|You Betts, Mookie|You Betts, Mookie",
+    "Mike Trout|*||Trout Out of Water",
+    "Ronald Acuna;Ronald Acuna Jr.|*|Hakuna Acuña|Hakuna Acuña",
+    "Shohei Ohtani|*|Two Ohtanis for One|",
+    "Pete Alonso|*|Polar Pete Alonso|Polar Pete Alonso",
+    "Jazz Chisholm|*|All That Jazz Chisholm|All That Jazz Chisholm",
+    "Lionel Messi|*|Don't Mess with Messi|Don't Mess with Messi",
+    "Harry Kane|*|Citizen Harry Kane|Citizen Harry Kane",
+    "Vinicius Junior|*|Vini, Vidi, Vici|Vini, Vidi, Vici",
+    "De'Aaron Fox|ast|What Does the Fox Say?|",
+    "OG Anunoby|reb|Hello There, Anunoby|Anno-No-Boards",
+    "Nikola Jokic|pts|Why So Jokic?|"
+  ].forEach(function (line) {
+    var c = line.split("|");
+    function split(x) { return x ? x.split(";") : []; }
+    c[0].split(";").forEach(function (name) {
+      var k = normName(name);
+      (PLAYER_NAME_PUNS[k] || (PLAYER_NAME_PUNS[k] = [])).push({ stat:c[1], over:split(c[2]), under:split(c[3]), any:[] });
+    });
+  });
 
-  // Deterministic DraftKings-style parlay name from the legs (same legs -> same name).
-  function generateParlayName(legs) {
-    var raw = Array.isArray(legs) ? legs : [];
+  var SURNAME_NAME_PUNS = nameTable([
+    "Fox|What Does the Fox Say?||",
+    "King||Long Live {n}|",
+    "Knight|{n} in Shining Armor||",
+    "Price|The {n} Is Right||",
+    "Winter|{n} Is Coming||",
+    "Moore||{n} Is More|{n} or Less",
+    "Holmes|Elementary, My Dear {n}||",
+    "Love|All You Need Is {n}||",
+    "Bird|{n} Is the Word||",
+    "Dunn|||{n} and Dusted",
+    "Armstrong||{n}'s Giant Leap|",
+    "Black|Back in {n}||",
+    "Rice||{n} to the Occasion|",
+    "Fisher||{n}'s Big Catch|{n} Catches Nothing",
+    "Wells|||{n} Runs Dry",
+    "Reed|||{n} Between the Lines",
+    "Fields|{n} of Gold||",
+    "Hall|Deck the {n}||",
+    "Cook||Let {n} Cook|{n} Burned Dinner",
+    "Baker||{n}'s Dozen|{n} Goes Half-Baked",
+    "Chase||The {n} Is On|",
+    "Wolf|Who's Afraid of {n}?||",
+    "Ray||{n} of Sunshine|",
+    "Long|||{n} Story Short",
+    "Woods|Into the {n}||",
+    "Taylor|{n}-Made Tonight||",
+    "Adams|The {n} Family||",
+    "Bell|Saved by the {n}||",
+    "Hart||{n} of Gold|",
+    "Young|Forever {n}||",
+    "Smart|Get {n}||",
+    "Green||{n} Light, {n}|Red Light for {n}",
+    "Storm|Eye of the {n}||",
+    "Snow|||Let It {n}",
+    "Hill||King of the {n}|",
+    "Powers|||{n} Run Out",
+    "Swift||{n} and Furious|",
+    "Rose|{n} by Any Other Name||",
+    "Murray|{n} Christmas||",
+    "Lamb|||Silence of the {n}",
+    "Booker|Don't Judge a {n}||",
+    "Queen||Long Live {n}|{n} Dethroned",
+    "Turner|{n} and Hooch||",
+    "Franklin|{n} Flies a Kite||",
+    "Newton|{n} and the Apple||",
+    "Parks|{n} and Recreation||",
+    "Bishop|{n} Takes Rook||",
+    "Potter|{n}'s Magic Wand||",
+    "Parker||{n} Spins a Web|",
+    "Hunter||{n} on the Hunt|",
+    "Bridges|||Burning {n}",
+    "Rivers||{n} Run Deep|"
+  ]);
+
+  var TEAM_NAME_PUNS = nameTable([
+    "soccer:Liverpool|Liverpool Calling||",
+    "Hawks|The Hawks and the Doves||",
+    "Celtics||Luck of the Celtics|",
+    "Nets||Nothing but Nets|Holes in the Nets",
+    "Hornets||Stirring Up the Hornets|Hornets Lose Their Sting",
+    "Bulls|Raging Bulls;Bulls in a China Shop||Bull Market Crash",
+    "Nuggets||Golden Nuggets|Cold Nuggets Tonight",
+    "Pistons||Pistons at Full Throttle|Pistons Run Out of Gas",
+    "Warriors|Warriors, Come Out to Play||",
+    "Rockets||Rockets to the Moon|Grounded Rockets",
+    "Grizzlies||Beware the Grizzlies|",
+    "Heat||Feel the Heat|Take the Heat Off",
+    "Wolves|Cry Wolves||",
+    "Knicks|In the Knicks of Time||",
+    "Thunder|Here Comes Thunder;Thunder Rolls||Thunder Takes a Nap",
+    "Magic|You Believe in Magic||Magic Trick Disappears",
+    "Suns||Here Come the Suns|Suns Set Early",
+    "Blazers||Blazers of Glory|Blazers Burn Out",
+    "Kings||Long Live the Kings|Kings Lose Their Crowns",
+    "Spurs|On the Spurs of the Moment||",
+    "Raptors|Jurassic Raptors||",
+    "Jazz|All That Jazz||Quiet Jazz Tonight",
+    "Wizards||The Wonderful Wizards|Wizards Lose Their Wands",
+    "Ducks|Duck, Duck, Ducks||Ducks Out of Water",
+    "Bruins||Bruins on the Prowl|",
+    "Sabres||Sabres Start Rattling|",
+    "Flames||Flames Get Fired Up|Flames Burn Out",
+    "Avs||Avs-olutely!|",
+    "Avalanche||Avalanche Incoming|",
+    "Stars||Stars Are Aligned|Stars Go Dim",
+    "Wings||Wings Take Flight|Wings Get Clipped",
+    "Oilers||Oilers Strike Oil|Oilers Run Dry",
+    "Wild||Born Wild|Wild Gets Tamed",
+    "Devils|Devils in Disguise||",
+    "Isles|Treasure Isles||",
+    "Flyers||Flyers Take Off|Flyers Get Grounded",
+    "Sharks||Sharks in the Water|",
+    "Kraken||Release the Kraken|Kraken Stays Underwater",
+    "Bolts||Bolts from the Blue|",
+    "Leafs||Leafs Turn a New Leaf|Falling Leafs",
+    "Knights||Knights in Shining Armor|",
+    "Caps|Hats Off to the Caps||",
+    "Jets||Jets Take Flight|Jets Get Grounded",
+    "Ravens|Quoth the Ravens||",
+    "Bills|Bills Come Due||",
+    "Bears||Bears Are Hungry|Bears Hibernate",
+    "Cowboys|Cowboys Ride Again||",
+    "Lions||The Lion's Share;The Lion's Share|",
+    "Packers||Packers Pack a Punch|Packers Leave It Unpacked",
+    "Chargers||Chargers Fully Charged|Chargers on Low Battery",
+    "Vikings|Vikings Raid Again||",
+    "Saints||When the Saints March In|",
+    "Giants||Giants Take Giant Steps|Giants Shrink Tonight",
+    "Eagles||Eagles Spread Their Wings|Eagles Get Grounded",
+    "Red Sox||Put on the Red Sox|",
+    "Cubs|||Cubs Go Into Hibernation",
+    "Tigers||Eye of the Tigers|",
+    "Royals||Long Live the Royals|",
+    "Angels|Angels in the Outfield||",
+    "Twins|Double Trouble Twins||",
+    "Yankees|Yankees Doodle Dandy||",
+    "Pirates|Pirates Hunt for Treasure||",
+    "Rays|Rays of Sunshine||",
+    "Astros||Astros Blast Off|",
+    "soccer:Madrid|The Royal Madrid Court||",
+    "soccer:Roma|All Roads Lead to Roma||",
+    "soccer:Palace||Palace Invites Royalty|",
+    "soccer:Forest|Into the Forest||Lost in the Forest",
+    "soccer:Newcastle|Carrying Coals to Newcastle||",
+    "soccer:Lyon|The Lyon King||",
+    "soccer:Nice||Nice to See Nice|",
+    "soccer:Monaco|Monaco Hits the Jackpot||",
+    "soccer:Spurs|On the Spurs of the Moment||",
+    "soccer:Venezia|Venezia Takes the Gondola||",
+    "ncaab:Rice||Rice to the Occasion|",
+    "soccer:Arsenal||Arsenal Brings the Cannon|",
+    "Pacers||Pacers Set the Pace|",
+    "Bucks||Bang for Your Bucks|",
+    "Canes|Canes Blow Through Town||",
+    "ncaab:Duke|Duke It Out||",
+    "ncaaf:Duke|Duke It Out||",
+    "ncaab:Oregon|Oregon Trail Returns||",
+    "ncaaf:Oregon|Oregon Trail Returns||",
+  ]);
+
+  var NAME_BANNED = new RegExp("(^|[^a-z])(" + [
+    "pa" + "per", "bank" + "roll", "bank" + "rolls", "sta" + "ke", "sta" + "kes",
+    "shit", "fuck", "damn", "kill", "killer", "murder", "blood", "drunk",
+    "asshole", "bastard", "bitch", "chink", "cock", "cunt", "dick", "fag", "faggot",
+    "fucker", "fucking", "hitler", "kike", "motherfucker", "nazi", "nigga", "nigger",
+    "pedo", "pedophile", "pussy", "rape", "rapist", "retard", "slut", "spic", "tranny",
+    "wetback", "whore"
+  ].join("|") + ")s?([^a-z]|$)", "i");
+
+  function validParlayName(n) {
+    return !!n && n.length <= 48 && !NAME_BANNED.test(n) && !/[+&]|https?:|www\./i.test(n) && n.trim().split(/\s+/).length <= 5;
+  }
+
+  function simpleParlayName(list) {
+    var count = list.length;
+    var nouns = { 1:"Single", 2:"Double", 3:"Triple", 4:"Four-Leg Mix", 5:"Five-Leg Mix", 6:"Six-Leg Mix", 7:"Seven-Leg Mix", 8:"Eight-Leg Mix" };
+    var numbers = { 1:"One", 2:"Two", 3:"Three", 4:"Four", 5:"Five", 6:"Six", 7:"Seven", 8:"Eight" };
+    var sports = list.map(function (l) { return String(l.sport || "").toLowerCase(); });
+    var sameSport = sports.every(function (s) { return s === sports[0]; });
+    var sportLabels = { nba:"NBA", nhl:"NHL", nfl:"NFL", mlb:"MLB", ncaaf:"College Football", ncaab:"College Basketball", soccer:"Soccer", ufc:"UFC" };
+    var sport = sameSport ? (sportLabels[sports[0]] || "") : "";
+    var allProps = list.every(function (l) { return l.market === "prop"; });
+    var allTotals = list.every(function (l) { return l.market === "total"; });
+    var allSpreads = list.every(function (l) { return l.market === "spread"; });
+    var allWins = list.every(function (l) { return l.market === "moneyline" && l.side !== "DRAW"; });
+    var group = count === 2 ? "Duo" : count === 3 ? "Trio" : "";
+    var numbered = (numbers[count] || count) + "-Leg";
+    if (sport && sport.length <= 6 && group) {
+      if (allTotals) return sport + " Totals " + group;
+      if (allSpreads) return sport + " Spreads " + group;
+      if (allWins) return sport + " Winners " + group;
+      if (allProps) return sport + " Props " + group;
+    }
+    if (allProps) return numbered + " Prop Mix";
+    if (allTotals) return numbered + " Totals Mix";
+    if (sport && group) return sport + " " + (count === 2 ? "Double" : "Triple");
+
+    var start = list.map(function (l) { return Date.parse(l.start_utc || ""); }).filter(function (t) { return isFinite(t); }).sort(function (a, b) { return a - b; })[0];
+    if (start !== undefined) {
+      try {
+        var parts = new Intl.DateTimeFormat("en-US", { timeZone:"America/New_York", weekday:"long", hour:"numeric", hourCycle:"h23" }).formatToParts(new Date(start));
+        var day = "", hour = 19;
+        parts.forEach(function (p) { if (p.type === "weekday") day = p.value; if (p.type === "hour") hour = Number(p.value); });
+        var when = hour < 17 ? "Matinee" : "Night";
+        if (day && count <= 3) return day + " " + when + " " + nouns[count];
+        if (day) return day + " " + numbered + " Mix";
+      } catch (e) {}
+    }
+    return count <= 3 ? "Game Night " + (nouns[count] || "Parlay") : numbered + " Parlay Mix";
+  }
+
+  var SGP_NAME_TEAMS = {
+    "nba:ATL":["Atlanta", "Hawks", "Clipping the Hawks"], "nba:BOS":["Boston", "Celtics", "Unlucky Celtics"], "nba:BKN":["Brooklyn", "Nets", "Cutting Down the Nets"], "nba:CHA":["Charlotte", "Hornets", "Swatting the Hornets"],
+    "nba:CHI":["Chicago", "Bulls", "Taming the Bulls"], "nba:CLE":["Cleveland", "Cavs", ""], "nba:DAL":["Dallas", "Mavs", ""], "nba:DEN":["Denver", "Nuggets", ""],
+    "nba:DET":["Detroit", "Pistons", "Stalling the Pistons"], "nba:GS":["Golden State", "Warriors", ""], "nba:GSW":["Golden State", "Warriors", ""], "nba:HOU":["Houston", "Rockets", "Grounding the Rockets"],
+    "nba:IND":["Indiana", "Pacers", ""], "nba:LAC":["Los Angeles", "Clippers", ""], "nba:LAL":["Los Angeles", "Lakers", ""], "nba:MEM":["Memphis", "Grizzlies", ""],
+    "nba:MIA":["Miami", "Heat", "Putting Out the Heat"], "nba:MIL":["Milwaukee", "Bucks", ""], "nba:MIN":["Minnesota", "Wolves", ""], "nba:NO":["New Orleans", "Pels", ""],
+    "nba:NOP":["New Orleans", "Pels", ""], "nba:NY":["New York", "Knicks", ""], "nba:NYK":["New York", "Knicks", ""], "nba:OKC":["Oklahoma City", "Thunder", "Silencing the Thunder"],
+    "nba:ORL":["Orlando", "Magic", "Spoiling the Magic"], "nba:PHI":["Philly", "Sixers", ""], "nba:PHX":["Phoenix", "Suns", "Sunset for the Suns"], "nba:POR":["Portland", "Blazers", ""],
+    "nba:SAC":["Sacramento", "Kings", "Dethrone the Kings"], "nba:SA":["San Antonio", "Spurs", ""], "nba:SAS":["San Antonio", "Spurs", ""], "nba:TOR":["Toronto", "Raptors", ""],
+    "nba:UTA":["Utah", "Jazz", "Jazz on Mute"], "nba:UTAH":["Utah", "Jazz", "Jazz on Mute"], "nba:WSH":["Washington", "Wizards", "Breaking the Wizards' Spell"], "nba:WAS":["Washington", "Wizards", "Breaking the Wizards' Spell"],
+    "nfl:ARI":["Arizona", "Cardinals", ""], "nfl:ATL":["Atlanta", "Falcons", ""], "nfl:BAL":["Baltimore", "Ravens", ""], "nfl:BUF":["Buffalo", "Bills", "Canceling the Bills"],
+    "nfl:CAR":["Carolina", "Panthers", ""], "nfl:CHI":["Chicago", "Bears", ""], "nfl:CIN":["Cincinnati", "Bengals", ""], "nfl:CLE":["Cleveland", "Browns", ""],
+    "nfl:DAL":["Dallas", "Cowboys", "Tipping the Cowboys"], "nfl:DEN":["Denver", "Broncos", ""], "nfl:DET":["Detroit", "Lions", "Taming the Lions"], "nfl:GB":["Green Bay", "Packers", "Unpacking the Packers"],
+    "nfl:HOU":["Houston", "Texans", ""], "nfl:IND":["Indianapolis", "Colts", ""], "nfl:JAX":["Jacksonville", "Jags", ""], "nfl:JAC":["Jacksonville", "Jags", ""],
+    "nfl:KC":["Kansas City", "Chiefs", ""], "nfl:LV":["Las Vegas", "Raiders", ""], "nfl:LAC":["Los Angeles", "Chargers", "Unplugging the Chargers"], "nfl:LAR":["Los Angeles", "Rams", ""],
+    "nfl:LA":["Los Angeles", "Rams", ""], "nfl:MIA":["Miami", "Dolphins", ""], "nfl:MIN":["Minnesota", "Vikings", ""], "nfl:NE":["New England", "Pats", ""],
+    "nfl:NO":["New Orleans", "Saints", ""], "nfl:NYG":["New York", "Giants", ""], "nfl:NYJ":["New York", "Jets", "Grounding the Jets"], "nfl:PHI":["Philly", "Eagles", "Clipping the Eagles"],
+    "nfl:PIT":["Pittsburgh", "Steelers", ""], "nfl:SF":["San Francisco", "Niners", "Sam Francisco Beatdown"], "nfl:SEA":["Seattle", "Seahawks", ""], "nfl:TB":["Tampa Bay", "Buccaneers", ""],
+    "nfl:TEN":["Tennessee", "Titans", ""], "nfl:WSH":["Washington", "Commanders", ""], "nfl:WAS":["Washington", "Commanders", ""], "nhl:ANA":["Anaheim", "Ducks", "Ducks Out of Water"],
+    "nhl:BOS":["Boston", "Bruins", ""], "nhl:BUF":["Buffalo", "Sabres", ""], "nhl:CGY":["Calgary", "Flames", "Putting Out the Flames"], "nhl:CAR":["Carolina", "Canes", ""],
+    "nhl:CHI":["Chicago", "Blackhawks", ""], "nhl:COL":["Colorado", "Avs", ""], "nhl:CBJ":["Columbus", "Jackets", ""], "nhl:DAL":["Dallas", "Stars", "Dimming the Stars"],
+    "nhl:DET":["Detroit", "Red Wings", "Clipping the Wings"], "nhl:EDM":["Edmonton", "Oilers", ""], "nhl:FLA":["Florida", "Panthers", ""], "nhl:LA":["Los Angeles", "Kings", "Dethrone the Kings"],
+    "nhl:LAK":["Los Angeles", "Kings", "Dethrone the Kings"], "nhl:MIN":["Minnesota", "Wild", "Taming the Wild"], "nhl:MTL":["Montreal", "Habs", ""], "nhl:NSH":["Nashville", "Preds", ""],
+    "nhl:NJ":["New Jersey", "Devils", ""], "nhl:NJD":["New Jersey", "Devils", ""], "nhl:NYI":["Long Island", "Isles", ""], "nhl:NYR":["New York", "Rangers", ""],
+    "nhl:OTT":["Ottawa", "Sens", ""], "nhl:PHI":["Philly", "Flyers", ""], "nhl:PIT":["Pittsburgh", "Pens", ""], "nhl:SJ":["San Jose", "Sharks", ""],
+    "nhl:SJS":["San Jose", "Sharks", ""], "nhl:SEA":["Seattle", "Kraken", ""], "nhl:STL":["St. Louis", "Blues", ""], "nhl:TB":["Tampa Bay", "Bolts", ""],
+    "nhl:TBL":["Tampa Bay", "Bolts", ""], "nhl:TOR":["Toronto", "Leafs", "Raking the Leafs"], "nhl:UTA":["Utah", "Mammoth", ""], "nhl:UTAH":["Utah", "Mammoth", ""],
+    "nhl:VAN":["Vancouver", "Canucks", ""], "nhl:VGK":["Vegas", "Knights", ""], "nhl:WPG":["Winnipeg", "Jets", "Grounding the Jets"], "nhl:WSH":["Washington", "Caps", ""],
+    "nhl:WAS":["Washington", "Caps", ""], "mlb:ARI":["Arizona", "Diamondbacks", ""], "mlb:ATL":["Atlanta", "Braves", ""], "mlb:BAL":["Baltimore", "Orioles", ""],
+    "mlb:BOS":["Boston", "Red Sox", ""], "mlb:CHC":["Chicago", "Cubs", ""], "mlb:CHW":["Chicago", "White Sox", ""], "mlb:CWS":["Chicago", "White Sox", ""],
+    "mlb:CIN":["Cincinnati", "Reds", ""], "mlb:CLE":["Cleveland", "Guardians", ""], "mlb:COL":["Colorado", "Rockies", ""], "mlb:DET":["Detroit", "Tigers", ""],
+    "mlb:HOU":["Houston", "Astros", ""], "mlb:KC":["Kansas City", "Royals", ""], "mlb:LAA":["Anaheim", "Angels", ""], "mlb:LAD":["Los Angeles", "Dodgers", ""],
+    "mlb:MIA":["Miami", "Marlins", ""], "mlb:MIL":["Milwaukee", "Brewers", ""], "mlb:MIN":["Minnesota", "Twins", ""], "mlb:NYM":["New York", "Mets", ""],
+    "mlb:NYY":["New York", "Yankees", ""], "mlb:ATH":["Oakland", "Athletics", ""], "mlb:OAK":["Oakland", "Athletics", ""], "mlb:PHI":["Philly", "Phillies", ""],
+    "mlb:PIT":["Pittsburgh", "Pirates", ""], "mlb:SD":["San Diego", "Padres", ""], "mlb:SF":["San Francisco", "Giants", ""], "mlb:SEA":["Seattle", "Mariners", ""],
+    "mlb:STL":["St. Louis", "Cardinals", ""], "mlb:TB":["Tampa Bay", "Rays", ""], "mlb:TEX":["Texas", "Rangers", ""], "mlb:TOR":["Toronto", "Jays", ""],
+    "mlb:WSH":["Washington", "Nationals", ""], "mlb:WAS":["Washington", "Nationals", ""]
+  };
+  function sgpThemedName(list) {
+    var games = Object.create(null);
+    list.forEach(function (l) {
+      var k = String(l.game_id);
+      (games[k] || (games[k] = [])).push(l);
+    });
+    var options = [];
+    var statPhrases = {
+      pts:["{c} Bucket Brigade","{c} Scoring Strike"],
+      reb:["{c} Board Games",""],
+      ast:["{c} Dime Store","{c} Short on Dimes"],
+      fg3m:["{c} Three-Ring Circus",""],
+      pra:["{c} Stat Party"],
+      blk:["{c} Block Party",""],
+      blocks:["{c} Block Party",""],
+      stl:["{c} Steal City"],
+      sog:["{c} Shot Factory","{c} Shots on Mute"],
+      hpts:["{c} Hat Trick Factory"],
+      hast:["{c} Dime Store","{c} Short on Dimes"],
+      pass_yds:["{c} Air Show",""],
+      pass_tds:["{c} Touchdown Dispatch"],
+      rush_yds:["{c} Rush Hour","{c} Traffic Jam"],
+      rec:["{c} Catch of the Day"],
+      rec_yds:["{c} Yard Sale",""],
+      hr:["{c} Home Run Derby"],
+      hits:["{c} Hit Parade"]
+    };
+    function teamInfo(l, abbr) {
+      var sp = String(l.sport || "").toLowerCase();
+      var full = sgpTeamKey(abbr) === sgpTeamKey(l.home_abbr) ? (abbr && l.home_abbr ? l.home_name : "") : sgpTeamKey(abbr) === sgpTeamKey(l.away_abbr) ? (abbr && l.away_abbr ? l.away_name : "") : "";
+      var entry = SGP_NAME_TEAMS[sp + ":" + String(abbr || "").toUpperCase()];
+      var nick = entry ? entry[1] : teamNick(sp, abbr, full);
+      return { city:entry ? entry[0] : nick, nick:nick, opponent:entry ? entry[2] : "" };
+    }
+    function distinct(arr) {
+      var seen = Object.create(null);
+      arr.forEach(function (l) { seen[normName(l.player_name || l.player)] = true; });
+      return Object.keys(seen).length;
+    }
+    function offer(name, score) {
+      if (validParlayName(name)) options.push({ name:name, score:score });
+    }
+
+    Object.keys(games).sort().forEach(function (gid) {
+      var group = games[gid];
+      if (group.length < 2) return;
+      var props = group.filter(function (l) { return l.market === "prop" && (l.player_team || l.team) && (l.player_name || l.player); });
+      var teams = Object.create(null), stats = Object.create(null);
+      props.forEach(function (l) {
+        var team = sgpTeamKey(l.player_team || l.team);
+        (teams[team] || (teams[team] = [])).push(l);
+        var k = [team, String(l.stat_key || l.stat || "").toLowerCase(), l.side].join("|");
+        (stats[k] || (stats[k] = [])).push(l);
+      });
+      Object.keys(stats).sort().forEach(function (k) {
+        var arr = stats[k], count = distinct(arr);
+        if (count < 2) return;
+        var parts = k.split("|"), info = teamInfo(arr[0], parts[0]);
+        var phrases = Object.prototype.hasOwnProperty.call(statPhrases, parts[1]) ? statPhrases[parts[1]] : null;
+        var phrase = phrases ? phrases[parts[2] === "under" ? 1 : 0] : "";
+        if (parts[2] === "under") {
+          if (validParlayName(phrase ? phrase.split("{c}").join(info.city) : "")) offer(phrase.split("{c}").join(info.city), 210 + count);
+          else offer(info.nick + " Unders Stack", 170 + count);
+        } else if (phrase) {
+          var name = phrase.split("{c}").join(info.city);
+          if (!validParlayName(name)) name = phrase.split("{c}").join(info.nick);
+          offer(name, 210 + count);
+        } else offer(info.nick + " Stack", 175 + count);
+      });
+
+      Object.keys(teams).sort().forEach(function (team) {
+        var arr = teams[team];
+        var overs = arr.filter(function (l) { return l.side === "over"; });
+        var count = distinct(overs);
+        var first = arr[0];
+        var opponent = team === sgpTeamKey(first.home_abbr) ? first.away_abbr : team === sgpTeamKey(first.away_abbr) ? first.home_abbr : "";
+        if (count >= 2 && opponent) {
+          var opposingOvers = props.some(function (l) { return sgpTeamKey(l.player_team || l.team) !== team && l.side === "over"; });
+          if (!opposingOvers) {
+            var opp = teamInfo(first, opponent);
+            var own = teamInfo(first, team);
+            var hasAll = overs.length === arr.length;
+            if (hasAll && opp.opponent) offer(opp.opponent, 200 + count);
+            else if (hasAll) offer(own.nick + " Stack", 165 + count);
+          }
+        } else if (distinct(arr) >= 2) {
+          offer(teamInfo(first, team).nick + " Stack", 150 + distinct(arr));
+        }
+      });
+    });
+    options.sort(function (a, b) { return b.score - a.score || (a.name < b.name ? -1 : a.name > b.name ? 1 : 0); });
+    return options.map(function (o) { return o.name; });
+  }
+
+
+  // Build the name around the best single joke; use a plain name when none fits.
+  function generateParlayName(legs, alternatives) {
+    var raw = Array.isArray(legs) ? legs.filter(Boolean) : [];
     if (!raw.length) return "";
     function legKey(l) {
       return [l.game_id, l.market, l.side, l.stat_key || l.stat || "", l.player_name || l.player || ""].join("|");
@@ -228,136 +629,93 @@
       return ka < kb ? -1 : ka > kb ? 1 : 0;
     });
     var h = hashStr(list.map(legKey).join(";"));
-    function pick(arr, salt) { return arr[((h >>> (salt || 0)) + (salt || 0) * 7) % arr.length]; }
-    function propName(l) { return playerLastName(l.player_name || l.player); }
-    function team(l) {
-      var t = l.side === "DRAW" ? { sport:l.sport, abbr:l.home_abbr, full:l.home_name } : pickedTeamForLeg(l);
-      var n = teamNick(t.sport, t.abbr, t.full);
-      return l.side === "DRAW" ? n + " Draw" : n;
-    }
-    function label(l) { return l.market === "prop" && (l.player_name || l.player) ? propName(l) : team(l); }
-    function directional(l) { return l.side === "over" || l.side === "under"; }
-
-    var props = list.filter(function (l) { return l.market === "prop" && (l.player_name || l.player); });
-    var others = list.filter(function (l) { return l.market !== "prop"; });
-    var unders = list.filter(function (l) { return l.side === "under"; }).length;
-    var overs = list.filter(function (l) { return l.side === "over"; }).length;
-    var phrases = [];
-
-    function propPhrases(l) {
-      var st = String(l.stat_key || l.stat || "").toLowerCase(), dir = l.side === "under" ? "under" : "over";
-      var set = NAME_STATS[st];
-      return set ? set[dir] : dir === "under" ? ["Under the Radar","Quiet Night","Low Ceiling"] : ["Top Shelf","High Notes","Above the Bar"];
-    }
-    function gamePhrases(l) {
-      var sp = String(l.sport || "").toLowerCase(), family = sp === "ncaab" ? "nba" : sp === "ncaaf" ? "nfl" : sp;
-      if (l.market === "total") {
-        var dir = l.side === "under" ? "under" : "over", sets = NAME_TOTALS[family];
-        return sets ? sets[dir] : dir === "under" ? ["Under the Radar","Quiet Scoreboard"] : ["Scoreboard Surge","High Notes"];
+    var candidates = [], seen = Object.create(null);
+    function add(name, score) {
+      if (!validParlayName(name)) return;
+      var penalty = name.length > 32 ? 4 : 0;
+      var jitter = hashStr(h + ":" + name) % 5;
+      var finalScore = score - penalty + jitter;
+      if (!seen[name] || seen[name].score < finalScore) {
+        var c = { name:name, score:finalScore };
+        if (seen[name]) candidates[candidates.indexOf(seen[name])] = c;
+        else candidates.push(c);
+        seen[name] = c;
       }
-      if (l.side === "DRAW") return ["Share the Points","Split the Difference","Even Steven"];
-      if (l.market === "spread") {
-        var ln = Number(l.line);
-        return ln > 0 ? ["Underdog Bark","Barking Back","Top Dog Trouble"] : ["Cover Story","Spread the Word","Blanket Coverage"];
-      }
-      var wins = (NAME_WINS[sp] || ["Winning Ways","Double Take","Ticket to Win"]).slice();
-      var pun = TEAM_PUNS[team(l)];
-      // Team puns are upbeat, so only pair them with a winning side.
-      if (pun) wins.push(pun);
-      return wins;
     }
-    function legPhrases(l) { return l.market === "prop" ? propPhrases(l) : gamePhrases(l); }
-
-    if (unders === list.length) {
-      phrases = list.reduce(function (acc, l) { return acc.concat(legPhrases(l)); }, []);
-    } else if (overs === list.length) {
-      phrases = list.reduce(function (acc, l) { return acc.concat(legPhrases(l)); }, []);
-    } else if (unders && overs && unders + overs === list.length) {
-      phrases = ["Highs & Lows","See-Saw Social","Up and Under","Split Personalities","Roller Coaster"];
-    } else if (unders || overs) {
-      // Mixed direction and side bets: use phrases from each directional leg, plus a neutral one.
-      var mixed = props.length ? props : list.filter(directional);
-      mixed.forEach(function (l) { phrases = phrases.concat(legPhrases(l)); });
-      if (unders && overs) phrases = ["Highs & Lows","See-Saw Social","Up and Under"];
-    } else if (list.some(function (l) { return l.market === "spread"; })) {
-      list.forEach(function (l) { if (l.market === "spread") phrases = phrases.concat(gamePhrases(l)); });
-      list.forEach(function (l) { var pun = TEAM_PUNS[team(l)]; if (pun) phrases.push(pun); });
-    } else {
-      list.forEach(function (l) { phrases = phrases.concat(gamePhrases(l)); });
+    function addTable(entry, direction, score, replace) {
+      if (!entry) return;
+      var specific = direction === "under" ? entry.under : direction === "draw" ? [] : entry.over;
+      function addOne(name, s) {
+        add(replace ? name.split("{n}").join(replace) : name, s);
+      }
+      (specific || []).forEach(function (n) { addOne(n, score + 4); });
+      (entry.any || []).forEach(function (n) { addOne(n, score); });
+    }
+    function addTeam(sport, abbr, full, direction) {
+      var sp = String(sport || "").toLowerCase();
+      if (!abbr && !full) return;
+      var nick = teamNick(sp, abbr, full);
+      if (sp === "ufc") {
+        addPlayer(full, "", direction);
+        return;
+      }
+      var scoped = TEAM_NAME_PUNS[normName(sp + ":" + nick)];
+      if (scoped) { addTable(scoped, direction, 90); return; }
+      if (sp !== "soccer" && sp !== "ncaab" && sp !== "ncaaf") addTable(TEAM_NAME_PUNS[normName(nick)], direction, 90);
+    }
+    function addPlayer(full, stat, direction) {
+      var key = normName(full);
+      var stripped = key.replace(/\s+(jr\.?|sr\.?|ii|iii|iv)$/, "");
+      var entries = PLAYER_NAME_PUNS[key] || PLAYER_NAME_PUNS[stripped] || [];
+      entries.forEach(function (e) {
+        if (e.stat !== "*" && e.stat.split(";").indexOf(stat) < 0) return;
+        var arr = direction === "under" ? e.under : direction === "draw" ? e.over.filter(function (n) { return e.under.indexOf(n) >= 0; }) : e.over;
+        arr.forEach(function (n) {
+          var exact = e.stat !== "*" && !(e.over.indexOf(n) >= 0 && e.under.indexOf(n) >= 0);
+          var featured = (n === "Don't Fear the Dimes" || n === "Anno-No-Boards");
+          add(n, featured ? 140 : exact ? 115 : 96);
+        });
+      });
+      if (!entries.length) {
+        var last = playerLastName(full);
+        addTable(SURNAME_NAME_PUNS[normName(last)], direction, 76, last);
+      }
     }
 
-    // Deduplicate keeping order; deterministic.
-    phrases = phrases.filter(function (x, i) { return phrases.indexOf(x) === i; });
-    var first = props.length ? props[0] : list[0];
-    var second = props.length && others.length ? others[0] : list.filter(function (l) { return l !== first; })[0];
-    var a = label(first), b = second ? label(second) : "";
-    if (h & 1 && !props.length && b) { var tmp = a; a = b; b = tmp; }
-    var suffix = list.length > 2 ? " & Co." : "";
-    var pair = b && b !== a ? a + " & " + b + suffix : a + suffix;
-    var candidates = [];
-    for (var i = 0; i < phrases.length; i++) {
-      var ph = phrases[(h + i) % phrases.length];
-      var style = ((h >>> 5) + i) % 4;
-      if (style === 0) candidates.push(ph + ": " + pair);
-      else if (style === 1) candidates.push(pair + " — " + ph);
-      else if (style === 2 && b && b !== a) candidates.push(a + (/s$/i.test(a) ? "'" : "'s") + " " + ph + " + " + b + suffix);
-      else candidates.push(ph + " with " + pair);
-      candidates.push(pair + ": " + ph);
-    }
-    var banned = new RegExp("(^|[^a-z])(" + ["pa" + "per", "bank" + "roll", "bank" + "rolls", "sta" + "ke", "sta" + "kes", "shit", "fuck", "damn", "kill", "killer", "murder", "blood", "drunk"].join("|") + ")([^a-z]|$)", "i");
-    var clean = candidates.filter(function (c) { return !banned.test(c); });
-    // When the legs cover different stats or markets, give each featured leg its own wordplay.
-    function signature(l) {
-      if (l.market === "prop") return "prop:" + String(l.stat_key || l.stat || "") + ":" + l.side;
-      if (l.market === "total") return "total:" + l.side;
-      if (l.side === "DRAW") return "draw";
-      if (l.market === "spread" && Number(l.line) > 0) return "dog";
-      return "win";
-    }
-    function fragment(l) {
-      var n = label(l), dir = l.side === "under" ? "under" : "over";
-      if (l.market === "prop") {
-        var st = String(l.stat_key || l.stat || "").toLowerCase();
-        var opts = SHORT_PROP_PUNS[st];
-        var short = opts ? pick(opts[dir], 2) : dir === "under" ? "Low-Key {n}" : "High-Flying {n}";
-        return short.replace("{n}", function () { return n; });
+    list.forEach(function (l) {
+      var direction = l.side === "under" ? "under" : l.side === "DRAW" ? "draw" : "over";
+      if (l.market === "prop" && (l.player_name || l.player)) {
+        addPlayer(String(l.player_name || l.player), String(l.stat_key || l.stat || "").toLowerCase(), direction, l);
+      } else if (l.market === "total" || l.side === "DRAW") {
+        addTeam(l.sport, l.away_abbr, l.away_name, direction);
+        addTeam(l.sport, l.home_abbr, l.home_name, direction);
+        if (!l.away_abbr && !l.away_name && !l.home_abbr && !l.home_name) {
+          var t = pickedTeamForLeg(l);
+          addTeam(t.sport, t.abbr, t.full, direction);
+        }
+      } else {
+        var picked = pickedTeamForLeg(l);
+        addTeam(picked.sport, picked.abbr, picked.full, direction);
       }
-      if (l.market === "total") {
-        var sp = String(l.sport || "").toLowerCase();
-        var words = {
-          nba:dir === "under" ? ["{n} Slo-Mo","Quiet Court {n}"] : ["{n} Hoop Frenzy","Fast-Break {n}"],
-          nhl:dir === "under" ? ["{n} Ice Age","Frozen {n}"] : ["Lamp-Lit {n}","Red-Hot {n}"],
-          soccer:dir === "under" ? ["Bus-Parking {n}","Quiet Pitch {n}"] : ["{n} Goal Fest","Net-Bursting {n}"],
-          nfl:dir === "under" ? ["{n} Punt Fest","Gridlocked {n}"] : ["{n} Touchdown Rush"]
-        };
-        var fam = sp === "ncaab" ? "nba" : sp === "ncaaf" ? "nfl" : sp;
-        var w = words[fam] || (dir === "under" ? ["Low-Scoring {n}"] : ["High-Scoring {n}"]);
-        return pick(w, 3).replace("{n}", function () { return n; });
+    });
+
+    var themed = sgpThemedName(list);
+    themed.forEach(function (name, index) {
+      var score = 200 - index;
+      if (seen[name]) {
+        seen[name].score = score;
+      } else {
+        var c = { name:name, score:score };
+        seen[name] = c;
+        candidates.push(c);
       }
-      if (l.side === "DRAW") return n;
-      if (l.market === "spread" && Number(l.line) > 0) return "Underdog " + n;
-      var pun = TEAM_PUNS[n];
-      if (pun && (h & 4)) return pun.indexOf(n) >= 0 ? pun : n + ": " + pun;
-      return n + " " + (/s$/i.test(n) ? pick(["Rule","Rise","Roll On"], 4) : pick(["Rules","Rises","Rolls On"], 4));
-    }
-    if (second && list.some(function (l) { return signature(l) !== signature(list[0]); })) {
-      var x = fragment(first), y = fragment(second);
-      var joined = (h & 8) ? [y + " + " + x, x + " + " + y] : [x + " + " + y, y + " + " + x];
-      var customized = [];
-      joined.forEach(function (v) { customized.push(v + (list.length > 2 ? " & Co." : "")); customized.push(v); });
-      for (var ci2 = 0; ci2 < 4; ci2 += 2) {
-        if (customized[ci2].length <= 48 && !banned.test(customized[ci2])) return customized[ci2];
-      }
-      for (var ci3 = 0; ci3 < customized.length; ci3++) {
-        if (customized[ci3].length <= 48 && !banned.test(customized[ci3])) return customized[ci3];
-      }
-      var mixedFallback = [a, b].join(" & ") + ": " + (unders ? "Two-Way Street" : pick(phrases, 1));
-      if (mixedFallback.length <= 80 && !banned.test(mixedFallback)) return mixedFallback;
-    }
-    for (var j = 0; j < clean.length; j++) if (clean[j].length <= 48) return clean[j];
-    for (var k = 0; k < clean.length; k++) if (clean[k].length <= 64) return clean[k];
-    var fallback = pick(phrases, 3) + ": " + a;
-    return banned.test(fallback) ? "Russdex Parlay" : fallback.slice(0, 80);
+    });
+    candidates.sort(function (a, b) {
+      return b.score - a.score || (a.name < b.name ? -1 : a.name > b.name ? 1 : 0);
+    });
+    var fallback = simpleParlayName(list);
+    if (alternatives) return { candidates:candidates.map(function (c) { return c.name; }), fallback:fallback };
+    return candidates.length ? candidates[0].name : fallback;
   }
 
   function esc(s) {
@@ -422,6 +780,132 @@
     return BOOK_DISPLAY[k] || String(book);
   }
 
+  // Free SGP estimate. Coefficients come from published historical data,
+  // shrunk toward priors. See docs/sgp-correlation.md.
+  var SGP_TEAM_ALIASES = {"GSW": "GS", "NOP": "NO", "NYK": "NY", "SAS": "SA", "UTA": "UTAH", "WAS": "WSH", "PHO": "PHX", "BRK": "BKN", "LAR": "LA", "LAK": "LA", "NJD": "NJ", "SJS": "SJ", "TBL": "TB", "MON": "MTL", "VEG": "VGK", "CLB": "CBJ", "JAC": "JAX", "CWS": "CHW", "OAK": "ATH", "AZ": "ARI", "KCR": "KC", "SDP": "SD", "SFG": "SF", "TBR": "TB"};
+  function sgpTeamKey(v) {
+    var t = String(v || "").trim().toUpperCase();
+    return Object.prototype.hasOwnProperty.call(SGP_TEAM_ALIASES, t) ? SGP_TEAM_ALIASES[t] : t;
+  }
+
+  var SGP_CORRELATIONS = {
+    "nba_same_pts_reb": 0.186,
+    "nba_same_pts_ast": 0.111,
+    "nba_same_pts_fg3m": 0.62,
+    "nba_same_reb_ast": 0.141,
+    "nba_same_reb_fg3m": 0.067,
+    "nba_same_ast_fg3m": 0.061,
+    "same_other": 0.299,
+    "nba_teammates": 0.007,
+    "nba_assist_score": 0.066,
+    "nba_opponents": 0.008,
+    "nfl_qb_receiver": 0.215,
+    "nfl_teammates": 0.009,
+    "nfl_opponents": 0.023,
+    "nhl_same_player": 0.239,
+    "nhl_teammates": 0.035,
+    "nhl_opponents": 0.0,
+    "other_teammates": 0.05,
+    "other_opponents": 0.03,
+    "prop_total": 0.152,
+    "prop_total_secondary": 0.09,
+    "prop_team": 0.172,
+    "prop_opponent_team": -0.139,
+    "result_total": 0.03
+  };
+
+  function sgpInverseNormal(p) {
+    p = Math.max(0.000000001, Math.min(0.999999999, p));
+    if (p < 0.02425 || p > 1 - 0.02425) {
+      var q = Math.sqrt(-2 * Math.log(p < 0.5 ? p : 1 - p));
+      var z = (((((-0.007784894002430293 * q - 0.3223964580411365) * q - 2.400758277161838) * q - 2.549732539343734) * q + 4.374664141464968) * q + 2.938163982698783) /
+        ((((0.007784695709041462 * q + 0.3224671290700398) * q + 2.445134137142996) * q + 3.754408661907416) * q + 1);
+      return p < 0.5 ? z : -z;
+    }
+    var c = p - 0.5, r = c * c;
+    return (((((-39.69683028665376 * r + 220.9460984245205) * r - 275.9285104469687) * r + 138.3577518672690) * r - 30.66479806614716) * r + 2.506628277459239) * c /
+      (((((-54.47609879822406 * r + 161.5858368580409) * r - 155.6989798598866) * r + 66.80131188771972) * r - 13.28068155288572) * r + 1);
+  }
+
+  function sgpPairRatio(p, q, rho) {
+    if (!rho) return 1;
+    p = Math.max(0.000001, Math.min(0.999999, p));
+    q = Math.max(0.000001, Math.min(0.999999, q));
+    var x = sgpInverseNormal(p), y = sgpInverseNormal(q);
+    var n = 16, step = rho / n, sum = 0;
+    for (var i = 0; i <= n; i++) {
+      var t = i * step;
+      var density = Math.exp(-(x * x - 2 * t * x * y + y * y) / (2 * (1 - t * t))) / (2 * Math.PI * Math.sqrt(1 - t * t));
+      sum += density * (i === 0 || i === n ? 1 : i % 2 ? 4 : 2);
+    }
+    var joint = p * q + sum * step / 3;
+    joint = Math.max(Math.max(0, p + q - 1), Math.min(Math.min(p, q), joint));
+    return Math.max(0.000001, joint / (p * q));
+  }
+
+  function sgpCorrelation(a, b, table) {
+    table = table || SGP_CORRELATIONS;
+    if (String(a.game_id) !== String(b.game_id)) return 0;
+    if (a.market !== "prop" && b.market === "prop") { var tmp = a; a = b; b = tmp; }
+    var sp = String(a.sport || b.sport || String(a.game_id || "").split(":")[0]).toLowerCase();
+    var key = "";
+    function dir(l) { return String(l.side || "").toLowerCase() === "under" && (l.market === "prop" || l.market === "total") ? -1 : 1; }
+    if (a.market === "prop" && b.market === "prop") {
+      var sa = String(a.stat_key || a.stat || "").toLowerCase(), sb = String(b.stat_key || b.stat || "").toLowerCase();
+      var pa = String(a.player_name || a.player || "").trim().toLowerCase(), pb = String(b.player_name || b.player || "").trim().toLowerCase();
+      var ta = sgpTeamKey(a.player_team || a.team), tb = sgpTeamKey(b.player_team || b.team);
+      if (pa === pb) {
+        if (sp === "nba" && Object.prototype.hasOwnProperty.call(table, "nba_same_" + sa + "_" + sb)) key = "nba_same_" + sa + "_" + sb;
+        else if (sp === "nba" && Object.prototype.hasOwnProperty.call(table, "nba_same_" + sb + "_" + sa)) key = "nba_same_" + sb + "_" + sa;
+        else key = sp === "nhl" ? "nhl_same_player" : "same_other";
+      } else if (!ta || !tb) return 0;
+      else {
+        var same = ta === tb;
+        if (sp === "nba") {
+          if (same && ((sa === "ast" && ["pts", "fg3m", "pra"].indexOf(sb) >= 0) || (sb === "ast" && ["pts", "fg3m", "pra"].indexOf(sa) >= 0))) key = "nba_assist_score";
+          else key = same ? "nba_teammates" : "nba_opponents";
+        } else if (sp === "nfl") {
+          if (same && ((sa.indexOf("pass_") === 0 && ["rec", "rec_yds"].indexOf(sb) >= 0) || (sb.indexOf("pass_") === 0 && ["rec", "rec_yds"].indexOf(sa) >= 0))) key = "nfl_qb_receiver";
+          else key = same ? "nfl_teammates" : "nfl_opponents";
+        } else if (sp === "nhl") key = same ? "nhl_teammates" : "nhl_opponents";
+        else key = same ? "other_teammates" : "other_opponents";
+      }
+    } else if (a.market === "prop") {
+      var st = String(a.stat_key || a.stat || "").toLowerCase();
+      var team = sgpTeamKey(a.player_team || a.team);
+      if (b.market === "total") key = ["reb", "ast", "hast", "blk", "blocks", "stl"].indexOf(st) >= 0 ? "prop_total_secondary" : "prop_total";
+      else if (b.side === "DRAW" || !team) return 0;
+      else key = team === sgpTeamKey(b.side) ? "prop_team" : "prop_opponent_team";
+    } else {
+      if ((a.market === "total") !== (b.market === "total")) key = "result_total";
+      else return 0;
+    }
+    return Math.max(-0.95, Math.min(0.95, Number(table[key] || 0) * dir(a) * dir(b)));
+  }
+
+  // Pairwise Gaussian-copula adjustment. In each game, pair exponents sum to
+  // n-1 in total, limiting repeated counting when there are more than two legs.
+  function sgpAdjustment(legs, probabilities, pricing) {
+    var groups = Object.create(null), factor = 1, shared = false;
+    legs.forEach(function (l, i) {
+      var k = String(l.game_id);
+      (groups[k] || (groups[k] = [])).push(i);
+    });
+    Object.keys(groups).forEach(function (k) {
+      var g = groups[k], n = g.length, logs = 0;
+      if (n < 2) return;
+      shared = true;
+      for (var i = 0; i < n; i++) for (var j = i + 1; j < n; j++) {
+        var a = g[i], b = g[j], rho = sgpCorrelation(legs[a], legs[b]);
+        var ratio = sgpPairRatio(probabilities[a], probabilities[b], rho);
+        if (pricing) ratio = Math.max(1, ratio);
+        logs += Math.log(ratio);
+      }
+      factor *= Math.exp(logs * 2 / n);
+    });
+    return { factor:factor, shared:shared };
+  }
+
   function combineLegs(legs, units) {
     var list = Array.isArray(legs) ? legs : [];
     var u = Number(units);
@@ -442,6 +926,16 @@
       var b = list[i].book ? bookDisplay(list[i].book) : "";
       if (b && books.indexOf(b) < 0) books.push(b);
     }
+    var plainDec = dec;
+    if (hasSameGameLegs(list)) {
+      var implied = list.map(function (l) { return 1 / americanToDecimal(l.price); });
+      var priceFactor = sgpAdjustment(list, implied, true).factor;
+      dec = Math.max(1.000001, Math.min(dec, dec / priceFactor * 0.97));
+      if (hasAllProbs) {
+        var probs = list.map(function (l) { return l.russdex_prob; });
+        prob = Math.min(prob * sgpAdjustment(list, probs, false).factor, Math.min.apply(null, probs));
+      }
+    }
     var price = decimalToAmerican(dec);
     var impliedProb = dec > 1 ? 1 / dec : null;
     var russdexProb = hasAllProbs ? prob : null;
@@ -457,7 +951,9 @@
       units: u,
       profitUnits: profitUnits,
       payoutUnits: payoutUnits,
-      bookLabel: books.length === 1 ? books[0] : (books.length > 1 ? "Mixed" : "")
+      bookLabel: books.length === 1 ? books[0] : (books.length > 1 ? "Mixed" : ""),
+      estimated: hasSameGameLegs(list),
+      independentDecimal: Math.round(plainDec * 1e6) / 1e6
     };
   }
 
@@ -864,6 +1360,7 @@
   }
 
   function scoreCombo(legs, rules) {
+    if (hasSameGameLegs(legs)) return null;
     var dec = 1, prob = 1, untested = false;
     for (var i = 0; i < legs.length; i++) {
       dec *= legs[i].decimal;
@@ -885,7 +1382,7 @@
     };
   }
 
-  function buildEvParlays(games, opts) {
+  function buildBaseEvParlays(games, opts) {
     var o = opts || {};
     var rules = Object.assign({}, EV_RULES, o.rules || {});
     var nowMs = isFinite(o.nowMs) ? o.nowMs : Date.now();
@@ -910,6 +1407,43 @@
       near.push(c);
     });
     return near;
+  }
+
+  function buildEvParlays(games, opts) {
+    var o = opts || {};
+    var list = buildBaseEvParlays(games, o);
+    if (!o.includeUntested || !list.length) return list;
+    var rules = Object.assign({}, EV_RULES, o.rules || {});
+    var visible = Math.min(rules.collapsedCount, rules.maxSuggestions);
+    if (visible < 1 || list.slice(0, visible).some(function (c) { return c.untested; })) return list;
+    var slot = visible - 1;
+    var kept = list.slice(0, slot);
+    function overlaps(a, b) {
+      return a.legs.some(function (l) { return b.legs.some(function (m) { return l.game_id === m.game_id; }); });
+    }
+    var chosen = list.find(function (c) { return c.untested && !kept.some(function (k) { return overlaps(c, k); }); });
+    if (!chosen) {
+      var nowMs = isFinite(o.nowMs) ? o.nowMs : Date.now();
+      var untested = priceWatchLegs(games, o).filter(function (l) { return l.untested && l.decimal >= rules.minLegDecimal; });
+      var windows = o.strictWindow ? [rules.maxHoursAhead] : [rules.maxHoursAhead, 7 * 24];
+      for (var w = 0; w < windows.length && !chosen; w++) {
+        var hours = windows[w];
+        var legs = untested.filter(function (l) {
+          var start = Date.parse(l.start_utc);
+          return start > nowMs && start <= nowMs + hours * 3600000 &&
+            !kept.some(function (k) { return k.legs.some(function (m) { return m.game_id === l.game_id; }); });
+        });
+        chosen = combineEvLegs(legs, Object.assign({}, rules, { maxSuggestions:1 }))[0];
+      }
+    }
+    if (!chosen) return list;
+    var result = kept.concat([chosen]);
+    list.slice(slot).forEach(function (c) {
+      if (c.key === chosen.key || result.length >= rules.maxSuggestions) return;
+      if (overlaps(c, chosen)) return;
+      result.push(c);
+    });
+    return result;
   }
 
   function combineEvLegs(legs, rules) {
@@ -1004,6 +1538,7 @@
     var anyLive = false;
     var anyActive = false;
     var knownCount = 0;
+    var remaining = [], chances = [];
 
     for (var i = 0; i < parlay.legs.length; i++) {
       var l = parlay.legs[i];
@@ -1017,8 +1552,16 @@
       }
       if (!legHit || !num(legHit.pct)) return null;
       if (legHit.state === "live") anyLive = true;
-      combined *= Math.max(0.01, Math.min(0.99, legHit.pct / 100));
+      var legChance = Math.max(0.01, Math.min(0.99, legHit.pct / 100));
+      combined *= legChance;
+      remaining.push(l);
+      chances.push(legChance);
       knownCount++;
+    }
+
+    if (hasSameGameLegs(remaining)) {
+      combined *= sgpAdjustment(remaining, chances, false).factor;
+      combined = Math.min(combined, Math.min.apply(null, chances));
     }
 
     if (!anyActive || !knownCount) return null;
@@ -1026,7 +1569,7 @@
     return {
       state: anyLive ? "live" : "pregame",
       pct: pct,
-      label: pct + "% to hit · " + (anyLive ? "Live" : "Russdex")
+      label: pct + "% to hit · " + (anyLive ? "Live" : "Russdex") + (hasSameGameLegs(parlay.legs) ? " · Estimate" : "")
     };
   }
 
@@ -1107,6 +1650,41 @@
     return null;
   }
 
+  function hasSameGameLegs(legs) {
+    var seen = Object.create(null);
+    return (legs || []).some(function (l) {
+      if (!l || !l.game_id) return false;
+      var k = String(l.game_id);
+      if (seen[k]) return true;
+      seen[k] = true;
+      return false;
+    });
+  }
+
+  function legConflict(a, b) {
+    if (String(a.game_id) !== String(b.game_id)) return "";
+    var duplicate = "This pick, or another line on the same pick, is already in your slip. Remove that leg first.";
+    var opposite = "This pick conflicts with a leg already in your slip. Remove that leg first.";
+    var sameSide = String(a.side) === String(b.side);
+    if (a.market === "prop" || b.market === "prop") {
+      if (a.market !== b.market) return "";
+      if (normName(String(a.player_name || a.player || "").trim()) === normName(String(b.player_name || b.player || "").trim())) {
+        var sa = String(a.stat_key || a.stat || "").toLowerCase(), sb = String(b.stat_key || b.stat || "").toLowerCase();
+        if (sa === sb) return sameSide ? duplicate : opposite;
+        if ((sa === "pra" && ["pts", "reb", "ast"].indexOf(sb) >= 0) || (sb === "pra" && ["pts", "reb", "ast"].indexOf(sa) >= 0)) {
+          return "These picks overlap too much: points, rebounds, and assists are part of PRA. Remove one of them first.";
+        }
+      }
+      return "";
+    }
+    if (a.market === b.market) return sameSide ? duplicate : opposite;
+    var results = ["moneyline", "spread"];
+    if (results.indexOf(a.market) >= 0 && results.indexOf(b.market) >= 0) {
+      return sameSide ? "Choose either the moneyline or the spread for this team. Remove the existing leg first." : opposite;
+    }
+    return "";
+  }
+
   function addLeg(leg, opts) {
     if (!leg || !leg.game_id || !leg.market || !leg.side) return { ok: false, reason: "Invalid leg" };
     var o = opts || {};
@@ -1134,15 +1712,17 @@
     if (!americanToDecimal(clean.price)) return { ok: false, reason: "No active price for this leg." };
 
     slipState.err = "";
-    var existingIdx = -1;
-    for (var i = 0; i < slipState.legs.length; i++) {
-      if (slipState.legs[i].game_id === clean.game_id) { existingIdx = i; break; }
-    }
     var desc = (clean.market === "prop" && clean.player_name ? clean.player_name + " " : "") + fmtLegPick(clean);
-    if (existingIdx >= 0) {
-      slipState.legs[existingIdx] = clean;
-      slipState.notice = "Replaced with " + desc + " (one leg per game).";
-    } else {
+    for (var ci = 0; ci < slipState.legs.length; ci++) {
+      var conflict = legConflict(slipState.legs[ci], clean);
+      if (conflict) {
+        slipState.err = conflict;
+        slipState.notice = conflict;
+        renderSlip();
+        return { ok: false, reason: conflict };
+      }
+    }
+    {
       if (slipState.legs.length >= MAX_LEGS) {
         slipState.err = "Parlays are capped at " + MAX_LEGS + " legs.";
         slipState.open = true;
@@ -1158,8 +1738,11 @@
     return { ok: true, count: slipState.legs.length };
   }
 
-  function removeLeg(gameId) {
-    slipState.legs = slipState.legs.filter(function (l) { return l.game_id !== gameId; });
+  function removeLeg(gameId, index) {
+    slipState.legs = slipState.legs.filter(function (l, i) {
+      if (typeof index === "number") return i !== index;
+      return l.game_id !== gameId;
+    });
     slipState.err = "";
     slipState.notice = "";
     if (!slipState.legs.length) slipState.open = false;
@@ -1356,7 +1939,7 @@
       bar.hidden = false;
       bar.innerHTML = '<button type="button" class="parlay-bar-btn" data-parlay-act="open-slip">' +
         '<span class="parlay-bar-count">' + count + '</span>' +
-        '<span class="parlay-bar-text">Parlay slip' + (count >= 2 && combo ? ' · <strong>' + esc(fmtAmerican(combo.price)) + '</strong>' : ' · Add 1 more leg') +
+        '<span class="parlay-bar-text">Parlay slip' + (count >= 2 && combo ? ' · <strong>' + esc(fmtAmerican(combo.price)) + '</strong>' + (hasSameGameLegs(slipState.legs) ? ' est.' : '') : ' · Add 1 more leg') +
           (slipState.notice ? '<small class="parlay-bar-note" role="status">' + esc(slipState.notice) + '</small>' : '') + '</span>' +
         '<span class="parlay-bar-open">Open</span>' +
       '</button>';
@@ -1376,7 +1959,7 @@
     var slipBooks = [];
     slipState.legs.forEach(function (l) { var b = l.book ? bookDisplay(l.book) : ""; if (b && slipBooks.indexOf(b) < 0) slipBooks.push(b); });
     var sameBook = slipBooks.length === 1 && slipState.legs.every(function (l) { return !!l.book; });
-    var legsHtml = count ? slipState.legs.map(function (l) {
+    var legsHtml = count ? slipState.legs.map(function (l, legIndex) {
       return '<div class="parlay-slip-leg">' +
         '<div class="parlay-slip-leg-main">' +
           '<div class="parlay-slip-leg-match small muted">' +
@@ -1394,7 +1977,7 @@
             '<span class="parlay-slip-leg-price">' + esc(fmtAmerican(l.price)) + (l.book && !sameBook ? ' · ' + esc(l.book) : '') + '</span>' +
           '</div>' +
         '</div>' +
-        '<button type="button" class="parlay-leg-rm" data-parlay-act="remove-leg" data-game="' + esc(l.game_id) + '" aria-label="Remove leg">✕</button>' +
+        '<button type="button" class="parlay-leg-rm" data-parlay-act="remove-leg" data-game="' + esc(l.game_id) + '" data-leg-index="' + legIndex + '" aria-label="Remove leg">✕</button>' +
       '</div>';
     }).join("") : '<p class="muted small">Your parlay slip is empty. Add 2–8 legs from Today, Games, or the pick screen.</p>';
 
@@ -1414,10 +1997,10 @@
       if (allFair) { chanceLabel = 'Fair chance (other books)'; chanceVal = fair; }
       else if (combo.russdexProb != null) { chanceLabel = 'Russdex chance'; chanceVal = combo.russdexProb; }
       summaryHtml = '<div class="parlay-slip-summary">' +
-        '<div class="parlay-slip-row"><span>Combined odds</span><strong>' + esc(fmtAmerican(combo.price)) + '</strong></div>' +
-        '<div class="parlay-slip-row"><span>Payout (' + esc(combo.units) + 'u)</span><strong>+' + combo.profitUnits.toFixed(2) + 'u <span class="muted small">(' + combo.payoutUnits.toFixed(2) + 'u total)</span></strong></div>' +
-        (chanceVal != null ? '<div class="parlay-slip-row"><span>' + chanceLabel + '</span><strong>' + Math.round(chanceVal * 100) + '%</strong></div>' : '') +
-        (combo.impliedProb != null ? '<div class="parlay-slip-row"><span>Implied by the odds</span><strong>' + Math.round(combo.impliedProb * 100) + '%</strong></div>' : '') +
+        '<div class="parlay-slip-row"><span>' + (hasSameGameLegs(slipState.legs) ? 'Estimated SGP odds' : 'Combined odds') + '</span><strong>' + esc(fmtAmerican(combo.price)) + (hasSameGameLegs(slipState.legs) ? ' est.' : '') + '</strong></div>' +
+        '<div class="parlay-slip-row"><span>' + (hasSameGameLegs(slipState.legs) ? 'Estimated payout (' : 'Payout (') + esc(combo.units) + 'u)</span><strong>+' + combo.profitUnits.toFixed(2) + 'u <span class="muted small">(' + combo.payoutUnits.toFixed(2) + 'u total)</span></strong></div>' +
+        (chanceVal != null ? '<div class="parlay-slip-row"><span>' + chanceLabel + (hasSameGameLegs(slipState.legs) ? ' (estimate)' : '') + '</span><strong>' + Math.round(chanceVal * 100) + '%</strong></div>' : '') +
+        (combo.impliedProb != null ? '<div class="parlay-slip-row"><span>' + (hasSameGameLegs(slipState.legs) ? 'Implied by the odds (estimate)' : 'Implied by the odds') + '</span><strong>' + Math.round(combo.impliedProb * 100) + '%</strong></div>' : '') +
         (combo.bookLabel && combo.bookLabel !== 'Mixed' ? '<div class="parlay-slip-row"><span>Sportsbook</span><strong>' + esc(combo.bookLabel) + '</strong></div>' : '') +
       '</div>';
     }
@@ -1429,7 +2012,7 @@
       '</div>' +
       '<div class="parlay-slip-body">' +
       (count >= 2 ? '<div class="parlay-slip-name">' + esc(generateParlayName(slipState.legs)) + '</div>' : '') +
-      '<p class="muted small parlay-slip-rule">2–8 legs · One leg per game (combined odds assume independent legs).</p>' +
+      '<p class="muted small parlay-slip-rule">' + (hasSameGameLegs(slipState.legs) ? 'Estimated SGP odds adjusted for correlation. Books may price this differently.' : '2–8 legs · Same-game parlays allowed. Duplicate or opposing picks are blocked.') + '</p>' +
       (slipState.notice ? '<p class="small parlay-slip-notice">' + esc(slipState.notice) + '</p>' : '') +
       '<div class="parlay-slip-legs">' + legsHtml + '</div>' +
       summaryHtml +
@@ -1515,6 +2098,9 @@
           for (var i = 0; i < slipState.legs.length; i++) {
             var lg = slipState.legs[i];
             if (lg.game_id !== gid) continue;
+            if (parts.length > 5 && parts[5] !== '') {
+              if (i !== Number(parts[5]) - 1) continue;
+            } else if (hasSameGameLegs(slipState.legs)) continue;
             var label = lg.away_abbr + " @ " + lg.home_abbr;
             if (isFinite(newPrice) && newPrice !== lg.price) diffs.push(label + ": " + fmtAmerican(lg.price) + " is now " + fmtAmerican(newPrice));
             if (newLine !== "" && isFinite(Number(newLine)) && lg.market !== "moneyline" && Number(newLine) !== Number(lg.line)) diffs.push(label + ": line " + lg.line + " is now " + Number(newLine));
@@ -1555,7 +2141,7 @@
       if (act === "open-slip") openSlip();
       else if (act === "close-slip") closeSlip();
       else if (act === "clear-slip") clearSlip();
-      else if (act === "remove-leg") removeLeg(btn.getAttribute("data-game"));
+      else if (act === "remove-leg") removeLeg(btn.getAttribute("data-game"), btn.hasAttribute("data-leg-index") ? Number(btn.getAttribute("data-leg-index")) : undefined);
       else if (act === "set-units") {
         slipState.units = btn.getAttribute("data-units") || "1";
         saveSlip();
@@ -1658,6 +2244,7 @@
     buildEvParlays: buildEvParlays,
     propEvLegs: propEvLegs,
     generateParlayName: generateParlayName,
+    hasSameGameLegs: hasSameGameLegs,
     propStatLabel: propStatLabel,
     getIncludeUntested: getIncludeUntested,
     setIncludeUntested: setIncludeUntested,

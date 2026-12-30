@@ -25,6 +25,28 @@ alter table public.parlay_legs add constraint parlay_legs_prop_fields_check
     )
   );
 
+-- Allow user-built same-game parlays while retaining one selection per market.
+do $$
+declare c record;
+begin
+  for c in
+    select conname from pg_constraint
+    where conrelid = 'public.parlay_legs'::regclass and contype = 'u'
+      and (select array_agg(a.attname::text order by a.attname::text)
+           from pg_attribute a where a.attrelid = conrelid and a.attnum = any(conkey))
+          = array['game_id','parlay_id']::text[]
+  loop
+    execute format('alter table public.parlay_legs drop constraint %I', c.conname);
+  end loop;
+end $$;
+
+create unique index if not exists parlay_legs_unique_selection
+  on public.parlay_legs (
+    parlay_id, game_id, market,
+    (case when market = 'prop' then lower(trim(player_name)) else '' end),
+    (case when market = 'prop' then lower(trim(stat_key)) else '' end)
+  );
+
 -- 3) Server-side per-book player prop quotes (populated from published props.json)
 create table if not exists private.prop_quotes (
   game_id text not null references public.games(game_id) on delete cascade,
@@ -332,6 +354,150 @@ end;
 $function$;
 revoke all on function private.sync_russdex_from_github() from public, anon, authenticated;
 
+-- 10) Free correlation-adjusted estimates for same-game parlays.
+-- Odds are calculated only from server-stored legs. The coefficients used at
+-- posting are saved with the parlay so settlement uses the same assumptions.
+alter table public.parlays add column if not exists sgp_pricing jsonb;
+
+create or replace function private.sgp_defaults()
+returns jsonb language sql immutable set search_path = ''
+as $$ select '{"version":1,"hold":0.03,"correlations":{"nba_same_pts_reb":0.186,"nba_same_pts_ast":0.111,"nba_same_pts_fg3m":0.62,"nba_same_reb_ast":0.141,"nba_same_reb_fg3m":0.067,"nba_same_ast_fg3m":0.061,"same_other":0.299,"nba_teammates":0.007,"nba_assist_score":0.066,"nba_opponents":0.008,"nfl_qb_receiver":0.215,"nfl_teammates":0.009,"nfl_opponents":0.023,"nhl_same_player":0.239,"nhl_teammates":0.035,"nhl_opponents":0.0,"other_teammates":0.05,"other_opponents":0.03,"prop_total":0.152,"prop_total_secondary":0.09,"prop_team":0.172,"prop_opponent_team":-0.139,"result_total":0.03}}'::jsonb $$;
+
+create or replace function private.sgp_inverse_normal(p_input double precision)
+returns double precision language plpgsql immutable set search_path = ''
+as $$
+declare
+ p double precision := greatest(0.000000001, least(0.999999999, p_input));
+ q double precision; z double precision; c double precision; r double precision;
+begin
+ if p < 0.02425 or p > 1 - 0.02425 then
+   q := sqrt(-2 * ln(case when p < 0.5 then p else 1-p end));
+   z := (((((-0.007784894002430293 * q - 0.3223964580411365) * q - 2.400758277161838) * q - 2.549732539343734) * q + 4.374664141464968) * q + 2.938163982698783) /
+        ((((0.007784695709041462 * q + 0.3224671290700398) * q + 2.445134137142996) * q + 3.754408661907416) * q + 1);
+   return case when p < 0.5 then z else -z end;
+ end if;
+ c := p - 0.5; r := c*c;
+ return (((((-39.69683028665376 * r + 220.9460984245205) * r - 275.9285104469687) * r + 138.3577518672690) * r - 30.66479806614716) * r + 2.506628277459239) * c /
+        (((((-54.47609879822406 * r + 161.5858368580409) * r - 155.6989798598866) * r + 66.80131188771972) * r - 13.28068155288572) * r + 1);
+end $$;
+
+create or replace function private.sgp_team_key(v text)
+returns text language sql immutable set search_path = ''
+as $$
+  select coalesce(('{"GSW":"GS","NOP":"NO","NYK":"NY","SAS":"SA","UTA":"UTAH","WAS":"WSH","PHO":"PHX","BRK":"BKN","LAR":"LA","LAK":"LA","NJD":"NJ","SJS":"SJ","TBL":"TB","MON":"MTL","VEG":"VGK","CLB":"CBJ","JAC":"JAX","CWS":"CHW","OAK":"ATH","AZ":"ARI","KCR":"KC","SDP":"SD","SFG":"SF","TBR":"TB"}'::jsonb)->>upper(trim(v)), upper(trim(coalesce(v,''))))
+$$;
+revoke all on function private.sgp_team_key(text) from public, anon, authenticated;
+
+create or replace function private.sgp_correlation(a_in jsonb, b_in jsonb, p_table jsonb)
+returns double precision language plpgsql immutable set search_path = ''
+as $$
+declare
+ a jsonb := a_in; b jsonb := b_in;
+ sp text; k text := ''; sa text; sb text; ta text; tb text;
+ same_team boolean; sign_value integer := 1;
+begin
+ if a->>'game_id' is distinct from b->>'game_id' then return 0; end if;
+ if coalesce(a->>'market','') <> 'prop' and b->>'market' = 'prop' then a := b_in; b := a_in; end if;
+ sp := lower(coalesce(nullif(a->>'sport',''),nullif(b->>'sport',''),split_part(a->>'game_id',':',1)));
+ if a->>'market' = 'prop' and b->>'market' = 'prop' then
+   sa := lower(coalesce(a->>'stat_key','')); sb := lower(coalesce(b->>'stat_key',''));
+   ta := private.sgp_team_key(a->>'player_team'); tb := private.sgp_team_key(b->>'player_team');
+   if lower(trim(coalesce(a->>'player_name',''))) = lower(trim(coalesce(b->>'player_name',''))) then
+     if sp = 'nba' and p_table ? ('nba_same_' || sa || '_' || sb) then k := 'nba_same_' || sa || '_' || sb;
+     elsif sp = 'nba' and p_table ? ('nba_same_' || sb || '_' || sa) then k := 'nba_same_' || sb || '_' || sa;
+     elsif sp = 'nhl' then k := 'nhl_same_player';
+     else k := 'same_other';
+     end if;
+   elsif ta = '' or tb = '' then return 0;
+   else
+     same_team := ta = tb;
+     if sp = 'nba' then
+       if same_team and ((sa='ast' and sb in ('pts','fg3m','pra')) or (sb='ast' and sa in ('pts','fg3m','pra'))) then k := 'nba_assist_score';
+       elsif same_team then k := 'nba_teammates'; else k := 'nba_opponents'; end if;
+     elsif sp = 'nfl' then
+       if same_team and ((left(sa,5)='pass_' and sb in ('rec','rec_yds')) or (left(sb,5)='pass_' and sa in ('rec','rec_yds'))) then k := 'nfl_qb_receiver';
+       elsif same_team then k := 'nfl_teammates'; else k := 'nfl_opponents'; end if;
+     elsif sp = 'nhl' then
+       if same_team then k := 'nhl_teammates'; else k := 'nhl_opponents'; end if;
+     else
+       if same_team then k := 'other_teammates'; else k := 'other_opponents'; end if;
+     end if;
+   end if;
+ elsif a->>'market' = 'prop' then
+   sa := lower(coalesce(a->>'stat_key','')); ta := private.sgp_team_key(a->>'player_team');
+   if b->>'market' = 'total' then
+     if sa in ('reb','ast','hast','blk','blocks','stl') then k := 'prop_total_secondary'; else k := 'prop_total'; end if;
+   elsif b->>'side' = 'DRAW' or ta = '' then return 0;
+   elsif ta = private.sgp_team_key(b->>'side') then k := 'prop_team';
+   else k := 'prop_opponent_team';
+   end if;
+ else
+   if (a->>'market' = 'total') <> (b->>'market' = 'total') then k := 'result_total';
+   else return 0;
+   end if;
+ end if;
+ if (a->>'market' in ('prop','total') and lower(a->>'side')='under') then sign_value := -sign_value; end if;
+ if (b->>'market' in ('prop','total') and lower(b->>'side')='under') then sign_value := -sign_value; end if;
+ return greatest(-0.95,least(0.95,coalesce((p_table->>k)::double precision,0)*sign_value));
+end $$;
+
+create or replace function private.sgp_price(p_legs jsonb, p_config jsonb)
+returns numeric language plpgsql immutable set search_path = ''
+as $$
+declare
+ g record; n integer; i integer; j integer;
+ a jsonb; b jsonb; legs jsonb;
+ plain numeric := 1; factor double precision := 1; logs double precision;
+ rho double precision; p double precision; q double precision;
+ x double precision; y double precision; step double precision; t double precision;
+ density double precision; total double precision; joint double precision; ratio double precision;
+ z integer; shared boolean := false;
+begin
+ if p_legs is null or jsonb_array_length(p_legs)=0 then return null; end if;
+ for a in select value from jsonb_array_elements(p_legs) loop
+   plain := plain * (a->>'decimal_odds')::numeric;
+ end loop;
+ for g in
+   select value->>'game_id' as gid, jsonb_agg(value order by ord) as items, count(*)::integer as cnt
+   from jsonb_array_elements(p_legs) with ordinality as e(value,ord)
+   group by value->>'game_id'
+ loop
+   n := g.cnt; legs := g.items; logs := 0;
+   if n > 1 then
+     shared := true;
+     for i in 0..n-2 loop
+       for j in i+1..n-1 loop
+         a := legs->i; b := legs->j;
+         rho := private.sgp_correlation(a,b,p_config->'correlations');
+         if rho <> 0 then
+           p := greatest(0.000001,least(0.999999,1.0 / (a->>'decimal_odds')::double precision));
+           q := greatest(0.000001,least(0.999999,1.0 / (b->>'decimal_odds')::double precision));
+           x := private.sgp_inverse_normal(p); y := private.sgp_inverse_normal(q);
+           step := rho/16; total := 0;
+           for z in 0..16 loop
+             t := z*step;
+             density := exp(-(x*x-2*t*x*y+y*y)/(2*(1-t*t))) / (2*pi()*sqrt(1-t*t));
+             total := total + density * case when z=0 or z=16 then 1 when z%2=1 then 4 else 2 end;
+           end loop;
+           joint := p*q + total*step/3;
+           joint := greatest(greatest(0,p+q-1),least(least(p,q),joint));
+           ratio := greatest(0.000001,joint/(p*q));
+           logs := logs + ln(greatest(1,ratio));
+         end if;
+       end loop;
+     end loop;
+     factor := factor * exp(logs*2/n);
+   end if;
+ end loop;
+ if not shared then return round(plain,6); end if;
+ return round(greatest(1.000001,least(plain,plain/factor::numeric*(1-(p_config->>'hold')::numeric))),6);
+end $$;
+
+revoke all on function private.sgp_defaults() from public, anon, authenticated;
+revoke all on function private.sgp_inverse_normal(double precision) from public, anon, authenticated;
+revoke all on function private.sgp_correlation(jsonb,jsonb,jsonb) from public, anon, authenticated;
+revoke all on function private.sgp_price(jsonb,jsonb) from public, anon, authenticated;
+
 -- 9) Extend post_parlay to support prop legs and optional p_name (backward-compatible with 3-arg calls)
 drop function if exists public.post_parlay(jsonb, numeric, text);
 create or replace function public.post_parlay(
@@ -377,7 +543,8 @@ declare
   v_dec numeric;
   v_combined_dec numeric := 1.0;
   v_combined_price integer;
-  v_seen_games text[] := '{}';
+  v_seen_legs jsonb := '[]'::jsonb;
+  v_prev jsonb;
   v_books text[] := '{}';
   v_book_label text;
   v_parlay_id uuid;
@@ -467,10 +634,28 @@ begin
       raise exception 'INVALID_LEG: Leg % has an unsupported market or missing game.', v_idx;
     end if;
 
-    if v_game_id = any(v_seen_games) then
-      raise exception 'DUPLICATE_GAME: Only one leg per game is allowed in a parlay.';
-    end if;
-    v_seen_games := array_append(v_seen_games, v_game_id);
+    for v_prev in select value from jsonb_array_elements(v_seen_legs) loop
+      if v_prev->>'game_id' = v_game_id then
+        if v_market = 'prop' or v_prev->>'market' = 'prop' then
+          if v_market = v_prev->>'market'
+             and lower(coalesce(v_prev->>'player', '')) = lower(coalesce(v_player, ''))
+           and (v_prev->>'stat' = v_stat
+                or (v_prev->>'stat' = 'pra' and v_stat in ('pts','reb','ast'))
+                or (v_stat = 'pra' and v_prev->>'stat' in ('pts','reb','ast'))) then
+            raise exception 'CONFLICTING_LEGS: Duplicate or opposing picks for the same player stat are not allowed.';
+          end if;
+        elsif v_market = v_prev->>'market' then
+          raise exception 'CONFLICTING_LEGS: Duplicate or opposing picks in the same market are not allowed.';
+        elsif v_market in ('moneyline', 'spread') and v_prev->>'market' in ('moneyline', 'spread') then
+          raise exception 'CONFLICTING_LEGS: Opposing moneyline and spread picks are not allowed.';
+        end if;
+      end if;
+    end loop;
+    v_seen_legs := v_seen_legs || jsonb_build_array(jsonb_build_object(
+      'game_id', v_game_id, 'market', v_market,
+      'side', case when v_market in ('total', 'prop') then lower(v_side) else v_side end,
+      'player', v_player, 'stat', v_stat
+    ));
 
     select * into v_game from public.games where game_id = v_game_id;
     if not found then
@@ -552,8 +737,8 @@ begin
     if v_disp_price is null
        or v_disp_price is distinct from v_price
        or (v_market in ('spread', 'total', 'prop') and (v_disp_line is null or v_disp_line is distinct from v_line)) then
-      raise exception 'PRICE_CHANGED|%|%|%|%',
-        v_game_id, coalesce(v_line::text, ''), v_price::text, v_book;
+      raise exception 'PRICE_CHANGED|%|%|%|%|%',
+        v_game_id, coalesce(v_line::text, ''), v_price::text, v_book, v_idx;
     end if;
 
     v_dec := private.american_to_decimal(v_price);
@@ -657,6 +842,19 @@ begin
       'status', 'pending'
     );
   end loop;
+
+  if exists (
+    select 1 from public.parlay_legs l where l.parlay_id = v_parlay_id
+    group by l.game_id having count(*) > 1
+  ) then
+    select private.sgp_price(v_legs_out, private.sgp_defaults()) into v_combined_dec;
+    v_combined_price := private.decimal_to_american(v_combined_dec);
+    update public.parlays
+       set combined_decimal = v_combined_dec,
+           combined_price = v_combined_price,
+           sgp_pricing = private.sgp_defaults()
+     where id = v_parlay_id;
+  end if;
 
   return jsonb_build_object(
     'id', v_parlay_id,
@@ -1011,7 +1209,18 @@ begin
       count(*) filter (where l.status = 'won') as n_won,
       count(*) filter (where l.status = 'push') as n_push,
       count(*) filter (where l.status = 'void') as n_void,
-      round(exp(sum(ln(l.decimal_odds)) filter (where l.status = 'won')), 6) as won_dec
+      case when exists (
+             select 1 from public.parlay_legs original_legs
+             where original_legs.parlay_id = pa.id
+             group by original_legs.game_id having count(*) > 1
+           )
+           and count(*) filter (where l.status = 'won') > 0
+        then private.sgp_price(
+          jsonb_agg(to_jsonb(l) order by l.leg_order) filter (where l.status = 'won'),
+          coalesce((select saved.sgp_pricing from public.parlays saved where saved.id=pa.id), private.sgp_defaults())
+        )
+        else round(exp(sum(ln(l.decimal_odds)) filter (where l.status = 'won')), 6)
+      end as won_dec
     from public.parlays pa
     join public.parlay_legs l on l.parlay_id = pa.id
     where pa.status = 'pending'

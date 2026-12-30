@@ -66,16 +66,16 @@ test("parlay odds conversion and leg combination math", () => {
   assert.equal(mixed.bookLabel, "Mixed");
 });
 
-test("parlay slip enforces one leg per game, 8-leg cap, and persists", () => {
+test("parlay slip allows same-game legs, enforces 8-leg cap, and persists", () => {
   const { Parlays, store } = freshEnv();
   Parlays.clearSlip();
 
   Parlays.addLeg({ game_id: "nba:1", sport: "nba", away_abbr: "BOS", home_abbr: "NYK", market: "moneyline", side: "BOS", price: -120, book: "FanDuel" });
   Parlays.addLeg({ game_id: "nba:1", sport: "nba", away_abbr: "BOS", home_abbr: "NYK", market: "total", side: "over", line: 220.5, price: -110, book: "FanDuel" });
-  assert.equal(Parlays.getSlip().legs.length, 1, "second leg on same game must replace existing leg");
+  assert.equal(Parlays.getSlip().legs.length, 2, "compatible legs from the same game can be combined");
   assert.equal(Parlays.getSlip().legs[0].market, "total");
 
-  for (let i = 2; i <= 8; i++) {
+  for (let i = 3; i <= 8; i++) {
     const r = Parlays.addLeg({ game_id: "nba:" + i, sport: "nba", away_abbr: "A" + i, home_abbr: "H" + i, market: "moneyline", side: "A" + i, price: 110, book: "FanDuel" });
     assert.equal(r.ok, true);
   }
@@ -85,7 +85,7 @@ test("parlay slip enforces one leg per game, 8-leg cap, and persists", () => {
   assert.equal(Parlays.getSlip().legs.length, 8);
 
   assert.ok(store.get("dsc_parlay_slip_v1"), "slip should persist to localStorage");
-  Parlays.removeLeg("nba:1");
+  Parlays.removeLeg("nba:1", 0);
   assert.equal(Parlays.getSlip().legs.length, 7);
 });
 
@@ -210,7 +210,7 @@ test("generateParlayName is deterministic, sport-aware, and free of banned words
   const n2 = P.generateParlayName([propLegs[1], propLegs[0]]);
   assert.ok(n1.length >= 6 && n1.length <= 48, "name length reasonable: " + n1);
   assert.equal(n1, n2, "same legs in different order must produce the exact same name");
-  assert.ok(/Thompson/i.test(n1) && /Anunoby/i.test(n1));
+  assert.equal(n1, "Anno-No-Boards");
 
   // Sport-scoped nicknames: NHL WSH/TOR must NOT be Wizards/Raptors
   const nhlLegs = [
@@ -427,8 +427,7 @@ test("cleanup: directional names use short clubs and adding a player keeps the s
   const leg = { game_id: "soccer:1", sport: "soccer", market: "moneyline", side: "INT", away_abbr: "ROM", home_abbr: "INT", away_name: "AS Roma", home_name: "Internazionale", price: -120, book: "FanDuel" };
   const other = { game_id: "soccer:2", sport: "soccer", market: "moneyline", side: "RMA", away_abbr: "GET", home_abbr: "RMA", away_name: "Getafe", home_name: "Real Madrid", price: 110, book: "FanDuel" };
   const name = P.generateParlayName([leg, other]);
-  assert.match(name, /Inter/);
-  assert.match(name, /Madrid/);
+  assert.equal(name, "The Royal Madrid Court");
   assert.doesNotMatch(name, /Internazionale|Real Madrid/);
 
   const under = i => ({ game_id: "nba:u" + i, sport: "nba", market: "prop", player_name: "Player " + i, stat_key: "pts", side: "under", line: 20.5, price: 100, book: "FanDuel" });
@@ -442,4 +441,58 @@ test("cleanup: directional names use short clubs and adding a player keeps the s
   assert.equal(P.addLeg(prop, { open: false }).ok, true);
   assert.equal(P.getSlip().open, false);
   assert.equal(P.getSlip().legs[0].player_name, "Ausar Thompson");
+});
+
+test("parlay names use one directional pun or a simple fallback", () => {
+  const { Parlays: P } = freshEnv();
+  const prop = (player_name, stat_key, side, id = "1") => ({
+    game_id: "nba:" + id, sport: "nba", market: "prop", player_name, stat_key, side,
+    start_utc: "2026-12-31T00:00:00Z"
+  });
+  const unknown = prop("Jalen Duren", "reb", "over", "9");
+  assert.equal(P.generateParlayName([prop("Jeremiah Fears", "ast", "under"), unknown]), "Don't Fear the Dimes");
+  assert.equal(P.generateParlayName([prop("OG Anunoby", "reb", "under"), unknown]), "Anno-No-Boards");
+  assert.equal(P.generateParlayName([prop("Devin Booker", "pts", "over"), unknown]), "Booker's Latest Bestseller");
+  assert.equal(P.generateParlayName([prop("Devin Booker", "pts", "under"), unknown]), "Booker's Closed Chapter");
+
+  const other = prop("Duncan Robinson", "fg3m", "under", "10");
+  assert.equal(P.generateParlayName([unknown, other]), "NBA Props Duo");
+  const hockey = Object.assign({}, other, { sport: "nhl", market: "total", away_abbr: "VAN", away_name: "Vancouver Canucks" });
+  const hockey2 = Object.assign({}, hockey, { game_id: "nhl:11", away_abbr: "MTL", away_name: "Montreal Canadiens" });
+  assert.equal(P.generateParlayName([hockey, hockey2]), "NHL Totals Duo");
+  const third = Object.assign({}, other, { game_id: "nhl:12", sport: "nhl", player_name: "Pavel Zacha" });
+  assert.equal(P.generateParlayName([unknown, other, third]), "Three-Leg Prop Mix");
+  assert.equal(P.generateParlayName([unknown, hockey2]), "Wednesday Night Double");
+  assert.equal(P.generateParlayName([]), "");
+
+  const players = ["Devin Booker", "Jeremiah Fears", "OG Anunoby", "Connor McDavid", "Patrick Mahomes", "Aaron Judge", "Trevor Moore", "Jalen Duren"];
+  for (const player of players) for (const stat of ["pts", "reb", "ast", "sog", "hpts"]) for (const side of ["over", "under"]) {
+    const name = P.generateParlayName([prop(player, stat, side), unknown]);
+    assert.ok(name.length > 0 && name.length <= 48, name);
+    assert.ok(name.split(/\s+/).length <= 5, name);
+    assert.doesNotMatch(name, /\+|&\s*Co\.|\b(paper|bankroll|stake)\b/i);
+  }
+});
+
+test("enabling untested sports shows one untested suggestion before See more", () => {
+  const { Parlays: P } = freshEnv();
+  const books = () => [bk("FanDuel", 220.5, -125, 105), bk("DraftKings", 220.5, -110, -110), bk("BetMGM", 220.5, -110, -110)];
+  const tested = Array.from({ length: 16 }, (_, i) => pwGame("t" + i, "nba", "BOS", "NYK", books()));
+  const opts = { nowMs: FIXED_NOW_MS, snapshotAgeMin: 5 };
+  for (const hours of [3, 60]) {
+    const untested = [1, 2].map(i => pwGame("u" + i, "ncaab", "DUKE", "UNC", books(), { startMs: FIXED_NOW_MS + hours * 3600000 }));
+    const games = tested.concat(untested);
+    const off = P.buildEvParlays(games, Object.assign({ includeUntested: false }, opts));
+    assert.ok(off.every(c => !c.untested));
+    const on = P.buildEvParlays(games, Object.assign({ includeUntested: true }, opts));
+    assert.equal(on.length, off.length);
+    assert.equal(on[0].untested, false);
+    assert.equal(on[1].untested, true);
+    const html = P.renderEvSection(games, Object.assign({ includeUntested: true }, opts));
+    const visible = html.split("<article").slice(1).filter(card => !card.slice(0, card.indexOf(">")).includes("ev-extra"));
+    assert.equal(visible.length, 2);
+    assert.match(visible[1], /Untested/);
+    const ids = on.flatMap(c => c.legs.map(l => l.game_id));
+    assert.equal(new Set(ids).size, ids.length);
+  }
 });

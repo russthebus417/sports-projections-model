@@ -1972,12 +1972,15 @@
     }
 
     var effChanged = pa.status === "won" && pa.effective_price != null && pa.effective_price !== pa.combined_price;
+    var cardSameGame = !!(global.RussdexParlays && global.RussdexParlays.hasSameGameLegs && global.RussdexParlays.hasSameGameLegs(legs));
     var priceHtml = effChanged
-      ? '<strong class="comm-price">' + esc(fmtPrice(pa.effective_price)) + '</strong><small class="muted comm-parlay-was">was ' + esc(fmtPrice(pa.combined_price)) + "</small>"
-      : '<strong class="comm-price">' + esc(fmtPrice(pa.combined_price)) + "</strong>";
+      ? '<strong class="comm-price">' + esc(fmtPrice(pa.effective_price)) + (cardSameGame ? ' est.' : '') + '</strong><small class="muted comm-parlay-was">was ' + esc(fmtPrice(pa.combined_price)) + "</small>"
+      : '<strong class="comm-price">' + esc(fmtPrice(pa.combined_price)) + (cardSameGame ? ' est.' : '') + "</strong>";
     var books = [];
     legs.forEach(function (l) { if (l.book && books.indexOf(l.book) < 0) books.push(l.book); });
     var bookLabel = books.length ? books.join(", ") : (pa.book || "");
+    var sameGame = !!(global.RussdexParlays && global.RussdexParlays.hasSameGameLegs && global.RussdexParlays.hasSameGameLegs(legs));
+    if (sameGame) priceHtml += '<small class="muted comm-parlay-estimate">Estimated SGP odds</small>';
     var canDel = canDeleteParlay(pa);
 
     return '<article class="comm-pick-card comm-parlay-card pick-' + stateClass + '" data-parlay-id="' + esc(pa.id) + '">' +
@@ -1993,6 +1996,7 @@
         '<div class="comm-parlay-total"><div class="comm-pick-sel"><b' + (pa.name ? ' class="comm-parlay-name"' : '') + '>' + (pa.name ? esc(pa.name) : n + '-leg parlay') + '</b><small class="muted">' + esc(bookLabel) + '</small></div>' +
           '<div class="comm-ticket-price">' + priceHtml + (pa.units != null ? "<small>" + esc(fmtSize(pa.units)) + "</small>" : "") + "</div></div>" +
         (locked ? '<div class="comm-ticket-tags"><span class="comm-lock-label" title="A leg\'s posted line or odds moved. This parlay can no longer be deleted."><svg viewBox="0 0 16 16" aria-hidden="true"><rect x="3" y="7" width="10" height="7" rx="2"/><path d="M5 7V5a3 3 0 0 1 6 0v2"/></svg>Locked · line moved</span></div>' : "") +
+        (sameGame ? '<p class="muted small comm-parlay-estimate-note" style="margin:4px 0 0">Estimated SGP odds adjusted for correlation. Books may price this differently.</p>' : '') +
         hitBar + "</div></div>" +
       (pa.note ? '<p class="comm-note">' + esc(pa.note) + "</p>" : "") +
       '<div class="comm-pick-meta">' +
