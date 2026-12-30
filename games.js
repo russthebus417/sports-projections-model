@@ -155,32 +155,39 @@
   var HEAT = [[10, "Unstoppable", "h4"], [6, "On fire", "h3"], [3, "Hot", "h2"], [1, "Warming up", "h1"], [0, "Cold", "h0"]];
   function heat(n) { return HEAT.filter(function (h) { return Number(n) >= h[0]; })[0]; }
 
+  var RK = global.RussdexRanking;
   function boardRanks(rows,key) {
-    var ranks=Object.create(null), last=null, rank=0;
-    (rows || []).forEach(function(r,i) { var n=Number(r[key]); if (n!==last) {rank=i+1;last=n;} ranks[r.rx?"rx":r.user_id]=rank; });
+    var ranks=Object.create(null), ranked=RK.rank(rows,key);
+    ranked.rows.forEach(function(r,i) { ranks[r.rx?"rx":r.user_id]=ranked.ranks[i]; });
     return ranks;
   }
   function gameStat(label,value,note) { return '<div><small>' + esc(label) + '</small><strong>' + esc(value) + '</strong>' + (note ? '<small>' + esc(note) + '</small>' : '') + '</div>'; }
   function gameStats(items) { return '<div class="gp-game-stats">' + items.map(function(x) { return gameStat(x[0],x[1],x[2]); }).join("") + '</div>'; }
   function personalStanding(rows, mine, key, unit, rank) {
     if (!mine || !rows.length) return "";
+    rows=RK.sort(rows,key);
     var leader=rows[0], model=rows.filter(function(r){return r.rx;})[0], gap=Math.max(0,Number(leader[key])-Number(mine[key]));
     var diff=model?Number(mine[key])-Number(model[key]):null;
-    return '<section class="gp-personal card"><h2>Your standing</h2>' + gameStats([["Rank",rank == null ? "—" : "#" + rank,rank == null ? "Full board needed" : ""],["Behind leader",gap,unit],["Vs Russdex",diff==null?"—":(diff>0?"+":"")+diff,unit]]) + '</section>';
+    function tieNote(other, value) {
+      if (!other || other === mine || Number(value) !== 0) return "";
+      var c=RK.compare(mine,other,key);
+      return c > 0 ? "Lower on win % or wins" : c < 0 ? "Higher on win % or wins" : "Tied";
+    }
+    return '<section class="gp-personal card"><h2>Your standing</h2>' + gameStats([["Rank",rank == null ? "—" : "#" + rank,rank == null ? "Full board needed" : ""],["Behind leader",gap,tieNote(leader,gap) ? unit+" · "+tieNote(leader,gap) : unit],["Vs Russdex",diff==null?"—":(diff>0?"+":"")+diff,tieNote(model,diff) ? unit+" · "+tieNote(model,diff) : unit]]) + '</section>';
   }
   function boardHtml(rows, empty, key, previous, partial) {
     key = key || "points";
-    rows = (rows || []).slice();
+    rows = RK.sort(rows,key);
     if (!rows.length || rows.every(function (r) { return !Number(r[key]) && !Number(r.w) && !Number(r.l); })) return '<p class="muted small">' + empty + "</p>";
-    var last = null, rank = 0, prev = previous && boardRanks(previous,key);
+    var rank = 0, prev = previous && boardRanks(previous,key);
     return '<ol class="gm-board">'  + rows.map(function (r, i) {
-      if (Number(r[key]) !== last) { rank = i + 1; last = Number(r[key]); }
+      if (i === 0 || RK.compare(rows[i-1],r,key) !== 0) { rank = i + 1; }
       var who = face(r, "sm") + "<b>" + (r.rx ? "Russdex" : esc(r.username) + (r.badge ? kit.badgeIcon(r.badge, 3, 1, "sm") : "")) + "</b>";
       var old=prev && previous.filter(function(p){return (p.rx && r.rx || !p.rx && !r.rx && r.user_id===p.user_id) && Number(p.w)+Number(p.l)>0;})[0];
       var change=old && Number(r.w)+Number(r.l)>0 ? prev[r.rx?"rx":r.user_id]-rank : null;
       return '<li class="' + (r.rx ? "rx" : r.user_id === me() ? "me" : "") + (rank === 1 ? " top" : "") + '"><i>' + (partial && i>=10 ? '–' : rank) + (change!=null ? '<small class="gp-rank-change ' + (change>0?"up":change<0?"down":"") + '" title="Position vs last week">' + (change>0?"↑"+change:change<0?"↓"+Math.abs(change):"—") + '</small>' : '') + "</i>" + (r.rx ? '<span class="gm-who">' + who + "</span>" : '<button type="button" class="gm-who" data-comm-act="filter-user" data-u="' + esc(r.username) + '">' + who + "</button>") +
         "<small>" + (r.w != null ? esc(r.w + "–" + r.l) : "") + "</small><strong>" + esc(r[key]) + "</strong></li>";
-    }).join("") + "</ol>";
+    }).join("") + "</ol>" + RK.note(rows);
   }
   function seg(act, list, now, label) { return '<div class="seg gm-seg" role="group" aria-label="' + label + '">' + list.map(function (x) { return '<button type="button" data-game-act="' + act + '" data-k="' + x[0] + '" aria-pressed="' + (now === x[0]) + '">' + x[1] + "</button>"; }).join("") + "</div>"; }
   function signIn(why) { return signedIn() ? "" : '<div class="gp-signin"><p>' + why + "</p>" + (S.session ? '<button type="button" class="btn primary" data-game-act="go" data-k="games">Choose a username</button>' : '<button type="button" class="btn primary" data-comm-act="google-signin">Continue with Google</button>') + "</div>"; }
@@ -215,10 +222,33 @@
     return '<article class="gp-q' + (on && !p.result ? " mine" : "") + '"><div class="gp-qtop"><span>' + esc(SHORT[p.sport] || "Soccer") + "</span><b" + (p.live ? ' class="live"' : "") + ">" + state + "</b></div><h3>" + question(p) + "</h3>" + '<button type="button" class="gp-game" data-comm-act="open-game" data-gid="' + esc(p.game) + '">' + (tot ? mark(p.sport, p.away) : "") + "<span>" + esc(p.away + " @ " + p.home) + "</span>" + (tot ? mark(p.sport, p.home) : "") + "</button>" +
       '<div class="gp-duel">' + h("a") + '<i aria-hidden="true">' + (tot ? "or" : "vs") + "</i>" + h("b") + "</div>" + crowdBar(p.crowd, tot ? "over" : p.away, tot ? "under" : p.home) + "</article>";
   }
+  // Consecutive wins needed to rank strictly above Russdex, including the tiebreaker.
+  function winsToPass(m, rx) {
+    var target = Number(rx.month) || 0;
+    var p = { month: Number(m.month) || 0, w: Number(m.w) || 0, l: Number(m.l) || 0 };
+    var other = { month: target, w: Number(rx.w) || 0, l: Number(rx.l) || 0 };
+    if (p.month > 0 && RK.compare(p, other, "month") < 0) return 0;
+    var run = Math.min(Number(m.cur) || 0, p.month, p.w);
+    for (var k = 1; k <= target + 1; k++) {
+      run++; p.w++; p.month = Math.max(p.month, run);
+      if (RK.compare(p, other, "month") < 0) return k;
+    }
+    return target + 1;
+  }
+  function beatText(d, m, rx) {
+    var month = esc(d.month);
+    if (Number(m.month) === 0 && Number(rx.month) === 0) return "Longest run in " + month + " wins. Nobody's on the board yet.";
+    var same = Number(m.month) === Number(rx.month);
+    var k = winsToPass(m, rx);
+    if (k === 0) return "You're ahead of Russdex in " + month + (same ? " on the win % or wins tiebreaker." : ".");
+    if (same && RK.compare({month:m.month,w:m.w,l:m.l},{month:rx.month,w:rx.w,l:rx.l},"month") === 0) return "You're level with Russdex in " + month + ".";
+    if (same) return "Russdex ranks ahead of you in " + month + " on the win % or wins tiebreaker. You need " + k + " more " + (k === 1 ? "win" : "wins") + " in a row to pass it.";
+    return "Russdex's best run in " + month + " is " + rx.month + ". You need " + k + " more" + ((Number(m.cur) || 0) < Number(m.month) ? (k === 1 ? " win in a row" : " wins in a row") : "") + " to pass it.";
+  }
   function streakPage() {
     var d = g.streak, back = ["games", "Games"];
     if (!d) return hero("streak h0", back, "Streak", g.streakErr ? '<p class="gp-line">' + esc(g.streakErr) + "</p>" : '<p class="gp-line">Loading…</p>');
-    var m = d.me || { cur: 0, month: 0, w: 0, l: 0, last: [], live: null }, t = heat(m.cur), rx = d.rx, lp = livePick(), locked = !!lp && !lp.open, need = Number(rx.month) - Number(m.month);
+    var m = d.me || { cur: 0, month: 0, w: 0, l: 0, last: [], live: null }, t = heat(m.cur), rx = d.rx, lp = livePick(), locked = !!lp && !lp.open;
     var html = hero("streak " + t[2], back, "Streak", '<div class="gp-num"><strong>' + m.cur + "</strong><span>" + (signedIn() ? t[1] : "Start yours") + "</span></div>" +
       (m.last.length ? '<ol class="gp-last" aria-label="Last picks, newest on the right">' + m.last.slice(-8).map(function (r) { return '<li class="' + (r === "won" ? "w" : "l") + '">' + (r === "won" ? "W" : "L") + "</li>"; }).join("") + "</ol>" : '<p class="gp-line">Pick one winner at a time. Every right answer adds one, a miss sends you back to zero.</p>'));
     if (signedIn()) {
@@ -227,7 +257,7 @@
         (next ? '<div class="gp-milestone"><span><b>' + esc(heat(next)[1]) + '</b><small>' + m.cur + ' of ' + next + ' consecutive wins</small></span><span class="comm-prog" role="progressbar" aria-label="Next streak milestone" aria-valuemin="0" aria-valuemax="' + next + '" aria-valuenow="' + m.cur + '"><i style="width:' + Math.round(100 * Number(m.cur)/next) + '%"></i></span></div>' : '<p class="muted small">You reached the highest streak tier.</p>') + '</section>';
     }
     var max = Math.max(Number(m.month), Number(rx.month), 1);
-    html += '<section class="gp-beat"><h2>Beat Russdex</h2><p>' + (need > 0 ? "Russdex's best run in " + esc(d.month) + " is " + rx.month + ". You need " + (need + 1) + " more to pass it." : Number(m.month) > Number(rx.month) ? "You're ahead of Russdex in " + esc(d.month) + "." : Number(m.month) ? "You're level with Russdex in " + esc(d.month) + "." : "Longest run in " + esc(d.month) + " wins. Nobody's on the board yet.") + "</p>" +
+    html += '<section class="gp-beat"><h2>Beat Russdex</h2><p>' + beatText(d, m, rx) + "</p>" +
       '<div class="gp-bars"><div><span>You</span><i style="--w:' + (100 * m.month / max) + '%"></i><b>' + m.month + '</b></div><div class="rx"><span>Russdex</span><i style="--w:' + (100 * rx.month / max) + '%"></i><b>' + rx.month + "</b></div></div></section>";
     html += signIn("Look around all you like. Sign in to start a streak.");
     if (lp) html += '<section class="gp-sec"><h2>' + (locked ? "Your pick is in play" : "Your pick") + '</h2><p class="muted small">' + (locked ? "You can pick again as soon as it's final." : "Change it any time before it starts.") + "</p>" + propCard(lp, locked) + "</section>";
@@ -250,7 +280,7 @@
   function pickemPage() {
     var h = g.hub, back = ["games", "Games"];
     if (!h) return hero("pickem", back, "Pick'em", '<p class="gp-line">' + (esc(g.error) || "Loading…") + "</p>");
-    var mine = h.board.filter(function (r) { return r.user_id && r.user_id === me(); })[0], humans = h.board.filter(function (r) { return !r.rx; }), rank = mine && (humans.length === Number(h.players) || h.board.indexOf(mine) < 10) ? humans.indexOf(mine) + 1 : null, made = h.games.filter(function (x) { return x.mine; }).length, open = h.games.filter(function (x) { return x.open; });
+    var ordered = RK.sort(h.board,"points"), mine = ordered.filter(function (r) { return r.user_id && r.user_id === me(); })[0], humans = ordered.filter(function (r) { return !r.rx; }), rank = mine && (humans.length === Number(h.players) || ordered.indexOf(mine) < 10) ? boardRanks(humans,"points")[mine.user_id] : null, made = h.games.filter(function (x) { return x.mine; }).length, open = h.games.filter(function (x) { return x.open; });
     var groups = [["To pick", open.filter(function (x) { return !x.mine; })], ["Picked", open.filter(function (x) { return x.mine; })], ["In progress / locked", h.games.filter(function (x) { return !x.open && x.status !== "final" && x.status !== "void"; })], ["Results", h.games.filter(function (x) { return x.status === "final" || x.status === "void"; })]];
     var today = h.games.filter(function(x) { return !!x.mine; }), won = today.filter(function(x){return x.status==="final" && x.mine===x.winner;}), lost=today.filter(function(x){return x.status==="final" && x.winner && x.mine!==x.winner;}), pending=today.filter(function(x){return x.status!=="final" && x.status!=="void";}), voids=today.filter(function(x){return x.status==="void";});
     var pts=won.reduce(function(n,x){return n+Number(x.mine===x.away?x.pts_a:x.pts_h);},0);
@@ -263,19 +293,28 @@
   }
 
   // ----- Leaderboard: the whole community across the games -----
+  function rankedLeaders(d) {
+    var ranked = RK.rank(d.rows,"n");
+    return Object.assign({},d,{rows:ranked.rows.map(function (r,i) {
+      // Only the server can rank a player below the returned top 50.
+      var pos = r.pos != null && (d.tiebreak || Number(r.pos) > 50) ? Number(r.pos) : ranked.ranks[i];
+      return Object.assign({},r,{pos:pos});
+    })});
+  }
   function leadersPage() {
     var d = g.leaders, unit = g.lgame === "streak" ? "longest run" : "points", when = { week: "this week", month: "this month", all: "all time" }[g.lperiod];
     var html = hero("leaders", ["games", "Games"], "Leaderboard", '<p class="gp-line">Everyone in the community, plus Russdex.</p>') +
       '<div class="gp-filters">' + seg("lgame", [["all", "All games"], ["pickem", "Pick\'em"], ["streak", "Streak"]], g.lgame, "Game") + seg("lperiod", [["week", "This week"], ["month", "This month"], ["all", "All time"]], g.lperiod, "Period") + "</div>";
     if (!d) return html + (g.leadErr ? '<p class="err">' + esc(g.leadErr) + "</p>" : '<p class="loading">Loading…</p>');
     if (!d.rows.length) return html + '<section class="card gm-card"><p>No results ' + when + ' yet.</p><p class="muted small">Make your picks now and you could be first on the board.</p><div class="comm-acct-btns"><button type="button" class="btn primary" data-game-act="go" data-k="games/pickem">Play Pick\'em</button><button type="button" class="btn" data-game-act="go" data-k="games/streak">Play Streak</button></div></section>';
+    d = rankedLeaders(d);
     var top = d.rows.filter(function (r) { return Number(r.pos) <= 3; }).slice(0, 3), order = top.length === 3 ? [1, 0, 2] : top.length === 2 ? [1, 0] : [0], mine = d.rows.filter(function (r) { return r.user_id && r.user_id === me(); })[0];
     if (mine) html += personalStanding(d.rows,mine,"n",g.lgame==="streak"?"wins":"points",mine.pos);
     var who = function (r) { return r.rx ? "Russdex" : esc(r.username); }, tap = function (r, cls, inner) { return r.rx ? '<span class="' + cls + '">' + inner + "</span>" : '<button type="button" class="' + cls + '" data-comm-act="filter-user" data-u="' + esc(r.username) + '">' + inner + "</button>"; };
     html += '<div class="gp-podium" aria-label="Top three, ' + unit + '">' + order.map(function (i) { var r = top[i]; return tap(r, "p" + r.pos + (r.rx ? " rx" : r === mine ? " me" : ""), face(r, "lg") + "<b>" + who(r) + "</b><i><strong>" + esc(r.n) + "</strong><small>" + nth(Number(r.pos)) + "</small></i>"); }).join("") + "</div>";
     var rest = d.rows.filter(function (r) { return top.indexOf(r) < 0; });
     if (rest.length) html += '<section class="card gm-card"><ol class="gm-board">' + rest.map(function (r) { return '<li class="' + (r.rx ? "rx" : r === mine ? "me" : "") + '"><i>' + r.pos + "</i>" + tap(r, "gm-who", face(r, "sm") + "<b>" + who(r) + (r.badge ? kit.badgeIcon(r.badge, 3, 1, "sm") : "") + "</b>") + "<small>" + esc(r.w + "–" + r.l) + "</small><strong>" + esc(r.n) + "</strong></li>"; }).join("") + "</ol></section>";
-    html += '<p class="muted small gp-how">' + (g.lgame === "all" ? "Pick\'em points plus 20 for each Streak win, the same as an even Pick\'em game." : g.lgame === "pickem" ? "Ranked by Pick\'em points. Underdogs are worth more." : "Ranked by longest run of wins " + (g.lperiod === "all" ? "ever" : when) + ".") + "</p>";
+    html += '<p class="muted small gp-how">' + (g.lgame === "all" ? "Pick\'em points plus 20 for each Streak win, the same as an even Pick\'em game." : g.lgame === "pickem" ? "Ranked by Pick\'em points. Underdogs are worth more." : "Ranked by longest run of wins " + (g.lperiod === "all" ? "ever" : when) + ".") + (d.rows.some(RK.hasRecord) ? " Ties go to the higher win %, then more wins." : "") + "</p>";
     var rate = function (x) { var n = Number(x.w) + Number(x.l); return n ? 100 * x.w / n : null; }, rows = [["You", d.me, "you"], ["Community", d.others, "all"], ["Russdex", d.rx, "rx"]], a = rate(d.me), b = rate(d.others);
     html += '<section class="gp-beat"><h2>You vs the community</h2><p>' + (a === null ? (signedIn() ? "Your bar shows up after your first result " + when + "." : "Sign in and play to see how you compare.") : b === null ? "You're the only one with results " + when + ". Invite some competition." : Math.abs(a - b) < 0.5 ? "You're picking at the same rate as everyone else." : "You're right " + a.toFixed(0) + "% of the time. Everyone else is at " + b.toFixed(0) + "%.") + "</p>" +
       '<div class="gp-bars">' + rows.map(function (r) { var v = rate(r[1]); return '<div class="' + r[2] + '"><span>' + r[0] + '</span><i style="--w:' + (v || 0).toFixed(0) + '%"></i><b>' + (v === null ? "–" : v.toFixed(0) + "%") + "</b></div>"; }).join("") + '</div><p class="muted small">Share of answers right ' + when + (Number(d.others.people) ? ", from " + people(d.others.people) + (a === null ? "" : " besides you") : "") + ".</p></section>";
@@ -318,7 +357,7 @@
     var d = g.group;
     if (!d) return hero("groups", ["games/groups", "Groups"], "Group", '<p class="gp-line">Loading…</p>');
     var own = d.owner === me(), tabs = { week: d.board, last: d.last, all: d.all }, humans = d.all.filter(function (r) { return !r.rx; });
-    var weekRows=d.board || [], weekMine=weekRows.filter(function(r){return r.user_id===me() && !r.rx;})[0], lastChamp=(d.last || []).filter(function(r){return Number(r.w)+Number(r.l)>0;})[0];
+    var weekRows=RK.sort(d.board || [],"points"), weekMine=weekRows.filter(function(r){return r.user_id===me() && !r.rx;})[0], lastChamp=RK.sort(d.last || [],"points").filter(function(r){return Number(r.w)+Number(r.l)>0;})[0];
     var html = hero("groups", ["games/groups", "Groups"], esc(d.name), '<div class="gp-faces">' + humans.slice(0, 7).map(function (r) { return kit.avatar(r, "sm"); }).join("") + rxFace("sm") + "<span>" + people(humans.length) + ' and Russdex</span></div><div class="gm-code"><span>Code <b>' + esc(d.code) + '</b></span><button type="button" class="btn primary comm-sm-btn" data-game-act="share-invite">Invite friends</button></div>') +
       (weekMine && Number(weekMine.w)+Number(weekMine.l)>0 ? personalStanding(weekRows,weekMine,"points","points",boardRanks(weekRows,"points")[weekMine.user_id]) : "") +
       (lastChamp ? '<section class="gp-last-champ card"><div class="comm-section-head"><h2>Last week’s leader</h2><span class="muted small">' + esc(lastChamp.points) + ' pts</span></div><p>' + face(lastChamp,"sm") + '<b>' + (lastChamp.rx ? "Russdex" : esc(lastChamp.username)) + '</b></p></section>' : "") +
