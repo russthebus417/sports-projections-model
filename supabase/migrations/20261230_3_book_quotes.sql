@@ -110,12 +110,12 @@ $$;
 revoke all on function private.store_book_quotes(jsonb) from public, anon, authenticated;
 
 -- Same sync as before, plus one additive call. A failure storing book quotes never blocks the existing sync.
-create or replace function private.sync_russdex_from_github()
-returns jsonb
-language plpgsql
-security definer
-set search_path = ''
-as $$
+CREATE OR REPLACE FUNCTION private.sync_russdex_from_github()
+ RETURNS jsonb
+ LANGUAGE plpgsql
+ SECURITY DEFINER
+ SET search_path TO ''
+AS $function$
 declare
   v_url text := 'https://raw.githubusercontent.com/russthebus417/sports-projections-model/model-data/dashboard.json';
   v_status integer;
@@ -152,6 +152,11 @@ begin
   exception when others then
     raise warning 'store_book_quotes failed: %', sqlerrm;
   end;
+  begin      -- extras for profiles: trouble here must never stop odds and grading
+    perform private.store_market_refs(v_dash);
+  exception when others then
+    raise warning 'Russdex market snapshot failed: %', sqlerrm;
+  end;
   v_games := (v_applied->>'games_upserted')::integer;
   v_quotes := (v_applied->>'quotes_upserted')::integer;
   v_results := (v_applied->>'results_upserted')::integer;
@@ -160,6 +165,12 @@ begin
   v_graded := private.grade_pending_picks();
   v_results := v_results + private.sync_missing_russdex_results();
   v_graded := v_graded + private.grade_pending_picks();
+
+  begin      -- the free games: trouble here must never stop odds and grading
+    perform private.update_contests();
+  exception when others then
+    raise warning 'Russdex games update failed: %', sqlerrm;
+  end;
 
   -- Prune old sync logs
   delete from private.sync_runs
@@ -185,7 +196,7 @@ exception when others then
   update private.sync_runs set finished_at = now(), status = 'error', error = sqlerrm where id = v_run_id;
   raise;
 end;
-$$;
+$function$;
 revoke all on function private.sync_russdex_from_github() from public, anon, authenticated;
 
 -- Lock a parlay only when the quote for that leg's own book moves.
