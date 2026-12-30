@@ -2538,7 +2538,7 @@ facts+='<p><b>'+esc(q.name)+'</b> '+(q.confirmed===false?'should start':'starts'
         out.push((who.length ? men(who) : n + (n === 1 ? " player" : " players") + " on the injury report") + (n === 1 ? " isn't" : " aren't") + " in our number. We can't tell yet how much " + (n === 1 ? "he matters." : "they matter."));
       }
       else if (/^QB absence estimate/.test(x)) {
-        var qb = (a.players || []).filter(function (p) { return p.position === "QB" && p.status === "estimated" && !/passes$/.test(p.reason || ""); })[0];
+        var qb = (a.players || []).filter(function (p) { return p.position === "QB" && p.status === "estimated" && p.coverage !== "usage_and_backup_record"; })[0];
         out.push(qb ? "We don't know who will replace quarterback " + qb.player + " (" + qb.team + ")." : "We don't know who the backup quarterback will be.");
       }
       else if (/^no verified player availability/.test(x)) out.push("We couldn't confirm who's available to play.");

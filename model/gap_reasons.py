@@ -146,7 +146,7 @@ def spread(g: dict, rows: list, now: datetime, x: dict | None) -> dict | None:
         said, k = moved(g, "spread", f"The line has moved {abs(a - b):g} points towards {T} since it opened", [T, O], now, [(O, notable(g, O))]); add(k.pop("level", "likely"), "move", said, a - b, **k)
     # men out that we couldn't put a number on
     un, maybe = absent(g, O)
-    if un: add("confirmed", "unsized", f"{names(un)} ({O}) {'is' if len(un) == 1 else 'are'} listed out, and we have no way to size {'his' if len(un) == 1 else 'their'} absence. The books can.")
+    if un: add("confirmed", "unsized", f"{names(un)} ({O}) {'is' if len(un) == 1 else 'are'} listed out, and we don't have enough on {'him' if len(un) == 1 else 'them'} to put a number on it. The books may.")
     if maybe and not any(r["kind"] == "questionable" for r in out): add("likely", "questionable", f"{names(maybe)} ({O}) may not play. The books may be counting on {'him' if len(maybe) == 1 else 'them'} sitting more than we are.")
     for q in (g.get("availability_adjustment") or {}).get("players") or []:
         if q.get("position") == "QB" and finite(q.get("offense_loss")) and q["offense_loss"] > 0: add("likely", "backup", f"{q['team']} will start a backup quarterback for {q['player']}. We take off {q['offense_loss']:.1f} points, but we can't judge the backup well. The books seem to rate him {'higher' if q['team'] == T else 'lower'} than we do.")

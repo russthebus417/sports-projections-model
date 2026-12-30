@@ -122,8 +122,8 @@ def test_outs():
     use = A.usage(box, {str(i): f"2026-09-0{i}" for i in range(1, 6)}); assert dict((u[0], round(u[2], 2)) for u in use["104"]) == {"Bo Runner": .5, "Other Guy": 0, "Wide Out": .5}
     r, _ = test_rating(); soon = NOW + timedelta(hours=3); games = C.parse_scoreboard({"events": [event(1, "101", "104", soon), event(2, "105", "106", soon)]}); plain = C.update("ncaaf", {}, games, [], r, TODAY, NOW)["cards"]
     rows = got["A101"] + got["A104"]; a, b = C.update("ncaaf", {}, games, [], r, TODAY, NOW, {"1": rows, "2": []}, None, use)["cards"]; audit = a["availability_adjustment"]
-    assert abs(a["proj"]["margin_home"] - plain[0]["proj"]["margin_home"] - (-2.86 + 8 * .5)) < .02 and abs(a["proj"]["total"] - plain[0]["proj"]["total"] - (-2.1 - 7.8 * (.5 - .107))) < .02 and b["proj"] == plain[1]["proj"]
-    assert audit["tested"] and abs(audit["margin_delta"] - 1.14) < .02 and {x["player"]: x["status"] for x in audit["players"]} == {"Al Quinn": "estimated", "Bo Runner Jr.": "estimated", "Dee Line": "no_extra_adjustment", "Cy Port": "no_extra_adjustment"}
+    assert abs(a["proj"]["margin_home"] - plain[0]["proj"]["margin_home"] - (-A.QB_BOWL + 8 * .5)) < .02 and abs(a["proj"]["total"] - plain[0]["proj"]["total"] - (-2.1 - 7.8 * (.5 - .107))) < .02 and b["proj"] == plain[1]["proj"]
+    assert audit["tested"] and abs(audit["margin_delta"] - (4 - A.QB_BOWL)) < .02 and {x["player"]: x["status"] for x in audit["players"]} == {"Al Quinn": "estimated", "Bo Runner Jr.": "estimated", "Dee Line": "no_extra_adjustment", "Cy Port": "no_extra_adjustment"}
     lost = {t: [sum(x[k] for x in audit["players"] if x["team"] == t) for k in ("offense_loss", "defense_loss")] for t in ("A101", "A104")}; assert abs(-lost["A101"][0] + lost["A104"][1] + lost["A104"][0] - lost["A101"][1] - audit["margin_delta"]) < .05      # the parts add up
     assert next(x for x in a["injury_report"] if x["position"] == "QB")["starting_qb"] and "quarterback Al Quinn" in a["drivers"][0] and "Covers" in a["drivers"][-1] and b["injury_report"] == [] and "couldn't check" in plain[0]["drivers"][2] and json.dumps([a, b], allow_nan=False)
     assert plain[0]["data_quality_badge"] == "missing_odds" and "starting_qb" not in rows[0]
@@ -147,6 +147,23 @@ def test_outs():
     # the feeds spell some schools differently
     ev = lambda h, w: [{"id": 5, "home_team": h, "away_team": w, "commence_time": soon, "lines": ["x"]}]; g = {"start": soon, "home": {"name": "UConn Huskies", "short": "UConn", "abbr": "CONN"}, "away": {"name": "Duke Blue Devils", "short": "Duke", "abbr": "DUKE"}}
     assert C.match(g, ev("Connecticut Huskies", "Duke Blue Devils")) == (["x"], 5) and C.match(g, ev("Kansas Jayhawks", "Duke Blue Devils")) == ([], None)
+
+
+def test_who_is_already_missing():
+    import college_outs as A
+    from college_units import exposure, groups, unit
+    assert unit("LB/S") == "linebackers" and unit("K/KOS") == "special_teams" and unit("WR/PR") == "skill" and unit("IOL") == "offensive_line" and groups("LB/S") == {"linebackers", "secondary"} and unit("XX") is None
+    t = lambda *a: datetime(*a, 17, tzinfo=timezone.utc)
+    assert [A.qb_margin({"start": x}) for x in (t(2026, 12, 30), t(2027, 1, 9), t(2026, 12, 5), t(2026, 10, 3))] == [A.QB_BOWL, A.QB_BOWL, A.QB_MARGIN, A.QB_MARGIN] and A.qb_margin({}) == A.QB_MARGIN
+    box = pd.DataFrame([dict(game_id=i, team_id=1, athlete_name=n) for i in range(1, 7) for n, upto in (("Anton Watt", 2), ("Steady Man", 6), ("Marty Brown", 1), ("Lee Same", 6)) if i <= upto]); rec = A.seen(box, {str(i): f"2026-09-{i:02}" for i in range(1, 7)})
+    row = lambda n, p, w=1.: {"team": "LOU", "player": n, "position": p, "p_out": w, "coverage": "impact_not_quantified", "reason": ""}
+    rows = [row("Anton Watt", "LB/S"), row("Steady Man", "CB"), row("CharMar “Marty” Brown", "RB"), row("Never Seen", "S"), row("Jon Same", "LB"), row("Big Guard", "OG"), row("Kick Er", "K"), row("Plays Fine", "S", 0)]
+    out = A.settle_rest({"home": {"id": "1", "abbr": "LOU"}, "away": {"id": "2", "abbr": "AUB"}}, {"players": rows, "limitations": ["9 listed players have no quantified impact (x)"]}, rec); got = {r["player"]: r for r in out["players"]}
+    assert "since Sep 2, so our rating already" in got["Anton Watt"]["reason"] and got["Steady Man"]["coverage"] == "small_role" and "Sep 1," in got["CharMar “Marty” Brown"]["reason"] and got["Never Seen"]["reason"].startswith("no stats this season")
+    assert [n for n, r in got.items() if r["coverage"] == "impact_not_quantified" and r["p_out"]] == ["Jon Same", "Big Guard", "Kick Er"] and out["limitations"][0].startswith("3 listed players have no quantified impact")
+    # men in the portal or questionable are looked up too, but the unit study still counts only those who are out
+    hist = {"1": {"scheduled": 5, "covered": 5, "players": {"7": {"name": "Big Guard", "position": "OL"}}, "starts": [{"players": ["7"]}] * 5}}
+    e = exposure({"home": {"id": "1", "abbr": "LOU"}, "away": {"id": "2", "abbr": "AUB"}}, [{"team": "LOU", "player": "Big Guard", "position": "IOL", "status": "In portal"}], hist); assert e["players"][0]["start_share"] == 1 and not e["units"]
 
 
 def test_weather():
@@ -193,7 +210,7 @@ def test_coach_news():
     player=next(x for x in report if x["player"]=="Walker Eget")
     assert player["status"]=="Out" and len(player["source_checks"])==2 and player["source_checks"][1]["url"].startswith("https://www.espn.com/")
     margin,total,audit=A.apply(g,2.27,51.99,report,{"150":[("Walker Eget",.8276,0),("Dan Mahan",.1492,0)]})
-    assert round(margin,2)==4.64 and round(total,2)==50.25 and audit["players"][0]["status"]=="estimated"
+    assert round(margin,2)==round(2.27+A.QB_BOWL*.8276,2) and round(total,2)==50.25 and audit["players"][0]["status"]=="estimated"
     backup={**article,"description":"Duke quarterback Walker Eget will miss the Holiday Bowl, coach Manny Diaz confirmed. Dan Mahan will make his first career start."}
     repl=A.coach_news(pages,[g],[backup],NOW)
     assert repl[g["id"]][0]["replacement"]["name"]=="dan mahan"
@@ -236,4 +253,4 @@ def test_rosters():
 
 
 if __name__ == "__main__":
-    test_teams(); test_outs(); test_weather(); test_moved_bowls(); test_coach_news(); test_rosters(); print("college tests passed")
+    test_teams(); test_outs(); test_who_is_already_missing(); test_weather(); test_moved_bowls(); test_coach_news(); test_rosters(); print("college tests passed")
