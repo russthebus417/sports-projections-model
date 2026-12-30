@@ -229,6 +229,7 @@ jobs:
         continue-on-error: true
         run: |
           node tests/repo-safety.test.js
+          node tests/quiet-site.test.js
           node tests/daily-five.test.js
           node tests/publication-qc.test.js
           node tests/results-monitor.test.js

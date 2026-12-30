@@ -2061,6 +2061,7 @@ p > .league-logo, p > .league-soccer { margin-right: 5px; }
 
 /* Site footer and privacy links */
 .site-footer { text-align: center; padding: 18px 16px 6px; font-size: .8rem; }
+.site-footer p { margin: 0 auto 2px; max-width: 46ch; color: var(--muted); }
 .site-footer a, .comm-privacy-link { color: var(--muted); text-decoration: underline; text-underline-offset: 2px; }
 .site-footer a { display: inline-block; padding: 8px 12px; }
 
