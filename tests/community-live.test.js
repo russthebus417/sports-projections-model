@@ -30,6 +30,8 @@ test("A live pick shows the score, posts at the live line, and asks again when t
   // The open window follows the game by itself.
   await again(); line.away_score = 44; ticks.splice(0).forEach((f) => f()); await wait(20); assert.match(box.innerHTML, /ORL 44, CHA 20/);
   assert.doesNotMatch(box.innerHTML, /Edit line or odds/); line.flexible = true; await again(); assert.match(box.innerHTML, /Edit line or odds/);
+  const type = (id, value) => on.input({ target: { id, value } }); await tap("own-line"); type("commOwnLine", "8.5"); type("commOwnPrice", "120"); await tap("submit-post"); const mine = posts().pop()[1];
+  assert.deepEqual([mine.p_custom, mine.p_displayed_line, mine.p_displayed_price, mine.p_book], [true, -8.5, -120, "DraftKings"]); assert.match(box.innerHTML, /Posted live: ORL -8\.5/);
   line.quotes = []; await again(); assert.match(box.innerHTML, /paused live lines/);
   await tap("find-game"); await tap("choose-post-game", { "data-gid": "nba:2" }); assert.doesNotMatch(box.innerHTML, /Post live pick/);
 });
@@ -37,5 +39,7 @@ test("A live pick shows the score, posts at the live line, and asks again when t
 test("Live picks are priced by the database, for signed-in people only", () => {
   assert.match(sql, /unique \(user_id, game_id, market, live\)/); assert.match(sql, /revoke all on private\.live_quotes from public, anon, authenticated/); assert.match(sql, /private\.live_quotes enable row level security/);
   assert.match(sql, /revoke all on function public\.get_live_line\(text\), public\.post_live_pick[^;]+from public, anon;/); assert.match(sql, /v_count >= 20/); assert.match(sql, /interval '3 seconds'/); assert.match(sql, /SCORE_CHANGED/); assert.match(sql, /and not p\.live/);
+  const faster = read("supabase", "migrations", "20261229_6_live_picks_faster.sql");      // own live lines, and small moves post at the newest line
+  assert.match(faster, /v_custom, true, v_live\.away_score/); assert.match(faster, /p_displayed_price <= -1000/); assert.match(faster, /from public, anon;/); assert.doesNotMatch(faster, /to anon|service_role/);
   assert.doesNotMatch(sql, /service_role|sb_secret_/);
 });
