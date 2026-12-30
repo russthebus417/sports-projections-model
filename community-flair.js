@@ -620,8 +620,9 @@
     x.fillStyle = "#ffffff";
     fitFont(x, "cond", 800, 62, headline, room, 36, true);
     x.fillText(headline, lx, top + 72);
-    x.fillStyle = "#e3dcff"; x.font = face("sans", 600, 30);
-    x.fillText("Join the club free", lx, top + 122);
+    var subline = "Free picks, parlays and leaderboards";
+    x.fillStyle = "#e3dcff"; fitFont(x, "sans", 600, 30, subline, room, 20);
+    x.fillText(subline, lx, top + 122);
     var label = SITE_LABEL;
     x.fillStyle = "#f6dc82";
     fitFont(x, "sans", 700, 26, label, room, 16);
@@ -822,7 +823,7 @@
       x.fillText(res.units, startX + wordW + 36, 1072);
     }
 
-    var headline = p.status === "won" ? "Think you can beat this?" : p.status === "lost" ? "Think you can do better?" : "Got a pick of your own?";
+    var headline = "Join the club today";
     joinFooter(x, W, H, assets, headline, siteUrl(profileHash(uname)));
     // Make sure the canvas can be exported (throws if tainted).
     if (typeof c.toDataURL === "function") c.toDataURL("image/png");
@@ -859,7 +860,7 @@
       var valueRoom = Math.max(200, W - 160 - labelW - 36);
       fitFont(x, "cond", 800, 58, l[1], valueRoom, 28); x.fillText(ellipsis(x, l[1], valueRoom), W - 80, mid + 2); x.textAlign = "left";
     });
-    joinFooter(x, W, H, assets, "Think you can top this week?", siteUrl(profileHash(uname)));
+    joinFooter(x, W, H, assets, "Join the club today", siteUrl(profileHash(uname)));
     return c;
   }
   function weekName(d) { try { return new Intl.DateTimeFormat("en-US", { timeZone: "UTC", month: "short", day: "numeric" }).format(new Date(d + "T12:00:00Z")); } catch (e) { return String(d || ""); } }
@@ -882,13 +883,13 @@
     var finished = p.status === "won" || p.status === "lost" || p.status === "push";
     var hasScore = p.away_score != null && p.home_score != null && isFinite(Number(p.away_score)) && isFinite(Number(p.home_score));
     var live = !finished && p.status !== "void" && p.live && p.live_away_score != null && p.live_home_score != null;
-    var line, close;
+    var line;
 
-    if (p.status === "won") { line = who + " cashed " + pick + (units ? " for " + units : ""); close = "Think you can beat this?"; }
-    else if (p.status === "lost") { line = units ? who + " lost " + Math.abs(net).toFixed(2) + "u on " + pick : who + " missed on " + pick; close = "Think you can do better?"; }
-    else if (p.status === "push") { line = who + " pushed on " + pick; close = "Got a pick of your own?"; }
-    else if (p.status === "void") { line = who + "'s " + pick + " pick was voided"; close = "Got a pick of your own?"; }
-    else { line = who + " picked " + pick; close = "Think you can beat this?"; }
+    if (p.status === "won") { line = who + " cashed " + pick + (units ? " for " + units : ""); }
+    else if (p.status === "lost") { line = units ? who + " lost " + Math.abs(net).toFixed(2) + "u on " + pick : who + " missed on " + pick; }
+    else if (p.status === "push") { line = who + " pushed on " + pick; }
+    else if (p.status === "void") { line = who + "'s " + pick + " pick was voided"; }
+    else { line = who + " picked " + pick; }
 
     if (hasGame) {
       if (finished && hasScore) {
@@ -907,7 +908,7 @@
         if (live) line = who + " picked " + pick + " for " + p.away_abbr + " @ " + p.home_abbr + ", and " + scorePhrase(p, p.live_away_score, p.live_home_score, true);
       }
     }
-    return line + ". " + close + " Join Degenerate Sports Club free.";
+    return line + ". Join the club today.";
   }
   function pickShareUrl(p) { return siteUrl(profileHash(p && p.username)); }
 
@@ -1049,7 +1050,7 @@
         weekBlob = null;
         if (c.toBlob) c.toBlob(function (blob) { if (weekCanvas === c) weekBlob = blob; }, "image/png");
         var wn = d.username || name;
-        weekPayload = { text: wn + "'s week on Degenerate Sports Club. Think you can top this week? Join Degenerate Sports Club free.", url: siteUrl(profileHash(wn)) };
+        weekPayload = { text: wn + "'s week on Degenerate Sports Club. Join the club today.", url: siteUrl(profileHash(wn)) };
         img.src = c.toDataURL("image/png");
       } catch (e) { img.setAttribute("data-flair", "skip"); }
     });

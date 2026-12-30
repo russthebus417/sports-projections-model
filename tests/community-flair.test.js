@@ -92,12 +92,12 @@ test("Brag cards draw the logo, username, pick and result without private data",
   assert.ok(f);
   f.drawPickCard({ username: "Hot_Hand", away_abbr: "BUF", home_abbr: "MIA", market: "spread", side: "BUF", line: 3.5, price: 145, status: "won", net_units: 1.45, book: "DraftKings", start_utc: "2026-12-27T18:00:00Z", email: "secret@example.com" }, null);
   const joined = drawn.join("");
-  for (const s of ["DEGENERATE", "SPORTS CLUB", "Hot_Hand", "BUF 3.5", "+145", "WON", "+1.45u", "BUF", "MIA", "Think you can beat this?", "Powered by", "Russdex"]) assert.ok(joined.includes(s), s + " on card: " + drawn.join(" | "));
+  for (const s of ["DEGENERATE", "SPORTS CLUB", "Hot_Hand", "BUF 3.5", "+145", "WON", "+1.45u", "BUF", "MIA", "Join the club today", "Free picks, parlays and leaderboards", "Powered by", "Russdex"]) assert.ok(joined.includes(s), s + " on card: " + drawn.join(" | "));
   assert.ok(!drawn.some(s => /secret|@example/.test(s)));
   drawn.length = 0;
   f.drawWeekCard({ username: "Hot_Hand", week: "2026-12-21" }, [["Posted picks", "5–2"], ["Units", "+3.10u"]], null);
   const joinedWeek = drawn.join("");
-  for (const s of ["DEGENERATE", "SPORTS CLUB", "Hot_Hand", "WEEKLY RECAP", "Week of Dec 21", "5–2", "Join the club free"]) assert.ok(joinedWeek.includes(s), s + " on week card: " + drawn.join(" | "));
+  for (const s of ["DEGENERATE", "SPORTS CLUB", "Hot_Hand", "WEEKLY RECAP", "Week of Dec 21", "5–2", "Join the club today", "Free picks, parlays and leaderboards"]) assert.ok(joinedWeek.includes(s), s + " on week card: " + drawn.join(" | "));
   assert.equal(f.flameHtml(2), "");
   assert.match(f.flameHtml(4), /flair-flame" .*4 wins in a row.*<b>4<\/b>/);
   assert.match(f.flameHtml(6), /flair-flame hot/);
@@ -139,12 +139,12 @@ function cardEnv(location) {
 test("Share cards cover won, lost, push, void and pending picks with a join call", () => {
   const base = { username: "Hot_Hand", sport: "nfl", away_abbr: "BUF", home_abbr: "MIA", market: "spread", side: "BUF", line: 3.5, price: 145, away_score: 24, home_score: 20, book: "DraftKings", start_utc: "2026-12-27T18:00:00Z" };
   const cases = [
-    [{ status: "won", net_units: 1.45 }, "WON", "+1.45u", "Think you can beat this?"],
-    [{ status: "lost", net_units: -1 }, "LOST", "-1.00u", "Think you can do better?"],
-    [{ status: "push", net_units: 0 }, "PUSH", "0.00u", "Got a pick of your own?"],
-    [{ status: "void" }, "VOID", null, "Got a pick of your own?"],
-    [{ status: "pending", away_score: null, home_score: null }, "PENDING", null, "Got a pick of your own?"],
-    [{ status: "pending", live: true, live_away_score: 7, live_home_score: 3, away_score: null, home_score: null }, "LIVE", null, "Got a pick of your own?"]
+    [{ status: "won", net_units: 1.45 }, "WON", "+1.45u", "Join the club today"],
+    [{ status: "lost", net_units: -1 }, "LOST", "-1.00u", "Join the club today"],
+    [{ status: "push", net_units: 0 }, "PUSH", "0.00u", "Join the club today"],
+    [{ status: "void" }, "VOID", null, "Join the club today"],
+    [{ status: "pending", away_score: null, home_score: null }, "PENDING", null, "Join the club today"],
+    [{ status: "pending", live: true, live_away_score: 7, live_home_score: 3, away_score: null, home_score: null }, "LIVE", null, "Join the club today"]
   ];
   for (const [extra, word, units, cta] of cases) {
     const env = cardEnv();
@@ -169,10 +169,14 @@ test("Share cards cover won, lost, push, void and pending picks with a join call
 test("Share text invites people to join and links to the member's profile", () => {
   const { f } = cardEnv();
   const p = { username: "Russ_The_Bus", away_abbr: "HOU", home_abbr: "ORE", away_score: 16, home_score: 38, market: "spread", side: "ORE", line: -5.5, price: -124, status: "won", net_units: 1.2098 };
-  assert.equal(f.pickShareText(p), "Russ_The_Bus cashed ORE -5.5 (-124) for +1.21u as ORE beat HOU 38–16. Think you can beat this? Join Degenerate Sports Club free.");
+  assert.equal(f.pickShareText(p), "Russ_The_Bus cashed ORE -5.5 (-124) for +1.21u as ORE beat HOU 38–16. Join the club today.");
   assert.equal(f.pickShareUrl(p), "https://russthebus417.github.io/sports-projections-model/#u/Russ_The_Bus");
   assert.equal(f.pickShareUrl({ username: "bad name!" }), "https://russthebus417.github.io/sports-projections-model/#community");
-  assert.match(f.pickShareText(Object.assign({}, p, { status: "lost" })), /Think you can do better\?/);
+  for (const status of ["won", "lost", "push", "void", "pending"]) {
+    const text = f.pickShareText(Object.assign({}, p, { status }));
+    assert.ok(text.endsWith(". Join the club today."), status + ": " + text);
+    assert.doesNotMatch(text, /Think you can|Got a pick of your own\?/);
+  };
   const src = read("community-flair.js");
   assert.match(src, /data\.text = payload\.text/);
   assert.match(src, /data-flair-copy/);
@@ -212,14 +216,13 @@ test("Card images load with CORS and fall back to initials", () => {
 test("Share text reads naturally for totals, losses, pushes, draws and upcoming games", () => {
   const { f } = cardEnv();
   const p = { username: "Russ_The_Bus", sport: "ncaaf", away_abbr: "HOU", home_abbr: "ORE", away_score: 16, home_score: 38, market: "total", side: "over", line: 49.5, price: -110, status: "won", net_units: 1.21 };
-  const join = " Join Degenerate Sports Club free.";
-  assert.equal(f.pickShareText(p), "Russ_The_Bus cashed Over 49.5 (-110) for +1.21u as HOU and ORE combined for 54 points. Think you can beat this?" + join);
-  assert.equal(f.pickShareText(Object.assign({}, p, { side: "under", line: 50.5, status: "lost", net_units: -1 })), "Russ_The_Bus lost 1.00u on Under 50.5 (-110) as HOU and ORE combined for 54 points. Think you can do better?" + join);
-  assert.equal(f.pickShareText(Object.assign({}, p, { sport: "soccer", away_abbr: "HUL", home_abbr: "LEE", away_score: 1, home_score: 1, market: "moneyline", side: "DRAW", line: null, price: 240, net_units: 2.4 })), "Russ_The_Bus cashed DRAW ML (+240) for +2.40u as HUL and LEE drew 1–1. Think you can beat this?" + join);
-  assert.equal(f.pickShareText(Object.assign({}, p, { line: 54, status: "push", net_units: 0 })), "Russ_The_Bus pushed on Over 54 (-110) as HOU and ORE combined for 54 points. Got a pick of your own?" + join);
-  assert.equal(f.pickShareText(Object.assign({}, p, { status: "pending", away_score: null, home_score: null })), "Russ_The_Bus picked Over 49.5 (-110) for HOU @ ORE. Think you can beat this?" + join);
-  assert.equal(f.pickShareText(Object.assign({}, p, { sport: "soccer", away_score: 1, home_score: 0, line: 0.5 })), "Russ_The_Bus cashed Over 0.5 (-110) for +1.21u as HOU and ORE combined for 1 goal. Think you can beat this?" + join);
-  assert.equal(f.pickShareText(Object.assign({}, p, { status: "void" })), "Russ_The_Bus's Over 49.5 (-110) pick for HOU @ ORE was voided. Got a pick of your own?" + join);
+  assert.equal(f.pickShareText(p), "Russ_The_Bus cashed Over 49.5 (-110) for +1.21u as HOU and ORE combined for 54 points. Join the club today.");
+  assert.equal(f.pickShareText(Object.assign({}, p, { side: "under", line: 50.5, status: "lost", net_units: -1 })), "Russ_The_Bus lost 1.00u on Under 50.5 (-110) as HOU and ORE combined for 54 points. Join the club today.");
+  assert.equal(f.pickShareText(Object.assign({}, p, { sport: "soccer", away_abbr: "HUL", home_abbr: "LEE", away_score: 1, home_score: 1, market: "moneyline", side: "DRAW", line: null, price: 240, net_units: 2.4 })), "Russ_The_Bus cashed DRAW ML (+240) for +2.40u as HUL and LEE drew 1–1. Join the club today.");
+  assert.equal(f.pickShareText(Object.assign({}, p, { line: 54, status: "push", net_units: 0 })), "Russ_The_Bus pushed on Over 54 (-110) as HOU and ORE combined for 54 points. Join the club today.");
+  assert.equal(f.pickShareText(Object.assign({}, p, { status: "pending", away_score: null, home_score: null })), "Russ_The_Bus picked Over 49.5 (-110) for HOU @ ORE. Join the club today.");
+  assert.equal(f.pickShareText(Object.assign({}, p, { sport: "soccer", away_score: 1, home_score: 0, line: 0.5 })), "Russ_The_Bus cashed Over 0.5 (-110) for +1.21u as HOU and ORE combined for 1 goal. Join the club today.");
+  assert.equal(f.pickShareText(Object.assign({}, p, { status: "void" })), "Russ_The_Bus's Over 49.5 (-110) pick for HOU @ ORE was voided. Join the club today.");
 });
 
 test("Local previews still use the canonical live address everywhere on shared cards", () => {
@@ -232,4 +235,21 @@ test("Local previews still use the canonical live address everywhere on shared c
   const all = env.drawn.join("\n");
   assert.doesNotMatch(all, /localhost/);
   assert.match(all, /russthebus417\.github\.io\/sports-projections-model/);
+});
+
+test("Every pick card and the weekly recap use the same join headline and supporting line", () => {
+  const base = { username: "Hot_Hand", sport: "nfl", away_abbr: "BUF", home_abbr: "MIA", market: "spread", side: "BUF", line: 3.5, price: 145, away_score: 24, home_score: 20 };
+  const draws = [];
+  for (const status of ["won", "lost", "push", "void", "pending"]) draws.push(f => f.drawPickCard(Object.assign({}, base, { status }), null));
+  draws.push(f => f.drawPickCard(Object.assign({}, base, { status: "pending", live: true, live_away_score: 7, live_home_score: 3 }), null));
+  draws.push(f => f.drawPickCard(Object.assign({}, base, { status: "won", market: "total", side: "over", line: 47.5 }), null));
+  draws.push(f => f.drawWeekCard({ username: "Hot_Hand", week: "2026-12-21" }, [["Posted picks", "5–2"]], null));
+  for (const draw of draws) {
+    const env = cardEnv();
+    draw(env.f);
+    assert.ok(env.drawn.includes("Join the club today"));
+    assert.ok(env.drawn.includes("Free picks, parlays and leaderboards"));
+    assert.doesNotMatch(env.drawn.join(" | "), /Think you can|Got a pick of your own\?|Join the club free/);
+  }
+  assert.match(read("community-flair.js"), /weekPayload = \{ text: wn \+ "'s week on Degenerate Sports Club\. Join the club today\."/);
 });
