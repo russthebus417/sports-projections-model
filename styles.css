@@ -4707,3 +4707,91 @@ button.rx-hero-tile:focus-visible, .rx-vs-row:focus-visible { outline: 2px solid
   background: transparent; color: var(--muted, #9aa4b2); font-size: 11px; font-weight: 700; cursor: pointer;
 }
 .prop-parlay-btn:hover { border-color: var(--accent, #22c55e); color: var(--ink, #f8fafc); }
+
+/* Parlays v3 cleanup */
+.parlay-player-chip .media-icon.player-media,
+.comm-player-btn .media-icon.player-media {
+  display: inline-flex; align-items: center; justify-content: center;
+  box-sizing: border-box; width: 26px; height: 26px; min-width: 26px; min-height: 26px;
+  flex: 0 0 26px; aspect-ratio: 1 / 1; border-radius: 50%; overflow: hidden; align-self: center;
+}
+.parlay-player-chip .player-media > .player-badge,
+.comm-player-btn .player-media > .player-badge {
+  box-sizing: border-box; width: 100%; height: 100%; min-width: 0;
+  border-width: 1px; border-radius: 50%; padding: 0;
+  font-size: 9px; line-height: 1; letter-spacing: 0; font-stretch: 100%;
+}
+.parlay-player-chip .player-media > .own-img,
+.comm-player-btn .player-media > .own-img {
+  position: absolute; inset: 0; box-sizing: border-box; width: 100%; height: 100%;
+  border-radius: 50%; object-fit: cover; object-position: 50% 18%;
+}
+.parlay-player-chip { max-width: 100%; vertical-align: middle; }
+.parlay-player-name { min-width: 0; }
+.parlay-player-team { flex-shrink: 0; }
+
+.comm-parlay-legs > .comm-parlay-leg.comm-parlay-prop {
+  display: grid; grid-template-columns: minmax(0, 1fr) auto;
+  grid-template-rows: auto; column-gap: 8px; row-gap: 2px; padding: 3px 0;
+}
+.comm-parlay-prop .comm-player-btn { display: flex; width: 100%; min-height: 0; align-items: center; gap: 8px; }
+.comm-parlay-prop .comm-player-btn .media-icon.player-media {
+  width: 32px; height: 32px; min-width: 32px; min-height: 32px; flex: 0 0 32px;
+}
+.comm-parlay-prop .comm-player-btn .player-badge { font-size: 11px; }
+.comm-prop-copy { display: flex; flex: 1 1 auto; flex-direction: column; gap: 2px; min-width: 0; }
+.comm-parlay-prop .comm-player-name {
+  white-space: normal; overflow: visible; text-overflow: clip; overflow-wrap: anywhere;
+  line-height: 1.25; font-size: 14px;
+}
+.comm-parlay-prop .comm-parlay-leg-pick {
+  display: flex; flex-direction: row; align-items: baseline; justify-content: flex-start; flex-wrap: wrap;
+  gap: 0 6px; white-space: normal; line-height: 1.25; font-size: 12px;
+}
+.comm-parlay-prop .comm-parlay-leg-pick b { font-weight: 600; color: var(--muted, #9aa4b2); }
+.comm-parlay-prop > .parlay-leg-st { grid-column: 2; grid-row: 1; align-self: center; }
+.comm-parlay-total .comm-pick-sel { min-width: 0; flex: 1 1 auto; }
+.comm-parlay-total .comm-ticket-price { flex-shrink: 0; }
+.comm-parlay-total .comm-parlay-name {
+  display: block; margin: 0 0 2px; font-size: 15px; line-height: 1.25;
+  white-space: normal; overflow-wrap: anywhere;
+}
+.ev-parlay-date { margin-left: 4px; font-size: 11px; white-space: nowrap; }
+.ev-parlays-head { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 4px 8px; }
+.ev-parlays-head > div { display: contents; }
+.ev-parlays-head .ev-parlays-title { grid-column: 1; grid-row: 1; margin: 0; }
+.ev-parlays-head .ev-untested-toggle { grid-column: 2; grid-row: 1; padding: 5px 8px; font-size: 11px; }
+.ev-parlays-head .ev-parlays-sub { grid-column: 1 / -1; grid-row: 2; margin: 0; }
+
+.slip-icon-btn.slip-parlay-btn {
+  width: auto; height: 28px; padding: 0 8px; border-radius: 999px;
+  font-size: 11px; line-height: 1; letter-spacing: 0; white-space: nowrap; color: var(--ink, #f8fafc);
+}
+.slip:has(.slip-parlay-btn) .slip-game { padding-right: 126px; }
+.prop-parlay-btn {
+  display: flex; width: fit-content; max-width: 100%; margin: 4px auto 0;
+  padding: 3px 7px; min-height: 24px; border-radius: 999px;
+  font-size: 11px; line-height: 1.1; white-space: nowrap; color: var(--ink, #f8fafc);
+}
+.parlay-bar-note { display: block; margin-top: 1px; font-size: 11px; line-height: 1.25; color: #cbd5e1; overflow-wrap: anywhere; }
+.parlay-bar-btn:has(.parlay-bar-note) { border-radius: 18px; padding-top: 7px; padding-bottom: 7px; }
+
+/* Restore odds inside the two-line posted prop layout. */
+.comm-parlay-prop .comm-player-btn .comm-parlay-leg-pick small { display: inline; }
+/* Give the matchup its full width on phones and keep parlay actions readable. */
+@media (max-width: 600px) {
+  .slip:has(.slip-parlay-btn) > .slip-corner-acts {
+    position: static;
+    grid-column: 1 / -1;
+    display: flex;
+    justify-content: flex-end;
+    padding: 0 10px 8px;
+  }
+  .slip:has(.slip-parlay-btn) .slip-game { padding-right: 0; }
+  .slip:has(.slip-parlay-btn) > .slip-main { padding-bottom: 6px; }
+  .slip:has(.slip-parlay-btn) > .slip-main { grid-column: 1; grid-row: 1; }
+  .slip:has(.slip-parlay-btn) > .slip-stub { grid-column: 2; grid-row: 1 / span 2; }
+  .slip:has(.slip-parlay-btn) > .slip-more { grid-column: 1 / -1; grid-row: 3; }
+  .slip:has(.slip-parlay-btn) > .slip-corner-acts { grid-column: 1; grid-row: 2; }
+  .slip:has(.slip-parlay-btn) > .slip-more { grid-column: 1 / -1; }
+}

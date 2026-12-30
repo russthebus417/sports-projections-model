@@ -267,10 +267,20 @@ begin
     raise warning 'store_prop_quotes failed: %', sqlerrm;
   end;
   begin
-    select status, content into v_p_status, v_p_content
-    from extensions.http_get('https://raw.githubusercontent.com/russthebus417/sports-projections-model/model-data/prop_results.json');
-    if v_p_status = 200 and v_p_content is not null then
-      perform private.store_prop_results(v_p_content::jsonb);
+    -- The results file is large; download it only when a started game has a pending prop leg.
+    if exists (
+      select 1
+      from public.parlay_legs pl
+      join public.parlays pp on pp.id = pl.parlay_id
+      join public.games pg on pg.game_id = pl.game_id
+      where pl.market = 'prop' and pl.status = 'pending'
+        and pp.status = 'pending' and pg.start_utc <= now()
+    ) then
+      select status, content into v_p_status, v_p_content
+      from extensions.http_get('https://raw.githubusercontent.com/russthebus417/sports-projections-model/model-data/prop_results.json');
+      if v_p_status = 200 and v_p_content is not null then
+        perform private.store_prop_results(v_p_content::jsonb);
+      end if;
     end if;
   exception when others then
     raise warning 'store_prop_results failed: %', sqlerrm;
@@ -916,6 +926,13 @@ begin
                   case when (pr.stats->>l.stat_key)::numeric < l.line then 'won' else 'lost' end
                 else null
               end
+            -- model/props.py writes a final box score only once, after ESPN marks the game final.
+            -- If that populated box score omits the player, the player has no stats to grade.
+            when pr.game_id is null and g.start_utc <= now() and exists (
+              select 1 from private.prop_results final_pr
+              where final_pr.game_id = l.game_id and not final_pr.is_dnp
+                and final_pr.stats <> '{}'::jsonb
+            ) then 'void'
             when g.start_utc < now() - interval '48 hours' then 'void'
             else null
           end
@@ -974,6 +991,7 @@ begin
     where l.status = 'pending'
       and (
         gr.game_id is not null
+        or (l.market = 'prop' and exists (select 1 from private.prop_results any_pr where any_pr.game_id = l.game_id))
         or g.status in ('canceled', 'postponed')
         or pr.game_id is not null
         or (l.market = 'prop' and g.start_utc < now() - interval '48 hours')

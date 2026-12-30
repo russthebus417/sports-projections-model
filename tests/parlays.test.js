@@ -314,10 +314,10 @@ test("untested sports toggle includes soccer 3-way ML with true 3-way devig and 
       markets: [{
         market: "moneyline", three_way: true, side_labels: { a: "COV", d: "DRAW", b: "LIV" },
         books: [
-          { book: "Caesars", a: { price: 820 }, d: { price: 440 }, b: { price: -295 } },
-          { book: "DraftKings", a: { price: 900 }, d: { price: 480 }, b: { price: -360 } },
-          { book: "FanDuel", a: { price: 920 }, d: { price: 470 }, b: { price: -355 } },
-          { book: "BetMGM", a: { price: 880 }, d: { price: 460 }, b: { price: -350 } }
+          { book: "Caesars", a: { price: 360 }, d: { price: 340 }, b: { price: -155 } },
+          { book: "DraftKings", a: { price: 390 }, d: { price: 360 }, b: { price: -190 } },
+          { book: "FanDuel", a: { price: 400 }, d: { price: 355 }, b: { price: -188 } },
+          { book: "BetMGM", a: { price: 385 }, d: { price: 350 }, b: { price: -185 } }
         ]
       }]
     },
@@ -327,10 +327,10 @@ test("untested sports toggle includes soccer 3-way ML with true 3-way devig and 
       markets: [{
         market: "moneyline", three_way: true, side_labels: { a: "GET", d: "DRAW", b: "RMA" },
         books: [
-          { book: "Caesars", a: { price: 730 }, d: { price: 400 }, b: { price: -260 } },
-          { book: "DraftKings", a: { price: 800 }, d: { price: 430 }, b: { price: -310 } },
-          { book: "FanDuel", a: { price: 820 }, d: { price: 425 }, b: { price: -305 } },
-          { book: "BetMGM", a: { price: 790 }, d: { price: 420 }, b: { price: -300 } }
+          { book: "Caesars", a: { price: 340 }, d: { price: 330 }, b: { price: -145 } },
+          { book: "DraftKings", a: { price: 370 }, d: { price: 345 }, b: { price: -175 } },
+          { book: "FanDuel", a: { price: 375 }, d: { price: 340 }, b: { price: -172 } },
+          { book: "BetMGM", a: { price: 365 }, d: { price: 340 }, b: { price: -170 } }
         ]
       }]
     },
@@ -377,4 +377,69 @@ test("v2 migration defines prop quotes/results, additive sync, and revokes anon/
   assert.ok(sql.includes("store_market_refs") && sql.includes("store_book_quotes") && sql.includes("update_contests"), "sync must stay additive");
   assert.ok(sql.includes("p_name text default null"), "post_parlay must remain backward-compatible with 3-arg callers");
   assert.ok(sql.includes("revoke all on function public.post_parlay(jsonb, numeric, text, text) from public, anon"));
+});
+
+test("cleanup: suggestions prefer near games, show later dates, and collapse untested results", () => {
+  const { Parlays: P } = freshEnv();
+  const books = () => [bk("FanDuel", 220.5, -125, 105), bk("DraftKings", 220.5, -110, -110), bk("BetMGM", 220.5, -110, -110)];
+  const game = (id, hours) => pwGame(String(id), "nba", "BOS", "NYK", books(), { startMs: FIXED_NOW_MS + hours * 3600000 });
+  const opts = { nowMs: FIXED_NOW_MS, snapshotAgeMin: 5 };
+  const near = [1, 2, 3, 4, 5, 6].map(i => game(i, 3));
+  const later = [7, 8].map(i => game(i, 60));
+  const list = P.buildEvParlays(near.concat(later), Object.assign({ includeUntested: true }, opts));
+  assert.equal(list.length, 3);
+  assert.ok(list.every(c => c.combined_price >= 100));
+  assert.ok(list.every(c => c.legs.every(l => l.game_id !== "nba:7" && l.game_id !== "nba:8")));
+  const html = P.renderEvSection(near.concat(later), Object.assign({ includeUntested: true }, opts));
+  assert.equal((html.match(/ev-parlay-card ev-extra/g) || []).length, 1);
+  assert.match(html, /See 1 more/);
+
+  const fallback = P.renderEvSection(later, opts);
+  assert.match(fallback, /ev-parlay-date/);
+  assert.equal(P.buildEvParlays(later, Object.assign({ strictWindow: true }, opts)).length, 0);
+  assert.equal(P.buildEvParlays([game(9, 200), game(10, 201)], opts).length, 0);
+
+  const favorites = [1, 2].map(id => makeGame("f" + id, "nba", "BOS", "NYK", { markets: [{
+    market: "moneyline", side_labels: { a: "BOS", b: "NYK" },
+    books: [
+      { book: "FanDuel", a: { price: -330 }, b: { price: 280 } },
+      { book: "DraftKings", a: { price: -400 }, b: { price: 320 } },
+      { book: "BetMGM", a: { price: -400 }, b: { price: 320 } }
+    ]
+  }] }));
+  assert.equal(P.buildEvParlays(favorites, opts).length, 0);
+
+  const g = near[0];
+  P.rememberPublishedGame(g);
+  g.markets[0].books[0].b.price = 150;
+  g.pricedAt = FIXED_NOW_MS;
+  P.rememberPublishedGame(g);
+  assert.equal(P.publishedGame(g).markets[0].books[0].b.price, 105);
+  assert.equal(P.publishedGame(g).pricedAt, undefined);
+  const props = { generated_at: new Date(FIXED_NOW_MS).toISOString(), games: { "nba:1": { Player: { stats: { pts: { line: 10, books: [] } } } } }, top: {} };
+  P.rememberPublishedProps(props);
+  props.games["nba:1"].Player.stats.pts.line = 11;
+  assert.equal(P.publishedProps(props).games["nba:1"].Player.stats.pts.line, 10);
+});
+
+test("cleanup: directional names use short clubs and adding a player keeps the slip closed", () => {
+  const { Parlays: P } = freshEnv();
+  const leg = { game_id: "soccer:1", sport: "soccer", market: "moneyline", side: "INT", away_abbr: "ROM", home_abbr: "INT", away_name: "AS Roma", home_name: "Internazionale", price: -120, book: "FanDuel" };
+  const other = { game_id: "soccer:2", sport: "soccer", market: "moneyline", side: "RMA", away_abbr: "GET", home_abbr: "RMA", away_name: "Getafe", home_name: "Real Madrid", price: 110, book: "FanDuel" };
+  const name = P.generateParlayName([leg, other]);
+  assert.match(name, /Inter/);
+  assert.match(name, /Madrid/);
+  assert.doesNotMatch(name, /Internazionale|Real Madrid/);
+
+  const under = i => ({ game_id: "nba:u" + i, sport: "nba", market: "prop", player_name: "Player " + i, stat_key: "pts", side: "under", line: 20.5, price: 100, book: "FanDuel" });
+  for (let i = 0; i < 12; i++) {
+    const n = P.generateParlayName([under(i), under(i + 20)]);
+    assert.doesNotMatch(n, /Bucket Brigade|Point Storm|Rain of Points|Rim Rockets/);
+  }
+
+  P.clearSlip();
+  const prop = Object.assign(under(1), { player_name: "Ausar Thompson", away_abbr: "NOP", home_abbr: "DET", team: "DET" });
+  assert.equal(P.addLeg(prop, { open: false }).ok, true);
+  assert.equal(P.getSlip().open, false);
+  assert.equal(P.getSlip().legs[0].player_name, "Ausar Thompson");
 });

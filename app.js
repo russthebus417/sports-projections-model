@@ -367,6 +367,7 @@
     games().forEach(function (g) {
       var o = state.live.odds[gameKey(g)];
       if (!o || o.at < made || started(g)) return;
+      if (window.RussdexParlays && window.RussdexParlays.rememberPublishedGame) window.RussdexParlays.rememberPublishedGame(g);
       Object.keys(o.markets).forEach(function (kind) {
         var m = marketOf(g, kind), by = o.markets[kind], names = Object.keys(by), over = kind === "total";
         if (!m.market || !m.side_labels || (over && m.side_labels.a !== "over")) return;
@@ -390,6 +391,7 @@
       if (!hist.length || hist[hist.length - 1].spread !== snap.spread || hist[hist.length - 1].total !== snap.total) hist.push(snap);
       if (hist.length > 40) hist.shift();
     });
+    if (state.props && Object.keys(state.live.props).length && window.RussdexParlays && window.RussdexParlays.rememberPublishedProps) window.RussdexParlays.rememberPublishedProps(state.props);
     if (state.props) Object.keys(state.live.props).forEach(function (gk) {
       var g = gameFor(gk), pulled = state.live.props[gk];
       if (!g || started(g)) return;
@@ -2832,6 +2834,13 @@ facts+='<p><b>'+esc(q.name)+'</b> '+(q.confirmed===false?'should start':'starts'
     return p && !started(g) && !g.result && Object.keys(p).length ? p : null;
   }
   function hits(m) { return (m.l10 || []).filter(function (v) { return v > m.line; }).length; }
+  function parlayPublishedProps(props) { return window.RussdexParlays && window.RussdexParlays.publishedProps ? window.RussdexParlays.publishedProps(props) : props; }
+  function parlayPublishedPropsAge() {
+    var p = parlayPublishedProps(state.props);
+    if (!p) return null;
+    var t = Date.parse(p.generated_at);
+    return isFinite(t) ? (Date.now() - t) / 60000 : null;
+  }
   function propsMinutes() { return state.props ? (Date.now() - Math.max(Date.parse(state.props.generated_at), state.live.at.props || 0)) / 60000 : 0; }
   function propsAge() {
     var age = propsMinutes();
@@ -2877,10 +2886,10 @@ facts+='<p><b>'+esc(q.name)+'</b> '+(q.confirmed===false?'should start':'starts'
         ' data-start="' + esc(g.start_utc || "") + '" data-pmarket="prop"' +
         ' data-player="' + esc(ctx.name) + '" data-team="' + esc(ctx.team || "") + '" data-stat="' + esc(ctx.stat) + '"' +
         ' data-side="' + side + '" data-line="' + esc(b.line) + '" data-price="' + esc(b[side]) + '" data-book="' + esc(b.book || "") + '"' +
-        ' aria-label="Add ' + esc(ctx.name) + ' ' + side + ' ' + esc(b.line) + ' to parlay" title="Add ' + side + ' to parlay">' + (side === "over" ? "O+" : "U+") + '</button>';
+        ' aria-label="Add ' + esc(ctx.name) + ' ' + side + ' ' + esc(b.line) + ' to parlay" title="Add ' + side + ' to parlay">+ Parlay</button>';
     }
-    function cell(b, side) { var t = side === "over" ? o : u; return "<td" + (b.line === t.line && americanToDecimal(b[side]) === americanToDecimal(t[side]) ? ' class="best"' : "") + ">" + lineFmt(b.line) + " " + american(b[side]) + "</td>"; }
-    return '<table class="data shop"><thead><tr><th>Book</th><th>Over</th><th>Under</th>' + (canP ? '<th>Parlay</th>' : '') + '</tr></thead><tbody>' + m.books.slice().sort(function (a, b) { return mine(b.book) - mine(a.book); }).map(function (b) { return "<tr" + (state.books && !mine(b.book) ? ' class="not-mine"' : "") + "><td>" + esc(b.book) + "</td>" + cell(b, "over") + cell(b, "under") + (canP ? '<td class="prop-parlay-cell">' + addBtn(b, "over") + addBtn(b, "under") + '</td>' : '') + "</tr>"; }).join("") + "</tbody></table>";
+    function cell(b, side) { var t = side === "over" ? o : u; return "<td" + (b.line === t.line && americanToDecimal(b[side]) === americanToDecimal(t[side]) ? ' class="best"' : "") + ">" + lineFmt(b.line) + " " + american(b[side]) + addBtn(b, side) + "</td>"; }
+    return '<table class="data shop"><thead><tr><th>Book</th><th>Over</th><th>Under</th></tr></thead><tbody>' + m.books.slice().sort(function (a, b) { return mine(b.book) - mine(a.book); }).map(function (b) { return "<tr" + (state.books && !mine(b.book) ? ' class="not-mine"' : "") + "><td>" + esc(b.book) + "</td>" + cell(b, "over") + cell(b, "under") + "</tr>"; }).join("") + "</tbody></table>";
   }
   var PROP_HEAD = '<div class="prop-head" aria-hidden="true"><span>Player</span><span>Line</span><span>Russdex</span><span>Over (L10)</span></div>';
   var PROP_L10_NOTE = '<p class="muted small prop-l10-note">Over (L10) counts how many of the last 10 logged games went over today\'s line.</p>';
@@ -3274,10 +3283,40 @@ facts+='<p><b>'+esc(q.name)+'</b> '+(q.confirmed===false?'should start':'starts'
     Object.keys(conflicts).forEach(function(k){delete names[k];});
     return names;
   }
+  // Load roster headshots independently of the DOM so page redraws cannot cancel them.
+  var headshotLoads = Object.create(null);
+  function headshotState(url) {
+    if (!url || mediaFailed[url]) return "failed";
+    if (typeof Image !== "function" || typeof document === "undefined" || typeof document.querySelectorAll !== "function") return "ready";
+    var h = headshotLoads[url];
+    if (!h) {
+      h = headshotLoads[url] = { status: "loading", tries: 0, image: null };
+      var start = function () {
+        var im = h.image = new Image();
+        im.referrerPolicy = "no-referrer";
+        im.onload = function () {
+          h.status = "ready";
+          document.querySelectorAll(".player-media[data-roster]").forEach(function(el) {
+            var key = el.getAttribute("data-roster"), person = el.getAttribute("data-person");
+            if (rosterCache[key] && rosterCache[key][person] === url) paintRoster(key);
+          });
+        };
+        im.onerror = function () {
+          if (h.tries++ < 1) { setTimeout(start, 500); return; }
+          h.status = "failed";
+          mediaFailed[url] = true;
+        };
+        im.src = url;
+      };
+      start();
+    }
+    return h.status;
+  }
   function playerPicture(sport,team,name) {
     var key = sport + ":" + mediaTeam(sport,team), person = slug(name), w = String(name||"").trim().split(/\s+/), ini = (w[0]||"").charAt(0) + (w.length>1?w[w.length-1].charAt(0):"");
     var own = ownImage(sport,name,"own-img face"), photo = rosterCache[key] && rosterCache[key][person];
-    var img = own || remoteImage(photo,"own-img face");
+    var photoReady = !own && photo && typeof document !== "undefined" && typeof document.querySelectorAll === "function" ? headshotState(photo) : "ready";
+    var img = own || (photoReady === "ready" ? remoteImage(photo,"own-img face") : "");
     return '<span class="media-icon player-media" aria-hidden="true"' + (!own && knownTeam(sport,team) && person ? ' data-roster="' + esc(key) + '" data-person="' + esc(person) + '"' : "") + '><span class="player-badge" style="' + badgeStyle(sport,mediaTeam(sport,team)) + '">' + esc(ini.toUpperCase()) + '</span>' + img + '</span>';
   }
   function mediaEvent(ev) {
@@ -3304,6 +3343,7 @@ facts+='<p><b>'+esc(q.name)+'</b> '+(q.confirmed===false?'should start':'starts'
       if (el.getAttribute("data-roster") !== key || el.querySelector("img")) return;
       var url = rosterCache[key][el.getAttribute("data-person")];
       if (!url || mediaFailed[url]) return;
+      if (headshotState(url) !== "ready") return;
       var img = document.createElement("img");
       img.className = "own-img face"; img.alt = ""; img.loading = "lazy"; img.decoding = "async"; img.referrerPolicy = "no-referrer";
       el.appendChild(img); img.src = url;
@@ -3380,6 +3420,11 @@ facts+='<p><b>'+esc(q.name)+'</b> '+(q.confirmed===false?'should start':'starts'
       rosterQueue.push(key);
     });
     rosterDrain();
+  }
+  var parlayMediaTimer = null;
+  function queueParlayMedia() {
+    if (parlayMediaTimer || typeof setTimeout !== "function") return;
+    parlayMediaTimer = setTimeout(function () { parlayMediaTimer = null; hydrateMedia(); }, 0);
   }
   function matchBadges(x) {
     var t = String(x.matchup || "").split(" @ ");
@@ -3760,7 +3805,7 @@ facts+='<p><b>'+esc(q.name)+'</b> '+(q.confirmed===false?'should start':'starts'
         var pool = state.sport === "all" ? games() : games().filter(function (g) { return g.sport === state.sport; });
         var kinds = playKinds(), paused = {};
         Object.keys(kinds).forEach(function (k) { if (kinds[k] && kinds[k].status === "paused") paused[k] = 1; });
-        return window.RussdexParlays.renderEvSection(pool, { snapshotAgeMin: snapshotAge(), pausedKinds: paused, props: state.props, propsAgeMin: propsMinutes() });
+        return window.RussdexParlays.renderEvSection(pool.map(function (g) { return window.RussdexParlays.publishedGame ? window.RussdexParlays.publishedGame(g) : g; }), { snapshotAgeMin: snapshotAge(), pausedKinds: paused, props: parlayPublishedProps(state.props), propsAgeMin: parlayPublishedPropsAge() });
       });
     }
     var preFilterCount = shown.length;
@@ -7720,6 +7765,7 @@ facts+='<p><b>'+esc(q.name)+'</b> '+(q.confirmed===false?'should start':'starts'
   }
   function goPlayer(sport, team, name) {
     if (!sport || !name) return;
+    if (window.RussdexParlays && window.RussdexParlays.getSlip && window.RussdexParlays.getSlip().open) window.RussdexParlays.closeSlip();
     trailPush();
     state.player = { sport: String(sport).toLowerCase(), team: String(team || ""), name: String(name), slug: slug(name) };
     loadTeamFile(state.player.sport, 3e5);
@@ -9165,7 +9211,7 @@ facts+='<p><b>'+esc(q.name)+'</b> '+(q.confirmed===false?'should start':'starts'
           ' data-line="' + (num(sel.line) ? esc(sel.line) : "") + '"' +
           (sel.market === "prop" ? ' data-player="' + esc(sel.player) + '" data-stat="' + esc(sel.stat) + '" data-team="' + esc(sel.team || "") + '"' : "") +
           ' data-price="' + esc(p.price) + '" data-book="' + esc(p.book || "") + '"' +
-          ' aria-label="Add to parlay" title="Add to parlay">+P</button>';
+          ' aria-label="Add to parlay" title="Add to parlay">+ Parlay</button>';
       }
     }
     return '<div class="slip-corner-acts">' +
@@ -10340,6 +10386,7 @@ facts+='<p><b>'+esc(q.name)+'</b> '+(q.confirmed===false?'should start':'starts'
   };
   // Logo helpers for parlay suggestions and the slip, which render before the community host exists.
   globalThis.RussdexParlayMarks = {
+    hydrate: queueParlayMedia,
     mark: function (sport, abbr) { try { return matchLogo({ sport: sport }, { abbr: abbr }, "comm-logo"); } catch (e) { return ""; } },
     sportMark: function (sport) { try { return sportLogo(sport); } catch (e) { return ""; } },
     playerMark: function (sport, team, name) { try { return playerPicture(sport, team, name); } catch (e) { return ""; } }
@@ -10368,7 +10415,9 @@ facts+='<p><b>'+esc(q.name)+'</b> '+(q.confirmed===false?'should start':'starts'
       mark: function (sport, abbr) { try { return matchLogo({ sport: sport }, { abbr: abbr }, "comm-logo"); } catch (e) { return ""; } },
       sportMark: function (sport) { try { return sportLogo(sport); } catch (e) { return ""; } },
       playerMark: function (sport, team, name) { try { return playerPicture(sport, team, name); } catch (e) { return ""; } },
-      openPlayer: goPlayer,
+      openPlayer: function (sport, team, name) { if (window.RussdexParlays && window.RussdexParlays.closeSlip) window.RussdexParlays.closeSlip(); goPlayer(sport, team, name); },
+      hydrate: queueParlayMedia,
+      propData: function () { return state.props; },
       allGames: function () { var seen = {}, out = []; games().concat(lateGames(), allFinals(), aheadGames()).forEach(function (g) { if (!g || !g.away || !g.home) return; var k = gameKey(g); if (!seen[k]) { seen[k] = 1; out.push(g); } }); return out; },
       liveScores: function () { return (state.live && state.live.scores) || {}; },
       myPicks: function () { return state.myPicks || []; },

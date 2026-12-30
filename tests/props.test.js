@@ -39,7 +39,9 @@ async function launch(p, storage = {}, results = null, hash = "", teams = null) 
   let h = a.html();
   assert.equal(h.split('<details class="prop"').length - 1, 8);
   assert.ok(h.includes("Star &lt;b&gt;One") && !h.includes("<b>One</b>"), "names are escaped");
-  assert.ok(h.includes('<td>FanDuel</td><td class="best">27.5 +102</td>') && h.includes('<td>Caesars</td><td>28.5 +110</td><td class="best">28.5 -118</td>'), "a better line wins only at a fair price");
+  assert.ok(/class="prop-parlay-btn"[^>]*>\+ Parlay<\/button>/.test(h), "book table offers a clear parlay button");
+  const oddsOnly = h.replace(/<button[^>]*class="prop-parlay-btn"[^>]*>.*?<\/button>/g, "");
+  assert.ok(oddsOnly.includes('<td>FanDuel</td><td class="best">27.5 +102</td>') && oddsOnly.includes('<td>Caesars</td><td>28.5 +110</td><td class="best">28.5 -118</td>'), "a better line wins only at a fair price");
   assert.ok(h.includes('<b>27.5</b><b class="us">26.9</b>'));
   a.click({"data-act": "props-all", "data-id": id});
   assert.equal(a.html().split('<details class="prop"').length - 1, 10); assert.ok(a.html().includes("May sit out"));

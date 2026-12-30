@@ -1941,7 +1941,17 @@
       var pickTxt = l.market === "prop" && global.RussdexParlays && typeof global.RussdexParlays.fmtLegPick === "function"
         ? global.RussdexParlays.fmtLegPick(l)
         : fmtLine(l.market, l.side, l.line);
-      return '<li class="comm-parlay-leg leg-' + esc(["won", "lost", "push", "void"].indexOf(l.status) >= 0 ? l.status : "pending") + '">' +
+      var isProp = l.market === "prop" && !!l.player_name;
+      if (isProp) host().hydrate && host().hydrate();
+      var pickHtml = '<div class="comm-parlay-leg-pick"><b>' + esc(pickTxt) + '</b><small class="muted">' + esc(fmtPrice(l.price)) + (l.book && !sameLegBook ? " · " + esc(l.book) : "") + "</small></div>";
+      if (isProp) {
+        var propImg = host().playerMark ? host().playerMark(l.sport, l.player_team || "", l.player_name) : "";
+        return '<li class="comm-parlay-leg comm-parlay-prop leg-' + esc(["won", "lost", "push", "void"].indexOf(l.status) >= 0 ? l.status : "pending") + '">' +
+          '<div class="comm-ticket-matchup"><button type="button" class="comm-player-btn" data-comm-act="open-player" data-s="' + esc(l.sport) + '" data-t="' + esc(l.player_team || "") + '" data-n="' + esc(l.player_name) + '">' +
+          propImg + '<span class="comm-prop-copy"><span class="comm-player-name">' + esc(l.player_name) + '</span>' + pickHtml.replace(/<div /g, "<span ").replace(/<\/div>$/, "</span>") + '</span></button></div>' +
+          legStatusPill(l.status) + "</li>";
+      }
+      return '<li class="comm-parlay-leg' + (isProp ? " comm-parlay-prop" : "") + ' leg-' + esc(["won", "lost", "push", "void"].indexOf(l.status) >= 0 ? l.status : "pending") + '">' +
         '<div class="comm-ticket-matchup">' + (sportMark ? '<span class="parlay-sport-badge">' + sportMark + "</span>" : "") + leftPart + "</div>" +
         '<div class="comm-parlay-leg-pick"><b>' + esc(pickTxt) + '</b><small class="muted">' + esc(fmtPrice(l.price)) + (l.book && !sameLegBook ? " · " + esc(l.book) : "") + "</small></div>" +
         legStatusPill(l.status) +
@@ -1979,8 +1989,8 @@
         "</div>" +
       "</div>" +
       '<div class="comm-pick-ticket comm-parlay-ticket"><div class="comm-pick-main">' +
-        (pa.name ? '<div class="comm-parlay-name">' + esc(pa.name) + "</div>" : "") + '<ol class="comm-parlay-legs">' + legsHtml + "</ol>" +
-        '<div class="comm-parlay-total"><div class="comm-pick-sel"><b>' + n + '-leg parlay</b><small class="muted">' + esc(bookLabel) + '</small></div>' +
+        '<ol class="comm-parlay-legs">' + legsHtml + "</ol>" +
+        '<div class="comm-parlay-total"><div class="comm-pick-sel"><b' + (pa.name ? ' class="comm-parlay-name"' : '') + '>' + (pa.name ? esc(pa.name) : n + '-leg parlay') + '</b><small class="muted">' + esc(bookLabel) + '</small></div>' +
           '<div class="comm-ticket-price">' + priceHtml + (pa.units != null ? "<small>" + esc(fmtSize(pa.units)) + "</small>" : "") + "</div></div>" +
         (locked ? '<div class="comm-ticket-tags"><span class="comm-lock-label" title="A leg\'s posted line or odds moved. This parlay can no longer be deleted."><svg viewBox="0 0 16 16" aria-hidden="true"><rect x="3" y="7" width="10" height="7" rx="2"/><path d="M5 7V5a3 3 0 0 1 6 0v2"/></svg>Locked · line moved</span></div>' : "") +
         hitBar + "</div></div>" +

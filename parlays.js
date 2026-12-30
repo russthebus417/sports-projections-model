@@ -28,6 +28,9 @@
     minParlayEv: 0.02,
     maxParlayEv: 0.22,     // hard ceiling; anything above is treated as bad data
     minLegProb: 0.25,
+    minLegDecimal: 1.4,    // -250: skip heavy favorites
+    minParlayDecimal: 2,   // suggested parlays should pay plus money
+    maxHoursAhead: 36,
     maxSuggestions: 6,
     collapsedCount: 2
   };
@@ -97,24 +100,121 @@
     return { sport: l.sport || "", abbr: l.side || l.home_abbr || "", full: l.home_name || l.away_name || "" };
   }
 
+  var SHORT_CLUBS = {
+    internazionale:"Inter", "inter milan":"Inter", "as roma":"Roma", "real madrid":"Madrid",
+    "atlético madrid":"Atlético", "atletico madrid":"Atlético", "manchester united":"Man Utd",
+    "manchester city":"Man City", "tottenham hotspur":"Spurs", "paris saint-germain":"PSG",
+    "borussia dortmund":"Dortmund", "borussia mönchengladbach":"Gladbach", "bayern munich":"Bayern",
+    "eintracht frankfurt":"Frankfurt", "brighton & hove albion":"Brighton", "aston villa":"Villa",
+    "crystal palace":"Palace", "nottingham forest":"Forest", "stade rennais":"Rennes",
+    "wolverhampton wanderers":"Wolves", "athletic club":"Bilbao", "real betis":"Betis",
+    "real sociedad":"Sociedad", "aj auxerre":"Auxerre", "1. fc union berlin":"Union Berlin",
+    "schalke 04":"Schalke", "sc paderborn 07":"Paderborn", "tsg hoffenheim":"Hoffenheim",
+    "celta vigo":"Celta", "rayo vallecano":"Rayo", "racing santander":"Santander",
+    "new england revolution":"Revolution", "vancouver whitecaps":"Whitecaps", "le havre ac":"Le Havre",
+    "le mans":"Le Mans", "paris fc":"Paris FC", "internazionale milano":"Inter",
+    "west ham united":"West Ham", "west ham":"West Ham", "bayer leverkusen":"Leverkusen",
+    "juventus":"Juve", "athletic bilbao":"Bilbao", "real oviedo":"Oviedo"
+  };
+  var COLLEGE_SHORT = {
+    "north carolina":"UNC", "northern illinois":"N. Illinois", "northern kentucky":"N. Kentucky",
+    "george mason":"GMU", "penn state":"Penn St.", "notre dame":"Notre Dame",
+    "holy cross":"Holy Cross", "seton hall":"Seton Hall", "new haven":"New Haven",
+    "army black knights":"Army", "virginia tech":"Virginia Tech", "southern california":"USC"
+  };
+
   function teamNick(sport, abbr, fullName) {
     var sp = String(sport || "").toLowerCase();
     var a = String(abbr || "").toUpperCase();
     if (sp && TEAM_NICKS[sp + ":" + a]) return TEAM_NICKS[sp + ":" + a];
-    var cleanFull = String(fullName || "").trim()
-      .replace(/\b(FC|CF|SC|AC|AS|SS|SV|RB|TSG|VfB|VfL|1\.)\b/gi, "")
+    var full = String(fullName || "").trim();
+    if (sp === "soccer" && SHORT_CLUBS[full.toLowerCase()]) return SHORT_CLUBS[full.toLowerCase()];
+    if (sp === "ufc") return playerLastName(full) || a || "Fighter";
+    var cleanFull = full
+      .replace(/\b(AFC|FC|CF|SC|AC|AS|SS|SV|RB|TSG|VfB|VfL|1\.)\b/gi, "")
       .replace(/\s+/g, " ").trim();
     var parts = cleanFull.split(/\s+/).filter(Boolean);
     if (parts.length > 1) {
-      // Keep short soccer city/club names like "Inter Milan" -> "Inter", "Real Madrid" -> "Madrid"
-      if (sp === "soccer" && parts[0].length >= 4 && /^(milan|united|city|town|rovers|albion|wanderers|hotspur|villa)$/i.test(parts[parts.length - 1])) {
+      if (sp === "soccer") {
+        if (parts[0].length <= 2) return parts[0] + " " + parts[1];
         return parts[0];
       }
-      return parts[parts.length - 1];
+      if (sp === "ncaaf" || sp === "ncaab") {
+        for (var ck in COLLEGE_SHORT) if (cleanFull.toLowerCase().indexOf(ck + " ") === 0 || cleanFull.toLowerCase() === ck) return COLLEGE_SHORT[ck];
+        for (var ci = 1; ci < parts.length - 1; ci++) if (/^(state|tech|a&m)$/i.test(parts[ci])) return parts.slice(0, ci).join(" ") + " " + (parts[ci] === "State" ? "St." : parts[ci]);
+        if (parts[0] === "The") return parts[1];
+        if (/^(state|tech|a&m)$/i.test(parts[1] || "")) return parts[0] + " " + (parts[1] === "State" ? "St." : parts[1]);
+        return parts[0];
+      }
+      if (parts[parts.length-1] === "76ers") return "Sixers";
+      var two = parts.slice(-2).join(" "), shortTwo = {"Red Wings":"Wings","Red Sox":"Red Sox","White Sox":"White Sox","Blue Jays":"Jays","Trail Blazers":"Blazers","Maple Leafs":"Leafs"};
+      return shortTwo[two] || parts[parts.length - 1];
     }
     if (parts.length === 1 && parts[0].length > 2) return parts[0];
     return a || "Squad";
   }
+
+  var NAME_STATS = {
+    pts: { over:["Bucket Brigade","Point Storm","Rain of Points","Rim Rockets"], under:["Bucket Drought","Low-Point Night","Scoring on Mute","Point Pause"] },
+    reb: { over:["Glass Act","Board Walk","Off the Glass","Board Games"], under:["Hands Off Glass","Boarded Up","Box-Out Blues","Glass Half Empty"] },
+    ast: { over:["Dime Delivery","Assist-ant Stars","Assist Express","Pass Parade"], under:["Return to Sender","Dime Shortage","No-Pass Zone","Mail on Hold"] },
+    fg3m: { over:["Splash Zone","Threes Company","Deep End","Arc Angels"], under:["No Splash Zone","Dry Arc","Arc Blackout","Brick by Brick"] },
+    sog: { over:["Puck Parade","Net Results","Snap Shots","Slapshot Party"], under:["Low Puck Energy","Quiet on the Ice","Pucks on Pause","Wide of the Net"] },
+    pra: { over:["Stat Stuffers","Full Stat Sheet","Triple Threat"], under:["Stat Diet","Slim Stat Sheet","Stat Nap"] },
+    pass_yds: { over:["Air Mail","Flight Club","Fly Balls"], under:["No-Fly Zone","Grounded Flights","Short Flights"] },
+    pass_tds: { over:["Air Mail TDs","End Zone Express"], under:["Short Flights","Grounded Flights"] },
+    rush_yds: { over:["Rush Hour","Ground Swell","Running Riot"], under:["Traffic Jam","No Rush","Stalled Drive"] },
+    rec: { over:["Sticky Hands","Catch of the Day","Catching On"], under:["Drop Zone","Quiet Hands","Few Catches"] },
+    rec_yds: { over:["Yard Sale","Deep Routes","Route Runners"], under:["Short Hops","Tight Coverage","Short Routes"] }
+  };
+  NAME_STATS.hast = NAME_STATS.ast;
+  NAME_STATS.hpts = { over:["Point Storm","Ice Cream Scoop","Puck Points"], under:["Low-Point Night","Frozen Stats","Quiet on the Ice"] };
+
+  var NAME_TOTALS = {
+    nba: { over:["Hoop Fireworks","Fast-Break Frenzy","Uptempo Express"], under:["Slow Dance Floor","Snooze-Ball","Defense First"] },
+    nhl: { over:["Lamp Lighters","Red Light Rush","Puck Parade"], under:["Ice Age","Zamboni Duty","Cold Shoulder"] },
+    soccer: { over:["Goal Avalanche","Net Busters","Back of the Net"], under:["Park the Bus","Low-Block Party","Quiet Pitch"] },
+    nfl: { over:["End Zone Express","Touchdown Traffic"], under:["Field Goal Folks","Gridiron Gridlock","Punt Club"] },
+    mlb: { over:["Home Run Derby","Over the Fence"], under:["Pitchers' Nap","Strike Zone Blues"] }
+  };
+  var NAME_WINS = {
+    nba:["Buzzer Beaters","Hardwood Heroes","Tip-Off Takers"],
+    nhl:["Ice Breakers","Rink Runners","Puck Power"],
+    soccer:["Final Whistle","Matchday Makers","Pitch Perfect"],
+    nfl:["Gridiron Glory","Sunday Thrillers","First Down Dare"],
+    mlb:["Home Stretch","Bases Loaded","Grand Slam Club"],
+    ncaaf:["Campus Takeover","Top of the Class","Hall Pass"],
+    ncaab:["Campus Takeover","Top of the Class","Hall Pass"],
+    ufc:["Octagon Echo","Main Event","Fight Night Finish"]
+  };
+  var TEAM_PUNS = {
+    Lakers:"Lake House Party", Bulls:"Bull Run", Thunder:"Thunder Rolls", Heat:"Heat Check",
+    Magic:"Abracadabra", Nets:"All Net", Suns:"Sunny Side", Kings:"King Me", Caps:"Hats Off to Caps",
+    Leafs:"New Leaf", Stars:"Star Struck", Bruins:"Bear Hug", Wild:"Into the Wild",
+    Flames:"Flame On", Avalanche:"Snowball Effect", Ducks:"Lucky Ducks", Sabres:"Sabre Rattle",
+    Knicks:"Nick of Time", Wolves:"Wolf Pack", Raptors:"Raptor Pack", Spurs:"Spur of Moment",
+    Rockets:"Blast Off", Pacers:"Full Pace", Hornets:"Hornet Sting", Pistons:"Full Throttle",
+    Wizards:"Wizard Wand", Jazz:"All That Jazz", Eagles:"Eagle Eye", Lions:"Lion's Share",
+    Giants:"Giant Steps", Jets:"Jet Set", Inter:"Inter the Chat",
+    Arsenal:"Gunners Up"
+  };
+  var SHORT_PROP_PUNS = {
+    pts: { over:["Bucket {n}", "{n} Goes Boom", "Showtime {n}"], under:["{n} on Mute", "Cold {n}", "Low-Key {n}"] },
+    reb: { over:["Board Boss {n}", "{n} Clears Glass", "{n} Grabs Boards"], under:["{n} Shuts Glass", "Board-Free {n}", "{n} Skips Boards"] },
+    ast: { over:["Dime-Time {n}", "{n} Delivers Dimes", "Playmaker {n}"], under:["{n} Hoards Dimes", "No Dimes from {n}", "{n} Holds Passes"] },
+    fg3m: { over:["Splash {n}", "{n} Makes Rain", "Deep-End {n}"], under:["Dry-Arc {n}", "{n} Lays Bricks", "No Threes {n}"] },
+    pra: { over:["Stat Machine {n}", "{n} Fills the Sheet"], under:["Slim Stats {n}", "{n} Takes a Nap"] },
+    sog: { over:["Sniper {n}", "{n} Fires Away"], under:["{n} Holds Fire", "{n} Skips Shots"] },
+    hpts: { over:["{n} Breaks Ice", "Hot-Ice {n}"], under:["Frozen {n}", "{n} on Ice"] },
+    hast: { over:["{n} Dishes Ice", "Puck Courier {n}"], under:["{n} Holds the Puck", "No Passes {n}"] },
+    pass_yds: { over:["Air Mail {n}", "{n} Takes Flight"], under:["Grounded {n}", "{n} Stays Grounded"] },
+    pass_tds: { over:["TD Tosser {n}", "{n} Airs It Out"], under:["{n} Short-Circuits", "Quiet Arm {n}"] },
+    rush_yds: { over:["Rush-Hour {n}", "{n} Runs Wild"], under:["{n} Hits Traffic", "No-Rush {n}"] },
+    rec: { over:["Sticky-Hands {n}", "{n} Catches On"], under:["Empty-Hands {n}", "{n} Drops Out"] },
+    rec_yds: { over:["Deep-Route {n}", "{n} Gains Ground"], under:["{n} Runs Short", "Short-Hop {n}"] }
+  };
+  SHORT_PROP_PUNS.reb.under[0] = "{n} Leaves Glass";
+  SHORT_PROP_PUNS.pts.over[0] = "Bucket-Getter {n}";
 
   // Deterministic DraftKings-style parlay name from the legs (same legs -> same name).
   function generateParlayName(legs) {
@@ -127,69 +227,138 @@
       var ka = legKey(a), kb = legKey(b);
       return ka < kb ? -1 : ka > kb ? 1 : 0;
     });
-    var canon = list.map(legKey).join(";");
-    var h = hashStr(canon);
+    var h = hashStr(list.map(legKey).join(";"));
+    function pick(arr, salt) { return arr[((h >>> (salt || 0)) + (salt || 0) * 7) % arr.length]; }
+    function propName(l) { return playerLastName(l.player_name || l.player); }
+    function team(l) {
+      var t = l.side === "DRAW" ? { sport:l.sport, abbr:l.home_abbr, full:l.home_name } : pickedTeamForLeg(l);
+      var n = teamNick(t.sport, t.abbr, t.full);
+      return l.side === "DRAW" ? n + " Draw" : n;
+    }
+    function label(l) { return l.market === "prop" && (l.player_name || l.player) ? propName(l) : team(l); }
+    function directional(l) { return l.side === "over" || l.side === "under"; }
+
     var props = list.filter(function (l) { return l.market === "prop" && (l.player_name || l.player); });
-    var games = list.filter(function (l) { return l.market !== "prop"; });
-    var sports = [];
-    list.forEach(function (l) { if (l.sport && sports.indexOf(l.sport) < 0) sports.push(l.sport); });
-    var allUnders = list.every(function (l) { return l.side === "under"; });
-    var allOvers = list.every(function (l) { return l.side === "over"; });
-    var stats = props.map(function (l) { return String(l.stat_key || l.stat || "").toLowerCase(); });
+    var others = list.filter(function (l) { return l.market !== "prop"; });
+    var unders = list.filter(function (l) { return l.side === "under"; }).length;
+    var overs = list.filter(function (l) { return l.side === "over"; }).length;
+    var phrases = [];
 
-    function pick(arr) { return arr[h % arr.length]; }
+    function propPhrases(l) {
+      var st = String(l.stat_key || l.stat || "").toLowerCase(), dir = l.side === "under" ? "under" : "over";
+      var set = NAME_STATS[st];
+      return set ? set[dir] : dir === "under" ? ["Under the Radar","Quiet Night","Low Ceiling"] : ["Top Shelf","High Notes","Above the Bar"];
+    }
+    function gamePhrases(l) {
+      var sp = String(l.sport || "").toLowerCase(), family = sp === "ncaab" ? "nba" : sp === "ncaaf" ? "nfl" : sp;
+      if (l.market === "total") {
+        var dir = l.side === "under" ? "under" : "over", sets = NAME_TOTALS[family];
+        return sets ? sets[dir] : dir === "under" ? ["Under the Radar","Quiet Scoreboard"] : ["Scoreboard Surge","High Notes"];
+      }
+      if (l.side === "DRAW") return ["Share the Points","Split the Difference","Even Steven"];
+      if (l.market === "spread") {
+        var ln = Number(l.line);
+        return ln > 0 ? ["Underdog Bark","Barking Back","Top Dog Trouble"] : ["Cover Story","Spread the Word","Blanket Coverage"];
+      }
+      var wins = (NAME_WINS[sp] || ["Winning Ways","Double Take","Ticket to Win"]).slice();
+      var pun = TEAM_PUNS[team(l)];
+      // Team puns are upbeat, so only pair them with a winning side.
+      if (pun) wins.push(pun);
+      return wins;
+    }
+    function legPhrases(l) { return l.market === "prop" ? propPhrases(l) : gamePhrases(l); }
 
-    if (props.length >= 2 && games.length === 0) {
-      var p1 = playerLastName(props[0].player_name || props[0].player);
-      var p2 = playerLastName(props[1].player_name || props[1].player);
-      var pair = p1 && p2 && p1 !== p2 ? (p1 + " & " + p2) : (p1 || p2 || "Player");
-      if (stats.every(function (x) { return x === "fg3m"; })) {
-        return pick([pair + " Splash Show", pair + " Downtown", "Three-Point Party: " + pair]);
-      }
-      if (stats.every(function (x) { return x === "ast" || x === "hast"; })) {
-        return pick([pair + " Dime Drop", pair + " Dish", allUnders ? pair + " No-Pass Zone" : pair + " Assist Club"]);
-      }
-      if (stats.every(function (x) { return x === "reb"; })) {
-        return pick([pair + " Glass Work", pair + " Board Watch", allUnders ? pair + " Box-Out" : pair + " Crash the Glass"]);
-      }
-      if (stats.every(function (x) { return x === "sog"; })) {
-        return pick([pair + " Ice Snipers", pair + " On Net", pair + " Puck Watch"]);
-      }
-      if (props.length >= 3) {
-        return pick([pair + " & Co.", pair + " Trio", "The " + p1 + " Triple"]);
-      }
-      return pick([pair + " Stat Pack", pair + " Double", pair + " Spotlight", pair + " Combo"]);
+    if (unders === list.length) {
+      phrases = list.reduce(function (acc, l) { return acc.concat(legPhrases(l)); }, []);
+    } else if (overs === list.length) {
+      phrases = list.reduce(function (acc, l) { return acc.concat(legPhrases(l)); }, []);
+    } else if (unders && overs && unders + overs === list.length) {
+      phrases = ["Highs & Lows","See-Saw Social","Up and Under","Split Personalities","Roller Coaster"];
+    } else if (unders || overs) {
+      // Mixed direction and side bets: use phrases from each directional leg, plus a neutral one.
+      var mixed = props.length ? props : list.filter(directional);
+      mixed.forEach(function (l) { phrases = phrases.concat(legPhrases(l)); });
+      if (unders && overs) phrases = ["Highs & Lows","See-Saw Social","Up and Under"];
+    } else if (list.some(function (l) { return l.market === "spread"; })) {
+      list.forEach(function (l) { if (l.market === "spread") phrases = phrases.concat(gamePhrases(l)); });
+      list.forEach(function (l) { var pun = TEAM_PUNS[team(l)]; if (pun) phrases.push(pun); });
+    } else {
+      list.forEach(function (l) { phrases = phrases.concat(gamePhrases(l)); });
     }
 
-    if (props.length >= 1 && games.length >= 1) {
-      var pl = playerLastName(props[0].player_name || props[0].player);
-      var g0 = games[0];
-      var pt0 = pickedTeamForLeg(g0); var tn = teamNick(pt0.sport, pt0.abbr, pt0.full);
-      return pick([pl + " & " + tn + " Mix", pl + " + " + tn + " Special", pl + "'s " + tn + " Ticket"]);
+    // Deduplicate keeping order; deterministic.
+    phrases = phrases.filter(function (x, i) { return phrases.indexOf(x) === i; });
+    var first = props.length ? props[0] : list[0];
+    var second = props.length && others.length ? others[0] : list.filter(function (l) { return l !== first; })[0];
+    var a = label(first), b = second ? label(second) : "";
+    if (h & 1 && !props.length && b) { var tmp = a; a = b; b = tmp; }
+    var suffix = list.length > 2 ? " & Co." : "";
+    var pair = b && b !== a ? a + " & " + b + suffix : a + suffix;
+    var candidates = [];
+    for (var i = 0; i < phrases.length; i++) {
+      var ph = phrases[(h + i) % phrases.length];
+      var style = ((h >>> 5) + i) % 4;
+      if (style === 0) candidates.push(ph + ": " + pair);
+      else if (style === 1) candidates.push(pair + " — " + ph);
+      else if (style === 2 && b && b !== a) candidates.push(a + (/s$/i.test(a) ? "'" : "'s") + " " + ph + " + " + b + suffix);
+      else candidates.push(ph + " with " + pair);
+      candidates.push(pair + ": " + ph);
     }
-
-    // All game legs
-    var p1t = pickedTeamForLeg(list[0]); var t1 = teamNick(p1t.sport, p1t.abbr, p1t.full);
-    var p2t = list[1] ? pickedTeamForLeg(list[1]) : null; var t2 = p2t ? teamNick(p2t.sport, p2t.abbr, p2t.full) : "";
-    var duo = t1 && t2 && t1 !== t2 ? (t1 + " & " + t2) : (t1 || "Game");
-    if (sports.length === 1 && sports[0] === "nhl") {
-      if (allUnders) return pick(["Ice Cold: " + duo, duo + " Goalie Duel", "Freeze Out: " + duo]);
-      if (allOvers) return pick(["Lamp Lighters: " + duo, duo + " Goal Rush", "Red Light " + duo]);
-      return pick([duo + " Ice Mix", duo + " Puck Ticket", "On Ice: " + duo]);
+    var banned = new RegExp("(^|[^a-z])(" + ["pa" + "per", "bank" + "roll", "bank" + "rolls", "sta" + "ke", "sta" + "kes", "shit", "fuck", "damn", "kill", "killer", "murder", "blood", "drunk"].join("|") + ")([^a-z]|$)", "i");
+    var clean = candidates.filter(function (c) { return !banned.test(c); });
+    // When the legs cover different stats or markets, give each featured leg its own wordplay.
+    function signature(l) {
+      if (l.market === "prop") return "prop:" + String(l.stat_key || l.stat || "") + ":" + l.side;
+      if (l.market === "total") return "total:" + l.side;
+      if (l.side === "DRAW") return "draw";
+      if (l.market === "spread" && Number(l.line) > 0) return "dog";
+      return "win";
     }
-    if (sports.length === 1 && sports[0] === "soccer") {
-      if (allUnders) return pick(["Clean Sheets: " + duo, duo + " Pitch Lock", "Low-Block " + duo]);
-      if (allOvers) return pick(["Goal Fest: " + duo, duo + " Net Busters", "Pitch Fireworks: " + duo]);
-      return pick([duo + " Pitch Combo", duo + " Matchday Mix", "Full-Time " + duo]);
+    function fragment(l) {
+      var n = label(l), dir = l.side === "under" ? "under" : "over";
+      if (l.market === "prop") {
+        var st = String(l.stat_key || l.stat || "").toLowerCase();
+        var opts = SHORT_PROP_PUNS[st];
+        var short = opts ? pick(opts[dir], 2) : dir === "under" ? "Low-Key {n}" : "High-Flying {n}";
+        return short.replace("{n}", function () { return n; });
+      }
+      if (l.market === "total") {
+        var sp = String(l.sport || "").toLowerCase();
+        var words = {
+          nba:dir === "under" ? ["{n} Slo-Mo","Quiet Court {n}"] : ["{n} Hoop Frenzy","Fast-Break {n}"],
+          nhl:dir === "under" ? ["{n} Ice Age","Frozen {n}"] : ["Lamp-Lit {n}","Red-Hot {n}"],
+          soccer:dir === "under" ? ["Bus-Parking {n}","Quiet Pitch {n}"] : ["{n} Goal Fest","Net-Bursting {n}"],
+          nfl:dir === "under" ? ["{n} Punt Fest","Gridlocked {n}"] : ["{n} Touchdown Rush"]
+        };
+        var fam = sp === "ncaab" ? "nba" : sp === "ncaaf" ? "nfl" : sp;
+        var w = words[fam] || (dir === "under" ? ["Low-Scoring {n}"] : ["High-Scoring {n}"]);
+        return pick(w, 3).replace("{n}", function () { return n; });
+      }
+      if (l.side === "DRAW") return n;
+      if (l.market === "spread" && Number(l.line) > 0) return "Underdog " + n;
+      var pun = TEAM_PUNS[n];
+      if (pun && (h & 4)) return pun.indexOf(n) >= 0 ? pun : n + ": " + pun;
+      return n + " " + (/s$/i.test(n) ? pick(["Rule","Rise","Roll On"], 4) : pick(["Rules","Rises","Rolls On"], 4));
     }
-    if (sports.every(function (x) { return x === "ncaaf" || x === "ncaab"; })) {
-      return pick(["Campus Combo: " + duo, duo + " College Ticket", "Rivalry Mix: " + duo]);
+    if (second && list.some(function (l) { return signature(l) !== signature(list[0]); })) {
+      var x = fragment(first), y = fragment(second);
+      var joined = (h & 8) ? [y + " + " + x, x + " + " + y] : [x + " + " + y, y + " + " + x];
+      var customized = [];
+      joined.forEach(function (v) { customized.push(v + (list.length > 2 ? " & Co." : "")); customized.push(v); });
+      for (var ci2 = 0; ci2 < 4; ci2 += 2) {
+        if (customized[ci2].length <= 48 && !banned.test(customized[ci2])) return customized[ci2];
+      }
+      for (var ci3 = 0; ci3 < customized.length; ci3++) {
+        if (customized[ci3].length <= 48 && !banned.test(customized[ci3])) return customized[ci3];
+      }
+      var mixedFallback = [a, b].join(" & ") + ": " + (unders ? "Two-Way Street" : pick(phrases, 1));
+      if (mixedFallback.length <= 80 && !banned.test(mixedFallback)) return mixedFallback;
     }
-    if (allUnders) return pick(["Lockdown: " + duo, "Under the Lights: " + duo, duo + " Defense First"]);
-    if (allOvers) return pick(["Track Meet: " + duo, "Shootout: " + duo, duo + " Fireworks"]);
-    return pick([duo + " Combo", duo + " Ticket", duo + " Double", "The " + t1 + " Special"]);
+    for (var j = 0; j < clean.length; j++) if (clean[j].length <= 48) return clean[j];
+    for (var k = 0; k < clean.length; k++) if (clean[k].length <= 64) return clean[k];
+    var fallback = pick(phrases, 3) + ": " + a;
+    return banned.test(fallback) ? "Russdex Parlay" : fallback.slice(0, 80);
   }
-
 
   function esc(s) {
     return String(s == null ? "" : s).replace(/[&<>"']/g, function (c) {
@@ -290,6 +459,72 @@
       payoutUnits: payoutUnits,
       bookLabel: books.length === 1 ? books[0] : (books.length > 1 ? "Mixed" : "")
     };
+  }
+
+  // The server prices parlays from published files. Browser live overlays must not
+  // change the prices used for suggested parlays.
+  var publishedGames = typeof WeakMap === "function" ? new WeakMap() : null;
+  var publishedPropData = typeof WeakMap === "function" ? new WeakMap() : null;
+  function copyData(x) { return JSON.parse(JSON.stringify(x)); }
+  function rememberPublishedGame(g) {
+    if (!publishedGames || !g || publishedGames.has(g)) return;
+    publishedGames.set(g, { markets: g.markets ? copyData(g.markets) : g.markets, pricedAt: g.pricedAt });
+  }
+  function publishedGame(g) {
+    var saved = publishedGames && g && publishedGames.get(g);
+    if (!saved) return g;
+    var copy = Object.assign({}, g, { markets: saved.markets });
+    if (saved.pricedAt === undefined) delete copy.pricedAt; else copy.pricedAt = saved.pricedAt;
+    return copy;
+  }
+  function rememberPublishedProps(props) {
+    if (publishedPropData && props && !publishedPropData.has(props)) {
+      publishedPropData.set(props, copyData({ generated_at: props.generated_at, games: props.games || {}, top: props.top || {} }));
+    }
+  }
+  function publishedProps(props) {
+    return (publishedPropData && props && publishedPropData.get(props)) || props;
+  }
+
+  function usePublishedManualQuote(l) {
+    var key = function (b) { return String(bookDisplay(b || "")).toLowerCase().replace(/[^a-z0-9]/g, ""); };
+    var quote = null;
+    if (l.market === "prop") {
+      var h = global.RussdexCommunityHost || {};
+      var current = null;
+      try { current = typeof h.propData === "function" ? h.propData() : null; } catch (e) {}
+      if (!current || !publishedPropData || !publishedPropData.has(current)) return false;
+      var P = publishedProps(current);
+      var row = P.games[l.game_id] && P.games[l.game_id][l.player_name];
+      var st = row && row.stats && row.stats[l.stat_key];
+      var matches = st && Array.isArray(st.books) ? st.books.filter(function (b) { return b && key(b.book) === key(l.book); }) : [];
+      if (matches.length) {
+        var same = matches.filter(function (b) { return Number(b.line) === Number(l.line); })[0];
+        // Don't silently change a selected prop line; the server reports a moved line on posting.
+        if (same) quote = { line: same.line, price: same[l.side] };
+      }
+    } else {
+      var g = findHostGame(l.game_id), saved = g && publishedGames && publishedGames.get(g);
+      if (!saved || !Array.isArray(saved.markets)) return false;
+      saved.markets.forEach(function (m) {
+        if (!m || m.market !== l.market || !m.side_labels) return;
+        ["a", "b", "d"].forEach(function (k) {
+          var side = m.side_labels[k];
+          if (side == null) return;
+          if (String(side).toLowerCase() !== String(l.side).toLowerCase()) return;
+          (m.books || []).forEach(function (b) {
+            if (!b || !b[k] || b[k].stale || b.stale || key(b.book) !== key(l.book)) return;
+            var x = b[k];
+            if (l.market === "moneyline" || Number(x.line) === Number(l.line)) quote = { line: x.line, price: x.price };
+          });
+        });
+      });
+    }
+    if (!quote || !americanToDecimal(quote.price)) return false;
+    var price = Math.round(Number(quote.price));
+    if (price === Math.round(Number(l.price))) return false;
+    l.price = price;
+    return true;
   }
 
   // ---------- +EV Parlay Suggestions (from published dashboard.json games) ----------
@@ -636,6 +871,7 @@
       if (legs[i].untested) untested = true;
     }
     var ev = prob * dec - 1;
+    if (dec < rules.minParlayDecimal) return null;
     if (ev < rules.minParlayEv || ev > rules.maxParlayEv) return null;
     return {
       name: generateParlayName(legs),
@@ -652,7 +888,31 @@
   function buildEvParlays(games, opts) {
     var o = opts || {};
     var rules = Object.assign({}, EV_RULES, o.rules || {});
-    var legs = priceWatchLegs(games, o).concat(propEvLegs(games, o));
+    var nowMs = isFinite(o.nowMs) ? o.nowMs : Date.now();
+    var legs = priceWatchLegs(games, o).concat(propEvLegs(games, o)).filter(function (l) {
+      var start = Date.parse(l.start_utc);
+      return start > nowMs && start <= nowMs + rules.maxHoursAhead * 3600000 && l.decimal >= rules.minLegDecimal;
+    });
+    // If near-term legs cannot fill the collapsed view, add later games (up to a week)
+    // and show their dates. Untested sports are often scheduled several days ahead.
+    var near = combineEvLegs(legs, rules);
+    if (near.length >= Math.min(rules.maxSuggestions, rules.collapsedCount) || o.strictWindow) return near;
+    var all = priceWatchLegs(games, o).concat(propEvLegs(games, o)).filter(function (l) {
+      var start = Date.parse(l.start_utc);
+      return start > nowMs && start <= nowMs + 7 * 24 * 3600000 && l.decimal >= rules.minLegDecimal;
+    });
+    var later = combineEvLegs(all, rules), used = Object.create(null);
+    near.forEach(function (c) { c.legs.forEach(function (l) { used[l.game_id] = 1; }); });
+    later.forEach(function (c) {
+      if (near.length >= rules.maxSuggestions) return;
+      if (c.legs.some(function (l) { return used[l.game_id]; })) return;
+      c.legs.forEach(function (l) { used[l.game_id] = 1; });
+      near.push(c);
+    });
+    return near;
+  }
+
+  function combineEvLegs(legs, rules) {
     var byBook = Object.create(null);
     legs.forEach(function (l) {
       var bk = byBook[l.book_key] || (byBook[l.book_key] = Object.create(null));
@@ -697,6 +957,30 @@
 
   // ---------- Combined Hit-Chance for Posted Parlays ----------
 
+  function propHitChance(l) {
+    var h = global.RussdexCommunityHost || {};
+    var P = null;
+    try { P = typeof h.propData === "function" ? h.propData() : null; } catch (e) {}
+    P = publishedProps(P);
+    var row = P && P.games && P.games[l.game_id] && P.games[l.game_id][l.player_name];
+    var st = row && row.stats && row.stats[l.stat_key || l.stat];
+    var side = String(l.side || "").toLowerCase();
+    if (st && Array.isArray(st.books)) {
+      var fair = [];
+      st.books.forEach(function (b) {
+        if (!b || Math.abs(Number(b.line) - Number(l.line)) > 1e-9) return;
+        var o = americanToDecimal(b.over), u = americanToDecimal(b.under);
+        if (o && u) fair.push(devigPower2Way(o, u));
+      });
+      if (fair.length) {
+        var over = fair.reduce(function (a, b) { return a + b; }, 0) / fair.length;
+        return side === "under" ? 1 - over : over;
+      }
+    }
+    var d = americanToDecimal(l.price);
+    return d ? 1 / d : null;
+  }
+
   function computeParlayHitChance(parlay, opts) {
     if (!parlay || !Array.isArray(parlay.legs) || !parlay.legs.length) return null;
     if (parlay.status === "won") return { state: "won", pct: 100, label: "Hit" };
@@ -727,6 +1011,10 @@
       if (l.status === "won" || l.status === "push" || l.status === "void") continue;
       anyActive = true;
       var legHit = hitHelper.computeHitChance(l, { game: getGame(l.game_id), liveScore: getLive(l.game_id) });
+      if (!legHit && l.market === "prop") {
+        var pp = propHitChance(l);
+        if (pp != null) legHit = { prob: pp, pct: Math.round(pp * 100), state: "pregame" };
+      }
       if (!legHit || !num(legHit.pct)) return null;
       if (legHit.state === "live") anyLive = true;
       combined *= Math.max(0.01, Math.min(0.99, legHit.pct / 100));
@@ -850,9 +1138,10 @@
     for (var i = 0; i < slipState.legs.length; i++) {
       if (slipState.legs[i].game_id === clean.game_id) { existingIdx = i; break; }
     }
+    var desc = (clean.market === "prop" && clean.player_name ? clean.player_name + " " : "") + fmtLegPick(clean);
     if (existingIdx >= 0) {
       slipState.legs[existingIdx] = clean;
-      slipState.notice = "Updated leg for " + clean.away_abbr + " @ " + clean.home_abbr + " (one leg per game).";
+      slipState.notice = "Replaced with " + desc + " (one leg per game).";
     } else {
       if (slipState.legs.length >= MAX_LEGS) {
         slipState.err = "Parlays are capped at " + MAX_LEGS + " legs.";
@@ -861,7 +1150,7 @@
         return { ok: false, reason: slipState.err };
       }
       slipState.legs.push(clean);
-      slipState.notice = "Added " + fmtLegPick(clean) + " to parlay slip.";
+      slipState.notice = "Added " + desc + ".";
     }
     if (o.open) slipState.open = true;
     saveSlip();
@@ -919,7 +1208,13 @@
       playerMark: typeof h.playerMark === "function" ? h.playerMark : m.playerMark
     };
   }
+  function hydrateParlayMedia() {
+    var h = global.RussdexCommunityHost || {}, m = global.RussdexParlayMarks || globalThis.RussdexParlayMarks || {};
+    var fn = typeof h.hydrate === "function" ? h.hydrate : m.hydrate;
+    if (typeof fn === "function") { try { fn(); } catch (e) {} }
+  }
   function playerChipHtml(sport, team, name) {
+    hydrateParlayMedia();
     var h = hostMarks();
     var pic = typeof h.playerMark === "function" ? h.playerMark(sport, team, name) : "";
     return '<span class="tap-player parlay-player-chip" role="link" tabindex="0" data-act="player" data-k="' + esc(sport) + '" data-id="' + esc(team || "") + '" data-n="' + esc(name) + '" aria-label="Open ' + esc(name) + ' player page">' +
@@ -957,7 +1252,7 @@
 
     var header = '<div class="ev-parlays-head">' +
       '<div><h2 class="ev-parlays-title">+EV Parlays</h2>' +
-      '<p class="muted small ev-parlays-sub">2–3 legs, one per game, all at one sportsbook. Built from tested prop plays and better-price plays.</p></div>' +
+      '<p class="muted small ev-parlays-sub">2–3 legs, one per game, at one sportsbook.</p></div>' +
       toggleBtn +
       '</div>';
 
@@ -989,8 +1284,13 @@
             '<span class="muted">@</span>' +
             teamMarkHtml(l.sport, l.home_abbr, l.home_name) +
             teamLinkHtml(l.sport, l.home_abbr, l.home_name);
+        var legNow = isFinite(o.nowMs) ? o.nowMs : Date.now();
+        var dateHtml = "";
+        if (Date.parse(l.start_utc) - legNow > EV_RULES.maxHoursAhead * 3600000) {
+          try { dateHtml = '<small class="ev-parlay-date muted">' + esc(new Date(l.start_utc).toLocaleDateString("en-US", { weekday:"short", month:"short", day:"numeric", timeZone:"America/New_York" })) + '</small>'; } catch (e) {}
+        }
         return '<div class="ev-parlay-leg">' +
-          '<div class="ev-parlay-leg-match">' + leftHtml + '</div>' +
+          '<div class="ev-parlay-leg-match">' + leftHtml + dateHtml + '</div>' +
           '<div class="ev-parlay-leg-pick">' +
             '<strong>' + esc(fmtLegPick(l)) + '</strong>' +
             '<span class="ev-parlay-leg-odds">' + esc(fmtAmerican(l.price)) + '</span>' +
@@ -1056,7 +1356,8 @@
       bar.hidden = false;
       bar.innerHTML = '<button type="button" class="parlay-bar-btn" data-parlay-act="open-slip">' +
         '<span class="parlay-bar-count">' + count + '</span>' +
-        '<span class="parlay-bar-text">Parlay slip' + (count >= 2 && combo ? ' · <strong>' + esc(fmtAmerican(combo.price)) + '</strong>' : ' · Add 1 more leg') + '</span>' +
+        '<span class="parlay-bar-text">Parlay slip' + (count >= 2 && combo ? ' · <strong>' + esc(fmtAmerican(combo.price)) + '</strong>' : ' · Add 1 more leg') +
+          (slipState.notice ? '<small class="parlay-bar-note" role="status">' + esc(slipState.notice) + '</small>' : '') + '</span>' +
         '<span class="parlay-bar-open">Open</span>' +
       '</button>';
     } else {
@@ -1071,6 +1372,7 @@
     }
 
     sheet.hidden = false;
+    hydrateParlayMedia();
     var slipBooks = [];
     slipState.legs.forEach(function (l) { var b = l.book ? bookDisplay(l.book) : ""; if (b && slipBooks.indexOf(b) < 0) slipBooks.push(b); });
     var sameBook = slipBooks.length === 1 && slipState.legs.every(function (l) { return !!l.book; });
@@ -1268,7 +1570,7 @@
         if (secU && slipState.lastEvArgs) {
           var tmp = document.createElement("div");
           tmp.innerHTML = renderEvSection(slipState.lastEvArgs.games, Object.assign({}, slipState.lastEvArgs.opts, { includeUntested: next }));
-          if (tmp.firstElementChild) secU.replaceWith(tmp.firstElementChild);
+          if (tmp.firstElementChild) { secU.replaceWith(tmp.firstElementChild); hydrateParlayMedia(); }
         }
       } else if (act === "toggle-ev-more") {
         slipState.evMore = !slipState.evMore;
@@ -1301,7 +1603,14 @@
           price: Number(btn.getAttribute("data-price")),
           book: btn.getAttribute("data-book") || ""
         };
-        addLeg(legData, { open: false });
+        e.stopPropagation();
+        e.preventDefault();
+        var adjusted = usePublishedManualQuote(legData);
+        var added = addLeg(legData, { open: false });
+        if (adjusted && added.ok) {
+          slipState.notice += " Using the site's posted price " + fmtAmerican(legData.price) + ".";
+          renderSlip();
+        }
       }
     });
 
@@ -1342,6 +1651,10 @@
     fmtAmerican: fmtAmerican,
     fmtLegPick: fmtLegPick,
     combineLegs: combineLegs,
+    rememberPublishedGame: rememberPublishedGame,
+    publishedGame: publishedGame,
+    rememberPublishedProps: rememberPublishedProps,
+    publishedProps: publishedProps,
     buildEvParlays: buildEvParlays,
     propEvLegs: propEvLegs,
     generateParlayName: generateParlayName,
