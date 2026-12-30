@@ -139,7 +139,7 @@ def spread(g: dict, rows: list, now: datetime, x: dict | None) -> dict | None:
     day = stamp(g["start_utc"]).astimezone(ET).date().isoformat(); ids = g.get("team_ids") or {"home": g["home"]["abbr"], "away": g["away"]["abbr"]}
     if sport in past_lines.HALF and sport not in past_lines.WINNER:
         r = past_lines.rate(rows, sport, day, str(ids["home"]), str(ids["away"]), 5, -1); left = r - ((g.get("past_lines") or {}).get("margin") or 0.)
-        if left * sg >= max(.7, .2 * abs(d)): add("likely", "standing", f"This isn't new. The books' lines have rated {T} about {abs(r):.0f} point{'s' if round(abs(r)) != 1 else ''} better than we have in recent games. We only go half of the way with them.", left)
+        if left * sg >= max(.7, .2 * abs(d)): add("likely", "standing", f"This isn't new. The books' lines have rated {T} about {abs(r):.0f} point{'s' if round(abs(r)) != 1 else ''} better than we have in recent games. We go most of the way with them, not all of it.", left)
     # the line moved their way since it opened
     mv = g.get("movement") or {}; a, b = mv.get("spread_open"), mv.get("spread_now")
     if finite(a) and finite(b) and (a - b) * sg >= 1.5:
@@ -165,7 +165,7 @@ def total(g: dict, rows: list, now: datetime) -> dict | None:
     day = stamp(g["start_utc"]).astimezone(ET).date().isoformat(); ids = g.get("team_ids") or {"home": g["home"]["abbr"], "away": g["away"]["abbr"]}; two = f"{g['away']['abbr']} and {g['home']['abbr']}"
     if sport in past_lines.HALF:
         r = past_lines.rate(rows, sport, day, str(ids["home"]), str(ids["away"]), 6, 1); left = r - ((g.get("past_lines") or {}).get("total") or 0.)
-        if left * sg >= .2 * abs(d): add("likely", "standing", f"This isn't new. In recent games the books have expected {'more' if d > 0 else 'less'} scoring from {two} than we have. We only go half of the way with them.", left)
+        if left * sg >= .2 * abs(d): add("likely", "standing", f"This isn't new. In recent games the books have expected {'more' if d > 0 else 'less'} scoring from {two} than we have. We go most of the way with them, not all of it.", left)
     mv = g.get("movement") or {}; a, b = mv.get("total_open"), mv.get("total_now")
     if finite(a) and finite(b) and (b - a) * sg >= (1.5 if unit == "points" else .25):
         two_ = [g["home"]["abbr"], g["away"]["abbr"]]; said, k = moved(g, "total", f"The total has moved {'up' if b > a else 'down'} {abs(b - a):g} since it opened", two_, now, [(t, notable(g, t)) for t in two_] if b < a else []); add(k.pop("level", "likely"), "move", said, b - a, **k)

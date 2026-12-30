@@ -20,9 +20,10 @@ def card(sport="nba", past=None, start="2026-12-30T00:00:00+00:00", seen="2026-1
 NOW = datetime(2026, 12, 29, 21, tzinfo=timezone.utc)
 
 class T(unittest.TestCase):
-    def test_goes_half_way_towards_the_books(self):
-        x = P.expect("nba", "2026-12-15", "AAA", "BBB", rows=rows()); self.assertTrue(1.2 < x["margin"] < 2.01, x); self.assertAlmostEqual(x["total"], 1., delta=.1)
-        self.assertLess(P.expect("nba", "2026-12-15", "CCC", "AAA", rows=rows())["margin"], -1.2)
+    def test_goes_most_of_the_way_towards_the_books(self):
+        x = P.expect("nba", "2026-12-15", "AAA", "BBB", rows=rows()); self.assertTrue(1.9 < x["margin"] < 3.21, x); self.assertAlmostEqual(x["total"], 1., delta=.1)
+        self.assertLess(P.expect("nba", "2026-12-15", "CCC", "AAA", rows=rows())["margin"], -1.9)
+        level = rows(gap=0.); y = P.expect("nba", "2026-12-15", "AAA", "BBB", rows=[[*r[:5], 4., 2., 0.] for r in level]); self.assertAlmostEqual(y["margin"], 2., delta=.05)      # off by the same for everyone: half
 
     def test_never_sees_the_same_day_or_later(self):
         r = rows(); day = "2026-11-25"; a = P.expect("nba", day, "AAA", "BBB", rows=r); self.assertEqual(a, P.expect("nba", day, "AAA", "BBB", rows=[x if x[2] < day else [*x[:5], 99., 99., 9.] for x in r]))

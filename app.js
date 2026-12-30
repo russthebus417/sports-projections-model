@@ -888,7 +888,7 @@
     missing: ["Injuries", "Players listed out or questionable."], qb: ["Quarterbacks", "How each has played, runs included. New starters count for more."], shots: ["Shot quality", "Scoring chances made and allowed at even strength."],
     special: ["Special teams", "Power play and penalty kill."], finishing: ["Finishing", "Scoring more or less than their chances say they should."], goalie: ["Goalies", "Goals saved above expected."],
     line_move: ["Big line move", "The betting line moved a lot, which usually means news, so we went part of the way with it."], home: ["Home field", "Playing at home."], rest: ["Rest", "Days off and back-to-backs."], other: ["Everything else", "Rounding, overtime and other small effects."],
-    altitude: ["Altitude", "Thin air is harder on visitors."], mismatch: ["Lopsided matchup", "Big favorites tend to win by more than ratings alone say."], level: ["Scoring lately", "Games have run over or under our forecasts across the sport."], weather: ["Weather", "Wind and rain at game time."], refs: ["Referees", "Some crews call more fouls, and free throws are points."], park: ["Ballpark", "Some parks give up more runs than others."],
+    altitude: ["Altitude", "Thin air is harder on visitors."], mismatch: ["Lopsided matchup", "Big favorites tend to win by more than ratings alone say."], neutral: ["Neutral floor", "Games away from both teams’ home courts have fewer points than our ratings say."], level: ["Scoring lately", "Games have run over or under our forecasts across the sport."], weather: ["Weather", "Wind and rain at game time."], refs: ["Referees", "Some crews call more fouls, and free throws are points."], park: ["Ballpark", "Some parks give up more runs than others."],
     record: ["Record", "Wins and losses as a pro."], experience: ["Experience", "Number of pro fights."], striking: ["Strikes landed", "Punches and kicks landed a minute."], accuracy: ["Accuracy", "Share of strikes that land."], takedowns: ["Takedowns", "How often they score, and how often they work."], submissions: ["Submission threat", "Submission tries."], age: ["Age", "Fighters tend to slip after 35."], reach: ["Reach", "The longer fighter has a small edge."], strikepace: ["Striking pace", "Busier fighters finish sooner."], knockouts: ["Knockout power", "Knockout artists end fights early."]
   };
   // Pieces that belong to one team: its name, then what the piece is.
@@ -915,7 +915,12 @@
     var small = howOdds(g) ? (t ? 0.03 : 0.5) : lowScoring(g) ? 0.03 : 0.1;
     return part.pieces.filter(function (p) { return Array.isArray(p) && howKnown(p[0]) && num(p[1]); }).map(function (p) { return { k: p[0], v: p[1], team: p[1] >= 0 ? g.home : g.away, small: Math.abs(p[1]) < small }; });
   }
+  // A team's own rating is at full strength when its missing players have a row of their own, so say that.
   function howNote(g, k) {
+    var s = howSide(k), out = s && /^(attack|defense|team|results|season)$/.test(s[1]) && (g.how.pieces || []).some(function (p) { return /^(missing|hurtoff|hurtdef)_/.test(p[0]) && p[0].split("_")[1] === s[2] && Math.abs(p[1]) >= (lowScoring(g) ? 0.05 : 0.5); });
+    var said = howSaid(g, k); return out ? (said || howWhat(k)) + " Before counting who’s out." : said;
+  }
+  function howSaid(g, k) {
     var x = ((g.how || {}).notes || {})[k] || {}; if (x.text) return x.text;
     var h = (x.home || []).join(", "), a = (x.away || []).join(", ");
     if (k === "qb" || k === "goalie") return h && a ? a + " against " + h + "." : "";
