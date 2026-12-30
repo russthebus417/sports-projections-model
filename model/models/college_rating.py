@@ -121,9 +121,9 @@ def read_box(season: int, cache_seconds: int = 6 * 3600) -> pd.DataFrame:
     return pd.read_csv(io.BytesIO(http.get(BOX.format(season=season), as_json=False, cache_seconds=cache_seconds)), low_memory=False)
 
 
-def add_box(r: "CollegeRating", g: pd.DataFrame, box: pd.DataFrame, before: str, prior: dict | None) -> "CollegeRating":
+def add_box(r: "CollegeRating", g: pd.DataFrame, box: pd.DataFrame, before: str, prior: dict | None, start: dict | None = None) -> "CollegeRating":
     """Mix the box-score rating into a football rating. Forecasts are sums of ratings, so mixing ratings mixes forecasts."""
-    q = CollegeRating("ncaaf", deserved(g, box), before, prior); w = BOX_SHARE; mix = lambda a, b, other: {k: (1 - w) * v + w * b.get(k, other) for k, v in a.items()}
+    q = CollegeRating("ncaaf", deserved(g, box) if len(g) else g, before, prior, start); w = BOX_SHARE; mix = lambda a, b, other: {k: (1 - w) * v + w * b.get(k, other) for k, v in a.items()}
     r.m, r.t, r.mu = mix(r.m, q.m, q.m[OTHER]), mix(r.t, q.t, q.t[OTHER]), (1 - w) * r.mu + w * q.mu; return r
 
 

@@ -21,6 +21,7 @@ from zoneinfo import ZoneInfo
 import pandas as pd
 
 import config
+import college_football_start as football_start
 import college_outs as absences
 import college_rosters as rosters
 import dashboard
@@ -211,7 +212,7 @@ def markets(lines: list[MarketLine], abbr: tuple[str, str], pm: float, pt: float
 
 def drivers(sport: str, g: dict, r: ratings.CollegeRating, missing: list[dict] | None, audit: dict) -> list[str]:
     a, h = (r.m.get(g[x]["id"], r.m[ratings.OTHER]) for x in ("away", "home")); d = h - a; best, other = (g["home"], g["away"]) if d >= 0 else (g["away"], g["home"])
-    out = [f"{best['short']} rates {abs(d):.1f} points better than {other['short']} this season, after schedule strength.",
+    out = [f"{best['short']} rates {abs(d):.1f} points better than {other['short']} {'this season, after schedule strength' if r.games.get(best['id'], 0) and r.games.get(other['id'], 0) else 'to start the season'}.",
            "Neutral site, so neither team gets a home edge." if g["neutral"] else f"{g['home']['short']} gets {r.set['home']:.1f} points for playing at home."]
     applied = [x for x in audit["players"] if x["status"] == "estimated"]; d, t = audit["margin_delta"], audit["total_delta"]
     if applied:
@@ -221,12 +222,15 @@ def drivers(sport: str, g: dict, r: ratings.CollegeRating, missing: list[dict] |
     elif missing is None:
         out.append("We couldn't check who is sitting out, so our number doesn't allow for anyone missing." if sport == "ncaaf" and g["note"] else "Injuries aren't in this number: we have no report for this game.")
     else:
-        out.append("Some reported absences lack a tested numerical adjustment; the current forecast does not account for their full impact." if missing else "No absences corroborated; this is not confirmation that everyone is available.")
+        out.append("Some reported absences aren't fully counted, because we have no tested size for them." if missing else "We found no reported absences. That doesn't mean everyone is playing.")
     for s in ("away", "home"):
         names = sat(r, g[s], known_out(sport, g, r, missing))
         if names: out.append(f"{' and '.join(names[:2])} sat out {g[s]['short']}'s last game, so we take a little off for {g[s]['short']}.")
         if g[s]["id"] in getattr(r, "tired", ()): out.append(f"{g[s]['short']} played yesterday.")
     sites = sorted({n for x in missing or [] for n in str(x.get("source") or "").split(", ") if n in absences.SITES})
+    for s in ("away", "home"):      # early on, most of the number is who came back and who came in
+        f = getattr(r, "brings", {}).get(g[s]["id"])
+        if f and r.games.get(g[s]["id"], 0) < 4: out.append(football_start.said(g[s]["short"], f))
     for q in audit.get("replacement_qbs") or []:
         out.append(f"{q['name']} {'starts' if q.get('confirmed') else 'is the likely starter'} for {q['team']} in place of {q['replaces']}. He has thrown {q.get('career_attempts', 0)} college passes, and our number counts how well.")
     if sites: out.append(f"Player news: {', '.join(sites)}. At least two of them named each player.")
@@ -336,6 +340,7 @@ def explain(sport: str, g: dict, r, skip: set[str], audit: dict, pm: float, pt: 
             who = [x["player"] for x in mine] + [n + " (sat last game)" for n in sat(r, g[s], skip)]
             notes.update({f"attack_{s}": how.said(f"about {r.me + r.O[t]:.0f} points per 100 possessions" if full and t in r.O else "points scored, adjusted for schedule", how.place(off, t)), f"defense_{s}": how.said(f"allows about {r.me - r.D[t]:.0f} per 100 possessions" if full and t in r.D else "points allowed, adjusted for schedule", how.place(dfn, t)),
                           f"missing_{s}": how.said(*who[:4]), f"tired_{s}": how.said("played yesterday"), **({f"minutes_{s}": how.said(r.shifted(t, skip))} if hasattr(r, "shifted") and r.shifted(t, skip) else {})})
+            if sport == "ncaaf" and not r.games.get(t, 0): notes.update({f"{k}_{s}": how.said("from last season" + (" and who is on the roster now" if t in getattr(r, "brings", {}) else "")) for k in ("attack", "defense")})
             if full and t in r.P: notes[f"pace_{s}"] = how.said(f"{r.mp + 2 * r.P[t]:.0f} possessions a game", "pace " + how.place({x: r.P[x] for x in teams}, t))
         if sky: total.append(("weather", sky[0])); notes["weather"] = {"text": sky[1]}
         if past: margin.append(("pastlines", past["margin"])); total.append(("pastlines", past["total"])); notes["pastlines"] = {"text": past_lines.text(past["margin"], g["home"]["abbr"], g["away"]["abbr"], past["total"])}
@@ -657,20 +662,30 @@ def main(argv=None) -> None:
     for sport in SPORTS:
         season = ratings.season_for(sport, today); errors = 0; r = None
         try:
-            raw = ratings.read(sport, season); g = ratings.tidy(sport, raw)
-            begin = None
+            try: raw = ratings.read(sport, season)
+            except Exception:      # the new season's file may not be out before the first game
+                if sport != "ncaaf" or today.month not in (8, 9): raise
+                raw = ratings.read(sport, season - 1).iloc[:0]
+            g = ratings.tidy(sport, raw); begin, brings = None, {}
+            if sport == "ncaaf":
+                try:
+                    done = g[g["day"] < today.isoformat()]
+                    prior, begin, brings = football_start.current(season, prior, a.data_dir / "college_football_start.json", set(done["h"]) | set(done["a"]), now, fetch=not a.teams)
+                except Exception as e: print(f"WARNING: football's new season not set up: {e!r}")
             if sport == "ncaab":
                 try: begin = rosters.current(season)
                 except Exception as e: print(f"WARNING: basketball rosters not read, using last season's ratings: {e!r}")
             r = ratings.CollegeRating(sport, g, today.isoformat(), prior[sport] if prior[sport]["season"] == season - 1 else None, begin)
-            if begin: print(f"Basketball rosters: {len(begin)} teams")
+            if begin: print(f"{sport} rosters: {len(begin)} teams")
             r.version = VERSIONS[sport] if sport == "ncaaf" else "college_rating_v3"
             if sport == "ncaaf":
                 try:
                     old = prior.get("ncaaf_box") or {}
                     if old.get("season") != season - 1: raise RuntimeError("last season's box-score ratings aren't stored")
-                    r = ratings.add_box(r, g, ratings.read_box(season), today.isoformat(), old)
+                    r = ratings.add_box(r, g, ratings.read_box(season) if len(g) else None, today.isoformat(), old, begin)
                 except Exception as e: print(f"WARNING: college football is using scores only: {e!r}"); r.version = "college_rating_v4"
+                r.brings = brings
+                if begin: r.version += "_rosters"
             if sport == "ncaab" and not a.teams:
                 try: r = hoops_rating(season, g, today.isoformat(), begin); r.version = VERSIONS[sport]
                 except Exception as e: print(f"WARNING: basketball is using scores only: {e!r}")
