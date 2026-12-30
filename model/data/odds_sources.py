@@ -55,7 +55,7 @@ def attach_multibook(sport: str, day: str, games: list[Game], *, fresh: bool = F
     Returns a status dict describing the provider used and books seen.
     """
     status = {"provider": "espn", "books": [], "matched": 0, "games": len(games), "notes": []}
-    events = None
+    events = checked = None
     if provider in ("auto", "oddsapi") and odds_api.api_key():
         events, meta = odds_api.sport_lines(sport, fresh=fresh)
         if events is not None:
@@ -68,6 +68,7 @@ def attach_multibook(sport: str, day: str, games: list[Game], *, fresh: bool = F
         status["notes"].append("ODDS_API_KEY not set")
     if events is None and provider in ("auto", "free", "oddsapi"):
         events, meta = multibook_free.sport_lines(sport, day, fresh=fresh)
+        checked = events
         if events is not None and any(e["lines"] for e in events):
             status["provider"] = "actionnetwork"
         else:
@@ -81,6 +82,8 @@ def attach_multibook(sport: str, day: str, games: list[Game], *, fresh: bool = F
     for g in games:
         espn = _espn_lines(g)
         ev = _match(g, events) if events else None
+        observed = ev or (_match(g, checked) if checked else None)
+        g.odds_check = (observed or {}).get("odds_check")
         if ev and ev.get("lines"):
             lines = list(ev["lines"])
             have = {ln.book for ln in lines}

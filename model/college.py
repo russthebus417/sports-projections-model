@@ -111,6 +111,18 @@ def match(g: dict, events: list[dict]) -> tuple[list[MarketLine], int | None]:
     return [], None
 
 
+def check_for(events, oid):
+    if oid is not None:
+        return next((e.get("odds_check") for e in events if e["id"] == oid), None)
+
+
+def empty_card(sport, game, check):
+    """Keep evidence even for unranked games omitted from the public preview."""
+    return {"sport": sport, "event_id": game["id"], "start_utc": game["start"].isoformat(),
+            "home": {"abbr": game["home"]["abbr"]}, "away": {"abbr": game["away"]["abbr"]},
+            "odds_check": check}
+
+
 def odds(sport: str, day: date) -> list[dict]:
     """Football lists the whole week, and all the bowls, on one page."""
     url = f"{multibook_free.BASE}/{sport}?bookIds={multibook_free.REQUEST_IDS}&period=game" + ("" if sport == "ncaaf" else f"&division=D1&date={day:%Y%m%d}")
@@ -447,6 +459,7 @@ def build(sport: str, g: dict, lines: list[MarketLine], odds_id, r: ratings.Coll
             "top_tier": "none", "markets": ms, "alerts": [], "suspects": [], "scenarios": [], "context_chips": [], "drivers": drivers(sport, g, r, missing, audit), "how": why, "matchup": faced, "injury_report": missing, "availability_adjustment": audit,
             "uncertainty": {"source": "sigma_prior", "margin_home": quantiles(pm, sd[0]), "total": quantiles(pt, sd[1]), "home_win_prob_ci80": None},
             "movement": {"spread_open": med("open_spread_home"), "spread_now": by["spread"]["line"], "total_open": med("open_total"), "total_now": by["total"]["line"]},
+            "min_games_played": min(int(r.games.get(x["id"], 0)) for x in (g["home"], g["away"])),
             "snapshot_captured_at": stamp, "model_weight": {"moneyline": 0, "spread": 0, "total": 0}, "line_history": history,
             "proj": {"margin_home": round(pm, 2), "total": round(pt, 2), "home_win_prob": round(phi(pm / win), 4), "home_score": round((pt + pm) / 2, 2), "away_score": round((pt - pm) / 2, 2)}}
 
@@ -547,13 +560,16 @@ def update(sport: str, saved: dict, games: list[dict], events: list[dict], r: ra
         for c in old.values():
             if (c.get("proj") or {}).get("total") is not None: recent[c["event_id"]] = trim(c)
         old = {}
-    cards = []
+    cards, checks = [], []
     for g in games:
         c = old.get(g["id"])
         if g["start"].astimezone(ET).date() != today or any(x in g["status"].upper() for x in DEAD):
             continue
         if g["start"] > now and r is not None:
             lines, oid = match(g, events)
+            check = check_for(events, oid)
+            if not lines and check:
+                checks.append(empty_card(sport, g, check))
             if lines or sport == "ncaaf" or c:
                 report=(missing or {}).get(g["id"]); current=(sky or {}).get(g["id"])
                 if sky_delta(current) is None: current=((c or {}).get("football_inputs") or {}).get("weather")      # a weather feed that blinks keeps the last forecast
@@ -563,12 +579,13 @@ def update(sport: str, saved: dict, games: list[dict], events: list[dict], r: ra
                     # New availability information must not be held back by a quote outage.
                     # Rebuild without odds rather than falsely retimestamp old prices.
                     c = build(sport,g,lines,oid,r,c,now,report,histories,use,current,player_profiles)
+                    c["odds_check"] = check
             else: c = None
         if c is None: continue
         settle(c, g); cards.append(c)
     first = today - timedelta(days=SPORTS[sport]["days"])
     keep = [c for c in recent.values() if first <= when(c["start_utc"]).astimezone(ET).date() < today and (c.get("result") or now - when(c["start_utc"]) < timedelta(days=2))]
-    return {"date": today.isoformat(), "cards": sorted(cards, key=lambda c: (c["start_utc"], c["event_id"])), "recent": sorted(keep, key=lambda c: (c["start_utc"], c["event_id"]))}
+    return {"date": today.isoformat(), "checks": checks, "cards": sorted(cards, key=lambda c: (c["start_utc"], c["event_id"])), "recent": sorted(keep, key=lambda c: (c["start_utc"], c["event_id"]))}
 
 
 # ---------- Team list and pages ----------
@@ -700,6 +717,7 @@ def preview(sport: str, r, today: date, now: datetime, saved: dict, state: dict,
     """Full cards for the coming days, for the site only: never recorded, graded or offered as plays. None if it was done under AHEAD_MINUTES ago."""
     at = (saved.get("checked") or {}).get(sport)
     if at and saved.get("date") == today.isoformat() and now - when(at) < timedelta(minutes=AHEAD_MINUTES): return None
+    checks = [c for c in saved.get("checks", []) if c["sport"] != sport]
     out, kept = [], [c for c in saved.get("games") or [] if c["sport"] == sport]
     for n in range(1, PREVIEW_DAYS[sport] + 1):
         day = today + timedelta(days=n)
@@ -714,13 +732,17 @@ def preview(sport: str, r, today: date, now: datetime, saved: dict, state: dict,
             sky = skies(to_check(games, now), now) if sport == "ncaaf" else {}
             for g in games:
                 lines, oid = match(g, events)
-                if not lines and sport == "ncaab" and not (g["home"]["rank"] or g["away"]["rank"]): continue
+                check = check_for(events, oid)
+                if not lines and sport == "ncaab" and not (g["home"]["rank"] or g["away"]["rank"]):
+                    if check:
+                        checks.append(empty_card(sport, g, check))
+                    continue
                 c = build(sport, g, lines, oid, then, None, now, news.get(g["id"]), None, use, sky.get(g["id"]), people)
-                out.append({**c, "total_probability_order": "over_under", "line_history": [], "ahead": True, **({"football_challenger": {"weather": sky.get(g["id"]) or {}, "research_only": True}} if sport == "ncaaf" else {})})
+                out.append({**c, "odds_check": check, "total_probability_order": "over_under", "line_history": [], "ahead": True, **({"football_challenger": {"weather": sky.get(g["id"]) or {}, "research_only": True}} if sport == "ncaaf" else {})})
         except Exception as e:      # that day keeps its last forecast, with its own time on it
             print(f"WARNING: no {sport} look-ahead for {day}: {e!r}"); out += [c for c in kept if when(c["start_utc"]).astimezone(ET).date() == day]
     same = [c for c in saved.get("games") or [] if c["sport"] != sport and when(c["start_utc"]).astimezone(ET).date() > today]
-    return {"date": today.isoformat(), "checked": {**(saved.get("checked") or {}), sport: now.isoformat(timespec="seconds")}, "games": sorted({(c["sport"], c["event_id"]): c for c in same + out}.values(), key=lambda c: c["start_utc"])}
+    return {"date": today.isoformat(), "checks": checks, "checked": {**(saved.get("checked") or {}), sport: now.isoformat(timespec="seconds")}, "games": sorted({(c["sport"], c["event_id"]): c for c in same + out}.values(), key=lambda c: c["start_utc"])}
 
 
 def main(argv=None) -> None:

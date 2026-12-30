@@ -186,6 +186,7 @@ def _book_quotes(lines: list[MarketLine], market: str, home: str, ref: datetime,
             continue
         age, _ = quote_age_minutes(ln.last_update, ln.captured_utc or None, ref)
         out.append({"book": display_book(ln.book),
+                    "captured_at": ln.captured_utc, "updated_at": (ln.market_timestamps or {}).get(market) if ln.market_timestamps else ln.last_update,
                     "a": {"line": la, "price": int(pa) if pa is not None else None},
                     "b": {"line": lb, "price": int(pb) if pb is not None else None},
                     "stale": age > max_age})
@@ -379,6 +380,8 @@ def build_card(con, g: dict, snap: dict | None, downgrade: bool, results: dict) 
     away = (gj.get("away") or {}).get("abbr") or away
     card["away"].update({"abbr": away, "record": (gj.get("away") or {}).get("record")})
     card["home"].update({"abbr": home, "record": (gj.get("home") or {}).get("record")})
+    if gj.get("odds_check"):
+        card["odds_check"] = gj["odds_check"]
     card["snapshot_id"] = snap["snapshot_id"]
     card["snapshot_captured_at"] = snap["captured_at"]
     card["model_version"] = snap["model_version"]

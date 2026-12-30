@@ -66,6 +66,7 @@ class Game:
     week: int | None = None
     lines: list[MarketLine] = field(default_factory=list)
     espn_weather: dict | None = None
+    odds_check: dict | None = None
 
     @property
     def label(self) -> str:

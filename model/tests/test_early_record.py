@@ -1,45 +1,151 @@
-"""First lines and set-time snapshots (early_record.py). No network."""
+"""Offline tests for price availability, source times, scoring and the frozen study."""
+import json
 import sys
+import tempfile
+import unittest
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
+from unittest.mock import patch
 
-sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 import early_record as E
+import early_study
+from data import multibook_free
 
-T0 = datetime(2026, 12, 30, 12, tzinfo=timezone.utc); START = T0 + timedelta(hours=30)
-
-
-def card(total=None, ours=230., spread=None, margin=0., eid="1", sport="nba", start=START, **k):
-    books = [{"book": b, "a": {"line": total, "price": p}, "b": {"line": total, "price": -115}} for b, p in (("X", -112), ("Y", -105))] if total else []
-    return {"sport": sport, "event_id": eid, "start_utc": start.isoformat(), "away": {"abbr": "AWY"}, "home": {"abbr": "HOM"}, "proj": {"total": ours, "margin_home": margin}, "movement": {"total_open": total},
-            "markets": [{"market": "total", "consensus": {"line": total}, "books": books}, {"market": "spread", "consensus": {"line": spread}, "books": []}], **k}
+T0 = datetime(2026, 12, 30, 12, tzinfo=timezone.utc)
+START = T0 + timedelta(hours=30)
 
 
-def test_fresh_first_line():
-    s = E.update({}, {"slate": []}, [{"games": [card(), card(220., eid="2")]}], T0); assert s["games"]["nba:1"]["first"] == {} and not s["games"]["nba:2"]["first"]["total"]["fresh"]      # already up when we first looked
-    s = E.update(s, {"slate": []}, [{"games": [card(222.)]}], T0 + timedelta(minutes=30)); f = s["games"]["nba:1"]["first"]["total"]; assert f["fresh"] and (f["line"], f["ours"], f["price"], f["book"]) == (222., 230., -105, "Y")
-    s = E.update(s, {"slate": []}, [{"games": [card(222.5)]}], T0 + timedelta(hours=1)); assert s["games"]["nba:1"]["first"]["total"]["line"] == 222. and [w["game"] for w in s["watch"] if w["fresh"]] == ["nba:1"]
-    s = E.update(s, {"slate": []}, [{"games": [card(226.)]}], T0 + timedelta(hours=2)); assert "nba:1" not in [w["game"] for w in s["watch"]]      # it moved
-    late = E.update(E.update({}, {"slate": [card()]}, [], T0), {"slate": [card(222.)]}, [], T0 + timedelta(hours=9)); assert not late["games"]["nba:1"]["first"]["total"]["fresh"]      # too long since the last look
+def card(minutes, total=None, ours=230., spread=None, margin=0., eid="1", sport="nba", **k):
+    at = (T0 + timedelta(minutes=minutes)).isoformat()
+    def market(kind, line):
+        a = line if kind == "total" or line is None else -line
+        books = [{"book": b, "a": {"line": a, "price": p}, "b": {"line": line, "price": -115}}
+                 for b, p in (("X", -112), ("Y", -105))] if line is not None else []
+        return {"market": kind, "consensus": {"line": line}, "books": books}
+    markets = [market("total", total), market("spread", spread)]
+    return {"sport": sport, "event_id": eid, "start_utc": START.isoformat(), "snapshot_captured_at": at,
+            "odds_check": {"at": at, "id": eid, "empty": [m["market"] for m in markets if not m["books"]]},
+            "away": {"abbr": "AWY"}, "home": {"abbr": "HOM"}, "proj": {"total": ours, "margin_home": margin},
+            "movement": {"total_open": total}, "markets": markets, **k}
 
 
-def test_snapshots_and_record():
-    s = E.update({}, {"slate": [card()]}, [], T0)
-    for h in (1, 10, 25, 28.5, 29.2): s = E.update(s, {"slate": [card(222. + h / 10)]}, [], T0 + timedelta(hours=h)); s["updated_at"] = (T0 + timedelta(hours=h)).isoformat()
-    g = s["games"]["nba:1"]; assert set(g["at"]) == {"24", "6", "2", "1"} and g["at"]["24"]["left"] == 20
-    s = E.update(s, {"slate": [card(260.)]}, [], START + timedelta(minutes=5)); assert s["games"]["nba:1"]["last"]["total"][0] < 225.1      # nothing is saved after the start
-    s = E.update(s, {"recent": [card(225., result={"home_score": 120, "away_score": 110})]}, [], START + timedelta(hours=3)); r = s["record"]; assert r["nba:total"]["w"] == 1 and r["nba:total:fresh"]["toward"] == 1 and abs(r["nba:total"]["units"] - 100 / 105) < .001
+def run(s, *cards):
+    for c in cards:
+        E.update(s, {"slate": [c]}, [], E.when(c["snapshot_captured_at"]))
+    return s
 
 
-def test_a_line_that_already_moved_is_not_early():
-    c = card(222.); c["movement"]["total_open"] = 215.; assert E.update({}, {"slate": [c]}, [], T0)["watch"] == []
+def end(s, sport="nba"):
+    return E.update(s, {"recent": [card(0, sport=sport, result={"home_score":120,"away_score":110})]}, [],
+                    START + timedelta(hours=3))
 
 
-def test_sides():
-    x = E.look(card(spread=-3., margin=7.), "spread"); assert x["line"] == 3. and x["ours"] == 7.
-    s = E.update({}, {"slate": [card(spread=6.5, margin=-1., sport="ncaaf")]}, [], T0); w = s["watch"][0]; assert w["side"] == "HOM" and w["now"] == -6.5 and w["gap"] == 5.5
-    assert E.update({}, {"slate": [card(spread=-1.5, margin=1., sport="nhl")]}, [], T0)["games"]["nhl:1"]["first"] == {}
+class Study(unittest.TestCase):
+    def test_same_event_and_market(self):
+        for blank in (card(0, eid="2"), card(0, odds_check=None), card(0, carried_snapshot=True),
+                      card(-240), card(0, odds_check={"at":T0.isoformat(), "id":"1", "empty":["spread"]})):
+            s = run({}, blank, card(20, 220))
+            self.assertFalse(s["games"]["nba:1"]["first"]["total"]["fresh"])
+        s = run({}, card(0), card(10, 220))
+        f = s["games"]["nba:1"]["first"]["total"]
+        self.assertTrue(f["fresh"])
+        self.assertEqual((f["price"], f["book"], f["opposite"]), (-105, "Y", -115))
+        # Cached card is not a second observation.
+        log = []
+        E.update(s, {}, [{"games": [card(10, 220)]}], T0+timedelta(hours=2), log)
+        self.assertFalse(log)
+        self.assertNotIn("follow", s["games"]["nba:1"])
+
+    def test_snapshots(self):
+        s = run({}, card(0), card(60, 222), card(600, 222.5), card(1500, 223),
+                card(1710, 223), card(1752, 223), card(1805, 260))
+        g = s["games"]["nba:1"]
+        self.assertEqual(set(g["at"]), {"24","6","2","1"})
+        self.assertEqual(g["at"]["24"]["total"]["left"], 20)
+        self.assertEqual(g["at"]["24"]["total"]["book"], "Y")
+        self.assertEqual(g["last"]["total"]["line"], 223)
+        self.assertEqual(g["follow"]["total"]["first_unavailable"]["minutes"], 540)
+        r = end(s)["record"]["nba:total:fresh"]
+        self.assertEqual((r["w"], r["toward"]), (1,1))
+        self.assertAlmostEqual(r["units"], 100/105, places=4)
+        self.assertFalse(s["results"]["nba:total:fresh"]["nba:1"]["available"])
+
+    def test_original_side_next_and_close(self):
+        second = card(27, 222, ours=216)
+        second["markets"][0]["books"].pop()
+        s = run({}, card(0), card(10, 222), second, card(80, 224), card(1790, 225))
+        h = s["games"]["nba:1"]["follow"]["total"]
+        self.assertEqual((h["next"]["minutes"],h["next"]["price"]), (17, -112))
+        self.assertEqual(h["first_unavailable"]["minutes"], 70)
+        row = end(s)["results"]["nba:total:fresh"]["nba:1"]
+        self.assertTrue(row["available"])
+        self.assertFalse(row["same_price"])
+        self.assertGreater(row["cv"], row["next_cv"])
+        self.assertGreater(row["next_cv"], 0)
+        self.assertAlmostEqual(row["next_profit"], 100/112)
+
+    def test_prices_and_coverage(self):
+        bad = card(10, 222)
+        bad["markets"][0]["books"] = []
+        expensive = card(10, 222)
+        for q in expensive["markets"][0]["books"]:
+            q["a"]["price"] = -120
+        for x in (bad, expensive, card(10, 222, movement={"total_open":215}), card(10, 226)):
+            s = end(run({}, card(0), x))
+            self.assertFalse(s["record"])
+            self.assertIn("total", s["games"]["nba:1"]["first"])
+        self.assertIn("nba:total:unknown", end(run({}, card(10, 222)))["record"])
+        for n in (4,5):
+            s = run({}, card(0, sport="ncaab"), card(30,227,sport="ncaab",min_games_played=n))
+            self.assertEqual(bool(s["watch"]), n == 5)
+
+    def test_spread_and_time(self):
+        for margin, last, side in [(7, -4, "HOM"), (-7, 4, "AWY")]:
+            s = run({}, card(0,sport="ncaaf"),card(10,spread=0,margin=margin,sport="ncaaf"))
+            self.assertEqual(s["watch"][0]["side"],side)
+            run(s, card(1790,spread=last,sport="ncaaf"))
+            row = end(s,"ncaaf")["results"]["ncaaf:spread:fresh"]["ncaaf:1"]
+            self.assertGreater(row["cv"],0)
+            self.assertIsNone(row["next_cv"])
+        self.assertFalse(run({},card(0,spread=-1.5,sport="nhl"))["games"]["nhl:1"]["first"])
+
+    def test_raw_absence(self):
+        event = {"start_time": START.isoformat(), "id":2}
+        def parse(**fields):
+            return multibook_free.parse_games({"games":[{**event,**fields}]})[0]["odds_check"]
+        self.assertIsNone(parse())
+        self.assertIn("total",parse(markets={})["empty"])
+        self.assertNotIn("total",parse(markets={"68":{"event":{"total":[{"invalid":1}]}}})["empty"])
+
+    def test_archive_once(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            folder = Path(tmp)
+            path, dash = folder/"early_lines.json",folder/"dashboard.json"
+            path.write_text('{"games":{"old":{}}}')
+            dash.write_text("{}")
+            with patch.object(sys,"argv",["early_record","--dashboard",str(dash),"--data-dir",tmp,"--out",str(path)]):
+                E.main()
+                saved = json.loads(path.read_text())
+                self.assertFalse(saved["games"])
+                E.main()
+                self.assertEqual(saved["since"],E.read(path)["since"])
+                self.assertIn("old", E.read(folder/"early_lines_v1.json")["games"])
+
+    def test_pilot_freezes_and_no_repeated_testing(self):
+        def sample(i):
+            at = (T0+timedelta(days=i)).isoformat()
+            return dict(day=at[:10],entry=at,profit=1,cv=.02 + .01*(i%2),next_profit=None,
+                        next_cv=None,checked=False,available=False,same_price=False)
+        plan = {}
+        data = [sample(i) for i in range(100)]
+        early_study.evaluate(plan,data,data[-1]["entry"])
+        self.assertEqual(plan["required"],100)
+        data.extend(sample(i) for i in range(100,201))
+        report = early_study.evaluate(plan,data,data[-1]["entry"])
+        self.assertEqual(report["phase"],"Promising")
+        data.extend(dict(sample(i),cv=-.5) for i in range(201,400))
+        self.assertEqual(early_study.evaluate(plan,data,data[-1]["entry"])["final"],report["final"])
 
 
 if __name__ == "__main__":
-    test_fresh_first_line(); test_snapshots_and_record(); test_a_line_that_already_moved_is_not_early(); test_sides(); print("early record tests passed")
+    unittest.main()
