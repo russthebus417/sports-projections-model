@@ -3737,6 +3737,12 @@ facts+='<p><b>'+esc(q.name)+'</b> '+(q.confirmed===false?'should start':'starts'
     if (plain && ncaa && shown.length) html += '<header class="lead"><h1>' + titleCase(ncaa) + "</h1><p>Our independent projections come first. Compare them with the sportsbooks' lines. College predictions are still being validated.</p></header>" + booksLine(state.sport);
     else if (plain && groups[0][1].length) html += n ? '<header class="lead"><h1>Today\'s plays</h1><p>They fit rules we tested, but none is proven yet. <button type="button" class="text-link" data-act="view" data-v="results">See the record</button></p></header>' + playsBlock(state.sport, 3) + booksLine(state.sport) : '<header class="lead"><h1>Today\'s games</h1><p>' + (propsMinutes() > MAX_PRICE_AGE ? "The prices we have are too old to trust. Tap Refresh to try again." : "No tested plays right now.") + "</p></header>" + booksLine(state.sport);
     if (plain && state.sport === "ncaab") html += safely("Early college totals", function () { return earlyCollege(); });
+    if (plain && window.RussdexParlays && typeof window.RussdexParlays.renderEvSection === "function") {
+      html += safely("+EV Parlays", function () {
+        var pool = state.sport === "all" ? games() : games().filter(function (g) { return g.sport === state.sport; });
+        return window.RussdexParlays.renderEvSection(pool);
+      });
+    }
     var preFilterCount = shown.length;
     var filteredGroups = applySlateSortFilter(groups);
     var visibleCount = filteredGroups[0][1].length + filteredGroups[1][1].length + filteredGroups[2][1].length;
@@ -9128,6 +9134,18 @@ facts+='<p><b>'+esc(q.name)+'</b> '+(q.confirmed===false?'should start':'starts'
         (num(p.price) ? ' data-price="' + esc(p.price) + '" data-book="' + esc(p.book || "") + '"' : "") +
         (sel.market === "prop" ? ' data-player="' + esc(sel.player) + '" data-stat="' + esc(sel.stat) + '" data-team="' + esc(sel.team || "") + '"' : "") +
         ' aria-pressed="' + saved + '" aria-label="' + (saved ? "Remove saved pick" : "Save pick") + '" title="' + (saved ? "Saved to My Picks" : "Save to My Picks") + '">' + (saved ? "✓" : "+") + "</button>";
+      if (sel.market !== "prop" && num(p.price) && !started(p.g) && !isFinal(p.g)) {
+        pickHtml += '<button type="button" class="slip-icon-btn slip-parlay-btn" data-parlay-act="add-leg"' +
+          ' data-game-id="' + esc(gid) + '" data-sport="' + esc(p.g.sport) + '"' +
+          ' data-away="' + esc(p.g.away.abbr) + '" data-home="' + esc(p.g.home.abbr) + '"' +
+          ' data-away-name="' + esc(p.g.away.name || p.g.away.abbr) + '" data-home-name="' + esc(p.g.home.name || p.g.home.abbr) + '"' +
+          ' data-away-logo="' + esc(p.g.away.logo || "") + '" data-home-logo="' + esc(p.g.home.logo || "") + '"' +
+          ' data-start="' + esc(p.g.start_utc || "") + '"' +
+          ' data-market="' + esc(sel.market) + '" data-side="' + esc(sel.side) + '"' +
+          ' data-line="' + (num(sel.line) ? esc(sel.line) : "") + '"' +
+          ' data-price="' + esc(p.price) + '" data-book="' + esc(p.book || "") + '"' +
+          ' aria-label="Add to parlay" title="Add to parlay">+P</button>';
+      }
     }
     return '<div class="slip-corner-acts">' +
       pickHtml +

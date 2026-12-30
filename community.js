@@ -914,10 +914,12 @@
       cstate.feedLoading = false;
       cstate.feedError = "";
       var src = cstate.tab === "following" ? (cstate.demoData.following || []) : (cstate.demoData.latest || []);
+      var demoParlays = cstate.tab === "following" ? (cstate.demoData.followingParlays || cstate.demoData.parlays || []) : (cstate.demoData.parlays || []);
       if (cstate.userFilter) {
         src = (cstate.demoData.latest || []).filter(function (x) { return x.username.toLowerCase() === cstate.userFilter.toLowerCase(); });
+        demoParlays = (cstate.demoData.parlays || []).filter(function (x) { return x.username.toLowerCase() === cstate.userFilter.toLowerCase(); });
       }
-      cstate.feed = src.slice();
+      cstate.feed = src.concat(demoParlays).sort(function (a, b) { return String(b.created_at || "").localeCompare(String(a.created_at || "")); });
       cstate.feedHasMore = false;
       renderAll();
       return Promise.resolve();
@@ -952,14 +954,39 @@
         p_game_id: null,
         p_username: cstate.userFilter || null
       };
-      return withTimeout(cstate.client.rpc("get_community_feed", params), RPC_TIMEOUT_MS, "Picks took too long to load. Try again.").then(function (res) {
+      var parlayParams = {
+        p_mode: mode,
+        p_limit: PAGE_SIZE,
+        p_before_created_at: cstate.feedCursor ? cstate.feedCursor.created_at : null,
+        p_before_id: null,
+        p_username: cstate.userFilter || null
+      };
+      var parlayReq = cstate.client.rpc("get_community_parlays", parlayParams).then(
+        function (r) { return (r && !r.error && Array.isArray(r.data)) ? r.data : []; },
+        function () { return []; }
+      );
+      return Promise.all([
+        withTimeout(cstate.client.rpc("get_community_feed", params), RPC_TIMEOUT_MS, "Picks took too long to load. Try again."),
+        parlayReq
+      ]).then(function (pair) {
+        var res = pair[0], parlayRows = pair[1] || [];
         if (seq !== feedSeq) return;
         cstate.feedLoading = false;
         if (res.error) {
           cstate.feedError = humanizeError(res.error.message);
         } else {
           var rows = res.data || [];
-          cstate.feed = reset ? rows : cstate.feed.concat(rows);
+          var merged = (reset ? [] : cstate.feed).concat(rows, parlayRows);
+          var seen = Object.create(null);
+          merged = merged.filter(function (item) {
+            var k = (item.kind === "parlay" ? "pa:" : "pk:") + item.id;
+            if (seen[k]) return false;
+            seen[k] = true;
+            return true;
+          }).sort(function (a, b) {
+            return String(b.created_at || "").localeCompare(String(a.created_at || ""));
+          });
+          cstate.feed = merged;
           cstate.feedHasMore = rows.length === PAGE_SIZE;
           if (rows.length) {
             var last = rows[rows.length - 1];
@@ -1859,9 +1886,171 @@
   }
   var SPORT_NAMES = {nfl:"NFL",nba:"NBA",nhl:"NHL",mlb:"MLB",ncaaf:"NCAAF",ncaab:"NCAAB",soccer:"Soccer",ufc:"UFC"};
   function sportName(s) { return SPORT_NAMES[s] || String(s || "Sport").toUpperCase(); }
+
+  function parlayStatusBadge(pa) {
+    if (pa.status === "won") return '<span class="comm-status st-won">Won ' + (pa.net_units != null ? "+" + Number(pa.net_units).toFixed(2) + "u" : "") + "</span>";
+    if (pa.status === "lost") return '<span class="comm-status st-lost">Lost ' + (pa.net_units != null ? Number(pa.net_units).toFixed(2) + "u" : "") + "</span>";
+    if (pa.status === "push") return '<span class="comm-status st-push">Push</span>';
+    if (pa.status === "void") return '<span class="comm-status st-push">Void</span>';
+    return '<span class="comm-status st-pending">Pending</span>';
+  }
+
+  function legStatusPill(st) {
+    if (st === "won") return '<span class="parlay-leg-st st-won">Hit</span>';
+    if (st === "lost") return '<span class="parlay-leg-st st-lost">Miss</span>';
+    if (st === "push") return '<span class="parlay-leg-st st-push">Push</span>';
+    if (st === "void") return '<span class="parlay-leg-st st-push">Void</span>';
+    return '<span class="parlay-leg-st st-pending">Pending</span>';
+  }
+
+  function renderParlayCard(pa) {
+    var uid = cstate.session && cstate.session.user ? cstate.session.user.id : null;
+    var isOwn = !!uid && uid === pa.user_id;
+    var following = !!cstate.followingSet[pa.user_id];
+    var legs = Array.isArray(pa.legs) ? pa.legs : [];
+    var hostGames = host().games || [];
+
+    var legsHtml = legs.map(function (l) {
+      var g = null;
+      for (var i = 0; i < hostGames.length; i++) {
+        if ((hostGames[i].sport + ":" + hostGames[i].event_id) === l.game_id) { g = hostGames[i]; break; }
+      }
+      var awayLogo = (g && g.away && g.away.logo) || "";
+      var homeLogo = (g && g.home && g.home.logo) || "";
+      var pickLabel = global.RussdexParlays ? global.RussdexParlays.fmtLegPick(l) : (l.side || "");
+      var priceStr = global.RussdexParlays ? global.RussdexParlays.fmtAmerican(l.price) : fmtPrice(l.price);
+      var sp = sportName(l.sport);
+      var scoreStr = (l.away_score != null && l.home_score != null) ? ' <span class="muted small">(' + l.away_score + '–' + l.home_score + ')</span>' : '';
+      return '<div class="comm-parlay-leg">' +
+        '<div class="comm-parlay-leg-left">' +
+          '<span class="ev-parlay-sport">' + esc(sp) + '</span>' +
+          (awayLogo ? '<img class="parlay-team-logo" src="' + esc(awayLogo) + '" alt="">' : '') +
+          '<button type="button" class="parlay-team-link" data-comm-act="open-team" data-s="' + esc(l.sport) + '" data-a="' + esc(l.away_abbr) + '">' + esc(l.away_abbr) + '</button>' +
+          '<span class="muted">@</span>' +
+          (homeLogo ? '<img class="parlay-team-logo" src="' + esc(homeLogo) + '" alt="">' : '') +
+          '<button type="button" class="parlay-team-link" data-comm-act="open-team" data-s="' + esc(l.sport) + '" data-a="' + esc(l.home_abbr) + '">' + esc(l.home_abbr) + '</button>' +
+          scoreStr +
+        '</div>' +
+        '<div class="comm-parlay-leg-right">' +
+          '<strong>' + esc(pickLabel) + '</strong>' +
+          '<span class="comm-parlay-leg-odds">' + esc(priceStr) + '</span>' +
+          legStatusPill(l.status) +
+        '</div>' +
+      '</div>';
+    }).join("");
+
+    // Combined hit-chance bar (reuses existing pick-hit-chance helper)
+    var hitBar = "";
+    if (global.RussdexParlays && global.RussdexPickHit) {
+      var hitInfo = global.RussdexParlays.computeParlayHitChance(pa, {
+        getGame: gameObjFor,
+        getLiveScore: liveScoreFor
+      });
+      if (hitInfo) {
+        hitBar = global.RussdexPickHit.renderHitBar(hitInfo, false);
+        if (hitInfo.state === "live" && !cstate.demoData && typeof global.RussdexPickHit.ensureEspnLive === "function") {
+          legs.forEach(function (l) {
+            if (l.status === "pending") {
+              global.RussdexPickHit.ensureEspnLive(l.game_id, gameObjFor(l.game_id), function () { renderAll(); });
+            }
+          });
+        }
+      }
+    }
+
+    var effChanged = pa.effective_price != null && pa.effective_price !== pa.combined_price;
+    var oddsHtml = effChanged
+      ? '<span class="muted" style="text-decoration:line-through">' + esc(fmtPrice(pa.combined_price)) + '</span> <strong>' + esc(fmtPrice(pa.effective_price)) + '</strong>'
+      : '<strong>' + esc(fmtPrice(pa.combined_price)) + '</strong>';
+
+    var canDel = isOwn && pa.status === "pending" && !pa.line_locked_at && legs.every(function (l) {
+      return l.game_status === "scheduled" && (!l.start_utc || Date.parse(l.start_utc) > Date.now());
+    });
+    var delConfirm = cstate.delParlay && cstate.delParlay.id === pa.id;
+
+    var actionsHtml = '<div class="comm-pick-actions">' +
+      '<button type="button" class="comm-like-btn' + (pa.liked_by_me ? " liked" : "") + '" data-comm-act="like-parlay" data-paid="' + esc(pa.id) + '" aria-pressed="' + (!!pa.liked_by_me) + '">' +
+        '<span aria-hidden="true">' + (pa.liked_by_me ? "♥" : "♡") + '</span> <span>' + (Number(pa.likes) || 0) + '</span>' +
+      '</button>' +
+      (canDel ? (delConfirm
+        ? '<span class="comm-del-confirm"><button type="button" class="text-link small warn-text" data-comm-act="del-parlay" data-paid="' + esc(pa.id) + '">Confirm delete</button> · <button type="button" class="text-link small" data-comm-act="keep-parlay">Cancel</button></span>'
+        : '<button type="button" class="text-link small muted" data-comm-act="ask-del-parlay" data-paid="' + esc(pa.id) + '">Delete</button>') : '') +
+      (!isOwn && cstate.session ? '<button type="button" class="text-link small muted" data-comm-act="open-report" data-rtype="parlay" data-rid="' + esc(pa.id) + '" data-rlabel="Parlay by @' + esc(pa.username) + '">Report</button>' : '') +
+      (canModerate() && pa.note ? '<button type="button" class="text-link small warn-text" data-comm-act="clear-parlay-note" data-paid="' + esc(pa.id) + '">Remove text</button>' : '') +
+    '</div>';
+
+    return '<article class="card comm-pick-card comm-parlay-card">' +
+      '<div class="comm-pick-head">' +
+        '<div class="comm-pick-author">' +
+          '<button type="button" class="comm-author-btn" data-comm-act="open-user" data-u="' + esc(pa.username) + '">' +
+            avatar(pa.user_id, pa.username, pa.avatar_version, "sm") +
+            '<span class="comm-author-meta"><b>@' + esc(pa.username) + '</b><small class="muted">Parlay · ' + (pa.leg_count || legs.length) + ' legs · ' + esc(fmtRelTime(pa.created_at)) + '</small></span>' +
+          '</button>' +
+        '</div>' +
+        '<div class="comm-pick-head-right">' +
+          parlayStatusBadge(pa) +
+          (!isOwn && cstate.session ? '<button type="button" class="btn comm-follow-btn' + (following ? " following" : "") + '" data-comm-act="follow" data-uid="' + esc(pa.user_id) + '">' + (following ? "Following" : "Follow") + '</button>' : '') +
+        '</div>' +
+      '</div>' +
+      '<div class="comm-parlay-legs">' + legsHtml + '</div>' +
+      '<div class="comm-parlay-summary small">' +
+        '<span>' + oddsHtml + '</span>' +
+        '<span>' + esc(Number(pa.units || 1).toFixed(Number(pa.units) % 1 === 0 ? 0 : 2).replace(/0$/, "") + "u") + '</span>' +
+        (pa.book ? '<span class="muted">' + esc(pa.book) + '</span>' : '') +
+      '</div>' +
+      hitBar +
+      (pa.note ? '<p class="comm-pick-note">' + esc(pa.note) + '</p>' : '') +
+      actionsHtml +
+    '</article>';
+  }
+
+  function renderFeedItem(item) {
+    return item && item.kind === "parlay" ? renderParlayCard(item) : renderPickCard(item);
+  }
+
+  function toggleParlayLike(id) {
+    if (!id) return;
+    if (!cstate.session) {
+      if (global.RussdexWelcome && global.RussdexWelcome.open) global.RussdexWelcome.open({ force: true });
+      else notify("Sign in to like parlays");
+      return;
+    }
+    cstate.client.rpc("toggle_parlay_like", { p_parlay_id: id }).then(function (res) {
+      if (res.error) { notify(humanizeError(res.error.message)); return; }
+      var d = res.data || {};
+      cstate.feed.forEach(function (it) {
+        if (it.kind === "parlay" && it.id === id) { it.liked_by_me = !!d.liked; it.likes = Number(d.likes) || 0; }
+      });
+      renderAll();
+    }).catch(function (e) { notify(humanizeError(e && e.message)); });
+  }
+
+  function deleteParlay(id) {
+    if (!id || !cstate.client) return;
+    cstate.client.rpc("delete_parlay", { p_parlay_id: id }).then(function (res) {
+      cstate.delParlay = null;
+      if (res.error) { notify(humanizeError(res.error.message)); renderAll(); return; }
+      cstate.feed = cstate.feed.filter(function (it) { return !(it.kind === "parlay" && it.id === id); });
+      notify("Parlay deleted");
+      renderAll();
+    }).catch(function (e) { cstate.delParlay = null; notify(humanizeError(e && e.message)); renderAll(); });
+  }
+
+  function clearParlayNote(id) {
+    if (!canModerate() || !id || !cstate.client) return;
+    cstate.client.rpc("moderator_clear_parlay_note", { p_parlay_id: id }).then(function (res) {
+      if (res.error) { notify(humanizeError(res.error.message)); return; }
+      cstate.feed.forEach(function (it) { if (it.kind === "parlay" && it.id === id) it.note = ""; });
+      notify("Text removed");
+      renderAll();
+    }).catch(function (e) { notify(humanizeError(e && e.message)); });
+  }
+
   function feedView() {
     var list = cstate.feed.filter(function (p) {
-      return (cstate.feedSport === "all" || p.sport === cstate.feedSport) && (cstate.feedResult === "all" || p.status === cstate.feedResult);
+      var sportOk = cstate.feedSport === "all" || p.sport === cstate.feedSport ||
+        (p.kind === "parlay" && Array.isArray(p.legs) && p.legs.some(function (l) { return l.sport === cstate.feedSport; }));
+      return sportOk && (cstate.feedResult === "all" || p.status === cstate.feedResult);
     });
     function linkedCount(p) { return Object.prototype.hasOwnProperty.call(p, "source_kind") ? (Number(p.tails)||0)+(Number(p.fades)||0) : 0; }
     if (cstate.feedOrder === "reactions") list.sort(function(a,b) { return linkedCount(b)-linkedCount(a) || String(b.created_at).localeCompare(String(a.created_at)); });
@@ -1960,7 +2149,7 @@
       } else {
         
         var shown = feedView();
-        bodyHtml += feedFilters() + (shown.length ? '<div class="comm-feed-list">' + shown.map(renderPickCard).join("") + '</div>' : '<section class="card comm-empty"><p>No loaded picks match these filters.</p></section>');
+        bodyHtml += feedFilters() + (shown.length ? '<div class="comm-feed-list">' + shown.map(renderFeedItem).join("") + '</div>' : '<section class="card comm-empty"><p>No loaded picks match these filters.</p></section>');
         if (cstate.feedHasMore) {
           bodyHtml += '<div class="comm-more-wrap"><button type="button" class="btn comm-more-btn" data-comm-act="load-more"' + (cstate.feedLoading ? " disabled" : "") + '>' + (cstate.feedLoading ? "Loading…" : "Load 20 more") + "</button></div>";
         }
@@ -2189,7 +2378,11 @@
         if (source && !cstate.postDecimal) inner += cstate.postRulesLoading ? '<p class="muted small">Checking whether attributed picks are available…</p>' : '<p class="comm-err">Attributed picks are not verified as available. You can review the line or retry.</p><button type="button" class="text-link" data-comm-act="retry-post-lines">Retry lines</button>';
         if (cstate.postError) inner += '<p class="comm-err" role="alert">' + esc(cstate.postError) + '</p>';
         var submitPickLabel = chosen ? " · " + fmtLine(chosen.market, chosen.side, chosen.line) : "";
-        inner += '<div class="comm-modal-actions comm-composer-footer"><button type="button" id="commSubmitPick" class="btn primary comm-submit-btn" data-comm-act="submit-post"' + (postDisabled() ? " disabled" : "") + '>' + (cstate.postSubmitting ? "Posting…" : (cstate.postLive ? "Post live pick" : "Post pick") + submitPickLabel + (validUnits() === null ? "" : " · " + validUnits() + "u")) + '</button><small class="muted">' + (cstate.postLive ? "Public pick · Live picks can\'t be deleted" : "Public pick · Deletion locks when line or odds move") + '</small></div>';
+        var canAddParlay = !!chosen && !cstate.postLive && !cstate.postOwn && chosen.price != null;
+        inner += '<div class="comm-modal-actions comm-composer-footer">' +
+          '<button type="button" id="commSubmitPick" class="btn primary comm-submit-btn" data-comm-act="submit-post"' + (postDisabled() ? " disabled" : "") + '>' + (cstate.postSubmitting ? "Posting…" : (cstate.postLive ? "Post live pick" : "Post pick") + submitPickLabel + (validUnits() === null ? "" : " · " + validUnits() + "u")) + '</button>' +
+          (canAddParlay ? '<button type="button" class="btn comm-add-parlay-btn" data-comm-act="add-to-parlay">+ Add to parlay</button>' : '') +
+          '<small class="muted">' + (cstate.postLive ? "Public pick · Live picks can\'t be deleted" : "Public pick · Deletion locks when line or odds move") + '</small></div>';
       }
     }
     inner += "</div>";
@@ -2340,6 +2533,34 @@
     else if (act === "main-team" && cstate.edit) { var mk = t.getAttribute("data-k"); cstate.edit.teams = [mk].concat(cstate.edit.teams.filter(function (k) { return k !== mk; })); renderEditor(); }
     else if (act === "react") react(t.getAttribute("data-pid"), t.getAttribute("data-kind"));
     else if (act === "like-pick") togglePickLike(t.getAttribute("data-pid"));
+    else if (act === "like-parlay") toggleParlayLike(t.getAttribute("data-paid"));
+    else if (act === "ask-del-parlay") { cstate.delParlay = { id: t.getAttribute("data-paid") }; renderAll(); }
+    else if (act === "keep-parlay") { cstate.delParlay = null; renderAll(); }
+    else if (act === "del-parlay") deleteParlay(t.getAttribute("data-paid"));
+    else if (act === "clear-parlay-note") clearParlayNote(t.getAttribute("data-paid"));
+    else if (act === "add-to-parlay") {
+      var q = chosenQuote();
+      var g = cstate.postGame || (host().games || []).find(function (x) { return (x.sport + ":" + x.event_id) === cstate.postGameId; });
+      if (q && global.RussdexParlays) {
+        var r = global.RussdexParlays.addLeg({
+          game_id: cstate.postGameId,
+          sport: (g && g.sport) || q.sport || "",
+          away_abbr: (g && g.away && g.away.abbr) || (g && g.away_abbr) || "",
+          home_abbr: (g && g.home && g.home.abbr) || (g && g.home_abbr) || "",
+          away_name: (g && g.away && (g.away.name || g.away.abbr)) || "",
+          home_name: (g && g.home && (g.home.name || g.home.abbr)) || "",
+          away_logo: (g && g.away && g.away.logo) || "",
+          home_logo: (g && g.home && g.home.logo) || "",
+          start_utc: (g && g.start_utc) || null,
+          market: q.market,
+          side: q.side,
+          line: q.line,
+          price: q.price,
+          book: q.book
+        }, { open: true });
+        if (r && r.ok) { ++postSeq; cstate.postGameId = null; cstate.postPicker = false; renderPostModal(); }
+      }
+    }
     else if (act === "ask-del-pick") { cstate.delPick = { id: t.getAttribute("data-pid"), busy: false, error: "" }; renderAll(); }
     else if (act === "keep-pick") { cstate.delPick = null; renderAll(); }
     else if (act === "del-pick") deletePick();
@@ -2489,7 +2710,7 @@
   function loadProfile(name) {
     var seq = ++profSeq;
     if (cstate.demoData) {
-      cstate.prof = { data: (cstate.demoData.profiles || {})[name] || null };
+      cstate.prof = { data: (cstate.demoData.profiles || {})[name] || null, parlaySummary: (cstate.demoData.parlaySummaries || {})[name] || null };
       renderCommunityRoot();
       return Promise.resolve();
     }
@@ -2583,8 +2804,18 @@
     var back = '<button type="button" class="comm-profile-back" data-comm-act="back-feed">‹ Community</button>', p = cstate.prof || { loading: true };
     if (p.loading) return back + '<p class="loading">Loading profile…</p>';
     if (p.error) return back + '<section class="card comm-empty"><p class="err">' + esc(p.error) + '</p><p><button type="button" class="btn comm-sm-btn" data-comm-act="retry-profile">Try again</button></p>' + (p.detail ? '<p class="muted small comm-prof-diag">' + esc(p.detail) + "</p>" : "") + "</section>";
+    var parlaySummaryHtml = "";
+    var ps = p.parlaySummary;
+    if (ps && Number(ps.total) > 0) {
+      var pNet = Number(ps.net_units || 0);
+      var pNetStr = (pNet >= 0 ? "+" : "") + pNet.toFixed(2) + "u";
+      parlaySummaryHtml = '<div class="comm-parlay-record small"><b>Parlays</b> (counted separately): ' +
+        Number(ps.won || 0) + '–' + Number(ps.lost || 0) + (Number(ps.push || 0) ? '–' + Number(ps.push) : '') +
+        (Number(ps.pending || 0) ? ' · ' + Number(ps.pending) + ' pending' : '') +
+        ' · <strong class="' + (pNet > 0 ? 'pos' : pNet < 0 ? 'neg' : '') + '">' + pNetStr + '</strong></div>';
+    }
     var picks = function (title) {
-      return '<section class="comm-prof-picks"><h2>' + title + "</h2>" + (cstate.feed.length ? '<div class="comm-feed-list">' + cstate.feed.map(renderPickCard).join("") + "</div>" : '<p class="muted small">' + (cstate.feedLoading ? "Loading picks…" : cstate.feedError ? esc(cstate.feedError) + ' <button type="button" class="text-link small" data-comm-act="retry-profile">Try again</button>' : "No picks yet.") + "</p>") +
+      return '<section class="comm-prof-picks"><h2>' + title + "</h2>" + parlaySummaryHtml + (cstate.feed.length ? '<div class="comm-feed-list">' + cstate.feed.map(renderFeedItem).join("") + "</div>" : '<p class="muted small">' + (cstate.feedLoading ? "Loading picks…" : cstate.feedError ? esc(cstate.feedError) + ' <button type="button" class="text-link small" data-comm-act="retry-profile">Try again</button>' : "No picks yet.") + "</p>") +
         (cstate.feedHasMore ? '<div class="comm-more-wrap"><button type="button" class="btn comm-more-btn" data-comm-act="load-more"' + (cstate.feedLoading ? " disabled" : "") + ">Load 20 more</button></div>" : "") + "</section>";
     };
     if (p.basic) {
@@ -2872,6 +3103,29 @@
     // Shared with games.js
     _kit: { competeKit: competeKit, withCompete: withCompete, state: cstate, esc: esc, notify: notify, humanizeError: humanizeError, host: host, avatar: avatar, badgeIcon: badgeIcon, overlay: ensureOverlay, canModerate: canModerate, init: init, fmtRelTime: fmtRelTime, fmtLine: fmtLine, fmtPrice: fmtPrice, fmtUnits: fmtUnits, likeButtonHtml: likeButtonHtml, hitBarHtml: hitBarHtml, render: function () { if (!cstate.route && cstate.tab === "games") renderCommunityRoot(); } },
     openPost: function (gameId) { openPostModal(gameId); },
+    isSignedIn: function () { return !!cstate.session; },
+    openCommunityTab: function (tab) {
+      cstate.route = null;
+      cstate.tab = tab || "latest";
+      cstate.userFilter = null;
+      if (host().tabChanged) host().tabChanged(cstate.tab);
+      loadFeed(true);
+    },
+    postParlay: function (legs, units, note) {
+      return init().then(function () {
+        if (!cstate.session) return { ok: false, error: "Sign in to post a parlay." };
+        return withTimeout(
+          cstate.client.rpc("post_parlay", { p_legs: legs, p_units: units, p_note: note || "" }),
+          RPC_TIMEOUT_MS,
+          "Posting parlay timed out. Please try again."
+        ).then(function (res) {
+          if (res.error) return { ok: false, error: res.error.message || "Could not post parlay." };
+          notify("Parlay posted");
+          loadFeed(true);
+          return { ok: true, data: res.data };
+        });
+      });
+    },
     openPicker: openPostPicker,
     signIn: signInWithGoogle,
     syncHeaderAuth: function () { return init().then(notifyHeaderAuth).catch(function () {}); },
