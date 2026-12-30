@@ -169,21 +169,41 @@ test("parseRemainingFraction handles clocks across sports", () => {
   assert.ok(Math.abs(PickHit.parseRemainingFraction("soccer", { text: "60'" }) - (30 / 90)) < 0.02);
 });
 
-test("renderHitBar uses green tier classes and adds is-rx-disagree only when pick opposes Russdex", () => {
+test("chanceColor and renderHitBar interpolate smoothly from red to amber to green, with Hit green, Miss red, Push neutral", () => {
+  assert.match(PickHit.chanceColor(10, "pregame"), /^hsl\(0,/);
+  assert.match(PickHit.chanceColor(15, "pregame"), /^hsl\(0,/);
+  const midColor = PickHit.chanceColor(50, "pregame");
+  const midHue = Number((midColor.match(/^hsl\((\d+),/) || [])[1]);
+  assert.ok(midHue >= 45 && midHue <= 70, "50% should be amber/yellow hue, got " + midColor);
+  assert.match(PickHit.chanceColor(85, "pregame"), /^hsl\(130,/);
+  assert.match(PickHit.chanceColor(95, "live"), /^hsl\(130,/);
+  assert.match(PickHit.chanceColor(100, "won"), /^hsl\(130,/);
+  assert.match(PickHit.chanceColor(0, "lost"), /^hsl\(0,/);
+  assert.equal(PickHit.chanceColor(null, "push"), null);
+
   const agreeHtml = PickHit.renderHitBar({
     prob: 0.68, pct: 68, tier: 4, state: "pregame", source: "Russdex", label: "68% to hit · Russdex", disagrees: false
   }, false);
-  assert.match(agreeHtml, /tier-4/);
-  assert.match(agreeHtml, /width:68%/);
+  assert.match(agreeHtml, /width:68%;background:hsl\(/);
   assert.doesNotMatch(agreeHtml, /is-rx-disagree/);
   assert.doesNotMatch(agreeHtml, /Differs/);
 
   const disagreeHtml = PickHit.renderHitBar({
-    prob: 0.35, pct: 35, tier: 2, state: "pregame", source: "Russdex", label: "35% to hit · Russdex", disagrees: true
+    prob: 0.25, pct: 25, tier: 2, state: "pregame", source: "Russdex", label: "25% to hit · Russdex", disagrees: true
   }, true);
-  assert.match(disagreeHtml, /tier-2/);
   assert.match(disagreeHtml, /is-rx-disagree/);
   assert.match(disagreeHtml, /Differs/);
+
+  const missHtml = PickHit.renderHitBar({
+    prob: 0, pct: 0, tier: 0, state: "lost", source: "Final", label: "Miss", disagrees: false
+  }, false);
+  assert.match(missHtml, /width:100%;background:hsl\(0,/);
+
+  const pushHtml = PickHit.renderHitBar({
+    prob: null, pct: null, tier: 0, state: "push", source: "Final", label: "Push", disagrees: false
+  }, false);
+  assert.match(pushHtml, /is-push/);
+  assert.doesNotMatch(pushHtml, /background:hsl/);
 });
 
 test("community likes: signed-out tap opens welcome popup, signed-in tap toggles optimistically and rolls back on error", async () => {
@@ -331,6 +351,6 @@ test("migration SQL, cache version, and banned-word checks pass", () => {
 
   const idx = fs.readFileSync(path.join(ROOT, "index.html"), "utf8");
   const man = fs.readFileSync(path.join(ROOT, "manifest.json"), "utf8");
-  assert.ok(idx.includes("pick-hit-chance.js?v=r1230010000"));
-  assert.match(man, /v=r1230010000/);
+  assert.ok(idx.includes("pick-hit-chance.js?v=r1230020000"));
+  assert.match(man, /v=r1230020000/);
 });

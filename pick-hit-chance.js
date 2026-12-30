@@ -512,16 +512,33 @@
       });
   }
 
+  // Smooth HSL scale from red (hue 0 at <=15%) through amber/yellow (~50%) to green (hue 130 at >=85%).
+  function chanceColor(pct, state) {
+    if (state === "won") return "hsl(130, 74%, 52%)";
+    if (state === "lost") return "hsl(0, 74%, 54%)";
+    if (state === "push" || state === "void") return null;
+    if (pct == null || !isFinite(pct)) return null;
+    var t = clamp((Number(pct) - 15) / 70, 0, 1);
+    var hue = Math.round(Math.pow(t, 1.15) * 130);
+    var sat = Math.round(78 + Math.sin(t * Math.PI) * 6 - t * 4);
+    var light = Math.round(55 - t * 3);
+    return "hsl(" + hue + ", " + sat + "%, " + light + "%)";
+  }
+
   function renderHitBar(info, compact) {
     if (!info) return "";
-    var fillPct = info.pct != null ? clamp(info.pct, 0, 100) : 0;
+    var isLost = info.state === "lost";
+    var fillPct = isLost ? 100 : (info.pct != null ? clamp(info.pct, 0, 100) : 0);
+    var color = chanceColor(info.pct, info.state);
     var cls = "pick-hit" +
       (compact ? " is-compact" : "") +
       " is-" + info.state +
       (info.tier ? " tier-" + info.tier : "") +
       (info.disagrees ? " is-rx-disagree" : "");
     var aria = info.pct != null ? (info.label + " (" + info.pct + "%)") : info.label;
-    return '<div class="' + cls + '" role="group" aria-label="Hit chance: ' + esc(aria) + '">' +
+    var wrapStyle = color ? ' style="--hit-color:' + color + '"' : "";
+    var fillStyle = "width:" + fillPct + "%" + (color ? ";background:" + color : "");
+    return '<div class="' + cls + '"' + wrapStyle + ' role="group" aria-label="Hit chance: ' + esc(aria) + '">' +
       '<div class="pick-hit-row">' +
         '<span class="pick-hit-label">' +
           (info.state === "live" ? '<span class="pick-hit-dot" aria-hidden="true"></span>' : "") +
@@ -530,7 +547,7 @@
         (info.disagrees ? '<span class="pick-hit-rx-flag" title="Opposite side of Russdex lean">Differs</span>' : "") +
       '</div>' +
       '<div class="pick-hit-track" aria-hidden="true">' +
-        '<div class="pick-hit-fill" style="width:' + fillPct + '%"></div>' +
+        '<div class="pick-hit-fill" style="' + fillStyle + '"></div>' +
       '</div>' +
     '</div>';
   }
@@ -540,6 +557,7 @@
     noFee: noFee,
     parseRemainingFraction: parseRemainingFraction,
     parseEspnSummary: parseEspnSummary,
+    chanceColor: chanceColor,
     computeHitChance: computeHitChance,
     renderHitBar: renderHitBar,
     ensureEspnLive: ensureEspnLive,
