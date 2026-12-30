@@ -24,6 +24,7 @@ import config
 import college_football_start as football_start
 import college_outs as absences
 import college_rosters as rosters
+import college_starters as starters
 import dashboard
 import how
 import matchup
@@ -348,6 +349,16 @@ def situations(sport: str, g: dict, r, pm: float) -> tuple[list, list, dict]:
     return margin, total, notes
 
 
+def quarterbacks(g: dict, missing: list[dict] | None, known: dict) -> tuple[list, dict]:
+    """Margin pieces for who starts at quarterback. A team whose regular man is on the injury report is left to that rule, so nothing counts twice."""
+    pieces, notes = [], {}
+    for s, sign in (("home", 1), ("away", -1)):
+        x = known.get(str(g[s]["id"]))
+        if not x or abs(x["move"]) < .05 or any(m.get("team") == g[s]["abbr"] and str(m.get("position")).upper() == "QB" and absences.weight(m.get("status")) and starters.name_key(m.get("player")) == starters.name_key(x["last"]) for m in missing or []): continue
+        pieces.append((f"qb_{s}", sign * x["move"])); notes[f"qb_{s}"] = how.said(starters.said(x))
+    return pieces, notes
+
+
 def lost(mine: list[dict], who: list[str], own: str, other: str) -> dict:
     """Who is out, and what it takes from one side of the ball and gives to the other."""
     out = how.said(*who[:4]); a, b = (sum(x[k] for x in mine) for k in ("offense_loss", "defense_loss"))
@@ -396,7 +407,10 @@ def build(sport: str, g: dict, lines: list[MarketLine], odds_id, r: ratings.Coll
     sd = SPORTS[sport]["sd"]; win = SPORTS[sport].get("win", sd[0]); stamp = now.isoformat(timespec="seconds")
     sky = sky_delta(weather) if sport == "ncaaf" else None; pt += sky[0] if sky else 0.
     if sport == "ncaaf":
-        missing = None if missing is None else [dict(x) for x in missing]; pm, pt, audit = absences.apply(g, pm, pt, missing, use or {})
+        missing = None if missing is None else [dict(x) for x in missing]
+        try: more = quarterbacks(g, missing, (player_profiles or {}).get("_qb") or {}); pm += sum(v for _, v in more[0]); fixes = ([*fixes[0], *more[0]], fixes[1], {**fixes[2], **more[1]})
+        except Exception as e: print(f"WARNING: quarterback piece skipped: {e!r}")
+        pm, pt, audit = absences.apply(g, pm, pt, missing, use or {})
         if player_profiles:
             try:
                 from college_player_context import describe, apply_replacement
@@ -634,17 +648,26 @@ AHEAD_DAYS, AHEAD_MINUTES = 6, 25
 
 def who_plays(season: int, games: list[dict], reports: dict, g: pd.DataFrame, day: str, now: datetime) -> tuple[dict, dict]:
     """Box-score shares, playing history and recent starters behind the names on football's reports. Used for today's games and the coming days alike."""
-    use, people = {}, {}
-    if any(reports.values()):
+    use, people, box = {}, {}, None; playing = {str(x[s]["id"]) for x in games if x["start"] > now for s in ("home", "away")}
+    if any(reports.values()) or playing:
         try:
             box = absences.read_box(season); order = dict(zip(g["gid"], g["day"])); use = absences.usage(box, order); use["_seen"] = absences.seen(box, order)
             from college_player_context import profiles
-            people = profiles(box, g, day, {str(x[s]["id"]) for x in games for s in ("home", "away") if reports.get(x["id"])})
+            people = profiles(box, g, day, playing | {str(x[s]["id"]) for x in games for s in ("home", "away") if reports.get(x["id"])})
         except Exception as e: print(f"WARNING: no football box scores or player history: {e!r}")
     if any(x["start"] > now for x in games):
         from college_units import fetch_history
         try: people["_starter_history"] = fetch_history(games, reports, g, day, now, people)
         except Exception as e: print(f"WARNING: no historical starting rosters: {e!r}")
+        if box is not None:
+            props = []
+            try:
+                first = min(x["start"] for x in games if x["start"] > now).astimezone(ET); props = starters.posted(starters.read_props(first.strftime("%Y%m%d")))
+            except Exception as e: print(f"WARNING: no college passing props: {e!r}")
+            try:
+                people["_qb"] = starters.expected([x for x in games if x["start"] > now], people, starters.behind(box, order, day, playing), props, day, {t: v.get("players") for t, v in (people.get("_starter_history") or {}).items()})
+                print(f"College quarterbacks: {len(people['_qb'])} teams, {sum(x['from'] == 'props' for x in people['_qb'].values())} from sportsbook props")
+            except Exception as e: print(f"WARNING: college quarterbacks not compared: {e!r}")
     return use, people
 
 

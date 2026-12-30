@@ -1594,6 +1594,9 @@
     if (q && q !== "good") flags.push(q === "missing_odds" ? "Some odds are missing." : DQ_FLAG);
     else if (!q) flags.push("Data quality is unknown.");
     if (g.carried_snapshot) flags.push("This forecast is from an earlier update.");
+    // A gap we may have an explanation for is not shown as a strong one.
+    if (behindNews(g)) flags.push("The line moved a lot and we may be missing something.");
+    else if (!flags.length && ((g.availability_adjustment || {}).replacement_qbs || []).some(function (q) { return q.confirmed === false && (q.others || []).length; })) flags.push("We don’t know which quarterback starts.");
     var age = g.pricedAt ? (Date.now() - g.pricedAt) / 6e4 : snapshotAge();
     if (age == null || age > MAX_PRICE_AGE) flags.push("Prices may be out of date.");
     return flags;
@@ -6945,7 +6948,7 @@ facts+='<p><b>'+esc(q.name)+'</b> '+(q.confirmed===false?'should start':'starts'
     var pulled=((g.proj||{}).line_pull||{});
     if ((num(pulled.margin)&&Math.abs(pulled.margin)>=.1)||(num(pulled.total)&&Math.abs(pulled.total)>=.1))
       return '<p class="heads-up"><b>Earlier market-adjusted snapshot.</b> The prior method moved toward the line without confirming why it changed. Awaiting the independent refresh.</p>';
-    return behindNews(g)?'<p class="heads-up"><b>Unexplained market move.</b> It has moved '+lineFmt(Math.abs(moveOf(g).spread))+' points and Russdex still differs. A move alone does not establish news or a model error.</p>':"";
+    return behindNews(g)?'<p class="heads-up"><b>We may be missing something.</b> The line has moved '+lineFmt(Math.abs(moveOf(g).spread))+' points and our number is still closer to where it opened. See who’s out before you read this as an edge.</p>':"";
   }
   // Comparisons that don't feed the forecast go below the numbers that do.
   function marketResearch(g) {
