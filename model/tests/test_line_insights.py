@@ -67,6 +67,17 @@ class LineInsightsTest(unittest.TestCase):
         inj_reasons = [r for r in out["games"]["nfl:1"]["explanations"]["spread"]["reasons"] if r["kind"] == "injury"]
         self.assertEqual(inj_reasons, [])
 
+    def test_bowl_tracker_dates_do_not_time_a_move(self):
+        t = T0 + timedelta(minutes=16)      # when the page was read, right after the line moved
+        men = [{**injury("Out", t, player=n, position=q), "source_checks": [{"name": "Covers"}]} for n, q in (("New Man", "QB"), ("Old Man", "LB/S"))]
+        def bowl(spread, inj):
+            g = game(spread=spread, spread_open=3.0, sport="ncaaf", injuries=inj)
+            g["availability_adjustment"] = {"players": [{"team": "ATL", "player": "New Man", "coverage": "usage_estimate"}, {"team": "ATL", "player": "Old Man", "coverage": "not_a_regular"}]}
+            return g
+        _, out = self.run_steps([(0, bowl(3.0, men)), (15, bowl(9.0, men)), (30, bowl(9.0, men))])
+        said = " ".join(r["text"] for r in out["games"]["ncaaf:1"]["explanations"]["spread"]["reasons"])
+        self.assertIn("New Man", said); self.assertNotIn("Old Man", said); self.assertNotIn("shortly after", said)
+
     def test_total_direction_offense_down_defense_up(self):
         # Offensive absence matches downward total, not upward total
         g_down = game(total=41.0, total_open=44.0, injuries=[injury("Out", T0 - timedelta(hours=12), "ATL", "Star RB", "RB")])

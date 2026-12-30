@@ -1226,8 +1226,10 @@ def explain(rec, g, market, now, team_stats=None, props=None):
                                 "text": f"Venue update: {e['text']}{timing_bit}."})
 
     # Dated injury reports cover news reported before saved line history began.
+    old_news = {(p.get("team"), p.get("player")) for p in (g.get("availability_adjustment") or {}).get("players") or [] if p.get("coverage") in ("not_a_regular", "small_role")}
+    tracked = {(p.get("team"), str(p.get("player"))) for p in g.get("injury_report") or [] if isinstance(p, dict) and p.get("source_checks")}
     for k, r in (injury_rows(g) or {}).items():
-        if k in seen_players:
+        if k in seen_players or (r.get("team"), r.get("player")) in old_news:      # he hasn't been playing, so the line didn't move for him
             continue
         rt = when(r.get("date"))
         if not rt or rt > now:
@@ -1243,14 +1245,15 @@ def explain(rec, g, market, now, team_stats=None, props=None):
         d = injury_direction(g, market, r, -1, team_stats, imp)
         if not d or (overall and d != overall):
             continue
-        match = timing_match(rt, moves, early, sport, d)
+        # A bowl tracker's date is when we read the page, not when the news broke, so it can't time a move.
+        match = (0.0, "", 0.0, False) if (r["team"], r["player"]) in tracked else timing_match(rt, moves, early, sport, d)
         if not match:
             continue
         inj_items.append({
             "team": r["team"], "player": r["player"], "position": r.get("position") or "",
             "status": r.get("status") or "", "from": None, "effect": -1,
             "kind": "suspension" if is_suspended(r) else "injury",
-            "timed": not match[3], "timing": match[1], "match_prio": match[0], "is_early": match[3],
+            "timed": not match[3] and (r["team"], r["player"]) not in tracked, "timing": match[1], "match_prio": match[0], "is_early": match[3],
             **imp,
         })
 

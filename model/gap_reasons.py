@@ -149,7 +149,7 @@ def spread(g: dict, rows: list, now: datetime, x: dict | None) -> dict | None:
     if un: add("confirmed", "unsized", f"{names(un)} ({O}) {'is' if len(un) == 1 else 'are'} listed out, and we don't have enough on {'him' if len(un) == 1 else 'them'} to put a number on it. The books may.")
     if maybe and not any(r["kind"] == "questionable" for r in out): add("likely", "questionable", f"{names(maybe)} ({O}) may not play. The books may be counting on {'him' if len(maybe) == 1 else 'them'} sitting more than we are.")
     for q in (g.get("availability_adjustment") or {}).get("players") or []:
-        if q.get("position") == "QB" and finite(q.get("offense_loss")) and q["offense_loss"] > 0: add("likely", "backup", f"{q['team']} will start a backup quarterback for {q['player']}. We take off {q['offense_loss']:.1f} points, but we can't judge the backup well. The books seem to rate him {'higher' if q['team'] == T else 'lower'} than we do.")
+        if q.get("position") == "QB" and finite(q.get("offense_loss")) and q["offense_loss"] > 0: add("likely", "backup", f"{q['team']} will start a backup quarterback for {q['player']}. We take off {q['offense_loss'] + (q.get('defense_loss') or 0):.1f} points, but we can't judge the backup well. The books seem to rate him {'higher' if q['team'] == T else 'lower'} than we do.")
     return finish(g, "spread", d, f"The books have {T} {abs(d):.1f} {'goals' if sport == 'soccer' else 'points'} better than we do.", out, T, O, sg)
 
 
