@@ -3740,7 +3740,9 @@ facts+='<p><b>'+esc(q.name)+'</b> '+(q.confirmed===false?'should start':'starts'
     if (plain && window.RussdexParlays && typeof window.RussdexParlays.renderEvSection === "function") {
       html += safely("+EV Parlays", function () {
         var pool = state.sport === "all" ? games() : games().filter(function (g) { return g.sport === state.sport; });
-        return window.RussdexParlays.renderEvSection(pool);
+        var kinds = playKinds(), paused = {};
+        Object.keys(kinds).forEach(function (k) { if (kinds[k] && kinds[k].status === "paused") paused[k] = 1; });
+        return window.RussdexParlays.renderEvSection(pool, { snapshotAgeMin: snapshotAge(), pausedKinds: paused });
       });
     }
     var preFilterCount = shown.length;
@@ -10317,6 +10319,11 @@ facts+='<p><b>'+esc(q.name)+'</b> '+(q.confirmed===false?'should start':'starts'
       });
     }
   };
+  // Logo helpers for parlay suggestions and the slip, which render before the community host exists.
+  globalThis.RussdexParlayMarks = {
+    mark: function (sport, abbr) { try { return matchLogo({ sport: sport }, { abbr: abbr }, "comm-logo"); } catch (e) { return ""; } },
+    sportMark: function (sport) { try { return sportLogo(sport); } catch (e) { return ""; } }
+  };
   function handleHeaderAuthClick() {
     if (headerAuthState.session && headerAuthState.profile && headerAuthState.profile.username) {
       openCommunityUser(headerAuthState.profile.username);
@@ -10339,6 +10346,7 @@ facts+='<p><b>'+esc(q.name)+'</b> '+(q.confirmed===false?'should start':'starts'
     window.RussdexCommunityHost = { toast: showToast, openUser: openCommunityUser, openTeam: goTeam, tabChanged: communityTabChanged, authChanged: function (info) { headerAuthState = info || { session: null, profile: null, avatarHtml: "" }; renderHeaderAuth(); if (window.RussdexWelcome && typeof window.RussdexWelcome.onAuthChange === "function") window.RussdexWelcome.onAuthChange(headerAuthState); }, colors: function (sport, abbr) { return (TEAM_COLORS[sport] || {})[mediaTeam(sport, abbr)] || null; }, logo: function (sport, abbr) { try { return matchLogo({ sport: sport }, { abbr: abbr }, "gp-logo"); } catch (e) { return ""; } },
       go: function (tab) { state.commUser = null; state.commTab = tab; setView("community"); }, openGame: goGame, teams: communityTeams, gameInfo: function(id) { var g = gameFor(id); return g ? {game_id:id, sport:g.sport, away_name:g.away.name || g.away.abbr, home_name:g.home.name || g.home.abbr, away_abbr:g.away.abbr, home_abbr:g.home.abbr, away_record:g.away.record || "", home_record:g.home.record || "", away_rank:g.away.rank || null, home_rank:g.home.rank || null, start_utc:g.start_utc} : null; },
       mark: function (sport, abbr) { try { return matchLogo({ sport: sport }, { abbr: abbr }, "comm-logo"); } catch (e) { return ""; } },
+      sportMark: function (sport) { try { return sportLogo(sport); } catch (e) { return ""; } },
       allGames: function () { var seen = {}, out = []; games().concat(lateGames(), allFinals(), aheadGames()).forEach(function (g) { if (!g || !g.away || !g.home) return; var k = gameKey(g); if (!seen[k]) { seen[k] = 1; out.push(g); } }); return out; },
       liveScores: function () { return (state.live && state.live.scores) || {}; },
       myPicks: function () { return state.myPicks || []; },

@@ -9,27 +9,38 @@
   var MAX_PRICE_AGE = 90;
   var UNIT_PRESETS = [0.5, 1, 2, 3, 5];
 
-  // +EV parlay suggestion guardrails (prevent stale/outlier/absurd EV)
+  // +EV parlay suggestions are built ONLY from the site's tested "better price" plays
+  // (price watch, pw_v2): one sportsbook paying more than the other books' no-vig,
+  // sharpness-weighted fair price at the same line. The chance used is that peer-book
+  // fair probability, never the raw Russdex model probability, which is not calibrated
+  // (model_calibration is still "collecting") and produced +50-60% "EV" from model-vs-market
+  // disagreement. Same thresholds as priceWatch() in app.js.
   var EV_RULES = {
-    minLegProb: 0.30,
-    maxLegProb: 0.85,
-    minLegEv: 0.015,      // +1.5% minimum per-leg EV
-    maxLegEv: 0.25,       // 25% cap on per-leg EV (filters outlier/stale prices)
-    maxLegEdge: 0.12,     // 12 percentage points max Russdex vs book implied gap
-    minParlayEv: 0.03,    // +3% minimum combined parlay EV
-    maxParlayEv: 0.65,    // 65% cap on combined parlay EV
-    minCombinedProb: 0.12,
-    minConsensusBooks: 2,
-    maxSuggestions: 3
+    minLegEv: 0.01,        // WATCH.min: exact same line at the other books
+    minLegEvInterp: 0.015, // WATCH.interpMin: peer line shifted by half a point
+    maxLegEv: 0.05,        // WATCH.max: bigger gaps are treated as bad data
+    maxLegDecimal: 3,      // WATCH.decimal
+    minPeerBooks: 2,       // WATCH.books
+    maxOverround: 1.09,    // WATCH.overround
+    interpWeight: 0.65,    // WATCH.interpWeight
+    maxPriceAge: 45,       // WATCH.age (minutes)
+    minParlayEv: 0.02,
+    maxParlayEv: 0.22,     // hard ceiling; anything above is treated as bad data
+    minLegProb: 0.25,
+    maxSuggestions: 6,
+    collapsedCount: 2
   };
+  var PW_SPORTS = { nfl: 1, nba: 1, nhl: 1, mlb: 1 };
+  var PW_BOOK_WEIGHTS = { pinnacle: 3.0, betonline: 2.0, betonlineag: 2.0, draftkings: 1.5, "draftkings (espn)": 1.5, espn_draftkings: 1.5, fanduel: 1.5, betmgm: 1.0, caesars: 1.0, williamhill_us: 1.0, betrivers: 1.0 };
+  var PW_SPORT_SD = { nfl: [13.5, 13.5], nba: [14.5, 19.5], nhl: [2.4, 2.1], mlb: [3.1, 3.2] };
+  var PW_NFL_KEY = { 1: 1.05, 2: 0.85, 3: 1.6, 4: 1.1, 5: 0.85, 6: 1.2, 7: 1.45, 8: 1.05, 9: 0.9, 10: 1.25, 12: 0.95, 13: 1.05, 14: 1.2, 17: 1.1 };
 
   var BOOK_DISPLAY = {
     fanduel: "FanDuel", draftkings: "DraftKings", betmgm: "BetMGM",
-    caesars: "Caesars", betrivers: "BetRivers", espnbet: "ESPN BET",
+    caesars: "Caesars", williamhillus: "Caesars", betrivers: "BetRivers", espnbet: "ESPN BET",
     fanatics: "Fanatics", pinnacle: "Pinnacle", hardrockbet: "Hard Rock",
     bovada: "Bovada", lowvig: "LowVig", betonlineag: "BetOnline"
   };
-
   var SPORT_LABELS = {
     nba: "NBA", nfl: "NFL", nhl: "NHL", mlb: "MLB",
     ncaab: "NCAAB", ncaaf: "NCAAF", soccer: "Soccer", ufc: "UFC"
@@ -132,14 +143,74 @@
 
   // ---------- +EV Parlay Suggestions (from published dashboard.json games) ----------
 
+  function pwBookWeight(name) { return PW_BOOK_WEIGHTS[String(name || "").trim().toLowerCase()] || 1.0; }
+  function pwSynthetic(name) { var k = String(name || "").trim().toLowerCase(); return k === "consensus" || k === "market consensus" || k === "fair"; }
+  function devigPower2Way(da, db) {
+    var pa = 1 / da, pb = 1 / db, sum = pa + pb;
+    if (sum <= 1 + 1e-12) return pa / sum;
+    var lo = 0.01, hi = 100, i, k, s;
+    for (i = 0; i < 64; i++) {
+      k = 0.5 * (lo + hi);
+      s = Math.pow(pa, k) + Math.pow(pb, k);
+      if (Math.abs(s - 1) < 1e-10) break;
+      if (s > 1) lo = k; else hi = k;
+    }
+    k = 0.5 * (lo + hi);
+    return Math.pow(pa, k) / (Math.pow(pa, k) + Math.pow(pb, k));
+  }
+  function weightedLogitMean(items) {
+    var z = 0, w = 0;
+    items.forEach(function (it) {
+      var p = Math.min(1 - 1e-6, Math.max(1e-6, it.p));
+      z += it.w * Math.log(p / (1 - p));
+      w += it.w;
+    });
+    return 1 / (1 + Math.exp(-z / (w || 1)));
+  }
+  function pwDiscreteSideA(sport, market, mu, line) {
+    var sds = PW_SPORT_SD[sport];
+    if (!sds) return null;
+    var sd = market === "spread" ? sds[0] : sds[1];
+    var lo = market === "spread" ? -60 : 0, hi = market === "spread" ? 60 : Math.max(40, Math.round(mu + 5 * sd));
+    var winA = 0, lossA = 0, x, w;
+    for (x = lo; x <= hi; x++) {
+      if (market === "spread" && sport === "nba" && x === 0) continue;
+      w = Math.exp(-0.5 * Math.pow((x - mu) / sd, 2));
+      if (sport === "nfl" && market === "spread") w *= (PW_NFL_KEY[Math.abs(x)] || 1);
+      if (market === "spread") {
+        var diff = x + line;
+        if (diff < -1e-9) winA += w; else if (diff > 1e-9) lossA += w;
+      } else {
+        if (x > line + 1e-9) winA += w; else if (x < line - 1e-9) lossA += w;
+      }
+    }
+    return winA + lossA > 0 ? winA / (winA + lossA) : 0.5;
+  }
+  function pwShiftProb(sport, market, lineFrom, pFrom, lineTo) {
+    if ((market !== "spread" && market !== "total") || !PW_SPORT_SD[sport]) return null;
+    if (Math.abs(lineTo - lineFrom) < 1e-9) return pFrom;
+    if (Math.abs(lineTo - lineFrom) > 0.5 + 1e-9 || pFrom < 0.03 || pFrom > 0.97) return null;
+    var bounds = { nfl: [-30, 30, 24, 72], nba: [-30, 30, 175, 275], nhl: [-3, 3, 3.5, 9.5], mlb: [-3.5, 3.5, 5, 14.5] }[sport];
+    var lo = market === "spread" ? bounds[0] : bounds[2], hi = market === "spread" ? bounds[1] : bounds[3];
+    var pLo = pwDiscreteSideA(sport, market, lo, lineFrom), pHi = pwDiscreteSideA(sport, market, hi, lineFrom);
+    if (pFrom < Math.min(pLo, pHi) || pFrom > Math.max(pLo, pHi)) return null;
+    for (var i = 0; i < 24; i++) {
+      var mid = 0.5 * (lo + hi), pMid = pwDiscreteSideA(sport, market, mid, lineFrom);
+      if ((market === "spread" && pMid > pFrom) || (market === "total" && pMid < pFrom)) lo = mid; else hi = mid;
+    }
+    var out = pwDiscreteSideA(sport, market, 0.5 * (lo + hi), lineTo);
+    return out == null ? null : Math.min(0.99, Math.max(0.01, out));
+  }
+
   function isGameCleanForEv(g, nowMs) {
     if (!g || !g.sport || !g.event_id) return false;
+    if (!PW_SPORTS[g.sport]) return false;           // price watch covers NFL, NBA, NHL, MLB only
     var st = String(g.status || "").toUpperCase();
     if (st && st !== "STATUS_SCHEDULED" && st !== "SCHEDULED") return false;
     if (g.carried_snapshot) return false;
     var startMs = g.start_utc ? Date.parse(g.start_utc) : NaN;
     if (!isFinite(startMs) || startMs <= nowMs) return false;
-    if (g.data_quality_badge !== "good") return false;
+    if (g.data_quality_badge && g.data_quality_badge !== "good") return false;
     if (Array.isArray(g.suspects) && g.suspects.length > 0) return false;
     if (Array.isArray(g.alerts) && g.alerts.some(function (a) {
       return a && (a.tier === "suspect" || a.tier_displayed === "suspect");
@@ -147,238 +218,138 @@
     return true;
   }
 
-  function sideProbForMarket(m, side) {
-    var mod = m && m.model;
-    var sl = m && m.side_labels;
-    if (!mod || !sl) return null;
-    if (side === sl.a) return num(mod.prob_a) ? mod.prob_a : null;
-    if (side === sl.b) return num(mod.prob_b) ? mod.prob_b : null;
-    if (sl.d && side === sl.d) return num(mod.prob_draw) ? mod.prob_draw : null;
-    return null;
-  }
-
-  function sideKeyForMarket(m, side) {
-    var sl = m && m.side_labels;
-    if (!sl) return null;
-    if (side === sl.a) return "a";
-    if (side === sl.b) return "b";
-    if (sl.d && side === sl.d) return "d";
-    return null;
-  }
-
-  function extractCandidateLegs(games, opts) {
+  // Every better-price play, kept per sportsbook (a parlay must be placeable at one book).
+  function priceWatchLegs(games, opts) {
     var o = opts || {};
     var nowMs = isFinite(o.nowMs) ? o.nowMs : Date.now();
     var rules = Object.assign({}, EV_RULES, o.rules || {});
-    var byBook = Object.create(null); // bookKey -> array of best leg per game
-    var bestAny = [];                 // best leg per game across books
-
+    var paused = o.pausedKinds || {};
+    var snapAge = num(o.snapshotAgeMin) ? o.snapshotAgeMin : null;
+    var out = [];
+    if (snapAge == null || snapAge > rules.maxPriceAge) return out;   // never suggest on old prices
     (Array.isArray(games) ? games : []).forEach(function (g) {
       if (!isGameCleanForEv(g, nowMs)) return;
+      if (paused["price:" + g.sport]) return;
+      var gameAge = g.pricedAt ? (nowMs - g.pricedAt) / 6e4 : snapAge;
+      if (gameAge > rules.maxPriceAge) return;
       var gameId = g.sport + ":" + g.event_id;
-      var awayAbbr = (g.away && g.away.abbr) || "";
-      var homeAbbr = (g.home && g.home.abbr) || "";
-      var awayName = (g.away && (g.away.name || g.away.abbr)) || "";
-      var homeName = (g.home && (g.home.name || g.home.abbr)) || "";
-      var awayLogo = (g.away && g.away.logo) || "";
-      var homeLogo = (g.home && g.home.logo) || "";
-      var bestForGame = null;
-      var bestPerBookForGame = Object.create(null);
-
       (Array.isArray(g.markets) ? g.markets : []).forEach(function (m) {
-        if (!m || (m.market !== "moneyline" && m.market !== "spread" && m.market !== "total")) return;
-        var cons = m.consensus || {};
-        if (num(cons.n_books) && cons.n_books < rules.minConsensusBooks) return;
-
-        function evaluateOffer(side, line, price, bookRaw, stale, ageMin) {
-          if (stale) return;
-          if (num(ageMin) && ageMin > MAX_PRICE_AGE) return;
-          var dec = americanToDecimal(price);
-          if (!dec) return;
-          var prob = sideProbForMarket(m, side);
-          if (!num(prob) || prob < rules.minLegProb || prob > rules.maxLegProb) return;
-          var implied = 1 / dec;
-          var edge = prob - implied;
-          var ev = prob * dec - 1;
-          if (ev < rules.minLegEv || ev > rules.maxLegEv || edge > rules.maxLegEdge) return;
-          // Ensure spread/total has a real numeric line
-          if ((m.market === "spread" || m.market === "total") && !num(line)) return;
-
-          var leg = {
-            game_id: gameId,
-            sport: g.sport,
-            away_abbr: awayAbbr,
-            home_abbr: homeAbbr,
-            away_name: awayName,
-            home_name: homeName,
-            away_logo: awayLogo,
-            home_logo: homeLogo,
-            start_utc: g.start_utc,
-            market: m.market,
-            side: m.market === "total" ? String(side).toLowerCase() : String(side),
-            line: m.market === "moneyline" ? null : Number(line),
-            price: Math.round(Number(price)),
-            decimal: dec,
-            book: bookDisplay(bookRaw),
-            book_key: String(bookRaw || "").toLowerCase().replace(/[^a-z0-9]/g, ""),
-            russdex_prob: prob,
-            implied_prob: implied,
-            leg_ev: ev,
-            leg_edge: edge
-          };
-
-          if (!bestForGame || leg.leg_ev > bestForGame.leg_ev) bestForGame = leg;
-          if (leg.book_key) {
-            if (!bestPerBookForGame[leg.book_key] || leg.leg_ev > bestPerBookForGame[leg.book_key].leg_ev) {
-              bestPerBookForGame[leg.book_key] = leg;
-            }
-          }
-        }
-
-        // Evaluate per-book quotes first (enables same-sportsbook parlays)
-        if (Array.isArray(m.books) && m.books.length) {
-          var sl = m.side_labels || {};
-          m.books.forEach(function (bk) {
-            if (!bk || bk.stale) return;
-            ["a", "b", "d"].forEach(function (k) {
-              var q = bk[k];
-              var side = sl[k];
-              if (!q || !side || q.price == null) return;
-              // Require line to match model/consensus line when present on spread/total
-              if ((m.market === "spread" || m.market === "total") && num(cons.line)) {
-                var expected = k === "a" && m.market === "spread" ? -cons.line : cons.line;
-                if (num(q.line) && Math.abs(q.line - expected) > 0.05) return;
+        if (!m || m.three_way || ["moneyline", "spread", "total"].indexOf(m.market) < 0) return;
+        var L = m.side_labels || {};
+        var rows = (m.books || []).map(function (q) {
+          if (!q || pwSynthetic(q.book) || q.stale) return null;
+          if (num(q.quote_age_min) && q.quote_age_min > rules.maxPriceAge) return null;
+          var a = q.a && americanToDecimal(q.a.price), b = q.b && americanToDecimal(q.b.price);
+          var sum = a && b ? 1 / a + 1 / b : 0;
+          var line = m.market === "moneyline" ? 0 : (q.b ? q.b.line : null);
+          if (sum < 1 || sum > rules.maxOverround || (m.market !== "moneyline" && !num(line))) return null;
+          return { q: q, line: line, p: devigPower2Way(a, b), w: pwBookWeight(q.book) };
+        }).filter(Boolean);
+        ["a", "b"].forEach(function (k) {
+          rows.forEach(function (r) {
+            var peers = [], exact = 0, interp = 0;
+            rows.forEach(function (x) {
+              if (x === r) return;
+              if (x.line === r.line) { peers.push({ p: x.p, w: x.w }); exact++; }
+              else if (m.market === "spread" || m.market === "total") {
+                var sp = pwShiftProb(g.sport, m.market, x.line, x.p, r.line);
+                if (sp != null) { peers.push({ p: sp, w: x.w * rules.interpWeight }); interp++; }
               }
-              evaluateOffer(side, q.line, q.price, bk.book, bk.stale, bk.quote_age_min);
+            });
+            if (peers.length < rules.minPeerBooks) return;
+            var pa = weightedLogitMean(peers), p = k === "a" ? pa : 1 - pa;
+            var x = r.q[k];
+            if (!x || x.price == null) return;
+            var d = americanToDecimal(x.price);
+            if (!d || d > rules.maxLegDecimal) return;
+            var line = m.market === "moneyline" ? null : x.line;
+            if (m.market !== "moneyline" && !num(line)) return;
+            // If this book is listed in m.best[] for this side, its line must be the priced line.
+            var bestEntry = (m.best || []).filter(function (bst) { return bst && bst.side === L[k] && bookDisplay(bst.book_display || bst.book) === bookDisplay(r.q.book); })[0];
+            if (bestEntry) {
+              if (bestEntry.stale) return;
+              if (m.market !== "moneyline" && num(bestEntry.line) && Math.abs(bestEntry.line - line) > 1e-9) return;
+            }
+            var ev = p * d - 1;
+            var minEv = exact > 0 ? rules.minLegEv : rules.minLegEvInterp;
+            if (ev < minEv || ev > rules.maxLegEv || p < rules.minLegProb) return;
+            out.push({
+              game_id: gameId, sport: g.sport,
+              away_abbr: (g.away && g.away.abbr) || "", home_abbr: (g.home && g.home.abbr) || "",
+              away_name: (g.away && (g.away.name || g.away.abbr)) || "", home_name: (g.home && (g.home.name || g.home.abbr)) || "",
+              start_utc: g.start_utc,
+              market: m.market, side: m.market === "total" ? String(L[k]).toLowerCase() : String(L[k]),
+              line: line, price: Math.round(Number(x.price)), decimal: d,
+              book: bookDisplay(r.q.book), book_key: String(r.q.book || "").toLowerCase().replace(/[^a-z0-9]/g, ""),
+              play_prob: p, implied_prob: 1 / d, leg_ev: ev, peers: peers.length, interp: interp,
+              kind: "price"
             });
           });
-        }
-
-        // Also evaluate m.best[] entries (in case a book only appears there)
-        if (Array.isArray(m.best) && m.best.length) {
-          m.best.forEach(function (b) {
-            if (!b || b.stale) return;
-            evaluateOffer(b.side, b.line, b.price, b.book_display || b.book, b.stale, b.quote_age_min);
-          });
-        }
-      });
-
-      if (bestForGame) bestAny.push(bestForGame);
-      Object.keys(bestPerBookForGame).forEach(function (bk) {
-        if (!byBook[bk]) byBook[bk] = [];
-        byBook[bk].push(bestPerBookForGame[bk]);
+        });
       });
     });
-
-    return { byBook: byBook, bestAny: bestAny };
+    return out;
   }
 
-  function scoreCombo(legs, sameBook, rules) {
+  function scoreCombo(legs, rules) {
     var dec = 1, prob = 1;
-    for (var i = 0; i < legs.length; i++) {
-      dec *= legs[i].decimal;
-      prob *= legs[i].russdex_prob;
-    }
+    for (var i = 0; i < legs.length; i++) { dec *= legs[i].decimal; prob *= legs[i].play_prob; }
     var ev = prob * dec - 1;
-    if (ev < rules.minParlayEv || ev > rules.maxParlayEv || prob < rules.minCombinedProb) return null;
-    var implied = 1 / dec;
-    // Prefer playable, realistic hit chances and same-sportsbook parlays
-    var score = ev * Math.sqrt(prob) * (sameBook ? 1.25 : 1.0);
+    if (ev < rules.minParlayEv || ev > rules.maxParlayEv) return null;
     return {
-      legs: legs.slice(),
-      leg_count: legs.length,
-      same_book: sameBook,
-      book: sameBook ? legs[0].book : "Best available",
+      legs: legs.slice(), leg_count: legs.length, same_book: true, book: legs[0].book,
       combined_decimal: Math.round(dec * 1e6) / 1e6,
       combined_price: decimalToAmerican(dec),
-      russdex_prob: prob,
-      implied_prob: implied,
-      ev: ev,
-      score: score,
+      play_prob: prob, russdex_prob: prob,
+      implied_prob: 1 / dec, ev: ev,
       key: legs.map(function (l) { return l.game_id + ":" + l.market + ":" + l.side; }).sort().join("|")
     };
-  }
-
-  function generateCombos(pool, sameBook, rules) {
-    var sorted = pool.slice().sort(function (a, b) { return b.leg_ev - a.leg_ev; }).slice(0, 8);
-    var out = [];
-    var n = sorted.length;
-    for (var i = 0; i < n; i++) {
-      for (var j = i + 1; j < n; j++) {
-        var c2 = scoreCombo([sorted[i], sorted[j]], sameBook, rules);
-        if (c2) out.push(c2);
-        for (var k = j + 1; k < n; k++) {
-          var c3 = scoreCombo([sorted[i], sorted[j], sorted[k]], sameBook, rules);
-          if (c3) out.push(c3);
-        }
-      }
-    }
-    return out;
   }
 
   function buildEvParlays(games, opts) {
     var o = opts || {};
     var rules = Object.assign({}, EV_RULES, o.rules || {});
-    var extracted = extractCandidateLegs(games, o);
-    var candidates = [];
-
-    // 1) Same-sportsbook 2-leg and 3-leg combos
-    Object.keys(extracted.byBook).forEach(function (bk) {
-      if (extracted.byBook[bk].length >= 2) {
-        candidates = candidates.concat(generateCombos(extracted.byBook[bk], true, rules));
+    var legs = priceWatchLegs(games, o);
+    var byBook = Object.create(null);
+    legs.forEach(function (l) {
+      var bk = byBook[l.book_key] || (byBook[l.book_key] = Object.create(null));
+      // one leg per game per book: keep the one closest to a typical play (lowest leg EV that still qualifies)
+      if (!bk[l.game_id] || l.leg_ev < bk[l.game_id].leg_ev) bk[l.game_id] = l;
+    });
+    var combos = [];
+    Object.keys(byBook).forEach(function (key) {
+      // Order games by start time, not by edge size, so suggestions are not "the biggest disagreements".
+      var pool = Object.keys(byBook[key]).map(function (gid) { return byBook[key][gid]; })
+        .sort(function (a, b) { return Date.parse(a.start_utc) - Date.parse(b.start_utc) || (a.game_id < b.game_id ? -1 : 1); });
+      for (var i = 0; i < pool.length; i++) {
+        for (var j = i + 1; j < pool.length; j++) {
+          var c2 = scoreCombo([pool[i], pool[j]], rules);
+          if (c2) combos.push(c2);
+          for (var k = j + 1; k < pool.length; k++) {
+            var c3 = scoreCombo([pool[i], pool[j], pool[k]], rules);
+            if (c3) combos.push(c3);
+          }
+        }
       }
     });
-
-    // 2) Best-available across books (used as fallback if fewer than maxSuggestions same-book combos)
-    var mixedCandidates = extracted.bestAny.length >= 2
-      ? generateCombos(extracted.bestAny, false, rules)
-      : [];
-
-    candidates.sort(function (a, b) { return b.score - a.score; });
-    mixedCandidates.sort(function (a, b) { return b.score - a.score; });
-
-    var picked = [];
-    var seenKeys = Object.create(null);
-    var seenGameSets = Object.create(null);
-    var usedGames = Object.create(null);
-
-    function countOverlap(c) {
-      var n = 0;
-      for (var i = 0; i < c.legs.length; i++) if (usedGames[c.legs[i].game_id]) n++;
-      return n;
-    }
-
-    function markPicked(c) {
-      var gset = c.legs.map(function (l) { return l.game_id; }).sort().join(",");
-      seenKeys[c.key] = true;
-      seenGameSets[gset] = true;
-      c.legs.forEach(function (l) { usedGames[l.game_id] = true; });
-      picked.push(c);
-    }
-
-    function tryAdd(list, maxOverlap, targetLegCount, maxToAdd) {
-      var added = 0;
-      for (var i = 0; i < list.length && picked.length < rules.maxSuggestions; i++) {
-        if (maxToAdd && added >= maxToAdd) break;
-        var c = list[i];
-        var gset = c.legs.map(function (l) { return l.game_id; }).sort().join(",");
-        if (seenKeys[c.key] || seenGameSets[gset]) continue;
-        if (targetLegCount && c.leg_count !== targetLegCount) continue;
-        if (countOverlap(c) > maxOverlap) continue;
-        markPicked(c);
-        added++;
-      }
-    }
-
-    // Pass 1: pick best 2-leg and best 3-leg with zero game overlap (same-book first)
-    tryAdd(candidates, 0, 2, 1);
-    tryAdd(candidates, 0, 3, 1);
-    tryAdd(candidates, 0, null, rules.maxSuggestions);
-    // Pass 2: allow up to 1 shared leg on same-book if we still need more
-    if (picked.length < rules.maxSuggestions) tryAdd(candidates, 1, null);
-    // Pass 3: fallback to best-available across books (disjoint first, then 1 overlap)
-    if (picked.length < rules.maxSuggestions) tryAdd(mixedCandidates, 0, null);
-    if (picked.length < rules.maxSuggestions) tryAdd(mixedCandidates, 1, null);
+    // Prefer higher combined play chance (more realistic parlays), then earlier games.
+    combos.sort(function (a, b) {
+      return b.play_prob - a.play_prob || Date.parse(a.legs[0].start_utc) - Date.parse(b.legs[0].start_utc) || (a.key < b.key ? -1 : 1);
+    });
+    var picked = [], used = Object.create(null), books = Object.create(null);
+    function overlap(c) { return c.legs.some(function (l) { return used[l.game_id]; }); }
+    function take(c) { c.legs.forEach(function (l) { used[l.game_id] = true; }); books[c.book] = true; picked.push(c); }
+    // Pass 1: disjoint games, and spread across books when possible.
+    [true, false].forEach(function (newBookOnly) {
+      [2, 3].forEach(function (n) {
+        for (var i = 0; i < combos.length && picked.length < rules.maxSuggestions; i++) {
+          var c = combos[i];
+          if (c.leg_count !== n || overlap(c) || (newBookOnly && books[c.book])) continue;
+          if (picked.some(function (p) { return p.key === c.key; })) continue;
+          take(c);
+        }
+      });
+    });
     return picked;
   }
 
@@ -439,7 +410,8 @@
     busy: false,
     err: "",
     notice: "",
-    lastEvList: []
+    lastEvList: [],
+    evMore: false
   };
 
   function loadStoredSlip() {
@@ -472,6 +444,16 @@
       var g = list[i];
       if ((g.sport + ":" + g.event_id) === gameId) return g;
     }
+    return null;
+  }
+
+  function sideProbForMarket(m, side) {
+    var mod = m && m.model;
+    var sl = m && m.side_labels;
+    if (!mod || !sl) return null;
+    if (side === sl.a) return num(mod.prob_a) ? mod.prob_a : null;
+    if (side === sl.b) return num(mod.prob_b) ? mod.prob_b : null;
+    if (sl.d && side === sl.d) return num(mod.prob_draw) ? mod.prob_draw : null;
     return null;
   }
 
@@ -569,13 +551,28 @@
   function openSlip() { slipState.open = true; slipState.err = ""; renderSlip(); }
   function closeSlip() { slipState.open = false; renderSlip(); }
 
-  function renderLogoHtml(logo, abbr, sport, teamName) {
-    if (!logo) return "";
-    var inner = '<img class="parlay-team-logo" src="' + esc(logo) + '" alt="' + esc(abbr || "") + '" loading="lazy">';
-    if (sport && teamName) {
-      return '<button type="button" class="parlay-logo-btn" data-act="team" data-sport="' + esc(sport) + '" data-team="' + esc(teamName) + '" title="' + esc(teamName) + '">' + inner + "</button>";
-    }
-    return inner;
+  function hostMarks() {
+    var h = global.RussdexCommunityHost || {};
+    var m = global.RussdexParlayMarks || globalThis.RussdexParlayMarks || {};
+    return {
+      mark: typeof h.mark === "function" ? h.mark : m.mark,
+      sportMark: typeof h.sportMark === "function" ? h.sportMark : m.sportMark
+    };
+  }
+  function teamMarkHtml(sport, abbr, name) {
+    var h = hostMarks();
+    var mark = typeof h.mark === "function" ? h.mark(sport, abbr) : "";
+    if (!mark) return "";
+    return '<button type="button" class="parlay-logo-btn" data-act="team" data-sport="' + esc(sport) + '" data-team="' + esc(name || abbr) + '" tabindex="-1" aria-hidden="true">' + mark + "</button>";
+  }
+  function sportMarkHtml(sport) {
+    var h = hostMarks();
+    var logo = typeof h.sportMark === "function" ? h.sportMark(sport) : "";
+    var label = SPORT_LABELS[sport] || String(sport || "").toUpperCase();
+    return '<span class="parlay-sport-badge" title="' + esc(label) + '">' + (logo || esc(label)) + "</span>";
+  }
+  function teamLinkHtml(sport, abbr, name) {
+    return '<button type="button" class="parlay-team-link" data-act="team" data-sport="' + esc(sport) + '" data-team="' + esc(name || abbr) + '">' + esc(abbr) + "</button>";
   }
 
   function renderEvSection(games, opts) {
@@ -583,32 +580,29 @@
     slipState.lastEvList = list;
     var header = '<div class="ev-parlays-head">' +
       '<div><h2 class="ev-parlays-title">+EV Parlays</h2>' +
-      '<p class="muted small ev-parlays-sub">2–3 independent legs (1 per game) where Russdex beats posted prices.</p></div>' +
+      '<p class="muted small ev-parlays-sub">2–3 legs, one per game, all at one sportsbook. Each leg is a better-price play: that book pays more than the other books\' fair price.</p></div>' +
       '</div>';
 
     if (!list.length) {
       return '<section class="ev-parlays-sec" aria-label="Suggested +EV parlays">' +
         header +
-        '<div class="ev-parlays-empty muted small">No +EV parlays qualify right now. Suggestions appear when at least two upcoming games have clean, individually +EV prices.</div>' +
+        '<div class="ev-parlays-empty muted small">No +EV parlays qualify right now. Suggestions need at least two upcoming NFL, NBA, NHL or MLB games with a better-price play at the same sportsbook.</div>' +
         '</section>';
     }
 
     var cards = list.map(function (c, idx) {
       var evPct = "+" + (c.ev * 100).toFixed(1) + "% EV";
-      var rxPct = Math.round(c.russdex_prob * 100) + "%";
+      var playPct = Math.round(c.play_prob * 100) + "%";
       var bkPct = Math.round(c.implied_prob * 100) + "%";
       var legsHtml = c.legs.map(function (l) {
-        var awayLogo = renderLogoHtml(l.away_logo, l.away_abbr, l.sport, l.away_name);
-        var homeLogo = renderLogoHtml(l.home_logo, l.home_abbr, l.sport, l.home_name);
-        var sp = SPORT_LABELS[l.sport] || String(l.sport || "").toUpperCase();
         return '<div class="ev-parlay-leg">' +
           '<div class="ev-parlay-leg-match">' +
-            '<span class="ev-parlay-sport">' + esc(sp) + '</span>' +
-            awayLogo +
-            '<button type="button" class="parlay-team-link" data-act="team" data-sport="' + esc(l.sport) + '" data-team="' + esc(l.away_name) + '">' + esc(l.away_abbr) + '</button>' +
+            sportMarkHtml(l.sport) +
+            teamMarkHtml(l.sport, l.away_abbr, l.away_name) +
+            teamLinkHtml(l.sport, l.away_abbr, l.away_name) +
             '<span class="muted">@</span>' +
-            homeLogo +
-            '<button type="button" class="parlay-team-link" data-act="team" data-sport="' + esc(l.sport) + '" data-team="' + esc(l.home_name) + '">' + esc(l.home_abbr) + '</button>' +
+            teamMarkHtml(l.sport, l.home_abbr, l.home_name) +
+            teamLinkHtml(l.sport, l.home_abbr, l.home_name) +
           '</div>' +
           '<div class="ev-parlay-leg-pick">' +
             '<strong>' + esc(fmtLegPick(l)) + '</strong>' +
@@ -617,7 +611,7 @@
         '</div>';
       }).join("");
 
-      return '<article class="ev-parlay-card">' +
+      return '<article class="ev-parlay-card' + (idx >= EV_RULES.collapsedCount && !slipState.evMore ? " ev-extra" : "") + '">' +
         '<div class="ev-parlay-top">' +
           '<span class="ev-parlay-meta">' + c.leg_count + '-leg · ' + esc(c.book) + '</span>' +
           '<div class="ev-parlay-badges">' +
@@ -627,8 +621,8 @@
         '</div>' +
         '<div class="ev-parlay-legs">' + legsHtml + '</div>' +
         '<div class="ev-parlay-foot">' +
-          '<div class="ev-parlay-stats small">' +
-            '<span>Russdex <strong>' + rxPct + '</strong></span>' +
+          '<div class="ev-parlay-stats small" title="Play chance: the other books\' fair chance, combined. Books: the chance implied by the combined odds.">' +
+            '<span>Play chance <strong>' + playPct + '</strong></span>' +
             '<span>Books <strong>' + bkPct + '</strong></span>' +
           '</div>' +
           '<button type="button" class="btn primary ev-parlay-load" data-parlay-act="load-ev" data-ev-idx="' + idx + '">Load into slip</button>' +
@@ -636,9 +630,13 @@
       '</article>';
     }).join("");
 
+    var more = list.length > EV_RULES.collapsedCount
+      ? '<button type="button" class="text-link small ev-parlays-more" data-parlay-act="toggle-ev-more">' + (slipState.evMore ? "Show fewer" : "See " + (list.length - EV_RULES.collapsedCount) + " more") + "</button>"
+      : "";
+
     return '<section class="ev-parlays-sec" aria-label="Suggested +EV parlays">' +
       header +
-      '<div class="ev-parlays-grid">' + cards + '</div>' +
+      '<div class="ev-parlays-grid">' + cards + '</div>' + more +
     '</section>';
   }
 
@@ -683,18 +681,15 @@
 
     sheet.hidden = false;
     var legsHtml = count ? slipState.legs.map(function (l) {
-      var g = findHostGame(l.game_id);
-      var awayLogo = l.away_logo || (g && g.away && g.away.logo) || "";
-      var homeLogo = l.home_logo || (g && g.home && g.home.logo) || "";
-      var sp = SPORT_LABELS[l.sport] || String(l.sport || "").toUpperCase();
       return '<div class="parlay-slip-leg">' +
         '<div class="parlay-slip-leg-main">' +
           '<div class="parlay-slip-leg-match small muted">' +
-            '<span class="ev-parlay-sport">' + esc(sp) + '</span> ' +
-            (awayLogo ? '<img class="parlay-team-logo" src="' + esc(awayLogo) + '" alt="">' : '') +
-            esc(l.away_abbr) + ' @ ' +
-            (homeLogo ? '<img class="parlay-team-logo" src="' + esc(homeLogo) + '" alt="">' : '') +
-            esc(l.home_abbr) +
+            sportMarkHtml(l.sport) +
+            teamMarkHtml(l.sport, l.away_abbr, l.away_name) +
+            teamLinkHtml(l.sport, l.away_abbr, l.away_name) +
+            '<span>@</span>' +
+            teamMarkHtml(l.sport, l.home_abbr, l.home_name) +
+            teamLinkHtml(l.sport, l.home_abbr, l.home_name) +
           '</div>' +
           '<div class="parlay-slip-leg-pick">' +
             '<strong>' + esc(fmtLegPick(l)) + '</strong>' +
@@ -728,6 +723,7 @@
         '<h3>Parlay slip <span class="muted small">(' + count + '/' + MAX_LEGS + ')</span></h3>' +
         '<button type="button" class="comm-close-btn" data-parlay-act="close-slip" aria-label="Close">✕</button>' +
       '</div>' +
+      '<div class="parlay-slip-body">' +
       '<p class="muted small parlay-slip-rule">2–8 legs · One leg per game (combined odds assume independent legs).</p>' +
       (slipState.notice ? '<p class="small parlay-slip-notice">' + esc(slipState.notice) + '</p>' : '') +
       '<div class="parlay-slip-legs">' + legsHtml + '</div>' +
@@ -739,8 +735,9 @@
       '<div class="parlay-slip-note-wrap">' +
         '<textarea class="parlay-note-input" data-parlay-input="note" maxlength="280" rows="2" placeholder="Optional note (280 chars max)…">' + esc(slipState.note) + '</textarea>' +
       '</div>' : '') +
-      (slipState.err ? '<p class="small warn-text">' + esc(slipState.err) + '</p>' : '') +
-      '<div class="comm-modal-actions">' +
+      (slipState.err ? '<p class="small warn-text" role="status">' + esc(slipState.err) + '</p>' : '') +
+      '</div>' +
+      '<div class="comm-modal-actions parlay-slip-actions">' +
         '<button type="button" class="btn primary" data-parlay-act="post-parlay"' + (canPost ? '' : ' disabled') + '>' +
           (slipState.busy ? 'Posting…' : (count < 2 ? 'Add ' + (2 - count) + ' more leg' + (count === 0 ? 's' : '') : 'Post parlay')) +
         '</button>' +
@@ -783,7 +780,8 @@
         market: l.market,
         side: l.side,
         displayed_price: l.price,
-        displayed_line: l.market === "moneyline" ? null : l.line
+        displayed_line: l.market === "moneyline" ? null : l.line,
+        displayed_book: l.book || null
       };
     });
 
@@ -798,17 +796,22 @@
         if (msg.indexOf("PRICE_CHANGED|") === 0) {
           var parts = msg.split("|");
           var gid = parts[1], newLine = parts[2], newPrice = Number(parts[3]), newBook = parts[4] || "";
+          var diffs = [];
           for (var i = 0; i < slipState.legs.length; i++) {
-            if (slipState.legs[i].game_id === gid) {
-              if (isFinite(newPrice)) slipState.legs[i].price = newPrice;
-              if (newLine !== "" && isFinite(Number(newLine))) slipState.legs[i].line = Number(newLine);
-              if (newBook) slipState.legs[i].book = bookDisplay(newBook);
-            }
+            var lg = slipState.legs[i];
+            if (lg.game_id !== gid) continue;
+            var label = lg.away_abbr + " @ " + lg.home_abbr;
+            if (isFinite(newPrice) && newPrice !== lg.price) diffs.push(label + ": " + fmtAmerican(lg.price) + " is now " + fmtAmerican(newPrice));
+            if (newLine !== "" && isFinite(Number(newLine)) && lg.market !== "moneyline" && Number(newLine) !== Number(lg.line)) diffs.push(label + ": line " + lg.line + " is now " + Number(newLine));
+            if (newBook && lg.book && bookDisplay(newBook) !== lg.book) diffs.push(label + ": " + lg.book + " price isn't the posted price; the site posts " + bookDisplay(newBook));
+            if (isFinite(newPrice)) lg.price = newPrice;
+            if (newLine !== "" && isFinite(Number(newLine)) && lg.market !== "moneyline") lg.line = Number(newLine);
+            if (newBook) lg.book = bookDisplay(newBook);
           }
           saveSlip();
-          slipState.err = "A leg price moved — updated your slip to the live quote. Tap Post parlay to confirm.";
+          slipState.err = (diffs.length ? diffs.join(". ") + ". " : "A leg price changed. ") + "Your slip now shows the price the site will post. Tap Post parlay to confirm.";
         } else {
-          slipState.err = msg.replace(/^[A-Z_]+:s*/, "");
+          slipState.err = msg.replace(/^[A-Z_]+:\s*/, "");
         }
         renderSlip();
       }
@@ -841,6 +844,13 @@
         renderSlip();
       } else if (act === "post-parlay") {
         submitSlip();
+      } else if (act === "toggle-ev-more") {
+        slipState.evMore = !slipState.evMore;
+        var sec = btn.closest(".ev-parlays-sec");
+        if (sec) {
+          sec.querySelectorAll(".ev-parlay-card").forEach(function (c, i) { c.classList.toggle("ev-extra", i >= EV_RULES.collapsedCount && !slipState.evMore); });
+          btn.textContent = slipState.evMore ? "Show fewer" : "See " + Math.max(0, sec.querySelectorAll(".ev-parlay-card").length - EV_RULES.collapsedCount) + " more";
+        }
       } else if (act === "load-ev") {
         var idx = Number(btn.getAttribute("data-ev-idx"));
         var item = slipState.lastEvList[idx];

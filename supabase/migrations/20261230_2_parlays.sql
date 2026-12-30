@@ -129,6 +129,24 @@ $$;
 revoke all on function private.american_to_decimal(integer) from public, anon, authenticated;
 revoke all on function private.decimal_to_american(numeric) from public, anon, authenticated;
 
+-- Normalizes sportsbook names so "DraftKings", "draftkings" and "williamhill_us"/"Caesars" compare equal.
+create or replace function private.book_key(p_book text)
+returns text
+language sql
+immutable
+set search_path = ''
+as $$
+  select case regexp_replace(lower(coalesce(p_book, '')), '[^a-z0-9]', '', 'g')
+    when 'williamhillus' then 'caesars'
+    when 'caesars' then 'caesars'
+    when 'draftkingsespn' then 'draftkings'
+    when 'espndraftkings' then 'draftkings'
+    when 'betonlineag' then 'betonline'
+    else regexp_replace(lower(coalesce(p_book, '')), '[^a-z0-9]', '', 'g')
+  end;
+$$;
+revoke all on function private.book_key(text) from public, anon, authenticated;
+
 -- Server-side validated parlay posting
 create or replace function public.post_parlay(
   p_legs jsonb,
@@ -155,6 +173,7 @@ declare
   v_side text;
   v_disp_price integer;
   v_disp_line numeric;
+  v_disp_book text;
   v_game public.games%rowtype;
   v_quote public.quotes%rowtype;
   v_dec numeric;
@@ -192,7 +211,7 @@ begin
   if v_note <> '' and exists (
     select 1 from private.reserved_usernames r
     where r.reason = 'offensive'
-      and lower(v_note) ~ ('(^|[^a-z0-9])' || r.word || '([^a-z0-9]|$)')
+      and lower(v_note) ~ ('\m' || r.username_lower || 's?\M')
   ) then
     raise exception 'NOTE_BLOCKED: Please keep notes clean.';
   end if;
@@ -226,6 +245,7 @@ begin
       then (v_leg->>'displayed_price')::integer else null end;
     v_disp_line := case when nullif(trim(coalesce(v_leg->>'displayed_line', '')), '') is not null
       then (v_leg->>'displayed_line')::numeric else null end;
+    v_disp_book := nullif(trim(coalesce(v_leg->>'displayed_book', '')), '');
 
     if v_game_id = '' or v_market not in ('moneyline', 'spread', 'total') then
       raise exception 'INVALID_LEG: Leg % has an unsupported market or missing game.', v_idx;
@@ -272,8 +292,9 @@ begin
     end if;
 
     if v_disp_price is null
-       or v_disp_price <> v_quote.price
-       or (v_market in ('spread', 'total') and (v_disp_line is null or v_disp_line <> v_quote.line)) then
+       or v_disp_price is distinct from v_quote.price
+       or (v_market in ('spread', 'total') and (v_disp_line is null or v_disp_line is distinct from v_quote.line))
+       or (v_disp_book is not null and private.book_key(v_disp_book) <> private.book_key(v_quote.book)) then
       raise exception 'PRICE_CHANGED|%|%|%|%',
         v_game_id, coalesce(v_quote.line::text, ''), v_quote.price::text, v_quote.book;
     end if;
@@ -320,12 +341,7 @@ begin
       v_parlay_id, v_idx, v_game_id, v_game.sport, v_market, v_side,
       case when v_market = 'moneyline' then null else v_quote.line end,
       v_quote.price, v_dec, v_quote.book,
-      case when v_market = 'moneyline' then v_game.rx_ml_side
-           when v_market = 'spread' then v_game.rx_spread_side
-           else v_game.rx_total_side end,
-      case when v_market = 'spread' then v_game.rx_spread_line
-           when v_market = 'total' then v_game.rx_total_line
-           else null end
+      null, null
     );
 
     v_legs_out := v_legs_out || jsonb_build_object(
@@ -385,6 +401,7 @@ begin
       pa.user_id,
       pr.username,
       pr.avatar_version,
+      pr.badge,
       pa.units,
       pa.combined_decimal,
       pa.combined_price,
@@ -436,9 +453,9 @@ begin
       and (
         v_mode = 'latest'
         or (v_mode = 'following' and v_uid is not null and exists (
-          select 1 from public.follows f where f.follower_id = v_uid and f.following_id = pa.user_id
+          select 1 from public.follows f where f.follower_id = v_uid and f.followed_id = pa.user_id
         ))
-        or (v_mode = 'user' and p_username is not null and lower(pr.username) = lower(p_username))
+        or (v_mode = 'user' and p_username is not null and pr.username_lower = lower(p_username))
       )
     order by pa.created_at desc, pa.id desc
     limit v_limit
@@ -449,6 +466,7 @@ begin
     'user_id', r.user_id,
     'username', r.username,
     'avatar_version', r.avatar_version,
+    'badge', r.badge,
     'units', r.units,
     'combined_decimal', r.combined_decimal,
     'combined_price', r.combined_price,
@@ -487,7 +505,7 @@ declare
 begin
   select pr.user_id into v_uid
   from public.profiles pr
-  where lower(pr.username) = lower(coalesce(p_username, '')) and not pr.is_banned;
+  where pr.username_lower = lower(coalesce(p_username, '')) and not pr.is_banned;
 
   if v_uid is null then
     return jsonb_build_object('total', 0, 'won', 0, 'lost', 0, 'push', 0, 'pending', 0, 'net_units', 0);
@@ -549,7 +567,9 @@ begin
 end;
 $$;
 
--- Delete a pending, unlocked pregame parlay (same anti-abuse rules as delete_pick)
+-- Delete a pending, unlocked pregame parlay. Same rules as public.delete_pick:
+-- owner only, pending, no leg started, not locked by a line/odds move, and every
+-- leg quote fresh (45 minutes when a leg starts within 3 hours, otherwise 90).
 create or replace function public.delete_parlay(p_parlay_id uuid)
 returns boolean
 language plpgsql
@@ -566,50 +586,54 @@ begin
     raise exception 'AUTH_REQUIRED';
   end if;
 
-  select * into v_parlay from public.parlays where id = p_parlay_id for update;
-  if not found or v_parlay.user_id <> v_uid then
-    raise exception 'PARLAY_NOT_FOUND';
+  select * into v_parlay from public.parlays where id = p_parlay_id and user_id = v_uid;
+  if not found then
+    raise exception 'PARLAY_NOT_FOUND: That parlay is already gone.';
+  end if;
+  -- Lock leg games and quotes in a stable order, matching the market sync.
+  perform 1 from public.games g where g.game_id in (select l.game_id from public.parlay_legs l where l.parlay_id = p_parlay_id) order by g.game_id for share;
+  perform 1 from public.quotes q where exists (select 1 from public.parlay_legs l where l.parlay_id = p_parlay_id and l.game_id = q.game_id and l.market = q.market and l.side = q.side) order by q.game_id, q.market, q.side for share;
+  select * into v_parlay from public.parlays where id = p_parlay_id and user_id = v_uid for update;
+  if not found then
+    raise exception 'PARLAY_NOT_FOUND: That parlay is already gone.';
   end if;
   if v_parlay.status <> 'pending' then
-    raise exception 'CANNOT_DELETE: Graded parlays cannot be deleted.';
+    raise exception 'GAME_STARTED: This parlay is already graded, so it stays on your record.';
+  end if;
+  if exists (
+    select 1 from public.parlay_legs l join public.games g on g.game_id = l.game_id
+    where l.parlay_id = v_parlay.id and (g.status is distinct from 'scheduled' or g.start_utc <= clock_timestamp())
+  ) then
+    raise exception 'GAME_STARTED: A leg has started, so the parlay stays on your record.';
   end if;
   if v_parlay.line_locked_at is not null then
-    raise exception 'CANNOT_DELETE: A leg price moved since posting, so this parlay is locked.';
+    raise exception 'PICK_LOCKED: The line or odds changed after you posted. This parlay is locked and stays on your record.';
   end if;
 
   for v_leg in
-    select l.*, g.status as game_status, g.start_utc
-    from public.parlay_legs l
-    join public.games g on g.game_id = l.game_id
+    select l.game_id, l.market, l.side, g.start_utc
+    from public.parlay_legs l join public.games g on g.game_id = l.game_id
     where l.parlay_id = v_parlay.id
   loop
-    if v_leg.game_status <> 'scheduled' or v_leg.start_utc <= clock_timestamp() then
-      raise exception 'CANNOT_DELETE: Parlays lock once any leg starts.';
-    end if;
-    select * into v_quote
-    from public.quotes
+    select * into v_quote from public.quotes
     where game_id = v_leg.game_id and market = v_leg.market and side = v_leg.side;
-    if not found or v_quote.is_stale or v_quote.updated_at < clock_timestamp() - interval '90 minutes' then
-      raise exception 'CANNOT_DELETE: Parlays cannot be deleted while leg prices are out of date.';
+    if not found or v_quote.is_stale or v_quote.updated_at < clock_timestamp() -
+       (case when v_leg.start_utc < clock_timestamp() + interval '3 hours' then interval '45 minutes' else interval '90 minutes' end) then
+      raise exception 'QUOTE_STALE: Current odds are unavailable. Try again after the next refresh.';
     end if;
   end loop;
 
-  -- Preserve open reports on the user's profile
-  delete from public.reports r
+  -- A report about this person still needs a look, so point it at their profile.
+  update public.reports r set target_type = 'profile', target_id = v_uid
   where r.status = 'open' and r.target_type = 'parlay' and r.target_id = v_parlay.id
-    and exists (
-      select 1 from public.reports existing
-      where existing.reporter_id = r.reporter_id
-        and existing.target_type = 'profile'
-        and existing.target_id = v_parlay.user_id
-    );
-  update public.reports
-    set target_type = 'profile', target_id = v_parlay.user_id
-  where status = 'open' and target_type = 'parlay' and target_id = v_parlay.id;
+    and not exists (select 1 from public.reports o where o.reporter_id = r.reporter_id and o.target_type = 'profile' and o.target_id = v_uid);
+  delete from public.reports r
+  where r.status = 'open' and r.target_type = 'parlay' and r.target_id = v_parlay.id;
 
   insert into private.deleted_parlays (parlay_id, user_id, posted_at)
   values (v_parlay.id, v_parlay.user_id, v_parlay.created_at)
   on conflict do nothing;
+  delete from private.deleted_parlays d where d.user_id = v_uid and d.posted_at < now() - interval '3 days';
 
   delete from public.parlays where id = v_parlay.id;
   return true;

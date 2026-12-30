@@ -1718,7 +1718,7 @@
         var out = '<article class="comm-pick-card comm-mod-card" data-report-id="' + esc(r.id) + '">' +
           '<div class="comm-pick-top"><strong>' + (r.username ? '<button type="button" class="text-link" data-comm-act="filter-user" data-u="' + esc(r.username) + '">' + esc(who) + "</button>" : esc(who)) + '</strong><span class="comm-time muted small">' + esc(fmtRelTime(r.created_at)) + "</span></div>" +
           '<div class="comm-mod-tags"><span class="comm-badge comm-mod-badge">' + esc(reason ? reason.label : r.reason) + "</span>" +
-          '<span class="muted small">' + (r.target_type === "pick" ? "Reported pick" : "Reported profile") + "</span>" +
+          '<span class="muted small">' + (r.target_type === "pick" ? "Reported pick" : r.target_type === "parlay" ? "Reported parlay" : "Reported profile") + "</span>" +
           (Number(r.open_count) > 1 ? '<span class="muted small">· ' + esc(r.open_count) + " open reports on this item</span>" : "") +
           (r.is_banned ? '<span class="comm-badge comm-mod-badge">Banned</span>' : "") +
           (r.username_hidden ? '<span class="comm-badge comm-mod-badge">Username hidden</span>' : "") +
@@ -1888,120 +1888,99 @@
   function sportName(s) { return SPORT_NAMES[s] || String(s || "Sport").toUpperCase(); }
 
   function parlayStatusBadge(pa) {
-    if (pa.status === "won") return '<span class="comm-status st-won">Won ' + (pa.net_units != null ? "+" + Number(pa.net_units).toFixed(2) + "u" : "") + "</span>";
-    if (pa.status === "lost") return '<span class="comm-status st-lost">Lost ' + (pa.net_units != null ? Number(pa.net_units).toFixed(2) + "u" : "") + "</span>";
-    if (pa.status === "push") return '<span class="comm-status st-push">Push</span>';
-    if (pa.status === "void") return '<span class="comm-status st-push">Void</span>';
-    return '<span class="comm-status st-pending">Pending</span>';
+    if (pa.status === "won" || pa.status === "lost") return fmtStatusBadge(pa.status, pa.net_units);
+    return fmtStatusBadge(pa.status, null);
   }
 
   function legStatusPill(st) {
-    if (st === "won") return '<span class="parlay-leg-st st-won">Hit</span>';
-    if (st === "lost") return '<span class="parlay-leg-st st-lost">Miss</span>';
+    if (st === "won") return '<span class="parlay-leg-st st-won">Won</span>';
+    if (st === "lost") return '<span class="parlay-leg-st st-lost">Lost</span>';
     if (st === "push") return '<span class="parlay-leg-st st-push">Push</span>';
     if (st === "void") return '<span class="parlay-leg-st st-push">Void</span>';
     return '<span class="parlay-leg-st st-pending">Pending</span>';
   }
 
-  function renderParlayCard(pa) {
-    var uid = cstate.session && cstate.session.user ? cstate.session.user.id : null;
-    var isOwn = !!uid && uid === pa.user_id;
-    var following = !!cstate.followingSet[pa.user_id];
+  function canDeleteParlay(pa) {
     var legs = Array.isArray(pa.legs) ? pa.legs : [];
-    var hostGames = host().games || [];
+    return !!cstate.session && !!cstate.session.user && cstate.session.user.id === pa.user_id && pa.status === "pending" &&
+      !pa.line_locked_at && legs.length > 0 && legs.every(function (l) {
+        return l.game_status !== "live" && l.game_status !== "final" && Date.parse(l.start_utc) > Date.now();
+      });
+  }
+
+  // Same structure, classes and helpers as renderPickCard, so a parlay reads like the rest of the feed.
+  function renderParlayCard(pa) {
+    var legs = Array.isArray(pa.legs) ? pa.legs : [];
+    var isOwn = cstate.session && cstate.session.user && cstate.session.user.id === pa.user_id;
+    var isFollowing = !!cstate.followingSet[pa.user_id];
+    var mark = host().mark || function () { return ""; };
+    var stateClass = ["won", "lost", "push", "void"].indexOf(pa.status) >= 0 ? pa.status : "pending";
+    var n = pa.leg_count || legs.length;
+    var sports = [];
+    legs.forEach(function (l) { if (l.sport && sports.indexOf(l.sport) < 0) sports.push(l.sport); });
+    var locked = !!pa.line_locked_at && pa.status === "pending";
 
     var legsHtml = legs.map(function (l) {
-      var g = null;
-      for (var i = 0; i < hostGames.length; i++) {
-        if ((hostGames[i].sport + ":" + hostGames[i].event_id) === l.game_id) { g = hostGames[i]; break; }
-      }
-      var awayLogo = (g && g.away && g.away.logo) || "";
-      var homeLogo = (g && g.home && g.home.logo) || "";
-      var pickLabel = global.RussdexParlays ? global.RussdexParlays.fmtLegPick(l) : (l.side || "");
-      var priceStr = global.RussdexParlays ? global.RussdexParlays.fmtAmerican(l.price) : fmtPrice(l.price);
-      var sp = sportName(l.sport);
-      var scoreStr = (l.away_score != null && l.home_score != null) ? ' <span class="muted small">(' + l.away_score + '–' + l.home_score + ')</span>' : '';
-      return '<div class="comm-parlay-leg">' +
-        '<div class="comm-parlay-leg-left">' +
-          '<span class="ev-parlay-sport">' + esc(sp) + '</span>' +
-          (awayLogo ? '<img class="parlay-team-logo" src="' + esc(awayLogo) + '" alt="">' : '') +
-          '<button type="button" class="parlay-team-link" data-comm-act="open-team" data-s="' + esc(l.sport) + '" data-a="' + esc(l.away_abbr) + '">' + esc(l.away_abbr) + '</button>' +
-          '<span class="muted">@</span>' +
-          (homeLogo ? '<img class="parlay-team-logo" src="' + esc(homeLogo) + '" alt="">' : '') +
-          '<button type="button" class="parlay-team-link" data-comm-act="open-team" data-s="' + esc(l.sport) + '" data-a="' + esc(l.home_abbr) + '">' + esc(l.home_abbr) + '</button>' +
-          scoreStr +
-        '</div>' +
-        '<div class="comm-parlay-leg-right">' +
-          '<strong>' + esc(pickLabel) + '</strong>' +
-          '<span class="comm-parlay-leg-odds">' + esc(priceStr) + '</span>' +
-          legStatusPill(l.status) +
-        '</div>' +
-      '</div>';
+      var hasScore = l.away_score != null && l.home_score != null;
+      var matchup = '<button type="button" class="comm-game-btn" data-comm-act="open-game" data-gid="' + esc(l.game_id) + '">' +
+        mark(l.sport, l.away_abbr) + "<span>" + esc(l.away_abbr) + (hasScore ? " " + esc(l.away_score) : "") + "</span><i>@</i>" +
+        mark(l.sport, l.home_abbr) + "<span>" + esc(l.home_abbr) + (hasScore ? " " + esc(l.home_score) : "") + "</span></button>";
+      var sportMark = host().sportMark ? host().sportMark(l.sport) : "";
+      return '<li class="comm-parlay-leg leg-' + esc(["won", "lost", "push", "void"].indexOf(l.status) >= 0 ? l.status : "pending") + '">' +
+        '<div class="comm-ticket-matchup">' + (sportMark ? '<span class="parlay-sport-badge">' + sportMark + "</span>" : "") + matchup + "</div>" +
+        '<div class="comm-parlay-leg-pick"><b>' + esc(fmtLine(l.market, l.side, l.line)) + '</b><small class="muted">' + esc(fmtPrice(l.price)) + (l.book ? " · " + esc(l.book) : "") + "</small></div>" +
+        legStatusPill(l.status) +
+      "</li>";
     }).join("");
 
-    // Combined hit-chance bar (reuses existing pick-hit-chance helper)
     var hitBar = "";
     if (global.RussdexParlays && global.RussdexPickHit) {
-      var hitInfo = global.RussdexParlays.computeParlayHitChance(pa, {
-        getGame: gameObjFor,
-        getLiveScore: liveScoreFor
-      });
+      var hitInfo = global.RussdexParlays.computeParlayHitChance(pa, { getGame: gameObjFor, getLiveScore: liveScoreFor });
       if (hitInfo) {
         hitBar = global.RussdexPickHit.renderHitBar(hitInfo, false);
         if (hitInfo.state === "live" && !cstate.demoData && typeof global.RussdexPickHit.ensureEspnLive === "function") {
           legs.forEach(function (l) {
-            if (l.status === "pending") {
-              global.RussdexPickHit.ensureEspnLive(l.game_id, gameObjFor(l.game_id), function () { renderAll(); });
-            }
+            if (l.status === "pending") global.RussdexPickHit.ensureEspnLive(l.game_id, gameObjFor(l.game_id), function () { renderAll(); });
           });
         }
       }
     }
 
-    var effChanged = pa.effective_price != null && pa.effective_price !== pa.combined_price;
-    var oddsHtml = effChanged
-      ? '<span class="muted" style="text-decoration:line-through">' + esc(fmtPrice(pa.combined_price)) + '</span> <strong>' + esc(fmtPrice(pa.effective_price)) + '</strong>'
-      : '<strong>' + esc(fmtPrice(pa.combined_price)) + '</strong>';
+    var effChanged = pa.status === "won" && pa.effective_price != null && pa.effective_price !== pa.combined_price;
+    var priceHtml = effChanged
+      ? '<strong class="comm-price">' + esc(fmtPrice(pa.effective_price)) + '</strong><small class="muted comm-parlay-was">was ' + esc(fmtPrice(pa.combined_price)) + "</small>"
+      : '<strong class="comm-price">' + esc(fmtPrice(pa.combined_price)) + "</strong>";
+    var books = [];
+    legs.forEach(function (l) { if (l.book && books.indexOf(l.book) < 0) books.push(l.book); });
+    var bookLabel = books.length ? books.join(", ") : (pa.book || "");
+    var canDel = canDeleteParlay(pa);
 
-    var canDel = isOwn && pa.status === "pending" && !pa.line_locked_at && legs.every(function (l) {
-      return l.game_status === "scheduled" && (!l.start_utc || Date.parse(l.start_utc) > Date.now());
-    });
-    var delConfirm = cstate.delParlay && cstate.delParlay.id === pa.id;
-
-    var actionsHtml = '<div class="comm-pick-actions">' +
-      '<button type="button" class="comm-like-btn' + (pa.liked_by_me ? " liked" : "") + '" data-comm-act="like-parlay" data-paid="' + esc(pa.id) + '" aria-pressed="' + (!!pa.liked_by_me) + '">' +
-        '<span aria-hidden="true">' + (pa.liked_by_me ? "♥" : "♡") + '</span> <span>' + (Number(pa.likes) || 0) + '</span>' +
-      '</button>' +
-      (canDel ? (delConfirm
-        ? '<span class="comm-del-confirm"><button type="button" class="text-link small warn-text" data-comm-act="del-parlay" data-paid="' + esc(pa.id) + '">Confirm delete</button> · <button type="button" class="text-link small" data-comm-act="keep-parlay">Cancel</button></span>'
-        : '<button type="button" class="text-link small muted" data-comm-act="ask-del-parlay" data-paid="' + esc(pa.id) + '">Delete</button>') : '') +
-      (!isOwn && cstate.session ? '<button type="button" class="text-link small muted" data-comm-act="open-report" data-rtype="parlay" data-rid="' + esc(pa.id) + '" data-rlabel="Parlay by @' + esc(pa.username) + '">Report</button>' : '') +
-      (canModerate() && pa.note ? '<button type="button" class="text-link small warn-text" data-comm-act="clear-parlay-note" data-paid="' + esc(pa.id) + '">Remove text</button>' : '') +
-    '</div>';
-
-    return '<article class="card comm-pick-card comm-parlay-card">' +
-      '<div class="comm-pick-head">' +
-        '<div class="comm-pick-author">' +
-          '<button type="button" class="comm-author-btn" data-comm-act="open-user" data-u="' + esc(pa.username) + '">' +
-            avatar(pa.user_id, pa.username, pa.avatar_version, "sm") +
-            '<span class="comm-author-meta"><b>@' + esc(pa.username) + '</b><small class="muted">Parlay · ' + (pa.leg_count || legs.length) + ' legs · ' + esc(fmtRelTime(pa.created_at)) + '</small></span>' +
-          '</button>' +
-        '</div>' +
-        '<div class="comm-pick-head-right">' +
-          parlayStatusBadge(pa) +
-          (!isOwn && cstate.session ? '<button type="button" class="btn comm-follow-btn' + (following ? " following" : "") + '" data-comm-act="follow" data-uid="' + esc(pa.user_id) + '">' + (following ? "Following" : "Follow") + '</button>' : '') +
-        '</div>' +
-      '</div>' +
-      '<div class="comm-parlay-legs">' + legsHtml + '</div>' +
-      '<div class="comm-parlay-summary small">' +
-        '<span>' + oddsHtml + '</span>' +
-        '<span>' + esc(Number(pa.units || 1).toFixed(Number(pa.units) % 1 === 0 ? 0 : 2).replace(/0$/, "") + "u") + '</span>' +
-        (pa.book ? '<span class="muted">' + esc(pa.book) + '</span>' : '') +
-      '</div>' +
-      hitBar +
-      (pa.note ? '<p class="comm-pick-note">' + esc(pa.note) + '</p>' : '') +
-      actionsHtml +
-    '</article>';
+    return '<article class="comm-pick-card comm-parlay-card pick-' + stateClass + '" data-parlay-id="' + esc(pa.id) + '">' +
+      '<div class="comm-pick-top">' +
+        '<button type="button" class="comm-user-btn" data-comm-act="filter-user" data-u="' + esc(pa.username) + '">' + avatar(pa) + '<span><b><span class="comm-pick-name">' + esc(pa.username) + '</span>' + crownMark(pa.user_id) + (pa.badge ? badgeIcon(pa.badge, 3, 1, "sm") : "") + "</b><small>" + esc("Parlay · " + n + " legs · " + (sports.length === 1 ? sportName(sports[0]) + " · " : "") + fmtRelTime(pa.created_at)) + "</small></span></button>" +
+        '<div class="comm-pick-top-right">' + parlayStatusBadge(pa) +
+          (!isOwn && cstate.session && cstate.profile && !cstate.route
+            ? '<button type="button" class="comm-follow-btn' + (isFollowing ? " on" : "") + '" data-comm-act="toggle-follow" data-uid="' + esc(pa.user_id) + '">' + (isFollowing ? "Following" : "Follow") + "</button>" : "") +
+        "</div>" +
+      "</div>" +
+      '<div class="comm-pick-ticket comm-parlay-ticket"><div class="comm-pick-main">' +
+        '<ol class="comm-parlay-legs">' + legsHtml + "</ol>" +
+        '<div class="comm-parlay-total"><div class="comm-pick-sel"><b>' + n + '-leg parlay</b><small class="muted">' + esc(bookLabel) + '</small></div>' +
+          '<div class="comm-ticket-price">' + priceHtml + (pa.units != null ? "<small>" + esc(fmtSize(pa.units)) + "</small>" : "") + "</div></div>" +
+        (locked ? '<div class="comm-ticket-tags"><span class="comm-lock-label" title="A leg\'s posted line or odds moved. This parlay can no longer be deleted."><svg viewBox="0 0 16 16" aria-hidden="true"><rect x="3" y="7" width="10" height="7" rx="2"/><path d="M5 7V5a3 3 0 0 1 6 0v2"/></svg>Locked · line moved</span></div>' : "") +
+        hitBar + "</div></div>" +
+      (pa.note ? '<p class="comm-note">' + esc(pa.note) + "</p>" : "") +
+      '<div class="comm-pick-meta">' +
+        likeButtonHtml({ id: pa.id, likes: pa.likes, liked_by_me: pa.liked_by_me }).replace('data-comm-act="like-pick" data-pid=', 'data-comm-act="like-parlay" data-paid=').replace("Like pick", "Like parlay").replace("Unlike pick", "Unlike parlay") +
+        (pa.note && !isOwn && canModerate() ? '<button type="button" class="comm-report-link" data-comm-act="clear-parlay-note" data-paid="' + esc(pa.id) + '">Remove text</button>' : "") +
+        (!isOwn && cstate.session && cstate.profile
+          ? '<button type="button" class="comm-report-link" data-comm-act="open-report" data-rtype="parlay" data-rid="' + esc(pa.id) + '" data-rlabel="' + esc(pa.username) + " — " + n + '-leg parlay">Report</button>'
+          : canDel ? '<button type="button" class="comm-report-link" data-comm-act="ask-del-parlay" data-paid="' + esc(pa.id) + '">Delete</button>' : "") +
+      "</div>" +
+      (cstate.delParlay && cstate.delParlay.id === pa.id && isOwn && canDel ? '<div class="comm-delete-confirm"><p class="small">Delete this parlay? It comes off your page and the feed.</p>' +
+        (cstate.delParlay.error ? '<p class="comm-err">' + esc(cstate.delParlay.error) + "</p>" : "") +
+        '<div class="comm-acct-btns"><button type="button" class="btn comm-sm-btn comm-danger-btn" data-comm-act="del-parlay" data-paid="' + esc(pa.id) + '">' + (cstate.delParlay.busy ? "Deleting…" : "Yes, delete") + '</button><button type="button" class="btn comm-sm-btn" data-comm-act="keep-parlay">Keep it</button></div></div>' : "") +
+    "</article>";
   }
 
   function renderFeedItem(item) {

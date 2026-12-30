@@ -89,76 +89,58 @@ test("parlay slip enforces one leg per game, 8-leg cap, and persists", () => {
   assert.equal(Parlays.getSlip().legs.length, 7);
 });
 
-test("+EV parlay suggestions prefer same sportsbook and enforce guardrails", () => {
-  const { Parlays } = freshEnv();
-  const g1 = makeGame("1", "nba", "BOS", "NYK", {
-    markets: [{
-      market: "total",
-      side_labels: { a: "over", b: "under" },
-      model: { prob_a: 0.58, prob_b: 0.42 },
-      consensus: { line: 220.5, n_books: 5 },
-      books: [
-        { book: "fanduel", a: { line: 220.5, price: -105 }, b: { line: 220.5, price: -115 }, stale: false },
-        { book: "draftkings", a: { line: 220.5, price: -110 }, b: { line: 220.5, price: -110 }, stale: false }
-      ]
-    }]
-  });
-  const g2 = makeGame("2", "nhl", "EDM", "TOR", {
-    markets: [{
-      market: "total",
-      side_labels: { a: "over", b: "under" },
-      model: { prob_a: 0.57, prob_b: 0.43 },
-      consensus: { line: 6.5, n_books: 4 },
-      books: [
-        { book: "fanduel", a: { line: 6.5, price: -102 }, b: { line: 6.5, price: -118 }, stale: false }
-      ]
-    }]
-  });
-  const gDegraded = makeGame("3", "nba", "MIA", "CHI", {
-    dq: "degraded",
-    markets: [{
-      market: "moneyline", side_labels: { a: "MIA", b: "CHI" },
-      model: { prob_a: 0.60, prob_b: 0.40 }, consensus: { n_books: 4 },
-      books: [{ book: "fanduel", a: { price: 100 }, b: { price: -120 }, stale: false }]
-    }]
-  });
-  const gSuspect = makeGame("4", "nba", "LAL", "GSW", {
-    suspects: [{ market: "moneyline", reason: "outlier" }],
-    markets: [{
-      market: "moneyline", side_labels: { a: "LAL", b: "GSW" },
-      model: { prob_a: 0.60, prob_b: 0.40 }, consensus: { n_books: 4 },
-      books: [{ book: "fanduel", a: { price: 100 }, b: { price: -120 }, stale: false }]
-    }]
-  });
-  const gOutlier = makeGame("5", "ufc", "F1", "F2", {
-    markets: [{
-      market: "moneyline", side_labels: { a: "F1", b: "F2" },
-      model: { prob_a: 0.35, prob_b: 0.65 }, consensus: { n_books: 3 },
-      books: [{ book: "fanduel", a: { price: 450 }, b: { price: -600 }, stale: false }]
-    }]
-  });
-  const gStale = makeGame("6", "nba", "PHX", "DEN", {
-    markets: [{
-      market: "moneyline", side_labels: { a: "PHX", b: "DEN" },
-      model: { prob_a: 0.58, prob_b: 0.42 }, consensus: { n_books: 4 },
-      books: [{ book: "fanduel", a: { price: 100 }, b: { price: -120 }, stale: true }]
-    }]
-  });
+function pwGame(id, sport, away, home, books, opts = {}) {
+  return makeGame(id, sport, away, home, Object.assign({ markets: [{
+    market: "total", side_labels: { a: "over", b: "under" },
+    model: { prob_a: 0.80, prob_b: 0.20 },   // raw model disagreement must not drive suggestions
+    consensus: { line: books[0].a.line, n_books: books.length },
+    best: opts.best || [],
+    books
+  }] }, opts));
+}
+const bk = (book, line, over, under, stale = false) => ({ book, a: { line, price: over }, b: { line, price: under }, stale });
 
-  const list = Parlays.buildEvParlays([g1, g2, gDegraded, gSuspect, gOutlier, gStale], { nowMs: FIXED_NOW_MS });
+test("+EV parlay suggestions use better-price plays at one sportsbook and enforce guardrails", () => {
+  const { Parlays } = freshEnv();
+  // FanDuel pays more on the under than DraftKings/BetMGM say is fair.
+  const g1 = pwGame("1", "nba", "BOS", "NYK", [bk("FanDuel", 220.5, -125, 105), bk("DraftKings", 220.5, -110, -110), bk("BetMGM", 220.5, -110, -110)]);
+  const g2 = pwGame("2", "nhl", "EDM", "TOR", [bk("FanDuel", 6.5, 105, -125), bk("DraftKings", 6.5, -110, -110), bk("BetMGM", 6.5, -110, -110)]);
+  const opts = { nowMs: FIXED_NOW_MS, snapshotAgeMin: 5 };
+  const list = Parlays.buildEvParlays([g1, g2], opts);
   assert.equal(list.length, 1);
   assert.equal(list[0].same_book, true);
   assert.equal(list[0].book, "FanDuel");
   assert.equal(list[0].leg_count, 2);
-  assert.ok(list[0].ev > 0.20 && list[0].ev < 0.35);
+  assert.ok(list[0].ev > 0.02 && list[0].ev < 0.22, "believable EV, got " + list[0].ev);
+  list[0].legs.forEach((l) => { assert.ok(l.leg_ev <= 0.05 && l.play_prob > 0.45 && l.play_prob < 0.6); assert.equal(l.book, "FanDuel"); });
 
-  const html = Parlays.renderEvSection([g1, g2], { nowMs: FIXED_NOW_MS });
+  // Exclusions: degraded, suspect, stale books, sports outside price watch, old snapshot, paused kind.
+  const bad = [
+    pwGame("3", "nba", "MIA", "CHI", [bk("FanDuel", 220.5, -125, 105), bk("DraftKings", 220.5, -110, -110), bk("BetMGM", 220.5, -110, -110)], { dq: "degraded" }),
+    pwGame("4", "nba", "LAL", "GSW", [bk("FanDuel", 220.5, -125, 105), bk("DraftKings", 220.5, -110, -110), bk("BetMGM", 220.5, -110, -110)], { suspects: [{ reason: "outlier" }] }),
+    pwGame("6", "nba", "PHX", "DEN", [bk("FanDuel", 220.5, -125, 105, true), bk("DraftKings", 220.5, -110, -110, true), bk("BetMGM", 220.5, -110, -110, true)])
+  ];
+  assert.equal(Parlays.buildEvParlays(bad, opts).length, 0);
+  assert.equal(Parlays.buildEvParlays([g1, g2], { nowMs: FIXED_NOW_MS, snapshotAgeMin: 60 }).length, 0);
+  assert.equal(Parlays.buildEvParlays([g1, g2], { nowMs: FIXED_NOW_MS }).length, 0, "unknown snapshot age is not suggested");
+  assert.equal(Parlays.buildEvParlays([g1, g2], Object.assign({ pausedKinds: { "price:nba": 1 } }, opts)).length, 0);
+
+  // No mixed-book fallback: legs only at different books cannot form a suggestion.
+  const g3 = pwGame("7", "nhl", "EDM", "TOR", [bk("BetMGM", 6.5, 105, -125), bk("DraftKings", 6.5, -110, -110), bk("Caesars", 6.5, -110, -110)]);
+  assert.equal(Parlays.buildEvParlays([g1, g3], opts).length, 0);
+
+  // best[] line must match the priced line.
+  const g4 = pwGame("8", "nhl", "EDM", "TOR", [bk("FanDuel", 6.5, 105, -125), bk("DraftKings", 6.5, -110, -110), bk("BetMGM", 6.5, -110, -110)], { best: [{ side: "over", book: "fanduel", book_display: "FanDuel", line: 7.5, price: 105 }] });
+  assert.equal(Parlays.buildEvParlays([g1, g4], opts).length, 0);
+
+  const html = Parlays.renderEvSection([g1, g2], opts);
   assert.match(html, /\+EV Parlays/);
   assert.match(html, /Load into slip/);
-  assert.match(html, /parlay-team-logo/);
+  assert.match(html, /Play chance/);
+  assert.doesNotMatch(html, /Best available/);
   assert.doesNotMatch(html, /\b(paper|bankroll|stake)\b/i);
 
-  const emptyHtml = Parlays.renderEvSection([gDegraded, gSuspect, gOutlier, gStale], { nowMs: FIXED_NOW_MS });
+  const emptyHtml = Parlays.renderEvSection(bad, opts);
   assert.match(emptyHtml, /No \+EV parlays qualify right now/);
 });
 

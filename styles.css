@@ -4597,3 +4597,52 @@ button.rx-hero-tile:focus-visible, .rx-vs-row:focus-visible { outline: 2px solid
   gap: 6px;
   flex-shrink: 0;
 }
+
+/* ---------- Parlay polish: match feed cards, compact suggestions, reachable slip ---------- */
+.ev-parlay-card.ev-extra { display: none; }
+.ev-parlays-more { display: inline-block; margin-top: 8px; }
+.parlay-sport-badge { display: inline-flex; align-items: center; justify-content: center; width: 18px; height: 18px; flex-shrink: 0; }
+.parlay-sport-badge img, .parlay-sport-badge svg { width: 16px; height: 16px; object-fit: contain; }
+.parlay-logo-btn .match-logo, .parlay-logo-btn .media-icon, .parlay-logo-btn img { width: 18px; height: 18px; }
+.parlay-logo-btn .team-badge { width: 18px; height: 18px; font-size: 0.55rem; }
+.parlay-slip-leg-match { display: flex; align-items: center; gap: 4px; flex-wrap: wrap; }
+.ev-parlay-leg-match .match-logo, .parlay-slip-leg-match .match-logo { display: inline-flex; }
+
+.parlay-slip-overlay {
+  z-index: 80;
+  align-items: end;
+  padding: 8px 8px calc(64px + env(safe-area-inset-bottom, 0px));
+}
+.parlay-slip-modal {
+  display: flex;
+  flex-direction: column;
+  gap: 0;
+  max-height: calc(100dvh - 80px - env(safe-area-inset-bottom, 0px));
+  overflow: hidden;
+  padding: 12px 14px;
+}
+.parlay-slip-body { overflow-y: auto; min-height: 0; flex: 1 1 auto; -webkit-overflow-scrolling: touch; padding: 8px 0 4px; }
+.parlay-slip-actions { flex: 0 0 auto; padding-top: 8px; border-top: 1px solid var(--line, rgba(255,255,255,0.08)); }
+.parlay-slip-actions .btn { flex: 1 1 auto; min-height: 42px; }
+.parlay-slip-legs { max-height: none; }
+
+.comm-parlay-ticket .comm-pick-main { display: grid; gap: 8px; }
+.comm-parlay-legs { list-style: none; margin: 0; padding: 0; display: grid; gap: 6px; background: none; border: 0; }
+.comm-parlay-leg { display: grid; grid-template-columns: minmax(0, 1fr) auto auto; align-items: center; gap: 8px; font-size: 0.84rem; }
+.comm-parlay-leg .comm-game-btn { min-height: 28px; }
+.comm-parlay-leg-pick { display: flex; flex-direction: column; align-items: flex-end; line-height: 1.2; white-space: nowrap; }
+.comm-parlay-leg-pick small { font-size: 0.72rem; }
+.comm-parlay-total { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding-top: 7px; border-top: 1px solid var(--line); }
+.comm-parlay-total .comm-ticket-price { display: flex; flex-direction: column; align-items: flex-end; }
+.comm-parlay-was { font-size: 0.7rem; text-decoration: line-through; }
+.comm-parlay-card .comm-logo { width: 18px; height: 18px; }
+@media (max-width: 380px) {
+  .comm-parlay-leg { grid-template-columns: minmax(0, 1fr) auto; }
+  .comm-parlay-leg .parlay-leg-st { grid-column: 2; }
+}
+.comm-pick-ticket.comm-parlay-ticket .comm-pick-main { display: grid; grid-template-columns: minmax(0, 1fr); gap: 8px; }
+.comm-parlay-leg .comm-ticket-matchup { padding-bottom: 0; border-bottom: 0; }
+.comm-parlay-leg .comm-game-btn { flex-wrap: nowrap; }
+.parlay-sport-badge { margin-right: 2px; }
+.parlay-sport-badge .league-logo { display: inline-flex; width: 16px; height: 16px; }
+.comm-parlay-leg .comm-ticket-matchup { display: flex; align-items: center; gap: 4px; }
