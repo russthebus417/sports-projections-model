@@ -3,7 +3,7 @@ import math
 from collections import defaultdict
 from statistics import NormalDist, median
 
-VERSION = "early_v2"
+VERSION = "early_v3"      # v3 (Dec 30, 2026, before any new line had been seen): always a line a book really offers
 MIN_GAMES, MAX_HOURS, NEAR = 5, 3, .5
 CUTS = {("nba", "total"): 5, ("ncaab", "total"): 3, ("ncaaf", "spread"): 3, ("ncaaf", "total"): 3}
 PRICE = -115
@@ -17,7 +17,7 @@ POWER = NormalDist().inv_cdf(.8)
 
 def rules():
     return {"version": VERSION, "gaps": {":".join(k): v for k, v in CUTS.items()},
-            "min_ncaab_games": MIN_GAMES, "prior_hours": MAX_HOURS, "max_move": NEAR,
+            "min_ncaab_games": MIN_GAMES, "prior_hours": MAX_HOURS, "max_move": NEAR, "line": "nearest line a book offers",
             "close_minutes": 60, "close_books": 2, "price_limit": PRICE, "primary": "opening_clv",
             "pilot_n": PILOT_N, "pilot_days": PILOT_DAYS, "target": TARGET,
             "final_days": FINAL_DAYS, "one_sided_alpha": .05 / len(CUTS), "power": .8}

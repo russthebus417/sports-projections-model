@@ -105,8 +105,16 @@ def player_key(name):
     return key(re.sub(r"\s+(?:Jr|Sr|II|III|IV)\.?$", "", name, flags=re.I))
 
 
+def later(row, published):
+    """This player was reported out after the conference's report went up. A date that is only when we looked doesn't count."""
+    said, posted = when(row.get("date")), when(published)
+    looked = {when(c.get("checked_at")) for c in row.get("source_checks") or []}
+    return bool(said and posted and said > posted and said not in looked
+                and str(row.get("status", "")).lower() in ("out", "doubtful", "suspended", "inactive"))
+
+
 def merge(games, reports, sources, sport, now):
-    """Override secondary rows only for explicitly named players. Never infer health from silence."""
+    """Override secondary rows only for explicitly named players, and not with an older report. Never infer health from silence."""
     for g in games:
         if g["start"] <= now:
             continue
@@ -132,7 +140,10 @@ def merge(games, reports, sources, sport, now):
         for side, team in zip(sides, pair):
             for name, position, status in team["people"]:
                 k = side["abbr"], player_key(name)
-                old = by_name.pop(k, {})
+                old = by_name.get(k, {})
+                if status != "Out" and later(old, report["published"]):
+                    continue
+                by_name.pop(k, None)
                 if status == "Available":
                     continue
                 by_name[k] = {"team":side["abbr"], "player":name, "position":position or old.get("position",""),

@@ -1,4 +1,6 @@
-# Opening lines study, early_v2
+# Opening lines study, early_v3
+
+**Changed Dec 30, 2026, before any new line had been counted.** The study line is now the nearest one a book really offers. Before, two books at 220 and 221 were saved as 220.5, which nobody could bet, so the game could never count (about a third of NBA totals when checked). Ties go to the line more books have, then to the one closer to our number, which never flatters us. Nothing else in the rules changed; the old state is in `early_lines_v2.json`. The observation log now holds changes only, and finished days are compressed.
 
 This is a prospective test. A quote in a free feed does not guarantee a sportsbook would accept a bet. All observations use the existing refresh schedule. No alerts, model changes or real bets come from this study.
 

@@ -56,6 +56,30 @@ class Study(unittest.TestCase):
         self.assertFalse(log)
         self.assertNotIn("follow", s["games"]["nba:1"])
 
+    def test_line_is_one_a_book_offers(self):
+        def split(minutes, a, b, ours):
+            c = card(minutes, (a + b) / 2, ours=ours)
+            for q, n in zip(c["markets"][0]["books"], (a, b)):
+                q["a"]["line"] = q["b"]["line"] = n
+            return c
+        for ours, line in ((230., 221), (210., 220)):      # a tie goes to the line closer to our number
+            f = run({}, card(0), split(10, 220, 221, ours))["games"]["nba:1"]["first"]["total"]
+            self.assertEqual((f["line"], f["fresh"], f["eligible"]), (line, True, True))
+        x = E.look(split(10, 220, 220, 230.), "total")
+        self.assertIn("p_high", x)
+        self.assertNotIn("p_high", E.look(split(10, 220, 221, 230.), "total"), "one book is not a closing price")
+
+    def test_log_keeps_only_changes(self):
+        s, log = {}, []
+        for c in (card(0), card(10), card(20, 220), card(30, 220), card(40, 220.5), card(50, 220)):
+            E.update(s, {"slate": [c]}, [], E.when(c["snapshot_captured_at"]), log)
+        self.assertEqual([r["total"].get("line") for r in log if "total" in r], [None, 220, 220.5, 220])
+        self.assertEqual(s["games"]["nba:1"]["last"]["total"]["t"], (T0 + timedelta(minutes=50)).isoformat())
+        with tempfile.TemporaryDirectory() as d:
+            (Path(d) / "2026-12-29.jsonl").write_text("a\n"); (Path(d) / "2026-12-30.jsonl").write_text("b\n")
+            E.pack(Path(d), "2026-12-30")
+            self.assertEqual(sorted(p.name for p in Path(d).iterdir()), ["2026-12-29.jsonl.gz", "2026-12-30.jsonl"])
+
     def test_snapshots(self):
         s = run({}, card(0), card(60, 222), card(600, 222.5), card(1500, 223),
                 card(1710, 223), card(1752, 223), card(1805, 260))

@@ -814,7 +814,7 @@ def main(argv=None) -> None:
             except Exception as e:
                 print(f"WARNING: no {sport} conference history update: {e!r}")
             official.merge(games, reports, sources, sport, now)
-            confirmed = {x["id"]: x.get("_reported", set()) for x in games}
+            confirmed = {x["id"]: x.get("_reported", set()) for x in games}; posted = {x["id"]: (x.get("conference_report") or {}).get("published") for x in games}
             use, histories, player_profiles = {}, {}, {}
             if sport == "ncaab":
                 try:
@@ -830,7 +830,7 @@ def main(argv=None) -> None:
                             seen={(x.get("team"),availability.key(x.get("player"))) for x in existing}
                             for row in rows:
                                 k=(row["team"],availability.key(row["player"]))
-                                if (row["team"], official.player_key(row["player"])) in confirmed.get(event, set()):
+                                if (row["team"], official.player_key(row["player"])) in confirmed.get(event, set()) and not official.later(row, posted.get(event)):
                                     continue
                                 if k not in seen:existing.append(row);seen.add(k)
                         print(f"College hoops injuries: {sum(map(len,secondary.values()))} identity-matched secondary reports across {len(secondary)} games")

@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import argparse
+import gzip
 import json
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
@@ -23,6 +24,15 @@ def quote(pairs, line, up):
     return max(offers, key=lambda x: dec(x["price"]), default={})
 
 
+def offered(pairs, middle, ours):
+    """The line to study: the one nearest the middle that a book really has. The middle of 220 and 221 is 220.5, which nobody can bet, and with one or two
+    books up that is common. Ties go to the line more books have, then to the one closer to our number, so a tie never flatters us."""
+    counts = {}
+    for _, number, *_ in pairs:
+        counts[number] = counts.get(number, 0) + 1
+    return min(counts, key=lambda n: (abs(n - middle), -counts[n], abs(n - ours), n), default=middle)
+
+
 def look(c, market, up=None):
     m = next((x for x in c.get("markets") or [] if x["market"] == market), None)
     total = market == "total"
@@ -32,15 +42,16 @@ def look(c, market, up=None):
         return None
     line = line if total else -line
     opened = (c.get("movement") or {}).get(market+"_open")
-    pairs, fair = [], {}
+    pairs, chance = [], {}
     for book, bline, pa, q in rows(m):
         if not book or q["a"].get("line") != (bline if total else -bline):
             continue
         high, low = (q["a"], q["b"]) if total else (q["b"], q["a"])
         number = bline if total else -bline
         pairs.append([book, number, high["price"], low["price"], q.get("captured_at"), q.get("updated_at")])
-        if number == line:
-            fair[book] = pa if total else 1-pa
+        chance[book] = number, pa if total else 1-pa
+    line = offered(pairs, line, ours)
+    fair = {b: p for b, (number, p) in chance.items() if number == line}
     x = {"line": line, "ours": ours, "pairs": pairs, "version": c.get("model_version"),
          "projection_at": c.get("snapshot_captured_at"), **quote(pairs, line, ours > line if up is None else up)}
     if finite(opened):
@@ -186,6 +197,23 @@ def summarize(saved, stamp):
     saved.update(record=records, studies=studies)
 
 
+def changed(g, m, x):
+    """Only log what is new. A repeat of the same lines, prices and forecast says nothing the working file doesn't already hold, and most checks are repeats."""
+    mark = [x.get("empty"), x.get("line"), x.get("ours"), x.get("eligible"), sorted(p[:4] for p in x.get("pairs", []))]
+    if g.setdefault("logged", {}).get(m) == mark:
+        return False
+    g["logged"][m] = mark
+    return True
+
+
+def pack(folder, today):
+    """Finished days of the log are compressed, to about a tenth of the size."""
+    for path in sorted(folder.glob("*.jsonl")):
+        if path.stem < today:
+            path.with_suffix(".jsonl.gz").write_bytes(gzip.compress(path.read_bytes(), mtime=0))
+            path.unlink()
+
+
 def update(saved, dash, more, now, log=None):
     stamp = now.astimezone(timezone.utc).isoformat(timespec="seconds")
     if not saved:
@@ -207,6 +235,8 @@ def update(saved, dash, more, now, log=None):
             observed = {}
             for m in (["total"] if c["sport"] in ("nhl", "mlb") else ["spread", "total"]):
                 observe(g, c, m, now, observed)
+            if log is not None:
+                observed = {m: x for m, x in observed.items() if changed(g, m, x)}
             if observed and log is not None:
                 log.append({"game": key, "start": g["start"], "away": g["away"], "home": g["home"],
                             "recorded": stamp, **observed})
@@ -247,6 +277,12 @@ def main():
             raise ValueError("Refusing to overwrite previous study")
         write(archive, saved, indent=None)
         saved = {}
+    if saved.get("version") == "early_v2":
+        # The line rule changed before any new line had been seen. Keep what was checked and seen, so tomorrow's openers still count.
+        if any(k.endswith(":fresh") for k in saved.get("results", {})) or any(f.get("fresh") for g in saved["games"].values() for f in g["first"].values()):
+            raise ValueError("New lines were already counted under the old rules: archive that study first")
+        write(a.data_dir / "early_lines_v2.json", saved, indent=None)
+        saved.update(version=VERSION, rules=rules(), since=datetime.now(timezone.utc).isoformat(timespec="seconds"))
     college = read(a.data_dir / "college.json")
     more = [read(a.data_dir / name) for name in ("ahead.json", "college_preview.json")]
     more.extend({"checks": college.get(s, {}).get("checks")} for s in ("ncaab", "ncaaf"))
@@ -255,6 +291,7 @@ def main():
     if log:
         folder = a.data_dir / "early_observations"
         folder.mkdir(exist_ok=True)
+        pack(folder, str(now.date()))
         with (folder / f"{now.date()}.jsonl").open("a") as file:
             for item in log:
                 print(json.dumps(item, separators=(",", ":")), file=file)

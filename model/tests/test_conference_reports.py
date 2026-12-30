@@ -36,6 +36,17 @@ class Reports(unittest.TestCase):
         self.assertIn(("USC","samtwo"),g["_reported"])
         self.assertEqual(g["conference_report"]["label"],"Big Ten · Initial")
 
+    def test_newer_out_beats_an_older_report(self):
+        src = C.parse(sample(),"B10","ncaab",NOW)
+        def left(date, **more):
+            data = {"8":[{"team":"USC","player":"Sam Two","status":"Out","date":date,**more}]}
+            C.merge([game()],data,src,"ncaab",NOW)
+            return [p["status"] for p in data["8"] if p["player"]=="Sam Two"]
+        newer = "2026-12-30T12:00:00+00:00"
+        self.assertEqual(left(newer),["Out"])
+        self.assertEqual(left("2026-12-28T12:00:00+00:00"),[])
+        self.assertEqual(left(newer,source_checks=[{"checked_at":newer}]),[],"the time we looked is not news")
+
     def test_bad_data_and_no_match(self):
         for extra in [dict(ReportType="Report Pending"),dict(publishDate="2027-01-01"),
                       dict(publishDate="2026-12-20"),dict(games=[]),dict(conferenceTimeZone="?")]:

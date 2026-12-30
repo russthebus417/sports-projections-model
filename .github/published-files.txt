@@ -11,6 +11,7 @@ daily_five.json
 daily_five_state.json
 early_lines.json
 early_lines_v1.json
+early_lines_v2.json
 early_observations
 early_watch.json
 football_challenger.json
