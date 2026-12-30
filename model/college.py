@@ -367,7 +367,7 @@ def quarterbacks(g: dict, missing: list[dict] | None, known: dict) -> tuple[list
     pieces, notes = [], {}
     for s, sign in (("home", 1), ("away", -1)):
         x = known.get(str(g[s]["id"]))
-        if not x or abs(x["move"]) < .05 or any(m.get("team") == g[s]["abbr"] and str(m.get("position")).upper() == "QB" and absences.weight(m.get("status")) and starters.name_key(m.get("player")) == starters.name_key(x["last"]) for m in missing or []): continue
+        if not x or abs(x["move"]) < .05 or any(m.get("team") == g[s]["abbr"] and str(m.get("position")).upper() == "QB" and absences.weight(m.get("status")) and (m.get("starting_qb") or starters.name_key(m.get("player")) == starters.name_key(x["last"])) for m in missing or []): continue
         pieces.append((f"qb_{s}", sign * x["move"])); notes[f"qb_{s}"] = how.said(starters.said(x))
     return pieces, notes
 
@@ -685,7 +685,8 @@ def who_plays(season: int, games: list[dict], reports: dict, g: pd.DataFrame, da
             except Exception as e: print(f"WARNING: no college passing props: {e!r}")
             try:
                 people["_qb"] = starters.expected([x for x in games if x["start"] > now], people, starters.behind(box, order, day, playing), props, day, {t: v.get("players") for t, v in (people.get("_starter_history") or {}).items()})
-                print(f"College quarterbacks: {len(people['_qb'])} teams, {sum(x['from'] == 'props' for x in people['_qb'].values())} from sportsbook props")
+                changed = starters.replaced(games, reports, use, people["_qb"], now)
+                print(f"College quarterbacks: {len(people['_qb'])} teams, {sum(x['from'] == 'props' for x in people['_qb'].values())} from sportsbook props, {changed} regulars not expected to start")
             except Exception as e: print(f"WARNING: college quarterbacks not compared: {e!r}")
     return use, people
 

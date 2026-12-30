@@ -77,6 +77,26 @@ def expected(games: list[dict], people: dict, past: dict, props: list, day: str,
     return out
 
 
+def replaced(games: list[dict], reports: dict, use: dict, known: dict, now: datetime) -> int:
+    """Sportsbooks have passing props on somebody else and the regular isn't on any report: list him as out, so losing him is sized like any other missing
+    regular quarterback. On 218 such team-games since 2024 the regular didn't play in 197, the closing line charged 1.9 points and compare() only .7; sizing him as out
+    came closer in every season (research/cfb_absence_size.py), and in 71 bowls the charge was 4.1 against 1.5. Not used when his conference says he's available."""
+    from college_outs import QB_SHARE, person, names, weight
+    n = 0
+    for g in games:
+        if g["start"] <= now: continue
+        for s in ("home", "away"):
+            t = g[s]; x = known.get(str(t["id"])) or {}; u = use.get(str(t["id"]))
+            if x.get("from") != "props" or not u: continue
+            lead = max(u, key=lambda z: z[1]); rows = [r for r in reports.get(g["id"]) or [] if r.get("team") == t["abbr"]]
+            if lead[1] <= QB_SHARE or name_key(lead[0]) == name_key(x["name"]) or person(lead[0]) in names(x["name"]): continue
+            if any(person(lead[0]) in names(r["player"]) and weight(r.get("status")) >= .75 for r in rows): continue
+            if any(team == t["abbr"] and who.startswith(name_key(lead[0])[:12]) for team, who in g.get("_reported") or []): continue
+            keep = [r for r in reports.get(g["id"]) or [] if not (r.get("team") == t["abbr"] and person(lead[0]) in names(r["player"]))]      # "questionable" gives way to this
+            reports[g["id"]] = keep + [{"team": t["abbr"], "player": lead[0], "position": "QB", "status": "Out", "detail": f"Not expected to start. Sportsbooks have passing props on {x['name']} instead", "date": now.isoformat(), "source": "Sportsbook passing props", "report_kind": "inferred", "starting_qb": True}]; n += 1
+    return n
+
+
 def said(x: dict) -> str:
     if x["from"] != "props": return f"{x['name']} played last game. How he compares with everyone who has started this season"
     new = f" {x['last']} played last game." if name_key(x["last"]) != name_key(x["name"]) else ""

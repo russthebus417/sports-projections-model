@@ -44,10 +44,24 @@ def test_no_double_count():
     out = [{"team": "HOM", "player": "Star Man", "position": "QB", "status": "Out"}]; assert "qb_home" not in dict(C.quarterbacks(GAME, out, x)[0])      # the injury report already prices him
 
 
+def test_regular_replaced():
+    use = {"10": [("Star Man", .95, 0, 0), ("Back Up", .05, 0, 0), ("Run Ner", 0, .3, 0)]}; now = T0 - timedelta(hours=5)
+    known = S.expected([GAME], PEOPLE, PAST, S.posted(feed(("Back Up", 2))), "2026-11-14"); rep = {}
+    assert S.replaced([GAME], rep, use, known, now) == 1 and (rep["9"][0]["player"], rep["9"][0]["status"], rep["9"][0]["source"]) == ("Star Man", "Out", "Sportsbook passing props")
+    assert S.replaced([GAME], rep, use, known, now) == 0 and len(rep["9"]) == 1, "never listed twice"
+    assert "qb_home" not in dict(C.quarterbacks(GAME, rep["9"], known)[0]), "priced once, as a missing regular"
+    m, t, a = C.absences.apply(GAME, 5., 50., [dict(x) for x in rep["9"]], use); assert m < 5 - 2.4
+    q = {"9": [{"team": "HOM", "player": "Star Man", "position": "QB", "status": "Questionable"}]}; assert S.replaced([GAME], q, use, known, now) == 1 and [r["status"] for r in q["9"]] == ["Out"]
+    assert S.replaced([{**GAME, "_reported": [("HOM", "starman")]}], {}, use, known, now) == 0, "his conference says he can play"
+    assert S.replaced([GAME], {}, use, S.expected([GAME], PEOPLE, PAST, [], "2026-11-14"), now) == 0, "last game's passer is no news"
+    assert S.replaced([GAME], {}, use, S.expected([GAME], PEOPLE, PAST, S.posted(feed(("Star Man", 2))), "2026-11-14"), now) == 0
+    assert S.replaced([GAME], {}, use, known, T0) == 0, "not once it has started"
+
+
 def test_past_games():
     box = pd.DataFrame([dict(game_id=i, team_id=10, athlete_id=a, athlete_name=n, category="passing", **{"completions/passingAttempts": c, "passingYards": 100}) for i in (1, 2) for a, n, c in ((1, "Star Man", "20/30"), (2, "Back Up", "5/10"))])
     b = S.behind(box, {"1": "2026-10-31", "2": "2026-11-14"}, "2026-11-14", {"10"}); assert b == {"10": [("2026-10-31", {"1": .75, "2": .25})]}
 
 
 if __name__ == "__main__":
-    test_props(); test_expected(); test_no_double_count(); test_past_games(); print("college starter tests passed")
+    test_props(); test_expected(); test_no_double_count(); test_regular_replaced(); test_past_games(); print("college starter tests passed")
