@@ -227,7 +227,8 @@ def drivers(sport: str, g: dict, r: ratings.CollegeRating, missing: list[dict] |
         if names: out.append(f"{' and '.join(names[:2])} sat out {g[s]['short']}'s last game, so we take a little off for {g[s]['short']}.")
         if g[s]["id"] in getattr(r, "tired", ()): out.append(f"{g[s]['short']} played yesterday.")
     sites = sorted({n for x in missing or [] for n in str(x.get("source") or "").split(", ") if n in absences.SITES})
-    if audit.get("replacement_qbs"): out.append("Replacement-QB passing data is included as a provisional adjustment; any likely backup is not a confirmed starter. No market line is used.")
+    for q in audit.get("replacement_qbs") or []:
+        out.append(f"{q['name']} {'starts' if q.get('confirmed') else 'is the likely starter'} for {q['team']} in place of {q['replaces']}. He has thrown {q.get('career_attempts', 0)} college passes, and our number counts how well.")
     if sites: out.append(f"Player news: {', '.join(sites)}. At least two of them named each player.")
     return out
 

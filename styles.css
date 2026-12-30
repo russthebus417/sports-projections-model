@@ -3952,3 +3952,10 @@ body.dsc-welcome-open { overflow: hidden; }
 .gd-lean-none { white-space: normal; line-height: 1.2; }
 .subtabs .share-game { min-height: 36px; margin-bottom: 0; border: 1px solid var(--line2); }
 .comm-live-note { margin: 6px 0; }
+
+/* What we're less sure about: one quiet line, details on tap. */
+.dq-note { margin: 0 0 12px; padding: 9px 12px; border-radius: 10px; border: 1px solid var(--line); border-left: 3px solid var(--warn); background: var(--sunk); color: var(--muted); font-size: .86rem; line-height: 1.45; }
+.dq-note b, .dq-note summary { color: var(--ink); font-weight: 650; }
+.dq-note summary { cursor: pointer; }
+.dq-note ul { margin: 8px 0 2px; padding-left: 18px; }
+.dq-note li + li { margin-top: 5px; }

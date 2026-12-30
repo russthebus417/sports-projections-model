@@ -7,7 +7,7 @@ test("availability test presents a drill-down, not a production change",()=>{
  const p={home_win_prob:.4,draw_prob:.3,away_win_prob:.3,home_score:1.3,away_score:1.1};
  const g={home:{abbr:"HUL"},away:{abbr:"LEE"},proj:p,soccer_research:{checked_at:new Date().toISOString(),availability:{status:"checked",players:[{side:"home",name:"<script>",status:"Injured",chance:0,season_minutes:700}]},variants:{ridge2:p},lineup:{status:"not_due"}}};
  const h=t.soccerResearchCard(g);
- assert.match(h,/<details/);assert.match(h,/0% next-round chance/);assert.match(h,/live forecast unchanged/);assert.doesNotMatch(h,/<script>/);assert.match(h,/Team ratings/);
+ assert.match(h,/<details/);assert.match(h,/0% next-round chance/);assert.match(h,/tests below don’t change our number/);assert.doesNotMatch(h,/<script>/);assert.match(h,/Team ratings/);
  g.soccer_research.checked_at="2000-01-01T00:00:00Z";assert.match(t.soccerResearchCard(g),/out of date/);
 });
 test("prospective results show pending rather than invented accuracy",()=>{

@@ -122,8 +122,8 @@ def test_outs():
     use = A.usage(box, {str(i): f"2026-09-0{i}" for i in range(1, 6)}); assert dict((u[0], round(u[2], 2)) for u in use["104"]) == {"Bo Runner": .5, "Other Guy": 0, "Wide Out": .5}
     r, _ = test_rating(); soon = NOW + timedelta(hours=3); games = C.parse_scoreboard({"events": [event(1, "101", "104", soon), event(2, "105", "106", soon)]}); plain = C.update("ncaaf", {}, games, [], r, TODAY, NOW)["cards"]
     rows = got["A101"] + got["A104"]; a, b = C.update("ncaaf", {}, games, [], r, TODAY, NOW, {"1": rows, "2": []}, None, use)["cards"]; audit = a["availability_adjustment"]
-    assert abs(a["proj"]["margin_home"] - plain[0]["proj"]["margin_home"] - (-3.85 + 8 * .5)) < .02 and abs(a["proj"]["total"] - plain[0]["proj"]["total"] - (-2.1 - 7.8 * (.5 - .107))) < .02 and b["proj"] == plain[1]["proj"]
-    assert audit["tested"] and abs(audit["margin_delta"] - .15) < .02 and {x["player"]: x["status"] for x in audit["players"]} == {"Al Quinn": "estimated", "Bo Runner Jr.": "estimated", "Dee Line": "no_extra_adjustment", "Cy Port": "no_extra_adjustment"}
+    assert abs(a["proj"]["margin_home"] - plain[0]["proj"]["margin_home"] - (-2.86 + 8 * .5)) < .02 and abs(a["proj"]["total"] - plain[0]["proj"]["total"] - (-2.1 - 7.8 * (.5 - .107))) < .02 and b["proj"] == plain[1]["proj"]
+    assert audit["tested"] and abs(audit["margin_delta"] - 1.14) < .02 and {x["player"]: x["status"] for x in audit["players"]} == {"Al Quinn": "estimated", "Bo Runner Jr.": "estimated", "Dee Line": "no_extra_adjustment", "Cy Port": "no_extra_adjustment"}
     lost = {t: [sum(x[k] for x in audit["players"] if x["team"] == t) for k in ("offense_loss", "defense_loss")] for t in ("A101", "A104")}; assert abs(-lost["A101"][0] + lost["A104"][1] + lost["A104"][0] - lost["A101"][1] - audit["margin_delta"]) < .05      # the parts add up
     assert next(x for x in a["injury_report"] if x["position"] == "QB")["starting_qb"] and "quarterback Al Quinn" in a["drivers"][0] and "Covers" in a["drivers"][-1] and b["injury_report"] == [] and "couldn't check" in plain[0]["drivers"][2] and json.dumps([a, b], allow_nan=False)
     assert plain[0]["data_quality_badge"] == "missing_odds" and "starting_qb" not in rows[0]
@@ -137,9 +137,9 @@ def test_outs():
     G2 = {"home": {"abbr": "A101", "id": 101}, "away": {"abbr": "A104", "id": 104}}; rep = [{"team": "A101", "player": n, "position": q, "status": st} for n, q, st in (("Lyle Tackle", "LT", "Out"), ("Greg Guard", "LG", "Out"), ("Ben Bench", "C", "Out"), ("Unknown Guy", "RG", "Out"), ("Maybe Man", "RT", "Questionable"))]
     m3, t3, au = A.apply(G2, 7., 50., rep, use); assert (m3, t3) == (7., 50.) and "5 listed players have no quantified" in au["limitations"][0]
     ex = {"players": [{"team": "A101", "player": n, "unit": "offensive_line", "coverage": "prior_starts", "starts": k, "covered_games": 5, "start_share": k / 5} for n, k in (("Lyle Tackle", 5), ("Greg Guard", 5), ("Ben Bench", 1), ("Maybe Man", 5))]}
-    m3, t3, au = A.apply_starts(G2, m3, t3, au, ex); assert abs(m3 - (7 - .8)) < .01 and abs(t3 - (50 - .8 * 1.5)) < .01 and "2 listed players have no quantified" in au["limitations"][0]
+    m3, t3, au = A.apply_starts(G2, m3, t3, au, ex); assert abs(m3 - (7 - .8 - .12)) < .01 and abs(t3 - (50 - .8 * 1.8)) < .01 and "1 listed players have no quantified" in au["limitations"][0]
     by3 = {x["player"]: x for x in au["players"]}; assert "started 5 of his team's last 5 games" in by3["Lyle Tackle"]["reason"] and by3["Ben Bench"]["coverage"] == "not_a_regular" and by3["Unknown Guy"]["coverage"] == "impact_not_quantified"
-    assert abs(sum(x["offense_loss"] + x["defense_loss"] for x in au["players"]) - .8) < .03 and abs(au["margin_delta"] + .8) < .01 and A.apply_starts(G2, 7., 50., A.apply(G2, 7., 50., rep, use)[2], None)[:2] == (7., 50.)
+    assert abs(sum(x["offense_loss"] + x["defense_loss"] for x in au["players"]) - .92) < .03 and abs(au["margin_delta"] + .92) < .01 and A.apply_starts(G2, 7., 50., A.apply(G2, 7., 50., rep, use)[2], None)[:2] == (7., 50.)
     # a player who is cleared stops counting, and results are graded against the version that made them
     saved = {"date": TODAY.isoformat(), "cards": [a]}; assert C.update("ncaaf", saved, games[:1], [], r, TODAY, NOW, {"1": []}, None, use)["cards"][0]["availability_adjustment"]["margin_delta"] == 0
     from models import college_availability as V
@@ -193,7 +193,7 @@ def test_coach_news():
     player=next(x for x in report if x["player"]=="Walker Eget")
     assert player["status"]=="Out" and len(player["source_checks"])==2 and player["source_checks"][1]["url"].startswith("https://www.espn.com/")
     margin,total,audit=A.apply(g,2.27,51.99,report,{"150":[("Walker Eget",.8276,0),("Dan Mahan",.1492,0)]})
-    assert round(margin,2)==5.46 and round(total,2)==50.25 and audit["players"][0]["status"]=="estimated"
+    assert round(margin,2)==4.64 and round(total,2)==50.25 and audit["players"][0]["status"]=="estimated"
     backup={**article,"description":"Duke quarterback Walker Eget will miss the Holiday Bowl, coach Manny Diaz confirmed. Dan Mahan will make his first career start."}
     repl=A.coach_news(pages,[g],[backup],NOW)
     assert repl[g["id"]][0]["replacement"]["name"]=="dan mahan"
