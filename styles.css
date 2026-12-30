@@ -4084,3 +4084,72 @@ body.dsc-welcome-open { overflow: hidden; }
   .comm-like-btn, .pick-hit-fill { transition: none; }
   .comm-like-btn:active { transform: none; }
 }
+
+/* Russdex bottom tab: the neon Russdex mark instead of the checkmark. */
+.tab .tab-rx-mark { width: 23px; height: 23px; border-radius: 6px; object-fit: contain; opacity: .55; filter: grayscale(.35) saturate(.8); transition: opacity .15s ease, filter .15s ease; }
+.tab.active .tab-rx-mark { opacity: 1; filter: drop-shadow(0 0 5px rgba(140, 110, 255, .65)); }
+@media (min-width: 860px) { .tab .tab-rx-mark { width: 19px; height: 19px; border-radius: 5px; } }
+
+/* Russdex Performance drill-downs */
+button.rx-hero-tile { width: 100%; text-align: left; cursor: pointer; font: inherit; color: inherit; padding-bottom: 24px; }
+button.rx-hero-tile:hover, button.rx-hero-tile:focus-visible { border-color: rgba(150, 170, 255, .55); }
+button.rx-hero-tile:focus-visible, .rx-vs-row:focus-visible { outline: 2px solid #8c9cff; outline-offset: 2px; }
+.rxd-hint { position: absolute; right: 8px; bottom: 6px; display: inline-flex; align-items: center; gap: 1px; font-size: .64rem; font-weight: 700; color: #a9b8ff; letter-spacing: .01em; opacity: .9; }
+.rxd-hint i { font-style: normal; font-size: .8rem; line-height: 1; }
+.rxd-hint-inline { position: static; margin-left: 6px; flex: none; align-self: center; }
+.rx-vs-head .rxd-hint-inline { margin-left: 8px; }
+.rxd-overlay { position: fixed; inset: 0; z-index: 80; display: flex; align-items: flex-end; justify-content: center; background: rgba(3, 6, 20, .72); backdrop-filter: blur(4px); -webkit-backdrop-filter: blur(4px); }
+.rxd-sheet { position: relative; width: 100%; max-width: 520px; max-height: calc(100dvh - 48px); display: flex; flex-direction: column; border-radius: 20px 20px 0 0; background: linear-gradient(170deg, #12163a 0%, #0a0f28 60%, #070b1f 100%); border: 1px solid rgba(150, 140, 255, .32); border-bottom: 0; box-shadow: 0 -18px 50px -18px rgba(0, 0, 0, .9); color: var(--ink); padding-bottom: env(safe-area-inset-bottom); }
+.rxd-sheet:focus { outline: none; }
+@media (min-width: 640px) { .rxd-overlay { align-items: center; padding: 20px; } .rxd-sheet { border-radius: 18px; border-bottom: 1px solid rgba(150, 140, 255, .32); max-height: calc(100dvh - 40px); } }
+.rxd-grip { width: 38px; height: 4px; border-radius: 2px; background: rgba(255, 255, 255, .22); margin: 8px auto 0; flex: none; }
+.rxd-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 10px; padding: 10px 14px 8px; border-bottom: 1px solid rgba(140, 150, 255, .16); flex: none; }
+.rxd-head h2 { margin: 0; font-size: 1.02rem; line-height: 1.25; }
+.rxd-head p { margin: 2px 0 0; font-size: .74rem; color: var(--muted); }
+.rxd-close { flex: none; width: 34px; height: 34px; border-radius: 50%; background: rgba(255, 255, 255, .07); color: var(--ink); font-size: .95rem; display: inline-flex; align-items: center; justify-content: center; }
+.rxd-body { overflow-y: auto; overscroll-behavior: contain; padding: 10px 14px 18px; }
+.rxd-formula { margin: 0 0 8px; font-size: .82rem; line-height: 1.4; color: #cfd6f5; }
+.rxd-formula b { color: #fff; }
+.rxd-stats { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px; margin: 4px 0 8px; }
+.rxd-stat { padding: 6px 7px; border-radius: 9px; background: rgba(255, 255, 255, .04); border: 1px solid rgba(140, 150, 255, .14); min-width: 0; }
+.rxd-stat small { display: block; font-size: .64rem; color: var(--muted); line-height: 1.2; }
+.rxd-stat b { display: block; font-size: .92rem; font-variant-numeric: tabular-nums; margin-top: 1px; }
+.rxd-calc { margin: 0 0 10px; font-size: .78rem; color: var(--muted); line-height: 1.4; }
+.rxd-sports { margin: 0 0 10px; border: 1px solid rgba(140, 150, 255, .14); border-radius: 10px; overflow: hidden; }
+.rxd-sports-head, .rxd-sports-row { display: grid; grid-template-columns: minmax(0, 1.3fr) .6fr 1.1fr 1.1fr; gap: 4px; padding: 5px 8px; font-size: .76rem; font-variant-numeric: tabular-nums; }
+.rxd-sports-head { color: var(--muted); font-size: .66rem; background: rgba(255, 255, 255, .03); }
+.rxd-sports-row { border-top: 1px solid rgba(140, 150, 255, .1); }
+.rxd-sports-row small { display: block; color: var(--muted); font-size: .62rem; }
+.rxd-sports-head span:not(:first-child), .rxd-sports-row span:not(:first-child) { text-align: right; }
+.rxd-sports-note { padding: 0 8px 5px; font-size: .68rem; color: var(--muted); text-align: right; }
+.rxd-h { margin: 12px 0 2px; font-size: .9rem; display: flex; align-items: baseline; gap: 6px; }
+.rxd-h span { font-size: .72rem; color: var(--muted); font-weight: 600; }
+.rxd-note, .rxd-empty { margin: 0 0 6px; font-size: .74rem; color: var(--muted); }
+.rxd-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 6px; }
+.rxd-item { padding: 7px 9px; border-radius: 10px; background: rgba(255, 255, 255, .035); border: 1px solid rgba(140, 150, 255, .14); }
+.rxd-item-top { display: flex; align-items: center; justify-content: space-between; gap: 6px; }
+.rxd-match { display: flex; align-items: center; gap: 5px; min-width: 0; flex-wrap: wrap; font-size: .8rem; }
+.rxd-team { display: inline-flex; align-items: center; gap: 4px; }
+.rxd-team .media-icon, .rxd-team img { width: 18px; height: 18px; }
+.rxd-at { color: var(--muted); font-size: .7rem; }
+.rxd-open { margin-left: 4px; font-size: .7rem; font-weight: 700; color: #a9b8ff; text-decoration: none; white-space: nowrap; }
+.rxd-sport { flex: none; font-size: .64rem; color: var(--muted); font-weight: 700; }
+.rxd-cells { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px; margin-top: 5px; }
+.rxd-cells small { display: block; font-size: .62rem; color: var(--muted); text-transform: uppercase; letter-spacing: .03em; }
+.rxd-cells b { display: block; font-size: .76rem; font-weight: 650; line-height: 1.25; }
+.rxd-cells span:nth-child(1) b { color: #b9a6ff; }
+.rxd-tags { display: flex; flex-wrap: wrap; align-items: center; gap: 5px; margin-top: 5px; }
+.rxd-tag { font-size: .66rem; font-weight: 700; padding: 1px 7px; border-radius: 999px; border: 1px solid transparent; }
+.rxd-good { color: #62dda8; background: rgba(98, 221, 168, .12); border-color: rgba(98, 221, 168, .35); }
+.rxd-bad { color: #ff8e9d; background: rgba(255, 142, 157, .12); border-color: rgba(255, 142, 157, .35); }
+.rxd-tie, .rxd-muted { color: #b9a6ff; background: rgba(183, 148, 255, .12); border-color: rgba(183, 148, 255, .3); }
+.rxd-miss { font-size: .68rem; color: var(--muted); }
+.rxd-play { display: flex; justify-content: space-between; align-items: center; gap: 8px; margin-top: 5px; font-size: .8rem; }
+.rxd-play-name { display: inline-flex; align-items: center; gap: 4px; flex-wrap: wrap; min-width: 0; }
+.rxd-player { display: inline-flex; align-items: center; gap: 4px; }
+.rxd-player img { width: 20px; height: 20px; border-radius: 50%; }
+.rxd-play-price { flex: none; font-size: .72rem; color: var(--muted); font-variant-numeric: tabular-nums; }
+.rxd-backdrop { position: absolute; inset: 0; background: transparent; border: 0; padding: 0; cursor: default; }
+.rxd-sheet { z-index: 1; }
+.rxd-play { flex-wrap: wrap; }
+.rxd-play-name { flex: 1 1 200px; }

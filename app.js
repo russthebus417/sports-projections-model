@@ -36,6 +36,7 @@
     resultSport: "all",
     resultPeriod: "week",
     rxTrendMetric: "win",
+    rxDrill: null,
     rxSportMetric: "win",
     teams: null,
     live: { scores: {}, odds: {}, props: {}, at: {}, pulled: 0, busy: false, failed: "" },
@@ -3047,6 +3048,25 @@ facts+='<p><b>'+esc(q.name)+'</b> '+(q.confirmed===false?'should start':'starts'
     else if (act === "pv-stat") state.propView.stat = k;
     else if (act === "team-sport") { state.teamSport = k; if (COLLEGE[k]) loadTeamFile(k, 18e5); }
     else if (act === "pv-sport") { state.propView.sport = k; state.open.pvall = false; }
+    else if (act === "rx-drill") {
+      if (RXD_KINDS[k]) { state.rxDrill = k; state.rxDrillLoaded = false; rxdLoadLedgers(); render(); rxdFocusSheet(); }
+      return true;
+    }
+    else if (act === "rxd-game") {
+      var gid = t.getAttribute("data-id");
+      state.rxDrill = null;
+      if (gid && rxdKnown(gid)) {
+        saveScroll();
+        state.view = "game"; state.game = gid; state.gameTab[gid] = "main";
+        try { history.pushState({ scrollY: 0 }, "", gameUrlFor(gid)); } catch (e) {}
+        render(); window.scrollTo(0, 0);
+      } else render();
+      return true;
+    }
+    else if (act === "rxd-close") {
+      state.rxDrill = null; render();
+      return true;
+    }
     else if (act === "rx-tip") {
       var boxEl = t && t.closest ? t.closest(".rx-chart-box") : null;
       if (boxEl) {
@@ -4718,10 +4738,10 @@ facts+='<p><b>'+esc(q.name)+'</b> '+(q.confirmed===false?'should start':'starts'
         stroke = cls === "good" ? "#62dda8" : cls === "bad" ? "#ff8e9d" : "#62c8ff";
       }
       var spark = rxSparkSvg(rxRunningCloser(pRows[market] || []), stroke, sparkId);
-      return '<div class="rx-hero-tile rx-tone-' + cls + '">' +
+      return '<button type="button" class="rx-hero-tile rx-tone-' + cls + '" data-act="rx-drill" data-k="' + (market === "margin" ? "spread" : "total") + '" aria-haspopup="dialog" aria-label="' + esc(title + ": " + val + ". " + sub + ". How we got it") + '">' +
         '<div class="rx-hero-top"><span class="rx-hero-lbl">' + esc(title) + '</span>' + spark + '</div>' +
         '<strong class="rx-hero-val">' + esc(val) + '</strong>' +
-        '<span class="rx-hero-sub">' + esc(sub) + '</span></div>';
+        '<span class="rx-hero-sub">' + esc(sub) + '</span>' + rxdHint() + '</button>';
     }
 
     var bestCat = null, bestStats = null;
@@ -4743,18 +4763,18 @@ facts+='<p><b>'+esc(q.name)+'</b> '+(q.confirmed===false?'should start':'starts'
     }
 
     return '<div class="rx-hero-grid" aria-label="Performance highlights">' +
-      '<div class="rx-hero-tile rx-tone-' + winWho + '">' +
+      '<button type="button" class="rx-hero-tile rx-tone-' + winWho + '" data-act="rx-drill" data-k="winners" aria-haspopup="dialog" aria-label="Winners: ' + (winRate != null ? pct(winRate, 1) : "no finished games") + '. How we got it">' +
         '<div class="rx-hero-row"><div class="rx-hero-copy"><span class="rx-hero-lbl">Winners</span>' +
         '<strong class="rx-hero-val">' + (winRate != null ? pct(winRate, 1) : "—") + '</strong></div>' +
         rxRingSvg(winRate != null ? winRate : 0, winColor, 38) + '</div>' +
-        '<span class="rx-hero-sub">' + (mPicks ? mHits + "–" + (mPicks - mHits) + (bookRate != null ? " · Books " + pct(bookRate, 1) : "") : "No finished games") + '</span></div>' +
+        '<span class="rx-hero-sub">' + (mPicks ? mHits + "–" + (mPicks - mHits) + (bookRate != null ? " · Books " + pct(bookRate, 1) : "") : "No finished games") + '</span>' + rxdHint() + '</button>' +
       accTile("margin", "Spread", "rxSparkSpr") +
       accTile("total", "Total", "rxSparkTot") +
-      '<div class="rx-hero-tile rx-tone-' + playCls + '">' +
+      '<button type="button" class="rx-hero-tile rx-tone-' + playCls + '" data-act="rx-drill" data-k="plays" aria-haspopup="dialog" aria-label="Top plays: ' + esc(playVal + ". " + playSub) + '. How we got it">' +
         '<div class="rx-hero-row"><div class="rx-hero-copy"><span class="rx-hero-lbl">Top plays</span>' +
         '<strong class="rx-hero-val">' + esc(playVal) + '</strong></div>' +
         rxRingSvg(playFrac, playColor, 38) + '</div>' +
-        '<span class="rx-hero-sub">' + esc(playSub) + '</span></div>' +
+        '<span class="rx-hero-sub">' + esc(playSub) + '</span>' + rxdHint() + '</button>' +
       '</div>';
   }
 
@@ -4782,8 +4802,8 @@ facts+='<p><b>'+esc(q.name)+'</b> '+(q.confirmed===false?'should start':'starts'
     if (w.mPicks) {
       var mp = w.mHits / w.mPicks, bp = w.bPicks ? w.bHits / w.bPicks : 0;
       var wTip = "Winners: Russdex " + w.mHits + "/" + w.mPicks + " (" + pct(mp, 1) + ") vs Sportsbooks " + w.bHits + "/" + w.bPicks + " (" + pct(bp, 1) + ")";
-      rowsHtml += '<button type="button" class="rx-vs-row" data-act="rx-tip" data-tip="' + esc(wTip) + '">' +
-        '<div class="rx-vs-head"><span>Winner hit rate</span><b>' + pct(mp, 1) + ' <small>vs ' + pct(bp, 1) + '</small></b></div>' +
+      rowsHtml += '<button type="button" class="rx-vs-row" data-act="rx-drill" data-k="winners" aria-haspopup="dialog" data-tip="' + esc(wTip) + '">' +
+        '<div class="rx-vs-head"><span>Winner hit rate</span><b>' + pct(mp, 1) + ' <small>vs ' + pct(bp, 1) + '</small></b>' + rxdHint("rxd-hint-inline") + '</div>' +
         '<div class="rx-pair-bars">' +
           '<div class="rx-pair-track"><span class="rx-pair-tag">RX</span><div class="rx-bar-bg"><span class="rx-bar-fill rx-fill-rx" style="--w:' + (mp * 100).toFixed(1) + '%"></span></div><em>' + w.mHits + '/' + w.mPicks + '</em></div>' +
           '<div class="rx-pair-track"><span class="rx-pair-tag">BK</span><div class="rx-bar-bg"><span class="rx-bar-fill rx-fill-bk" style="--w:' + (bp * 100).toFixed(1) + '%"></span></div><em>' + w.bHits + '/' + w.bPicks + '</em></div>' +
@@ -4797,8 +4817,8 @@ facts+='<p><b>'+esc(q.name)+'</b> '+(q.confirmed===false?'should start':'starts'
       var edgeStr = sport === "all" && o.rn ? (Math.abs(o.rel / o.rn) < 0.0005 ? "even avg miss" : pct(Math.abs(o.rel / o.rn), 1) + (o.rel < 0 ? " smaller" : " larger") + " avg miss")
         : "avg miss " + fixed(o.mod / o.n, 1) + " vs " + fixed(o.bks / o.n, 1) + " " + unitOf(sport);
       var tip = label + ": Russdex closer " + o.closer + " (" + fixed(pRx, 0) + "%), Books closer " + o.books_closer + " (" + fixed(pBk, 0) + "%)" + (o.ties ? ", " + o.ties + " ties" : "") + " · " + edgeStr;
-      return '<button type="button" class="rx-vs-row" data-act="rx-tip" data-tip="' + esc(tip) + '">' +
-        '<div class="rx-vs-head"><span>' + esc(label) + ' closer</span><b><i class="up">' + o.closer + '</i> – <i class="down">' + o.books_closer + '</i>' + (o.ties ? ' <small>(' + o.ties + ' tie)</small>' : '') + '</b></div>' +
+      return '<button type="button" class="rx-vs-row" data-act="rx-drill" data-k="' + (label === "Spread" ? "spread" : "total") + '" aria-haspopup="dialog" data-tip="' + esc(tip) + '">' +
+        '<div class="rx-vs-head"><span>' + esc(label) + ' closer</span><b><i class="up">' + o.closer + '</i> – <i class="down">' + o.books_closer + '</i>' + (o.ties ? ' <small>(' + o.ties + ' tie)</small>' : '') + '</b>' + rxdHint("rxd-hint-inline") + '</div>' +
         '<div class="rx-split-bar" aria-hidden="true">' +
           (pRx > 0 ? '<span class="rx-seg-good" style="--w:' + pRx.toFixed(1) + '%"></span>' : '') +
           (pTie > 0 ? '<span class="rx-seg-tie" style="--w:' + pTie.toFixed(1) + '%"></span>' : '') +
@@ -4810,7 +4830,7 @@ facts+='<p><b>'+esc(q.name)+'</b> '+(q.confirmed===false?'should start':'starts'
 
     rowsHtml += splitRow("Spread", s) + splitRow("Total", t);
     if (!rowsHtml) return "";
-    return '<div class="rx-chart-box rx-vs-box">' + rowsHtml + '<div class="rx-tip-bar" role="status" aria-live="polite"><span class="rx-tip-text">Tap any bar for exact head-to-head numbers</span></div></div>';
+    return '<div class="rx-chart-box rx-vs-box">' + rowsHtml + '<div class="rx-tip-bar" role="status" aria-live="polite"><span class="rx-tip-text">Tap a row to see how it was worked out</span></div></div>';
   }
 
   function rxTrendChart(pRows, period, sport) {
@@ -5063,6 +5083,292 @@ facts+='<p><b>'+esc(q.name)+'</b> '+(q.confirmed===false?'should start':'starts'
     return '<div class="rx-chart-box rx-plays-box">' + rows.join("") + '<div class="rx-tip-bar" role="status" aria-live="polite"><span class="rx-tip-text">Tap a play type for details</span></div></div>';
   }
 
+  // ----- Russdex Performance drill-downs: how each Performance number was worked out (presentation only) -----
+  // Rebuilds the per-game and per-play rows behind results_monitor with the same rules as model/results_monitor.py,
+  // from the published ledgers (forecast_tracker.json, price_watch.json, prop_results.json). Nothing here grades or changes a model.
+  function rxdFocusSheet() {
+    try { var el = document.querySelector && document.querySelector(".rxd-sheet"); if (el && el.focus) el.focus({ preventScroll: true }); } catch (e) {}
+  }
+  function rxdHint(cls) { return '<span class="rxd-hint' + (cls ? " " + cls : "") + '" aria-hidden="true">How?<i>›</i></span>'; }
+  var RXD_KINDS = { winners: "Winners", spread: "Spread", total: "Total", plays: "Top plays" };
+  var RXD_MARKET = { winners: "win", spread: "margin", total: "total" };
+  function rxdFinite(x) { return typeof x === "number" && isFinite(x); }
+  function rxdProb(x) { return rxdFinite(x) && x >= 0 && x <= 1; }
+  function rxdPick(v) {
+    if (Array.isArray(v)) {
+      var best = Math.max.apply(null, v), picks = v.map(function (x, i) { return Math.abs(x - best) < 1e-9 ? i : null; }).filter(function (i) { return i != null; });
+      return picks.length === 1 ? picks[0] : null;
+    }
+    return v !== 0.5 ? (v > 0.5 ? 1 : 0) : null;
+  }
+  function rxdTriplet(t) {
+    if (!Array.isArray(t) || t.length !== 3 || !t.every(rxdProb)) return null;
+    var z = t[0] + t[1] + t[2];
+    return Math.abs(z - 1) > 0.001 || z <= 0 ? null : [t[0] / z, t[1] / z, t[2] / z];
+  }
+  // One graded forecast, scored like metric_row() in the monitor.
+  function rxdScore(sport, m, v, res) {
+    var h = res && res.home, a = res && res.away;
+    if (!(rxdFinite(h) && h >= 0 && rxdFinite(a) && a >= 0)) return null;
+    var raw = v.model, market = v.market, y;
+    if (m === "margin") { if (sport === "ufc") return null; y = h - a; }
+    else if (m === "total") y = sport === "ufc" ? res.total_rounds : h + a;
+    else if (m === "win") y = sport === "soccer" ? (h > a ? 0 : h === a ? 1 : 2) : h !== a ? (h > a ? 1 : 0) : null;
+    else return null;
+    if (y == null || ![raw, market, y].every(rxdFinite)) return null;
+    if (m === "win" && sport === "soccer") {
+      raw = rxdTriplet(v.model3); market = rxdTriplet(v.market3);
+      if (!raw || !market) return null;
+    } else if (m === "win" && !(rxdProb(raw) && rxdProb(market))) return null;
+    var em, eb;
+    if (m === "win") {
+      if (Array.isArray(raw)) {
+        em = 50 * raw.reduce(function (s, x, i) { return s + Math.pow(x - (i === y ? 1 : 0), 2); }, 0);
+        eb = 50 * market.reduce(function (s, x, i) { return s + Math.pow(x - (i === y ? 1 : 0), 2); }, 0);
+      } else { em = 100 * Math.pow(raw - y, 2); eb = 100 * Math.pow(market - y, 2); }
+    } else { em = Math.abs(raw - y); eb = Math.abs(market - y); }
+    return { raw: raw, market: market, y: y, em: em, eb: eb, mp: m === "win" ? rxdPick(raw) : null, bp: m === "win" ? rxdPick(market) : null };
+  }
+  function rxdForecastRows(ledger) {
+    var out = [], now = Date.now();
+    Object.keys((ledger && ledger.games) || {}).forEach(function (key) {
+      var g = ledger.games[key], start = Date.parse(g.start_utc), sport = g.sport;
+      if (!sport || !isFinite(start) || now < start) return;
+      Object.keys(g.metrics || {}).forEach(function (m) {
+        var v = g.metrics[m], cap = Date.parse(v.captured_at), rec = Date.parse(v.recorded_at);
+        if (!isFinite(cap) || !isFinite(rec) || !(cap <= rec && rec < start)) return;
+        var s = rxdScore(sport, m, v, g.result || {});
+        if (s) out.push(Object.assign({ key: key, sport: sport, m: m, day: etDay(g.start_utc), start: start, teams: g.teams || [], result: g.result || {} }, s));
+      });
+    });
+    return out.sort(function (a, b) { return b.start - a.start || a.key.localeCompare(b.key); });
+  }
+  function rxdDecimal(p) { return !rxdFinite(p) || Math.abs(p) < 100 ? null : 1 + (p > 0 ? p / 100 : -100 / p); }
+  // Recorded plays, filtered like play_rows() in the monitor.
+  function rxdPlayRows(watch, props) {
+    var picks = [], now = Date.now();
+    watch = watch || {}; props = props || {};
+    [["bets", "main_price"], ["prop_bets", "prop_price"], ["early", "early"], ["wind", "wind"]].forEach(function (z) {
+      (watch[z[0]] || []).forEach(function (b) { picks.push({ b: b, cat: z[1], held: !!b.held, key: b.game, sport: b.sport, start: b.start_utc, entry: b.flagged_at }); });
+    });
+    var posted = props.posted || {}, paused = props.paused_plays || {};
+    [[posted, false], [paused, true]].forEach(function (z) {
+      Object.keys(z[0]).forEach(function (key) {
+        (z[0][key].plays || []).forEach(function (b) { picks.push({ b: b, cat: "model_props", held: z[1], key: key, sport: key.split(":")[0], start: z[0][key].start, entry: b.entry }); });
+      });
+    });
+    Object.keys(props.games || {}).forEach(function (key) {
+      if (key in posted || key in paused) return;
+      var cp = props.games[key].clv_picks || {};
+      Object.keys(cp).forEach(function (k) { var b = cp[k]; picks.push({ b: b, cat: "model_props", held: !!b.held, key: key, sport: key.split(":")[0], start: props.games[key].start, entry: b.entry }); });
+    });
+    var out = [];
+    picks.forEach(function (p) {
+      var start = Date.parse(p.start), entry = Date.parse(p.entry), d = rxdDecimal(p.b.price);
+      if (!p.key || !p.sport || !isFinite(start) || !isFinite(entry) || !(entry < start) || entry > now || d == null) return;
+      var st = String(p.b.status || "open").toLowerCase();
+      st = { w: "w", l: "l", p: "p", v: "void", void: "void" }[st] || "open";
+      if (start > now && st !== "open") return;
+      out.push(Object.assign({}, p, { day: etDay(p.start), st: st, dec: d, profit: st === "w" ? d - 1 : st === "l" ? -1 : 0, startMs: start }));
+    });
+    return out.sort(function (a, b) { return b.startMs - a.startMs; });
+  }
+  function rxdInPeriod(day, period) {
+    var to = period && period.to ? period.to : "9999-99-99", from = period && period.from ? period.from : "";
+    return !!day && day <= to && (!from || day >= from);
+  }
+  function rxdKnown(key) {
+    var list = allKnownGames();
+    for (var i = 0; i < list.length; i++) if (gameKey(list[i]) === key) return list[i];
+    return null;
+  }
+  function rxdTeams(key, sport, ledgerTeams) {
+    var g = rxdKnown(key);
+    if (g) return { away: g.away, home: g.home };
+    var t = ledgerTeams || [];
+    return { away: { abbr: t[0] || "?", name: t[0] || "" }, home: { abbr: t[1] || "?", name: t[1] || "" } };
+  }
+  function rxdTeamHtml(sport, t) {
+    return teamLink(sport, t.abbr, teamBadge(sport, t.abbr, true) + "<b>" + esc(nick(sport, t)) + "</b>", "rxd-team");
+  }
+  function rxdMatchup(key, sport, teams) {
+    var known = !!rxdKnown(key);
+    var inner = rxdTeamHtml(sport, teams.away) + '<span class="rxd-at">at</span>' + rxdTeamHtml(sport, teams.home);
+    return '<div class="rxd-match">' + inner + (known ? '<button type="button" class="rxd-open" data-act="rxd-game" data-id="' + esc(key) + '" aria-label="Open ' + esc(teams.away.abbr + " at " + teams.home.abbr) + ' game">Game ›</button>' : "") + "</div>";
+  }
+  function rxdMarginText(sport, teams, v) {
+    if (!rxdFinite(v)) return "—";
+    if (Math.abs(v) < 0.05) return "Even";
+    return esc((v > 0 ? teams.home : teams.away).abbr) + " by " + fixed(Math.abs(v), 1);
+  }
+  function rxdWinText(sport, teams, v) {
+    if (Array.isArray(v)) return esc(teams.home.abbr) + " " + pct(v[0], 0) + " · Draw " + pct(v[1], 0) + " · " + esc(teams.away.abbr) + " " + pct(v[2], 0);
+    if (!rxdFinite(v)) return "—";
+    var p = rxdPick(v);
+    if (p == null) return "50–50";
+    return esc((p === 1 ? teams.home : teams.away).abbr) + " " + pct(p === 1 ? v : 1 - v, 0);
+  }
+  function rxdOutcomeText(sport, teams, y) {
+    if (sport === "soccer") return y === 0 ? esc(teams.home.abbr) + " won" : y === 1 ? "Draw" : esc(teams.away.abbr) + " won";
+    return esc((y === 1 ? teams.home : teams.away).abbr) + " won";
+  }
+  function rxdScoreText(sport, teams, res) {
+    if (sport === "ufc" && rxdFinite(res.total_rounds)) return esc(teams.away.abbr) + " " + res.away + ", " + esc(teams.home.abbr) + " " + res.home + " · " + lineFmt(res.total_rounds) + " rounds";
+    return esc(teams.away.abbr) + " " + res.away + ", " + esc(teams.home.abbr) + " " + res.home;
+  }
+  function rxdTag(cls, text) { return '<span class="rxd-tag rxd-' + cls + '">' + esc(text) + "</span>"; }
+
+  function rxdLoadLedgers() {
+    if (!state.automationUrl) return;
+    var base = state.automationUrl.replace("dashboard.json", "");
+    function get(file, key, ok) {
+      if (state[key] || state[key + "Busy"]) return;
+      state[key + "Busy"] = true;
+      getJSON(base + file, false).then(function (x) { state[key + "Busy"] = false; if (x && ok(x)) { state[key] = x; scheduleRender(); } else { state[key + "Failed"] = true; scheduleRender(); } },
+        function () { state[key + "Busy"] = false; state[key + "Failed"] = true; scheduleRender(); });
+    }
+    get("forecast_tracker.json", "rxLedger", function (x) { return x.games && typeof x.games === "object"; });
+    get("price_watch.json", "rxWatch", function (x) { return typeof x === "object"; });
+    if (!state.propResults) loadPropResults(false);
+  }
+
+  function rxdPeriodLabel(key) {
+    var p = MONITOR_PERIODS.filter(function (x) { return x[0] === key; })[0];
+    return p ? p[1] : key;
+  }
+  function rxdTopCategory(blocks) {
+    var bestCat = null, bestStats = null;
+    Object.keys(MONITOR_CATEGORIES).forEach(function (cat) {
+      var x = monitorSum(blocks, cat), cnt = monitorCount(x);
+      if (!cnt) return;
+      if (!bestStats || cnt > monitorCount(bestStats) || (cnt === monitorCount(bestStats) && x.units > bestStats.units)) { bestCat = cat; bestStats = x; }
+    });
+    return { cat: bestCat, stats: bestStats };
+  }
+
+  function rxdGameList(kind, rows, sport) {
+    var m = RXD_MARKET[kind];
+    if (!rows.length) return '<p class="rxd-empty">No graded games in this view.</p>';
+    return '<ol class="rxd-list">' + rows.map(function (r) {
+      var teams = rxdTeams(r.key, r.sport, r.teams), res = r.result;
+      var rx, bk, fin, tag;
+      if (m === "win") {
+        rx = rxdWinText(r.sport, teams, r.raw); bk = rxdWinText(r.sport, teams, r.market);
+        fin = rxdScoreText(r.sport, teams, res) + " · " + rxdOutcomeText(r.sport, teams, r.y);
+        var right = r.mp == null ? null : r.mp === r.y, bRight = r.bp == null ? null : r.bp === r.y;
+        tag = right == null ? rxdTag("tie", "No pick") : right ? rxdTag("good", "Russdex right") : rxdTag("bad", "Russdex wrong");
+        if (bRight != null) tag += rxdTag(bRight ? "muted" : "muted", bRight ? "Books right" : "Books wrong");
+      } else {
+        if (m === "margin") { rx = rxdMarginText(r.sport, teams, r.raw); bk = rxdMarginText(r.sport, teams, r.market); fin = rxdMarginText(r.sport, teams, r.y) + " (" + rxdScoreText(r.sport, teams, res) + ")"; }
+        else { rx = fixed(r.raw, 1); bk = lineFmt(r.market); fin = lineFmt(r.y) + " (" + rxdScoreText(r.sport, teams, res) + ")"; }
+        var who = Math.abs(r.em - r.eb) <= 1e-9 ? "tie" : r.em < r.eb ? "model" : "books";
+        tag = who === "tie" ? rxdTag("tie", "Equally close") : who === "model" ? rxdTag("good", "Russdex closer") : rxdTag("bad", "Books closer");
+        tag += '<span class="rxd-miss">Miss: Russdex ' + fixed(r.em, 1) + " · Books " + fixed(r.eb, 1) + "</span>";
+      }
+      return '<li class="rxd-item"' + (rxdKnown(r.key) ? ' data-act="rxd-game" data-id="' + esc(r.key) + '"' : "") + '><div class="rxd-item-top">' + rxdMatchup(r.key, r.sport, teams) + (sport === "all" ? '<span class="rxd-sport">' + esc(sportLabel(r.sport)) + "</span>" : "") + "</div>" +
+        '<div class="rxd-cells"><span><small>Russdex</small><b>' + rx + '</b></span><span><small>Books</small><b>' + bk + '</b></span><span><small>Final</small><b>' + fin + "</b></span></div>" +
+        '<div class="rxd-tags">' + tag + "</div></li>";
+    }).join("") + "</ol>";
+  }
+
+  function rxdPlayList(rows, sport) {
+    if (!rows.length) return '<p class="rxd-empty">No graded plays in this view.</p>';
+    return '<ol class="rxd-list">' + rows.map(function (r) {
+      var b = r.b, teams = rxdTeams(r.key, r.sport, null), isProp = !!b.player;
+      var name = isProp ? playerLink(r.sport, b.team || "", b.player, (typeof playerPicture === "function" ? playerPicture(r.sport, b.team || "", b.player) : "") + "<b>" + esc(b.player) + "</b>", "rxd-player") + " " + esc(titleCase(b.side || "")) + " " + lineFmt(b.line) + " " + esc(statName(b.stat) || b.stat || "")
+        : esc(pickName(b));
+      var res = r.st === "w" ? rxdTag("good", "Won") : r.st === "l" ? rxdTag("bad", "Lost") : rxdTag("tie", "Push");
+      var actual = isProp && rxdFinite(b.result) ? "Finished with " + lineFmt(b.result) : b.score ? String(b.score) : "";
+      return '<li class="rxd-item"' + (rxdKnown(r.key) ? ' data-act="rxd-game" data-id="' + esc(r.key) + '"' : "") + '><div class="rxd-item-top">' + rxdMatchup(r.key, r.sport, teams) + (sport === "all" ? '<span class="rxd-sport">' + esc(sportLabel(r.sport)) + "</span>" : "") + "</div>" +
+        '<div class="rxd-play"><span class="rxd-play-name">' + name + '</span><span class="rxd-play-price">' + esc(american(b.price)) + (b.book ? " · " + esc(b.book) : "") + "</span></div>" +
+        '<div class="rxd-tags">' + res + (actual ? '<span class="rxd-miss">' + esc(actual) + "</span>" : "") + '<span class="rxd-miss">' + (r.profit > 0 ? "+" : r.profit < 0 ? "−" : "") + fixed(Math.abs(r.profit), 2) + " units</span></div></li>";
+    }).join("") + "</ol>";
+  }
+
+  function rxdStat(label, value, cls) { return '<div class="rxd-stat"><small>' + esc(label) + '</small><b' + (cls ? ' class="' + cls + '"' : "") + ">" + esc(value) + "</b></div>"; }
+
+  function rxdSheet() {
+    var kind = state.rxDrill;
+    if (!RXD_KINDS[kind]) return "";
+    var report = state.data && state.data.results_monitor;
+    if (!report || !report.periods) return "";
+    var sport = state.resultSport || "all", key = state.resultPeriod || "week";
+    var period = report.periods[key] || report.periods.week;
+    key = report.periods[key] ? key : "week";
+    var blocks = monitorBlocks(period, sport);
+    var scope = rxdPeriodLabel(key) + " · " + (sport === "all" ? "All sports" : sportLabel(sport));
+    var range = period.from === period.to ? shortDay(period.to) : (period.from ? shortDay(period.from) + " – " : "Through ") + shortDay(period.to);
+    var body = "", title = RXD_KINDS[kind];
+
+    if (kind === "plays") {
+      var top = rxdTopCategory(blocks), x = top.stats;
+      var catName = top.cat ? MONITOR_CATEGORIES[top.cat] : "";
+      var n = x ? monitorCount(x) : 0;
+      body += '<p class="rxd-formula"><b>What counts:</b> the recorded play type with the most graded plays in this view' + (top.cat ? ", which is <b>" + esc(catName) + "</b>" : "") + ". Only official recorded plays count; tracked-only plays are left out. Each play is graded Won, Lost or Push from the published result.</p>";
+      if (x && n) {
+        var ret = x.units / n;
+        body += '<p class="rxd-formula"><b>The big number</b> is the average return per graded play if each play used one equal unit at its posted price: total units ÷ graded plays. A win returns the profit at that price, a loss returns −1, and a push returns 0.</p>';
+        body += '<div class="rxd-stats">' + rxdStat("Return per play", signedPct(ret, 1), ret > 0.001 ? "up" : ret < -0.001 ? "down" : "") +
+          rxdStat("Record", monitorRecord(x)) + rxdStat("Total units", (x.units > 0 ? "+" : x.units < 0 ? "−" : "") + fixed(Math.abs(x.units), 2)) +
+          rxdStat("Graded plays", String(n)) + rxdStat("Games", String(x.games || 0)) + (x.w + x.l ? rxdStat("Win rate", pct(x.w / (x.w + x.l), 1)) : "") + "</div>";
+        body += '<p class="rxd-calc">' + (x.units >= 0 ? "+" : "−") + fixed(Math.abs(x.units), 2) + " units ÷ " + n + " graded plays = " + esc(signedPct(ret, 1)) + ". Record " + esc(monitorRecord(x)) + " means " + x.w + " won, " + x.l + " lost" + (x.p ? ", " + x.p + " pushed" : "") + ".</p>";
+      } else body += '<p class="rxd-empty">No graded plays for this view yet.</p>';
+      var playsReady = state.rxWatch && state.propResults;
+      if (top.cat) {
+        if (playsReady) {
+          var pr = rxdPlayRows(state.rxWatch, state.propResults).filter(function (r) { return !r.held && r.cat === top.cat && "wlp".indexOf(r.st) >= 0 && rxdInPeriod(r.day, period) && (sport === "all" || r.sport === sport); });
+          body += '<h3 class="rxd-h">Plays that went into it <span>' + pr.length + "</span></h3>" + rxdPlayList(pr, sport);
+        } else body += '<p class="rxd-empty">' + (state.rxWatchFailed ? "The play list couldn't be loaded right now." : "Loading the plays…") + "</p>";
+      }
+    } else {
+      var m = RXD_MARKET[kind], list = monitorMetricRows(blocks, m);
+      var o = { n: 0, closer: 0, books_closer: 0, ties: 0, mHits: 0, mPicks: 0, bHits: 0, bPicks: 0, rel: 0, rn: 0, mod: 0, bks: 0 };
+      list.forEach(function (pair) {
+        var s = pair[1];
+        o.n += s.n || 0; o.closer += s.closer || 0; o.books_closer += s.books_closer || 0; o.ties += s.ties || 0;
+        o.mHits += s.model_hits || 0; o.mPicks += s.model_picks || 0; o.bHits += s.books_hits || 0; o.bPicks += s.books_picks || 0;
+        o.mod += (s.model || 0) * (s.n || 0); o.bks += (s.books || 0) * (s.n || 0);
+        if (s.books > 0) { o.rn += s.n; o.rel += s.n * (s.model - s.books) / s.books; }
+      });
+      if (kind === "winners") {
+        body += '<p class="rxd-formula"><b>How it works:</b> Russdex picks the side it gives the better chance to win (for soccer, the most likely of home win, draw or away win). The books\' pick is the side their odds favor. A pick is right when that side won. Games with no clear favorite are not counted.</p>';
+        body += '<div class="rxd-stats">' + rxdStat("Russdex hit rate", o.mPicks ? pct(o.mHits / o.mPicks, 1) : "—") + rxdStat("Russdex right", o.mHits + " of " + o.mPicks) +
+          rxdStat("Books hit rate", o.bPicks ? pct(o.bHits / o.bPicks, 1) : "—") + rxdStat("Books right", o.bHits + " of " + o.bPicks) + "</div>";
+        if (o.mPicks) body += '<p class="rxd-calc">' + o.mHits + " right ÷ " + o.mPicks + " picks = " + pct(o.mHits / o.mPicks, 1) + ". The books got " + o.bHits + " of " + o.bPicks + " right" + (o.bPicks ? " (" + pct(o.bHits / o.bPicks, 1) + ")" : "") + ".</p>";
+      } else {
+        var what = kind === "spread" ? "final margin" : "final total";
+        body += '<p class="rxd-formula"><b>Miss</b> means how far a projection was from the ' + what + ", in that sport's scoring units. Each game's miss is measured for Russdex and for the books' posted line, then averaged.</p>";
+        if (o.n && sport === "all" && o.rn) {
+          var r = o.rel / o.rn;
+          body += '<p class="rxd-formula"><b>The big number</b> compares those average misses sport by sport, because points, goals and runs are different sizes. For each sport, the difference between the two average misses is divided by the books\' average miss. Those sport results are then averaged, weighted by games. ' +
+            (Math.abs(r) < 0.0005 ? "Here they came out even." : "Here Russdex's misses were <b>" + pct(Math.abs(r), 1) + " " + (r < 0 ? "smaller" : "larger") + "</b> than the books'.") + "</p>";
+        } else if (o.n) {
+          body += '<p class="rxd-formula"><b>The big number</b> is Russdex\'s average miss in ' + esc(unitOf(sport)) + ", shown next to the books' average miss.</p>";
+        }
+        if (o.n) {
+          body += '<div class="rxd-stats">' + (sport === "all" && o.rn ? rxdStat("Russdex vs books", Math.abs(o.rel / o.rn) < 0.0005 ? "Even" : (o.rel / o.rn < 0 ? "−" : "+") + pct(Math.abs(o.rel / o.rn), 1), o.rel / o.rn < -0.0005 ? "up" : o.rel / o.rn > 0.0005 ? "down" : "") : "") +
+            rxdStat("Games", String(o.n)) + rxdStat("Russdex closer", o.closer + " of " + o.n) + rxdStat("Books closer", o.books_closer + " of " + o.n) + (o.ties ? rxdStat("Ties", String(o.ties)) : "") + "</div>";
+          body += '<div class="rxd-sports"><div class="rxd-sports-head"><span>Sport</span><span>Games</span><span>Russdex avg miss</span><span>Books avg miss</span></div>' +
+            list.map(function (pair) {
+              var s = pair[1], rel = s.books > 0 ? (s.model - s.books) / s.books : null;
+              return '<div class="rxd-sports-row"><span>' + esc(sportLabel(pair[0])) + "<small>" + esc(unitOf(pair[0])) + "</small></span><span>" + s.n + '</span><span class="' + (s.model < s.books ? "up" : s.model > s.books ? "down" : "") + '">' + fixed(s.model, 2) + "</span><span>" + fixed(s.books, 2) + "</span></div>" +
+                (sport === "all" && rel != null ? '<div class="rxd-sports-note">Russdex miss ' + pct(Math.abs(rel), 1) + " " + (rel < 0 ? "smaller" : rel > 0 ? "larger" : "the same") + "</div>" : "");
+            }).join("") + "</div>";
+        } else body += '<p class="rxd-empty">No finished games in this view.</p>';
+      }
+      if (state.rxLedger) {
+        var rows = rxdForecastRows(state.rxLedger).filter(function (row) { return row.m === m && rxdInPeriod(row.day, period) && (sport === "all" || row.sport === sport); });
+        body += '<h3 class="rxd-h">Games that went into it <span>' + rows.length + "</span></h3>" +
+          '<p class="rxd-note">First saved forecast before each game, compared with the books at the same time.</p>' + rxdGameList(kind, rows, sport);
+      } else body += '<p class="rxd-empty">' + (state.rxLedgerFailed ? "The game list couldn't be loaded right now." : "Loading the games…") + "</p>";
+    }
+    return '<div class="rxd-overlay"><button type="button" class="rxd-backdrop" data-act="rxd-close" aria-label="Close" tabindex="-1"></button><section class="rxd-sheet" role="dialog" aria-modal="true" aria-labelledby="rxdTitle" tabindex="-1">' +
+      '<div class="rxd-grip" aria-hidden="true"></div>' +
+      '<header class="rxd-head"><div><h2 id="rxdTitle">' + esc(title) + ': how we got it</h2><p>' + esc(scope) + " · " + esc(range) + ' ET</p></div>' +
+      '<button type="button" class="rxd-close" data-act="rxd-close" aria-label="Close">✕</button></header>' +
+      '<div class="rxd-body">' + body + "</div></section></div>";
+  }
+
   function resultsMonitorBlock(sport) {
     var report=state.data.results_monitor;
     if(!report||report.version!==1||!report.periods||!report.periods.week)return "";
@@ -5112,6 +5418,7 @@ facts+='<p><b>'+esc(q.name)+'</b> '+(q.confirmed===false?'should start':'starts'
     if (rTab === "picks") return '<div class="results-page">' + header + safely("My Picks", function () { return renderMyPicks(); }) + "</div>";
     var sport = state.resultSport, all = allFinals(), list = all.filter(function (g) { return sport === "all" || g.sport === sport; });
     var monitor = safely("Performance",function(){return resultsMonitorBlock(sport);});
+    if (monitor && state.rxDrill && !state.rxDrillLoaded) { state.rxDrillLoaded = true; setTimeout(rxdLoadLedgers, 0); }
     var html = '<div class="results-page">' + header + '<div class="rc-results-sports">' + pagePills("result-sport", sport, true) + "</div>" +
       (monitor || ((COLLEGE[sport] ? '<p class="results-college">No ' + COLLEGE[sport] + " plays yet. Below is how close Russdex came on every game.</p>" :
         safely("Our plays", function () { return proofBlock(sport, "summary"); })) +
@@ -5151,7 +5458,7 @@ facts+='<p><b>'+esc(q.name)+'</b> '+(q.confirmed===false?'should start':'starts'
     html += fold("results-history", "Past seasons and updates", "", '<div class="rc-dashboard results-secondary">' +
       safely("Historical comparison", function () { return rcHistorical(sport, rcMarkets()); }) + "</div>" +
       safely("Updates", updatesBlock) + '<p><button class="btn" type="button" data-act="view" data-v="audit">How Russdex did on past seasons</button></p>');
-    return html + "</section></div>";
+    return html + "</section></div>" + (state.rxDrill ? safely("How we got it", rxdSheet) : "");
   }
   function dayTitle(t) { try { return new Intl.DateTimeFormat("en-US", { timeZone: "America/New_York", weekday: "long", month: "short", day: "numeric" }).format(new Date(t)); } catch (e) { return String(t).slice(0, 10); } }
   // ----- Proof: every play we posted, at the first price we showed -----
@@ -8339,6 +8646,7 @@ facts+='<p><b>'+esc(q.name)+'</b> '+(q.confirmed===false?'should start':'starts'
       target.click();
       return;
     }
+    if (ev.key === "Escape" && state.rxDrill) { state.rxDrill = null; render(); return; }
     if (ev.key === "Escape" && state.searchOpen) {
       closeGlobalSearch();
       return;

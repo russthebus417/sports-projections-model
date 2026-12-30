@@ -3,6 +3,8 @@
 const test = require("node:test");
 const assert = require("node:assert/strict");
 const vm = require("node:vm"), fs = require("node:fs"), path = require("node:path");
+// Fixed at noon ET so the "+3 hours" fixtures stay on today even late at night ET.
+const Date = require("./fixed-clock")("2026-12-29T17:00:00Z");
 const source = fs.readFileSync(path.join(__dirname, "../app.js"), "utf8");
 const settle = () => new Promise(r => setImmediate(r));
 const clone = x => JSON.parse(JSON.stringify(x));
