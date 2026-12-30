@@ -1,0 +1,44 @@
+# Private side-by-side test of two free data sources (model/source_test.py). It doesn't touch the site or the model, keeps only counts, and stops after Jan 8, 2027.
+name: Source test
+on:
+  workflow_dispatch:
+  schedule:
+    - cron: "23 14,17,20 * * *"
+    - cron: "53 22 * * *"
+    - cron: "23 1 * * *"
+permissions:
+  contents: write
+concurrency:
+  group: source-test
+  cancel-in-progress: false
+jobs:
+  compare:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+          cache: pip
+          cache-dependency-path: model/requirements.txt
+      - run: python -m pip install -q -r model/requirements.txt
+      - name: Compare
+        env:
+          SHARPAPI_KEY: ${{ secrets.SHARPAPI_KEY }}
+          PLAYBOOK_API_KEY: ${{ secrets.PLAYBOOK_API_KEY }}
+        run: |
+          mkdir -p "$RUNNER_TEMP/now" "$RUNNER_TEMP/out"
+          git fetch -q --depth=1 origin model-data
+          for f in dashboard.json props.json; do git show "FETCH_HEAD:$f" > "$RUNNER_TEMP/now/$f"; done
+          if git fetch -q --depth=1 origin source-test 2>/dev/null; then git show FETCH_HEAD:source_test.json > "$RUNNER_TEMP/out/source_test.json" || rm -f "$RUNNER_TEMP/out/source_test.json"; fi
+          (cd model && python source_test.py --data-dir "$RUNNER_TEMP/now" --out "$RUNNER_TEMP/out/source_test.json")
+      - name: Keep the counts
+        run: |
+          [ -f "$RUNNER_TEMP/out/source_test.json" ] || exit 0
+          url="https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}.git"; keep="$RUNNER_TEMP/keep"
+          git clone -q --depth=1 -b source-test "$url" "$keep" 2>/dev/null || { git init -q -b source-test "$keep"; git -C "$keep" remote add origin "$url"; }
+          cp "$RUNNER_TEMP/out/source_test.json" "$keep/"; cd "$keep"
+          git config user.name "github-actions[bot]"; git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add source_test.json; git diff --cached --quiet || git commit -qm "Source test counts"
+          git push -q origin source-test

@@ -68,6 +68,10 @@ After each run, `model/price_watch.py` logs every new flag at the first price se
 
 `model/props.py` then writes `props.json`: NBA, NFL and NHL player lines from five books, recent game logs, top props and NBA projections from `model/models/nba_props.py`. It also keeps `prop_results.json`, with each offered player's last pregame line and final stats for 14 days, plus the running top-props record. `model/team_stats.py` writes `teams.json`. If it fails, the last file stays up and the rest of the update continues.
 
+### Source test (Dec 30, 2026 to Jan 8, 2027)
+
+`.github/workflows/source-test.yml` runs `model/source_test.py` five times a day. It compares two free services with permission to show their data, SharpAPI (DraftKings and FanDuel odds and props) and Playbook API (injuries, betting splits), against what the site uses now. It feeds nothing to the model or the site. Only counts are kept, on the `source-test` branch, because this repository is public and neither service allows passing on its raw data. It needs the secrets `SHARPAPI_KEY` and `PLAYBOOK_API_KEY` and skips a service whose key is missing.
+
 ### Phone alerts
 
 New price flags can go to your phone through [ntfy](https://ntfy.sh). Add a repository secret named `NTFY_TOPIC` with a long random topic (16 to 64 letters, numbers, dashes or underscores), and subscribe to the same topic in the ntfy app. Anyone who knows the topic can read or send its messages, so keep it private. Delete the secret to turn alerts off.

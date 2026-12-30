@@ -217,6 +217,7 @@ jobs:
           python -m tests.test_conference_reports
           python -m tests.test_daily_five
           python -m tests.test_early_record
+          python -m tests.test_source_test
           python -m tests.test_teammate_watch
           python -m tests.test_soccer_xg
           python -m tests.test_soccer_challenger
