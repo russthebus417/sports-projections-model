@@ -52,4 +52,3 @@ A category must have at least 20 games and 100 pairs to use data. Otherwise it k
 | Player prop and own team | 0.172 | 0.15 | 0.115 | 81 | prop_results.json + recent scores |
 | Player prop and opposing team | -0.139 | -0.05 | -0.110 | 81 | prop_results.json + recent scores |
 | Game result and game total | 0.030 | 0.03 | -0.017 | 81 | Prior |
-

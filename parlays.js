@@ -1993,6 +1993,10 @@
       slipState.legs.forEach(function (l) {
         if (num(l.play_prob) && l.play_prob > 0 && l.play_prob < 1) fair *= l.play_prob; else allFair = false;
       });
+      if (allFair && hasSameGameLegs(slipState.legs)) {
+        var fairProbs = slipState.legs.map(function (l) { return l.play_prob; });
+        fair = Math.min(fair * sgpAdjustment(slipState.legs, fairProbs, false).factor, Math.min.apply(null, fairProbs));
+      }
       var chanceLabel = '', chanceVal = null;
       if (allFair) { chanceLabel = 'Fair chance (other books)'; chanceVal = fair; }
       else if (combo.russdexProb != null) { chanceLabel = 'Russdex chance'; chanceVal = combo.russdexProb; }

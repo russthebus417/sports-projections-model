@@ -230,6 +230,7 @@ jobs:
           node tests/community.test.js
           node tests/community-moderation.test.js
           node --test tests/parlays.test.js
+          node --test tests/parlay-sgp.test.js
           node tests/community-flair.test.js
           node tests/community-competition.test.js
           node tests/community-gameday.test.js

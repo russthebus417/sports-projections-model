@@ -73,7 +73,7 @@ test("parlay slip allows same-game legs, enforces 8-leg cap, and persists", () =
   Parlays.addLeg({ game_id: "nba:1", sport: "nba", away_abbr: "BOS", home_abbr: "NYK", market: "moneyline", side: "BOS", price: -120, book: "FanDuel" });
   Parlays.addLeg({ game_id: "nba:1", sport: "nba", away_abbr: "BOS", home_abbr: "NYK", market: "total", side: "over", line: 220.5, price: -110, book: "FanDuel" });
   assert.equal(Parlays.getSlip().legs.length, 2, "compatible legs from the same game can be combined");
-  assert.equal(Parlays.getSlip().legs[0].market, "total");
+  assert.equal(Parlays.getSlip().legs[0].market, "moneyline");
 
   for (let i = 3; i <= 8; i++) {
     const r = Parlays.addLeg({ game_id: "nba:" + i, sport: "nba", away_abbr: "A" + i, home_abbr: "H" + i, market: "moneyline", side: "A" + i, price: 110, book: "FanDuel" });
@@ -87,6 +87,7 @@ test("parlay slip allows same-game legs, enforces 8-leg cap, and persists", () =
   assert.ok(store.get("dsc_parlay_slip_v1"), "slip should persist to localStorage");
   Parlays.removeLeg("nba:1", 0);
   assert.equal(Parlays.getSlip().legs.length, 7);
+assert.equal(Parlays.getSlip().legs[0].market, "total");
 });
 
 function pwGame(id, sport, away, home, books, opts = {}) {
