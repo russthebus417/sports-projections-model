@@ -35,7 +35,8 @@ from models import college_availability as availability
 from price_watch import logit_mean, rows as two_sided, when, write
 
 ET = ZoneInfo(config.LOCAL_TZ)
-SPORTS = {"ncaaf": {"path": "football/college-football", "groups": 80, "sd": (16.0, 16.0), "days": 10},
+# "win" turns our margin into a win chance. Football: 15 fits best in 2016-21 and again in 2022-26 (4,377 and 3,966 games); 16 was from before the rating got better.
+SPORTS = {"ncaaf": {"path": "football/college-football", "groups": 80, "sd": (16.0, 16.0), "win": 15.0, "days": 10},
           "ncaab": {"path": "basketball/mens-college-basketball", "groups": 50, "sd": (11.7, 17.0), "days": 5}}
 VERSIONS = {"ncaaf": "college_rating_v5", "ncaab": "college_hoops_v1"}      # model/models/college_hoops.py since Dec 27, 2026
 SKY = {"from": 6., "wind": -.14, "rain": -7.9, "rain_cap": .5, "calm": .38, "most": -7.}      # college football totals: mph, points a mph, points an inch
@@ -186,7 +187,7 @@ def quantiles(mean: float, sd: float) -> dict:
     return {k: round(mean + z * sd, 1) for k, z in (("q05", -1.645), ("q25", -.674), ("q50", 0), ("q75", .674), ("q95", 1.645))}
 
 
-def markets(lines: list[MarketLine], abbr: tuple[str, str], pm: float, pt: float, sd: tuple[float, float], now: datetime) -> list[dict]:
+def markets(lines: list[MarketLine], abbr: tuple[str, str], pm: float, pt: float, sd: tuple[float, float], now: datetime, win: float | None = None) -> list[dict]:
     away, home = abbr; out = []
     for m in ("moneyline", "spread", "total"):
         labels = {"a": "over", "b": "under"} if m == "total" else {"a": away, "b": home}
@@ -195,7 +196,7 @@ def markets(lines: list[MarketLine], abbr: tuple[str, str], pm: float, pt: float
             at = [r[1] for r in rs]; mid = statistics.median(at); line = min(set(at), key=lambda x: (-at.count(x), abs(x - mid), x))
             fair = logit_mean([r[2] for r in rs if r[1] == line])
         if m == "moneyline":
-            pa, value, ours = 1 - phi(pm / sd[0]), phi(pm / sd[0]), None
+            pa, value, ours = 1 - phi(pm / (win or sd[0])), phi(pm / (win or sd[0])), None
         else:
             mean, s = (-pm, sd[0]) if m == "spread" else (pt, sd[1]); value, ours = (pm, -pm) if m == "spread" else (pt, pt); pa = None
             if line is not None:       # chance the a side wins, leaving pushes out
@@ -356,7 +357,7 @@ def build(sport: str, g: dict, lines: list[MarketLine], odds_id, r: ratings.Coll
     try: past = past_lines.expect(sport, g["start"].astimezone(ZoneInfo("America/New_York")).date().isoformat(), g["home"]["id"], g["away"]["id"], g["neutral"])
     except Exception as e: print(f"WARNING: no past lines: {e!r}")
     if past: pm += past["margin"]; pt += past["total"]
-    sd = SPORTS[sport]["sd"]; stamp = now.isoformat(timespec="seconds")
+    sd = SPORTS[sport]["sd"]; win = SPORTS[sport].get("win", sd[0]); stamp = now.isoformat(timespec="seconds")
     sky = sky_delta(weather) if sport == "ncaaf" else None; pt += sky[0] if sky else 0.
     if sport == "ncaaf":
         missing = None if missing is None else [dict(x) for x in missing]; pm, pt, audit = absences.apply(g, pm, pt, missing, use or {})
@@ -375,11 +376,11 @@ def build(sport: str, g: dict, lines: list[MarketLine], odds_id, r: ratings.Coll
             except Exception as e: print(f"WARNING: no CFB unit context: {e!r}")
         if g.get("coaching_context"):audit["coaching_context"]=g["coaching_context"]
     else: pm,pt,audit=availability.apply(sport,g,pm,pt,missing,histories or {},now)
-    audit["baseline"]["home_win_prob"]=round(phi(audit["baseline"]["margin_home"]/sd[0]),4)
-    sd=tuple(math.hypot(v,audit["sd_extra"]) for v in sd)
+    audit["baseline"]["home_win_prob"]=round(phi(audit["baseline"]["margin_home"]/win),4)
+    sd=tuple(math.hypot(v,audit["sd_extra"]) for v in sd); win=math.hypot(win,audit["sd_extra"])
     few = [x["short"] for x in (g["away"], g["home"]) if r.games.get(x["id"], 0) < MIN_GAMES]
     med = lambda name: (lambda v: statistics.median(v) if v else None)([getattr(x, name) for x in lines if getattr(x, name) is not None])
-    ms = markets(lines, (g["away"]["abbr"], g["home"]["abbr"]), pm, pt, sd, now); by = {m["market"]: m["consensus"] for m in ms}
+    ms = markets(lines, (g["away"]["abbr"], g["home"]["abbr"]), pm, pt, sd, now, win); by = {m["market"]: m["consensus"] for m in ms}
     history = list((old or {}).get("line_history") or [])
     if by["spread"]["line"] is not None and by["total"]["line"] is not None and (not history or (history[-1]["spread"], history[-1]["total"]) != (by["spread"]["line"], by["total"]["line"])):
         history = (history + [{"t": stamp[:16], "spread": by["spread"]["line"], "total": by["total"]["line"]}])[-12:]
@@ -395,7 +396,7 @@ def build(sport: str, g: dict, lines: list[MarketLine], odds_id, r: ratings.Coll
             "uncertainty": {"source": "sigma_prior", "margin_home": quantiles(pm, sd[0]), "total": quantiles(pt, sd[1]), "home_win_prob_ci80": None},
             "movement": {"spread_open": med("open_spread_home"), "spread_now": by["spread"]["line"], "total_open": med("open_total"), "total_now": by["total"]["line"]},
             "snapshot_captured_at": stamp, "model_weight": {"moneyline": 0, "spread": 0, "total": 0}, "line_history": history,
-            "proj": {"margin_home": round(pm, 2), "total": round(pt, 2), "home_win_prob": round(phi(pm / sd[0]), 4), "home_score": round((pt + pm) / 2, 2), "away_score": round((pt - pm) / 2, 2)}}
+            "proj": {"margin_home": round(pm, 2), "total": round(pt, 2), "home_win_prob": round(phi(pm / win), 4), "home_score": round((pt + pm) / 2, 2), "away_score": round((pt - pm) / 2, 2)}}
 
 
 def settle(card: dict, g: dict) -> None:
