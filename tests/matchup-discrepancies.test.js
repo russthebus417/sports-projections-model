@@ -9,7 +9,7 @@ function load() {
   const src = fs.readFileSync(path.join(__dirname, "..", "app.js"), "utf8");
   const errors = [];
   const sandbox = { document: { readyState: "loading", addEventListener() {} }, console: { ...console, error: (...a) => errors.push(a) }, Date, Intl, Math };
-  vm.runInNewContext(src.replace(/\}\)\(\);\s*$/, "globalThis.test={state,gameDetail,mdDiscrepancies,MD_THRESHOLDS,mdGapTier,plays,slip};})();"), sandbox);
+  vm.runInNewContext(src.replace(/\}\)\(\);\s*$/, "globalThis.test={state,gameDetail,matchupDiscrepancies,mdDiscrepancies,MD_THRESHOLDS,mdGapTier,plays,slip};})();"), sandbox);
   const t = sandbox.test;
   t.state.data = { meta: { generated_at_et: new Date().toISOString(), client_total_order: "verified" }, slate: [], consolidated_discrepancies: [] };
   return { t, errors };
@@ -336,4 +336,81 @@ test("degraded or suspect cards get no tier color", () => {
   assert.doesNotMatch(total, /md-t\d|data-md-tier/);
   assert.match(h, /data-md-market="moneyline" data-md-tier="\d"/, "unflagged cards on the same game keep their color");
   assert.match(h, /class="md-key"/);
+});
+
+test("matchup overview hides only the short line-movement warning when the full warning is above it", () => {
+  function moving(o = {}) {
+    const g = game("ncaaf", Object.assign({
+      data_quality_badge: "limited",
+      availability_adjustment: { replacement_qbs: [{ name: "Briggs Cherry", team: "LOU", replaces: "Lincoln Kienholz", confirmed: false }] },
+      movement: { spread_open: 1.5 },
+      carried_snapshot: true,
+      pricedAt: Date.now() - 24 * 60 * 60000
+    }, o));
+    g.proj.margin_home = -0.5;
+    g.proj.away_win_prob = .31;
+    g.proj.home_win_prob = .69;
+    g.markets = [
+      { market: "spread", model: {}, consensus: { line: -11.5 }, books: [] },
+      { market: "moneyline", model: {}, consensus: { fair_prob_a: .17, fair_prob_b: .83 }, books: [] }
+    ];
+    return g;
+  }
+  const short = "The line moved a lot and we may be missing something.";
+  const g = moving();
+  const { t, errors } = setup(g);
+  const before = JSON.stringify(g);
+  const h = t.gameDetail(g, false, false);
+  assert.match(h, /<b>We may be missing something\.<\/b>/);
+  assert.ok(!h.includes(short));
+  assert.match(h, /Less certain than usual\.<\/b> Briggs Cherry should start for LOU in place of Lincoln Kienholz/);
+  assert.match(h, /This forecast is from an earlier update\./);
+  assert.match(h, /Prices may be out of date\./);
+  assert.match(h, /md-flagged/);
+  assert.equal(JSON.stringify(g), before);
+  assert.ok(t.matchupDiscrepancies(g, [], []).includes(short), "standalone section keeps the short warning");
+  assert.deepEqual(errors, []);
+
+  // Weather alone does not explain a line movement.
+  const stormy = moving({ proj: Object.assign({}, g.proj, { line_pull: { margin: 1 } }) });
+  stormy.football_challenger = { weather: { status: "outdoor", wind_speed_10m: 25 } };
+  let x = setup(stormy);
+  let html = x.t.gameDetail(stormy, false, false);
+  assert.match(html, /Earlier market-adjusted snapshot\./);
+  assert.match(html, /Bad weather:/);
+  assert.ok(html.includes(short));
+
+  const both = moving();
+  both.football_challenger = { weather: { status: "outdoor", wind_speed_10m: 25 } };
+  x = setup(both);
+  html = x.t.gameDetail(both, false, false);
+  assert.match(html, /Bad weather:/);
+  assert.match(html, /We may be missing something\./);
+  assert.ok(!html.includes(short));
+
+  // If no other common warning remains, remove the empty warning paragraph.
+  const only = moving({ data_quality_badge: "good", availability_adjustment: {}, carried_snapshot: false, pricedAt: Date.now() });
+  x = setup(only);
+  html = x.t.gameDetail(only, false, false);
+  assert.match(html, /We may be missing something\./);
+  assert.doesNotMatch(html, /md-common/);
+  assert.ok(!html.includes(short));
+
+  // Other warning variants remain unchanged.
+  const distinct = moving({ data_quality_badge: "missing_odds", movement: {} });
+  x = setup(distinct);
+  html = x.t.gameDetail(distinct, false, false);
+  assert.doesNotMatch(html, /We may be missing something\./);
+  assert.match(html, /Some odds are missing\./);
+  assert.match(html, /This forecast is from an earlier update\./);
+  assert.match(html, /Prices may be out of date\./);
+
+  const unknown = moving({ data_quality_badge: null, movement: {} });
+  x = setup(unknown);
+  assert.match(x.t.gameDetail(unknown, false, false), /Data quality is unknown\./);
+
+  const qb = moving({ data_quality_badge: "good", carried_snapshot: false, pricedAt: Date.now(), movement: {},
+    availability_adjustment: { replacement_qbs: [{ name: "Briggs Cherry", team: "LOU", replaces: "Lincoln Kienholz", confirmed: false, others: ["Davin Wydner"] }] } });
+  x = setup(qb);
+  assert.match(x.t.gameDetail(qb, false, false), /We don’t know which quarterback starts\./);
 });

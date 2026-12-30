@@ -2034,7 +2034,7 @@ facts+='<p><b>'+esc(q.name)+'</b> '+(q.confirmed===false?'should start':'starts'
     return '<section class="md-conflicts" aria-label="Conflicting signals"><h3>Signals point in different directions</h3>' + visible + rest + "</section>";
   }
 
-  function matchupDiscrepancies(g, minePlays, picks) {
+  function matchupDiscrepancies(g, minePlays, picks, topWarning) {
     var status = String(g.status || "").toUpperCase();
     if (isFinal(g) || g.past || /CANCEL|POSTPON|FINAL|SUSPEND|IN_PROGRESS/.test(status)) return "";
     var shown = mdOfficialMarkets(minePlays, picks);
@@ -2056,7 +2056,15 @@ facts+='<p><b>'+esc(q.name)+'</b> '+(q.confirmed===false?'should start':'starts'
       var note = mdExcluded(g) ? "Russdex leans only. " + sportLabel(g.sport) + " isn't included in Russdex plays." :
         untrusted ? "Russdex leans only. These differences haven't been shown to be a reliable betting edge." :
         "A difference from the line is not by itself a recommended play.";
-      html += '<section class="md-section" aria-label="Where Russdex differs from the line"><h3>Where Russdex differs</h3>' + dqBox(g) + (mdGameFlags(g).filter(function (f) { return f !== DQ_FLAG; }).length ? '<p class="md-warning md-common">' + mdGameFlags(g).filter(function (f) { return f !== DQ_FLAG; }).map(esc).join(" ") + '</p>' : '') + (rows.some(function (r) { return !r.flags.length; }) ? mdGapKey() : "") + '<div class="md-list">' +
+      // Hide only short warnings already explained by the warning shown at the top.
+      var visibleFlags = mdGameFlags(g).filter(function (f) {
+        if (f === DQ_FLAG) return false;
+        if (f === "The line moved a lot and we may be missing something." &&
+            typeof topWarning === "string" &&
+            topWarning.indexOf('<p class="heads-up"><b>We may be missing something.</b>') >= 0) return false;
+        return true;
+      });
+      html += '<section class="md-section" aria-label="Where Russdex differs from the line"><h3>Where Russdex differs</h3>' + dqBox(g) + (visibleFlags.length ? '<p class="md-warning md-common">' + visibleFlags.map(esc).join(" ") + '</p>' : '') + (rows.some(function (r) { return !r.flags.length; }) ? mdGapKey() : "") + '<div class="md-list">' +
         rows.map(function (r) { return mdRow(g, r, mdGameFlags(g)); }).join("") + '</div><p class="md-note">' + esc(note) + "</p></section>";
     } else if (!Object.keys(shown).length) html += '<section class="md-section" aria-label="Where Russdex differs from the line"><h3>Where Russdex differs</h3><p class="md-close">' + esc(mdClose(g)) + "</p></section>";
     // A move can merit investigation even when our current numbers agree
@@ -2334,8 +2342,9 @@ facts+='<p><b>'+esc(q.name)+'</b> '+(q.confirmed===false?'should start':'starts'
       var picks = allSignals().filter(function (s) { return gameKey(s) === id && verdict(s).level === "pick"; });
       var mine = plays("all").filter(function (p) { return p.g === g; });
       var bare = isUfc(g.sport) && !(g.markets || []).some(function (m) { return (m.books || []).length || num((m.consensus || {}).fair_prob_b); });      // no odds posted yet
-      var gaps = safely("Matchup differences", function () { return matchupDiscrepancies(g, mine, picks); });
-      html = (g.ahead ? '<p class="section-note">Early forecast, made ' + esc(clock(g.snapshot_captured_at)) + ". Injuries, starters and prices can still change it. Plays are picked on game day.</p>" : "") + headsUp(g) + gaps + safely("My pick", function () { return gamePickBar(g); }) + forecastComparison(g, false) + (mine.length || picks.length ? "<h3>Odds</h3>" : "") +
+      var topWarning = headsUp(g);
+      var gaps = safely("Matchup differences", function () { return matchupDiscrepancies(g, mine, picks, topWarning); });
+      html = (g.ahead ? '<p class="section-note">Early forecast, made ' + esc(clock(g.snapshot_captured_at)) + ". Injuries, starters and prices can still change it. Plays are picked on game day.</p>" : "") + topWarning + gaps + safely("My pick", function () { return gamePickBar(g); }) + forecastComparison(g, false) + (mine.length || picks.length ? "<h3>Odds</h3>" : "") +
         (bare ? "" : oddsGrid(g)) + (isSoccer(g.sport) ? safely("Win, draw, win", function () { return soccerThreeWay(g); }) : "") +
         (bare || gaps.indexOf("dq-note") >= 0 ? "" : dqBox(g)) +
         safely("Why we differ", function () { return gapReasons(g); }) + safely("Starters", function () { return startersCard(g); }) + projectionExplanation(g, true) + (g.conference_report || availabilityReport(g).length || (Array.isArray(g.injury_report) && !COLLEGE[g.sport]) ? injuryLine(g) : "") + safely("Injury ripple", function () { return fxRipple(g, "overview"); }) + safely("Worth knowing", function () { return notesBlock(g); }) + safely("Live evidence adjustment", function () { return pilotCard(g); }) + safely("Soccer research", function () { return soccerResearchCard(g); }) + (!g.news_review?safely("Roster research", function () { return rosterResearchCard(g); }):"") + marketResearch(g) + safely("Community", function () { return communityMatchupFold(g); });
