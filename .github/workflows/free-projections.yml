@@ -55,6 +55,8 @@ on:
       - 'model/tests/test_college.py'
       - 'model/tests/test_college_hoops.py'
       - 'model/college_football_start.py'
+      - 'model/college_starters.py'
+      - 'model/tests/test_college_starters.py'
       - 'model/tests/test_college_football_start.py'
       - 'model/tests/test_news_review.py'
       - 'tests/news-review.test.js'
@@ -200,6 +202,7 @@ jobs:
           python -m tests.test_catch_up
           python -m tests.test_college_hoops
           python -m tests.test_college_football_start
+          python -m tests.test_college_starters
           python -m tests.test_soccer_xg
           python -m tests.test_soccer_challenger
           python -m tests.test_matchup

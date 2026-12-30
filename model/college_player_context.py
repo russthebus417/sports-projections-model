@@ -151,7 +151,7 @@ def apply_replacement(game, reports, prof, margin, total, audit, now):
         mine=[p for p in reports or [] if p.get("team")==team["abbr"]]
         outs=[p for p in mine if p.get("starting_qb") and p.get("status")=="Out"]
         if len(outs)!=1: continue
-        out=outs[0]; starter=out.get("replacement"); confirmed=bool(starter)
+        out=outs[0]; starter=out.get("replacement"); confirmed=bool(starter); props={}
         if confirmed:
             if starter.get("event_id")!=str(game["id"]) or starter.get("team_id")!=str(team["id"]) or starter.get("source")!="ESPN coach report": continue
             try: published=datetime.fromisoformat(starter["published_at"])
@@ -176,6 +176,10 @@ def apply_replacement(game, reports, prof, margin, total, audit, now):
             candidates.sort(key=lambda x:(-x[0],-x[1]))
             if not candidates:continue
             attempts,_,pid,player=candidates[0]
+            # The man sportsbooks have passing props on is the main passer 96% of the time (college_starters.py).
+            props=(prof.get("_qb") or {}).get(str(team["id"])) or {}
+            if props.get("from")=="props" and props["id"] in d.get("players",{}) and name_key(props["name"]) not in banned: pid=props["id"]; player=d["players"][pid]
+            else: props={}
             starter={"name":player["name"],"event_id":str(game["id"]),"team_id":str(team["id"]),
                      "source":"ESPN roster and prior passing usage","url":f"https://site.api.espn.com/apis/site/v2/sports/football/college-football/teams/{team['id']}/roster",
                      "prior_backup_attempt_share":round(attempts/max(sum(x[0] for x in candidates),1),3)}
@@ -190,14 +194,14 @@ def apply_replacement(game, reports, prof, margin, total, audit, now):
         dm=round(min(cost/qb_margin(game)*backup_relief(new,was),cost+.5),3); dt=0.
         row["offense_loss"]=round(row["offense_loss"]-dm/2,2); row["defense_loss"]=round(row["defense_loss"]-dm/2,2)
         # With so few throws the order means little, and ESPN's roster can miss a man who has been playing. Name everybody it could be.
-        others=[] if confirmed or player.get("season_pass_attempts",0)>=20 else sorted((v["name"] for p,v in d["players"].items() if p not in (pid,old[0][0]) and v.get("season_pass_attempts",0)>=3
+        others=[] if confirmed or props or player.get("season_pass_attempts",0)>=20 else sorted((v["name"] for p,v in d["players"].items() if p not in (pid,old[0][0]) and v.get("season_pass_attempts",0)>=3
                 and name_key(v["name"]) not in {name_key(q["player"]) for q in mine}),key=str)[:2]
         who=" or ".join([player["name"]]+others)
         row["reason"]=f"regular quarterback. {who} "+("starts" if confirmed else "should start")+("" if others else f", and we have {int(new[0])} college passes on record for him")
         row["coverage"]="usage_and_backup_record"
         margin+=sign*dm; total+=dt
         updates.append({**starter,"name":who,"others":others,"team":team["abbr"],"replaces":out["player"],
-                        "career_attempts":int(new[0]),"margin_home_delta":round(sign*dm,3),
+                        **({"source":"Sportsbook passing props"} if props else {}),"career_attempts":int(new[0]),"margin_home_delta":round(sign*dm,3),
                         "total_delta":0.,"provisional":True,"confirmed":confirmed})
     if updates:
         audit["replacement_qbs"]=updates
