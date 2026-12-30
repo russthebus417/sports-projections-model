@@ -345,7 +345,7 @@
 
     if (!shouldAutoShow()) return;
     var gated = target.closest && target.closest(
-      '.tab[data-view="community"], [data-cg-act="make-pick"], [data-comm-act="post-pick"], [data-comm-act="open-picker"], [data-comm-act="follow"]'
+      '.tab[data-view="community"], [data-cg-act="make-pick"], [data-comm-act="post-pick"], [data-comm-act="open-picker"], [data-comm-act="follow"], [data-comm-act="like-pick"]'
     );
     if (gated) {
       // Let the user's tap land, then surface the welcome sheet right away instead of waiting for the timer.
