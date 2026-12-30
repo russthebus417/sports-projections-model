@@ -1,10 +1,10 @@
 "use strict";
+// A fixed midday, so "in 2 hours" is always today.
+const Date = require("./fixed-clock")("2026-12-29T17:00:00Z");
 const test = require("node:test");
 const assert = require("node:assert/strict");
 const vm = require("node:vm");
 const fs = require("node:fs");
-// Fixed at noon ET so the "hours ahead" fixtures stay on today even late at night ET.
-const Date = require("./fixed-clock")("2026-12-29T17:00:00Z");
 const path = require("node:path");
 
 const root = path.join(__dirname, "..");
