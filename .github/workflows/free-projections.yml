@@ -67,6 +67,9 @@ on:
       - 'model/tests/test_college_hoops.py'
       - 'model/college_football_start.py'
       - 'model/college_starters.py'
+      - 'model/college_coaches.py'
+      - 'model/models/college_coaches_seed.json'
+      - 'model/tests/test_college_coaches.py'
       - 'model/tests/test_college_starters.py'
       - 'model/tests/test_college_football_start.py'
       - 'model/tests/test_news_review.py'
@@ -214,6 +217,7 @@ jobs:
           python -m tests.test_college_hoops
           python -m tests.test_college_football_start
           python -m tests.test_college_starters
+          python -m tests.test_college_coaches
           python -m tests.test_conference_reports
           python -m tests.test_daily_five
           python -m tests.test_early_record

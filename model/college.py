@@ -22,6 +22,7 @@ import pandas as pd
 
 import config
 import college_football_start as football_start
+import college_coaches as coaches
 import college_outs as absences
 import college_rosters as rosters
 import college_starters as starters
@@ -423,6 +424,8 @@ def build(sport: str, g: dict, lines: list[MarketLine], odds_id, r: ratings.Coll
         missing = None if missing is None else [dict(x) for x in missing]
         try: more = quarterbacks(g, missing, (player_profiles or {}).get("_qb") or {}); pm += sum(v for _, v in more[0]); fixes = ([*fixes[0], *more[0]], fixes[1], {**fixes[2], **more[1]})
         except Exception as e: print(f"WARNING: quarterback piece skipped: {e!r}")
+        try: more = coaches.pieces(g); pm += sum(v for _, v in more[0]); fixes = ([*fixes[0], *more[0]], fixes[1], {**fixes[2], **more[1]})
+        except Exception as e: print(f"WARNING: coaches skipped: {e!r}")
         pm, pt, audit = absences.apply(g, pm, pt, missing, use or {})
         if player_profiles:
             try:
@@ -734,6 +737,9 @@ def preview(sport: str, r, today: date, now: datetime, saved: dict, state: dict,
             official.merge(games, news, sources, sport, now)
             if sport == "ncaaf" and games and done is not None:
                 use, people = who_plays(season, games, news, done, today.isoformat(), now)
+            if sport == "ncaaf" and games:
+                try: coaches.attach(state, games, season, now)
+                except Exception as e: print(f"WARNING: no coaches for {day}: {e!r}")
             sky = skies(to_check(games, now), now) if sport == "ncaaf" else {}
             for g in games:
                 lines, oid = match(g, events)
@@ -838,6 +844,9 @@ def main(argv=None) -> None:
                 except Exception as e:print(f"WARNING: basketball player availability: {e!r}")
                 if not histories:histories=historical_boxes(sport,games,reports,r,now)
             elif sport == "ncaaf": use, player_profiles = who_plays(season, games, reports, g, today.isoformat(), now)
+            if sport == "ncaaf" and any(x["start"] > now for x in games):
+                try: coaches.attach(state, games, season, now)
+                except Exception as e: print(f"WARNING: no coaches: {e!r}")
             if sport=="ncaaf" and any(x["start"]>now for x in games):
                 from college_units import read_pace
                 try:
