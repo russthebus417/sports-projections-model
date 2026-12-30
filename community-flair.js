@@ -550,13 +550,13 @@
     side.addColorStop(0, "rgba(56,120,255,.20)"); side.addColorStop(1, "rgba(56,120,255,0)");
     x.fillStyle = side; x.fillRect(0, 0, W, H);
     if (tone) {
-      var tg = x.createRadialGradient(W * 0.5, 1010, 10, W * 0.5, 1010, 520);
+      var tg = x.createRadialGradient(W * 0.5, H * 0.71, 10, W * 0.5, H * 0.71, 520);
       tg.addColorStop(0, rgba(tone, 0.22)); tg.addColorStop(1, rgba(tone, 0));
       x.fillStyle = tg; x.fillRect(0, 0, W, H);
     }
     // Diagonal speed lines
     x.save();
-    x.globalAlpha = 0.05; x.strokeStyle = "#ffffff"; x.lineWidth = 3;
+    x.globalAlpha = 0.025; x.strokeStyle = "#ffffff"; x.lineWidth = 3;
     for (var i = -H; i < W + H; i += 64) { x.beginPath(); x.moveTo(i, 0); x.lineTo(i + H * 0.35, H); x.stroke(); }
     x.restore();
     // Fine frame
@@ -567,40 +567,31 @@
 
   function brandHeader(x, W, assets, tag) {
     var ticket = assets && assets.ticket;
-    var top = 58;
-    if (ticket) {
-      var th = 104, tw = th * ((ticket.naturalWidth || 489) / (ticket.naturalHeight || 352));
-      x.save(); x.shadowColor = "rgba(124,58,237,.6)"; x.shadowBlur = 28;
-      x.drawImage(ticket, 70, top, tw, th); x.restore();
-      var tx = 70 + tw + 26;
-    } else tx = 76;
+    var top = 62, th = 96;
     x.textBaseline = "alphabetic"; x.textAlign = "left";
-    x.fillStyle = "#ffffff"; x.font = face("sans", 800, 60);
-    spaced(x, "DEGENERATE", tx, top + 56, 2.2, "left");
-    x.fillStyle = "#d9d2ff"; x.font = face("sans", 600, 27);
-    spaced(x, "SPORTS CLUB", tx + 2, top + 94, 9.5, "left");
-    if (tag) {
-      x.font = face("sans", 800, 24);
-      var tw2 = spacedWidth(x, tag, 3) + 44;
-      var px = W - 70 - tw2, py = top + 30;
-      roundRect(x, px, py, tw2, 48, 24);
-      x.fillStyle = "rgba(255,255,255,.07)"; x.fill();
-      x.strokeStyle = "rgba(214,196,255,.45)"; x.lineWidth = 2; x.stroke();
-      x.fillStyle = "#efeaff";
-      spaced(x, tag, px + tw2 / 2, py + 33, 3, "center");
+    var tw = ticket ? th * ((ticket.naturalWidth || 489) / (ticket.naturalHeight || 352)) : 0;
+    x.font = face("sans", 800, 56);
+    var mainW = spacedWidth(x, "DEGENERATE", 2);
+    var total = tw + (ticket ? 26 : 0) + mainW;
+    var left = (W - total) / 2;
+    if (ticket) {
+      x.save(); x.shadowColor = "rgba(124,58,237,.6)"; x.shadowBlur = 28;
+      x.drawImage(ticket, left, top, tw, th); x.restore();
     }
-    var ln = x.createLinearGradient(70, 0, W - 70, 0);
-    ln.addColorStop(0, "rgba(180,150,255,0)"); ln.addColorStop(0.2, "rgba(180,150,255,.55)"); ln.addColorStop(0.8, "rgba(232,190,90,.45)"); ln.addColorStop(1, "rgba(232,190,90,0)");
-    x.fillStyle = ln; x.fillRect(70, top + 136, W - 140, 2);
+    var tx = left + (ticket ? tw + 26 : 0);
+    x.fillStyle = "#ffffff"; x.font = face("sans", 800, 56);
+    spaced(x, "DEGENERATE", tx, top + 51, 2, "left");
+    x.fillStyle = "#d9d2ff"; x.font = face("sans", 600, 25);
+    var subChars = Array.from("SPORTS CLUB").length, subW = x.measureText("SPORTS CLUB").width;
+    var spacing = Math.max(2, (mainW - subW) / Math.max(1, subChars - 1));
+    spaced(x, "SPORTS CLUB", tx, top + 88, spacing, "left");
+    var ln = x.createLinearGradient(72, 0, W - 72, 0);
+    ln.addColorStop(0, "rgba(180,150,255,0)"); ln.addColorStop(0.5, "rgba(180,150,255,.42)"); ln.addColorStop(1, "rgba(180,150,255,0)");
+    x.fillStyle = ln; x.fillRect(72, 190, W - 144, 2);
   }
 
-  function siteUrl(hash) {
-    var base = SITE_URL;
-    try {
-      if (location && /^https?:$/.test(location.protocol)) base = location.origin + location.pathname.replace(/index\.html$/, "");
-    } catch (e) {}
-    return base + (hash || "");
-  }
+  // Shared cards always point to the public site, wherever the card is drawn.
+  function siteUrl(hash) { return SITE_URL + (hash || ""); }
   function profileHash(name) { return /^[A-Za-z0-9_]{3,20}$/.test(name || "") ? "#u/" + name : "#community"; }
 
   function drawQr(x, text, qx, qy, box) {
@@ -615,44 +606,38 @@
   }
 
   function joinFooter(x, W, H, assets, headline, url) {
-    var top = H - 262;
+    var ph = 208, top = H - 316;
     var panel = x.createLinearGradient(0, top, W, H);
     panel.addColorStop(0, "#3b1d8f"); panel.addColorStop(0.55, "#2a1a78"); panel.addColorStop(1, "#1a1f6b");
-    x.save();
-    roundRect(x, 56, top, W - 112, 206, 30);
+    roundRect(x, 72, top, W - 144, ph, 30);
     x.fillStyle = panel; x.fill();
-    x.clip();
-    x.globalAlpha = 0.08; x.strokeStyle = "#fff"; x.lineWidth = 3;
-    for (var i = -200; i < W; i += 46) { x.beginPath(); x.moveTo(i, top + 206); x.lineTo(i + 120, top); x.stroke(); }
-    x.restore();
-    x.strokeStyle = "rgba(214,196,255,.35)"; x.lineWidth = 2; roundRect(x, 56, top, W - 112, 206, 30); x.stroke();
 
-    var qrBox = 166, qx = W - 56 - 20 - qrBox, qy = top + 20;
+    var qrBox = 168, qx = W - 72 - 20 - qrBox, qy = top + 20;
     drawQr(x, url, qx, qy, qrBox);
 
-    var lx = 92, room = qx - lx - 30;
+    var lx = 108, room = qx - lx - 32;
     x.textAlign = "left"; x.textBaseline = "alphabetic";
     x.fillStyle = "#ffffff";
     fitFont(x, "cond", 800, 62, headline, room, 36, true);
-    x.fillText(headline, lx, top + 74);
-    x.fillStyle = "#e3dcff"; x.font = face("sans", 600, 31);
-    x.fillText(ellipsis(x, "Join the club free · scan or visit", room), lx, top + 122);
-    x.fillStyle = "#f6dc82"; x.font = face("sans", 700, 27);
-    var label = url.replace(/^https?:\/\//, "").replace(/#.*$/, "").replace(/\/$/, "");
-    fitFont(x, "sans", 700, 27, label, room, 18);
-    x.fillText(label, lx, top + 166);
+    x.fillText(headline, lx, top + 72);
+    x.fillStyle = "#e3dcff"; x.font = face("sans", 600, 30);
+    x.fillText("Join the club free", lx, top + 122);
+    var label = SITE_LABEL;
+    x.fillStyle = "#f6dc82";
+    fitFont(x, "sans", 700, 26, label, room, 16);
+    x.fillText(label, lx, top + 168);
 
     // Powered by Russdex
     var mark = assets && assets.russdex;
     x.font = face("orbit", 800, 22);
     var pw = x.measureText("Powered by").width, rw = x.measureText("Russdex").width;
-    var mw = mark ? 34 : 0, gap = 10;
+    var mw = mark ? 30 : 0, gap = 10;
     var total = pw + gap + mw + (mark ? 8 : 0) + rw;
-    var sx = W / 2 - total / 2, by = H - 30;
+    var sx = W / 2 - total / 2, by = H - 58;
     x.textAlign = "left";
-    x.fillStyle = "#9d95c9"; x.fillText("Powered by", sx, by);
+    x.fillStyle = "#b0a9d6"; x.fillText("Powered by", sx, by);
     if (mark) drawContain(x, mark, sx + pw + gap + mw / 2, by - 8, mw);
-    x.fillStyle = "#cfc6ff"; x.fillText("Russdex", sx + pw + gap + mw + (mark ? 8 : 0), by);
+    x.fillStyle = "#d8d0ff"; x.fillText("Russdex", sx + pw + gap + mw + (mark ? 8 : 0), by);
   }
 
   function fmtDate(iso) {
@@ -674,13 +659,14 @@
     return "";
   }
 
-  function teamColumn(x, cx, cy, abbr, img, color, picked, score, lost) {
-    var R = 118;
-    var halo = x.createRadialGradient(cx, cy, 10, cx, cy, R + 70);
-    halo.addColorStop(0, rgba(color || "#7c6cff", img ? 0.42 : 0.55)); halo.addColorStop(1, rgba(color || "#7c6cff", 0));
-    x.fillStyle = halo; x.beginPath(); x.arc(cx, cy, R + 70, 0, Math.PI * 2); x.fill();
+  function teamColumn(x, cx, cy, abbr, img, color, picked) {
+    var R = 114;
+    var tone = img && color ? color : "#6d4ae0";
+    var halo = x.createRadialGradient(cx, cy, 10, cx, cy, R + 64);
+    halo.addColorStop(0, rgba(tone, 0.42)); halo.addColorStop(1, rgba(tone, 0));
+    x.fillStyle = halo; x.beginPath(); x.arc(cx, cy, R + 64, 0, Math.PI * 2); x.fill();
     x.beginPath(); x.arc(cx, cy, R, 0, Math.PI * 2);
-    x.fillStyle = img ? "rgba(255,255,255,.07)" : rgba(color || "#2a2560", 0.9); x.fill();
+    x.fillStyle = img ? "rgba(255,255,255,.07)" : "#30246e"; x.fill();
     x.lineWidth = picked ? 7 : 3;
     x.strokeStyle = picked ? "#f6dc82" : "rgba(255,255,255,.22)";
     if (picked) { x.save(); x.shadowColor = "rgba(246,220,130,.65)"; x.shadowBlur = 26; }
@@ -688,24 +674,16 @@
     if (picked) x.restore();
     if (img) {
       x.save(); x.shadowColor = "rgba(0,0,0,.45)"; x.shadowBlur = 18; x.shadowOffsetY = 6;
-      drawContain(x, img, cx, cy, 176); x.restore();
+      drawContain(x, img, cx, cy, 168); x.restore();
     } else {
       x.fillStyle = "#ffffff"; x.textAlign = "center";
-      fitFont(x, "cond", 800, 96, String(abbr || "?"), R * 1.5, 40);
-      x.fillText(String(abbr || "?"), cx, cy + 32);
+      fitFont(x, "cond", 800, 88, String(abbr || "?"), R * 1.5, 36);
+      x.fillText(ellipsis(x, String(abbr || "?"), R * 1.5), cx, cy + 30);
     }
     x.textAlign = "center";
     x.fillStyle = picked ? "#ffffff" : "#c9c4ea";
-    fitFont(x, "cond", 800, 58, String(abbr || ""), 300, 30);
-    x.fillText(String(abbr || ""), cx, cy + R + 70);
-    if (picked) {
-      x.font = face("sans", 800, 20);
-      var w = spacedWidth(x, "THE PICK", 3) + 30;
-      roundRect(x, cx - w / 2, cy + R + 80, w, 34, 17);
-      x.fillStyle = "#f6dc82"; x.fill();
-      x.fillStyle = "#2a1c02";
-      spaced(x, "THE PICK", cx, cy + R + 104, 3, "center");
-    }
+    fitFont(x, "cond", 800, 56, String(abbr || ""), 290, 30);
+    x.fillText(ellipsis(x, String(abbr || ""), 290), cx, cy + R + 62);
   }
 
   // Only public pick details go on the card: username, avatar, record, matchup, selection, odds and result.
@@ -713,139 +691,135 @@
     p = p || {};
     if (assets && typeof assets === "object" && (assets.tagName === "IMG" || typeof assets.src === "string")) assets = { ticket: assets };
     assets = assets || {};
-    var W = 1080, H = 1350, c = document.createElement("canvas"), x = c.getContext("2d");
+    var W = 1080, H = 1440, c = document.createElement("canvas"), x = c.getContext("2d");
     c.width = W; c.height = H;
     var res = resultInfo(p);
     backdrop(x, W, H, res.glow);
-    brandHeader(x, W, assets, "COMMUNITY PICK");
+    brandHeader(x, W, assets);
 
     // Member row
-    var ay = 272, ar = 48, ax = 76 + ar;
+    var ay = 294, ar = 58, ax = 76 + ar;
     x.save(); x.beginPath(); x.arc(ax, ay, ar, 0, Math.PI * 2);
-    var hue = 0, uname = String(p.username || "");
-    for (var i = 0; i < uname.length; i++) hue = (hue * 31 + uname.charCodeAt(i)) % 360;
-    x.fillStyle = "hsl(" + hue + ",45%,32%)"; x.fill();
+    var uname = String(p.username || "");
+    x.fillStyle = "#4b32a3"; x.fill();
     if (assets.avatar) { x.clip(); var aw = assets.avatar.naturalWidth || 1, ah = assets.avatar.naturalHeight || 1, s = Math.max(ar * 2 / aw, ar * 2 / ah); x.drawImage(assets.avatar, ax - aw * s / 2, ay - ah * s / 2, aw * s, ah * s); }
     x.restore();
     if (!assets.avatar) {
-      x.fillStyle = "#ffffff"; x.textAlign = "center"; x.font = face("sans", 800, 50);
+      x.fillStyle = "#ffffff"; x.textAlign = "center"; x.font = face("sans", 800, 52);
       x.fillText((uname.slice(0, 1) || "?").toUpperCase(), ax, ay + 18);
     }
     x.beginPath(); x.arc(ax, ay, ar + 4, 0, Math.PI * 2); x.strokeStyle = "rgba(214,196,255,.7)"; x.lineWidth = 4; x.stroke();
 
-    var nx = ax + ar + 26;
+    var nx = ax + ar + 30;
+    var sub = assets.record ? String(assets.record) : "";
+    var streak = Number(assets.streak) || 0;
+    var hasSub = !!sub || streak >= 3;
     x.textAlign = "left"; x.fillStyle = "#ffffff";
     var nameRoom = W - 76 - nx;
-    fitFont(x, "sans", 800, 54, uname, nameRoom, 30);
-    var shown = ellipsis(x, uname, nameRoom);
-    x.fillText(shown, nx, ay + 4);
-    var bits = [];
-    if (assets.record) bits.push(assets.record);
-    var streak = Number(assets.streak) || 0;
-    x.font = face("sans", 600, 30);
-    var sub = bits.join("");
+    fitFont(x, "sans", 800, 50, uname, nameRoom, 30);
+    x.fillText(ellipsis(x, uname, nameRoom), nx, hasSub ? ay - 14 : ay + 17);
     var sy = ay + 46;
-    x.fillStyle = "#b9b2e0";
-    if (sub) { x.fillText(sub, nx, sy); }
+    x.font = face("sans", 600, 29);
+    x.fillStyle = "#c1bae5";
+    if (sub) { fitFont(x, "sans", 600, 29, sub, nameRoom, 20); x.fillText(sub, nx, sy); }
     if (streak >= 3) {
-      x.font = face("sans", 700, 26);
-      var pillW = x.measureText(streak + " wins in a row").width + 58;
-      x.font = face("sans", 600, 30);
-      var sx0 = nx + (sub ? x.measureText(sub).width + 22 : 0);
-      if (sx0 + pillW > W - 70) { sx0 = nx; sy += 46; }
       var label = streak + " wins in a row";
-      x.font = face("sans", 700, 26);
-      var pw = x.measureText(label).width + 58;
-      roundRect(x, sx0, sy - 30, pw, 40, 20);
-      x.fillStyle = "rgba(232,181,58,.16)"; x.fill();
-      x.strokeStyle = "rgba(246,220,130,.6)"; x.lineWidth = 2; x.stroke();
-      // flame
-      x.save(); x.translate(sx0 + 12, sy - 27); x.scale(1.35, 1.35);
+      var subW = sub ? x.measureText(sub).width + 28 : 0;
+      x.font = face("sans", 700, 28);
+      var sx0 = nx + subW;
+      x.textAlign = "left";
+      // Flame, then the streak as plain text so the row stays light.
+      x.save(); x.translate(sx0, sy - 26); x.scale(1.35, 1.35);
       x.fillStyle = "#ffb347"; x.beginPath();
       x.moveTo(12.4 * 0.9, 2 * 0.9); x.bezierCurveTo(13, 6, 15.6, 7.5, 17, 9.8); x.bezierCurveTo(17.8, 11.1, 18.2, 12.4, 18.2, 13.8);
       x.arc(12, 13.8, 6.2, 0, Math.PI, false); x.bezierCurveTo(5.8, 11.5, 6.8, 9.9, 8.1, 8.4); x.bezierCurveTo(8.3, 10, 9, 11, 10, 11.5); x.bezierCurveTo(9.6, 7.6, 10.4, 4.6, 12.4 * 0.9, 1.8);
       x.fill(); x.restore();
-      x.fillStyle = "#f6dc82"; x.fillText(label, sx0 + 44, sy - 1);
+      x.fillStyle = "#f6dc82"; x.fillText(ellipsis(x, label, Math.max(40, W - 76 - sx0 - 34)), sx0 + 34, sy);
     }
 
-    // Scoreboard panel
-    var py = 356, ph = 440;
-    roundRect(x, 56, py, W - 112, ph, 34);
-    var pg = x.createLinearGradient(0, py, 0, py + ph);
-    pg.addColorStop(0, "rgba(255,255,255,.075)"); pg.addColorStop(1, "rgba(255,255,255,.025)");
-    x.fillStyle = pg; x.fill();
-    x.strokeStyle = "rgba(200,185,255,.22)"; x.lineWidth = 2; x.stroke();
-
-    var sport = SPORT_LABELS[p.sport] || String(p.sport || "").toUpperCase();
-    x.textAlign = "center"; x.fillStyle = "#a9a2d6"; x.font = face("sans", 700, 24);
-    spaced(x, sport.toUpperCase(), W / 2, py + 52, 5, "center");
-
+    // Open scoreboard
     var hasScore = p.away_score != null && p.home_score != null;
     var live = !hasScore && p.live && p.live_away_score != null && p.live_home_score != null;
+    var sport = SPORT_LABELS[p.sport] || String(p.sport || "").toUpperCase();
+    var status = hasScore ? "FINAL" : live ? "LIVE" : "UPCOMING";
+    var caption = [sport.toUpperCase(), status].filter(Boolean).join("   ·   ");
+    x.textAlign = "center"; x.fillStyle = live ? "#ff9aa8" : "#b5aede"; x.font = face("sans", 700, 24);
+    spaced(x, caption, W / 2, 426, 4, "center");
+
     var pick = pickedSide(p);
-    var cy = py + 206;
-    teamColumn(x, 236, cy, p.away_abbr, assets.away, assets.awayColor, pick === "away");
-    teamColumn(x, W - 236, cy, p.home_abbr, assets.home, assets.homeColor, pick === "home");
+    var cy = 578;
+    teamColumn(x, 218, cy, p.away_abbr, assets.away, assets.awayColor, pick === "away");
+    teamColumn(x, W - 218, cy, p.home_abbr, assets.home, assets.homeColor, pick === "home");
 
     x.textAlign = "center";
     if (hasScore || live) {
       var a = String(hasScore ? p.away_score : p.live_away_score), h = String(hasScore ? p.home_score : p.live_home_score);
-      x.font = face("cond", 800, 150);
-      var aw2 = x.measureText(a).width, hw = x.measureText(h).width;
-      x.fillStyle = "#8f89b8"; x.font = face("cond", 800, 90); var dw = x.measureText("–").width;
-      var gap = 26, total = aw2 + hw + dw + gap * 2, left = W / 2 - total / 2;
-      x.font = face("cond", 800, 150);
+      var size = 144, aw2, hw, dw, gap, total;
+      do {
+        x.font = face("cond", 800, size);
+        aw2 = x.measureText(a).width; hw = x.measureText(h).width;
+        x.font = face("cond", 800, size * 0.6); dw = x.measureText("–").width;
+        gap = Math.round(size * 0.15);
+        total = aw2 + hw + dw + gap * 2;
+        if (total <= 332) break;
+        size -= 6;
+      } while (size > 48);
+      var left = W / 2 - total / 2, base = cy + size * 0.35;
       x.textAlign = "left";
+      x.font = face("cond", 800, size);
       x.fillStyle = hasScore && Number(a) < Number(h) ? "#bdb8dc" : "#ffffff";
-      x.fillText(a, left, cy + 50);
-      x.fillStyle = "#8f89b8"; x.font = face("cond", 800, 90); x.fillText("–", left + aw2 + gap, cy + 40);
-      x.font = face("cond", 800, 150);
+      x.fillText(a, left, base);
+      x.fillStyle = "#8f89b8"; x.font = face("cond", 800, size * 0.6); x.fillText("–", left + aw2 + gap, base - size * 0.07);
+      x.font = face("cond", 800, size);
       x.fillStyle = hasScore && Number(h) < Number(a) ? "#bdb8dc" : "#ffffff";
-      x.fillText(h, left + aw2 + gap + dw + gap, cy + 50);
+      x.fillText(h, left + aw2 + gap + dw + gap, base);
       x.textAlign = "center";
-      x.fillStyle = live ? "#ff8e9d" : "#a9a2d6"; x.font = face("sans", 800, 24);
-      spaced(x, live ? "LIVE" : "FINAL", W / 2, cy - 92, 6, "center");
     } else {
-      x.fillStyle = "#8f89b8"; x.font = face("cond", 800, 76, true); x.fillText("VS", W / 2, cy + 26);
-      var when = fmtDate(p.start_utc);
-      if (when) { x.fillStyle = "#a9a2d6"; x.font = face("sans", 700, 24); spaced(x, when.toUpperCase(), W / 2, cy - 70, 3, "center"); }
+      x.fillStyle = "#b5aede"; x.font = face("cond", 800, 80, true); x.fillText("VS", W / 2, cy + 28);
     }
 
-    // Pick strip
-    var sel = kit.fmtLine(p.market, p.side, p.line), price = kit.fmtPrice(p.price);
-    var by = 814, bh = 132;
-    roundRect(x, 56, by, W - 112, bh, 30);
-    var bg2 = x.createLinearGradient(56, 0, W - 56, 0);
-    bg2.addColorStop(0, "rgba(124,58,237,.38)"); bg2.addColorStop(1, "rgba(56,80,200,.22)");
-    x.fillStyle = bg2; x.fill();
-    x.strokeStyle = "rgba(200,185,255,.28)"; x.lineWidth = 2; x.stroke();
-    x.textAlign = "left"; x.fillStyle = "#b9b2e0"; x.font = face("sans", 800, 22);
-    spaced(x, "PICK", 96, by + 46, 4, "left");
-    x.fillStyle = "#ffffff";
-    fitFont(x, "cond", 800, 92, sel, 560, 44);
-    x.fillText(sel, 94, by + 112);
-    x.textAlign = "right";
-    x.fillStyle = "#ffffff"; x.font = face("cond", 800, 84);
-    x.fillText(price, W - 96, by + 78);
-    var meta = [p.book || "", fmtDate(p.start_utc || p.created_at)].filter(Boolean).join("  ·  ");
-    x.fillStyle = "#b9b2e0"; x.font = face("sans", 600, 26);
-    x.fillText(ellipsis(x, meta, 380), W - 96, by + 112);
+    // Pick and odds on one centered line
+    var sel = String(kit.fmtLine(p.market, p.side, p.line) || "");
+    var price = String(kit.fmtPrice(p.price) || "");
+    var ps = 112, sw, pw2, pg;
+    do {
+      x.font = face("cond", 800, ps); sw = x.measureText(sel).width;
+      x.font = face("cond", 800, ps * 0.64); pw2 = price ? x.measureText(price).width : 0;
+      pg = price ? 65 : 0;
+      if (sw + pg + pw2 <= W - 160) break;
+      ps -= 4;
+    } while (ps > 48);
+    if (sw + pg + pw2 > W - 160) {
+      x.font = face("cond", 800, ps); sel = ellipsis(x, sel, W - 160 - pg - pw2); sw = x.measureText(sel).width;
+    }
+    var px0 = W / 2 - (sw + pg + pw2) / 2;
+    x.textAlign = "left";
+    x.font = face("cond", 800, ps); x.fillStyle = "#ffffff"; x.fillText(sel, px0, 888);
+    if (price) {
+      x.fillStyle = "rgba(200,185,255,.35)"; x.fillRect(px0 + sw + 31, 828, 3, 60);
+      x.font = face("cond", 800, ps * 0.64); x.fillStyle = "#c9b8ff"; x.fillText(price, px0 + sw + pg, 888); }
+    var meta = [p.book || "", fmtDate(p.start_utc || p.created_at)].filter(Boolean).join("   ·   ");
+    x.textAlign = "center"; x.fillStyle = "#b9b2e0";
+    fitFont(x, "sans", 600, 28, meta, W - 160, 20);
+    x.fillText(ellipsis(x, meta, W - 160), W / 2, 938);
 
     // Result
-    x.textAlign = "center";
-    x.font = face("cond", 800, 150, true);
-    var wordW = x.measureText(res.word).width;
-    x.font = face("cond", 800, 92, true);
-    var unW = res.units ? x.measureText(res.units).width + 40 : 0;
+    var rs = 144, wordW, unW;
+    do {
+      x.font = face("cond", 800, rs, true); wordW = x.measureText(res.word).width;
+      x.font = face("cond", 800, rs * 0.62, true); unW = res.units ? x.measureText(res.units).width + 36 : 0;
+      if (wordW + unW <= W - 180) break;
+      rs -= 4;
+    } while (rs > 60);
     var startX = W / 2 - (wordW + unW) / 2;
     x.textAlign = "left";
-    x.save(); x.shadowColor = rgba(res.glow, 0.55); x.shadowBlur = 40;
-    x.font = face("cond", 800, 150, true); x.fillStyle = res.color;
+    x.save(); x.shadowColor = rgba(res.glow, 0.55); x.shadowBlur = 36;
+    x.font = face("cond", 800, rs, true); x.fillStyle = res.color;
     x.fillText(res.word, startX, 1076);
     x.restore();
     if (res.units) {
-      x.font = face("cond", 800, 92, true); x.fillStyle = res.color;
-      x.fillText(res.units, startX + wordW + 40, 1072);
+      x.font = face("cond", 800, rs * 0.62, true); x.fillStyle = res.color;
+      x.fillText(res.units, startX + wordW + 36, 1072);
     }
 
     var headline = p.status === "won" ? "Think you can beat this?" : p.status === "lost" ? "Think you can do better?" : "Got a pick of your own?";
@@ -857,79 +831,142 @@
 
   function drawWeekCard(d, lines, img) {
     var assets = img && typeof img === "object" && !img.tagName ? img : { ticket: img || null };
-    var W = 1080, top = 470, step = 104, H = Math.max(1350, top + lines.length * step + 330), c = document.createElement("canvas"), x = c.getContext("2d");
+    var W = 1080, top = 500, step = 108, H = Math.max(1440, top + lines.length * step + 388), c = document.createElement("canvas"), x = c.getContext("2d");
     c.width = W; c.height = H;
     backdrop(x, W, H);
-    brandHeader(x, W, assets, "WEEKLY RECAP");
+    brandHeader(x, W, assets);
     x.textAlign = "left"; x.textBaseline = "alphabetic";
     var uname = String(d.username || "");
-    x.fillStyle = "#ffffff"; fitFont(x, "sans", 800, 76, uname, W - 160, 36);
-    x.fillText(ellipsis(x, uname, W - 160), 80, 330);
-    x.font = face("sans", 700, 36); x.fillStyle = "#f6dc82"; x.fillText("Week of " + weekName(d.week), 80, 392);
+    x.fillStyle = "#b5aede"; x.font = face("sans", 700, 26);
+    spaced(x, "WEEKLY RECAP", 80, 272, 4, "left");
+    x.fillStyle = "#ffffff"; fitFont(x, "sans", 800, 72, uname, W - 160, 36);
+    x.fillText(ellipsis(x, uname, W - 160), 80, 364);
+    x.font = face("sans", 700, 34); x.fillStyle = "#f6dc82"; x.fillText("Week of " + weekName(d.week), 80, 430);
+    var available = (H - 316 - 56) - top;
+    var rowStep = lines.length ? Math.min(128, Math.max(step, available / lines.length)) : step;
     lines.forEach(function (l, i) {
-      var y = top + i * step;
-      roundRect(x, 64, y, W - 128, step - 14, 20);
-      x.fillStyle = i % 2 ? "rgba(255,255,255,.035)" : "rgba(255,255,255,.065)"; x.fill();
-      x.fillStyle = "#b9b2e0"; x.font = face("sans", 600, 36); x.fillText(l[0], 96, y + 60);
+      var y = top + i * rowStep;
+      x.fillStyle = "rgba(200,185,255,.20)"; x.fillRect(80, y, W - 160, 2);
+      var mid = y + rowStep / 2 + 12;
+      x.textAlign = "left"; x.fillStyle = "#c1bae5";
+      fitFont(x, "sans", 600, 36, l[0], 480, 24); x.fillText(l[0], 80, mid);
       x.textAlign = "right";
       x.fillStyle = l[0] === "Units" || /same bets/.test(l[0]) ? (/^\+/.test(l[1]) ? "#3ddc84" : /^-/.test(l[1]) ? "#ff6b7d" : "#fff") : "#ffffff";
-      fitFont(x, "cond", 800, 58, l[1], 520, 30); x.fillText(l[1], W - 96, y + 64); x.textAlign = "left";
+      x.font = face("sans", 600, 36);
+      // Keep the value clear of its label.
+      var labelW = 0;
+      x.save(); fitFont(x, "sans", 600, 36, l[0], 480, 24); labelW = x.measureText(l[0]).width; x.restore();
+      var valueRoom = Math.max(200, W - 160 - labelW - 36);
+      fitFont(x, "cond", 800, 58, l[1], valueRoom, 28); x.fillText(ellipsis(x, l[1], valueRoom), W - 80, mid + 2); x.textAlign = "left";
     });
     joinFooter(x, W, H, assets, "Think you can top this week?", siteUrl(profileHash(uname)));
     return c;
   }
   function weekName(d) { try { return new Intl.DateTimeFormat("en-US", { timeZone: "UTC", month: "short", day: "numeric" }).format(new Date(d + "T12:00:00Z")); } catch (e) { return String(d || ""); } }
 
+  function scorePhrase(p, away, home, isLive) {
+    var a = Number(away), h = Number(home);
+    var A = String(p.away_abbr || ""), Hm = String(p.home_abbr || "");
+    if (a > h) return A + (isLive ? " leads " : " beat ") + Hm + " " + a + "–" + h;
+    if (h > a) return Hm + (isLive ? " leads " : " beat ") + A + " " + h + "–" + a;
+    return A + " and " + Hm + (isLive ? " are tied " : (p.sport === "soccer" ? " drew " : " tied ")) + a + "–" + h;
+  }
   function pickShareText(p) {
     p = p || {};
-    var who = String(p.username || "A member"), sel = kit.fmtLine(p.market, p.side, p.line), price = kit.fmtPrice(p.price);
+    var who = String(p.username || "A member");
+    var sel = String(kit.fmtLine(p.market, p.side, p.line) || "");
+    var price = p.price == null ? "" : String(kit.fmtPrice(p.price) || "");
     var pick = sel + (price ? " (" + price + ")" : "");
     var net = Number(p.net_units), units = p.net_units != null && isFinite(net) ? kit.fmtUnits(net) : "";
-    var game = (p.away_abbr && p.home_abbr) ? p.away_abbr + " @ " + p.home_abbr : "";
-    var score = p.away_score != null && p.home_score != null ? " " + p.away_score + "–" + p.home_score : "";
-    var line;
-    if (p.status === "won") line = who + " cashed " + pick + (units ? " for " + units : "") + " on Degenerate Sports Club. Think you can beat this?";
-    else if (p.status === "lost") line = who + " took " + pick + " on Degenerate Sports Club and it didn't land. Think you can do better?";
-    else if (p.status === "push") line = who + "'s " + pick + " pushed on Degenerate Sports Club.";
-    else line = who + " is on " + pick + " on Degenerate Sports Club. Think you can beat this?";
-    if (game) line += " " + game + score + ".";
-    return line + " Join the club free.";
+    var hasGame = !!(p.away_abbr && p.home_abbr);
+    var finished = p.status === "won" || p.status === "lost" || p.status === "push";
+    var hasScore = p.away_score != null && p.home_score != null && isFinite(Number(p.away_score)) && isFinite(Number(p.home_score));
+    var live = !finished && p.status !== "void" && p.live && p.live_away_score != null && p.live_home_score != null;
+    var line, close;
+
+    if (p.status === "won") { line = who + " cashed " + pick + (units ? " for " + units : ""); close = "Think you can beat this?"; }
+    else if (p.status === "lost") { line = units ? who + " lost " + Math.abs(net).toFixed(2) + "u on " + pick : who + " missed on " + pick; close = "Think you can do better?"; }
+    else if (p.status === "push") { line = who + " pushed on " + pick; close = "Got a pick of your own?"; }
+    else if (p.status === "void") { line = who + "'s " + pick + " pick was voided"; close = "Got a pick of your own?"; }
+    else { line = who + " picked " + pick; close = "Think you can beat this?"; }
+
+    if (hasGame) {
+      if (finished && hasScore) {
+        if (p.market === "total") {
+          var sum = Number(p.away_score) + Number(p.home_score);
+          var unit = p.sport === "soccer" || p.sport === "nhl" ? "goal" : p.sport === "mlb" ? "run" : "point";
+          line += " as " + p.away_abbr + " and " + p.home_abbr + " combined for " + sum + " " + unit + (sum === 1 ? "" : "s");
+        } else {
+          line += " as " + scorePhrase(p, p.away_score, p.home_score, false);
+        }
+      } else if (p.status === "void") {
+        line = who + "'s " + pick + " pick for " + p.away_abbr + " @ " + p.home_abbr + " was voided";
+      } else {
+        line += " in " + p.away_abbr + " @ " + p.home_abbr;
+        if (!finished && p.status !== "void" && !live) line = who + " picked " + pick + " for " + p.away_abbr + " @ " + p.home_abbr;
+        if (live) line = who + " picked " + pick + " for " + p.away_abbr + " @ " + p.home_abbr + ", and " + scorePhrase(p, p.live_away_score, p.live_home_score, true);
+      }
+    }
+    return line + ". " + close + " Join Degenerate Sports Club free.";
   }
   function pickShareUrl(p) { return siteUrl(profileHash(p && p.username)); }
 
-  function shareCanvas(canvas, name, payload) {
+  function downloadCanvas(blob, name) {
+    var a = document.createElement("a"); a.href = URL.createObjectURL(blob); a.download = name;
+    document.body.appendChild(a); a.click(); a.remove();
+    setTimeout(function () { URL.revokeObjectURL(a.href); }, 4000);
+    if (notify) notify("Picture saved");
+  }
+
+  function sendBlob(blob, name, payload) {
+    if (!blob) return;
     payload = payload || {};
-    canvas.toBlob(function (blob) {
-      if (!blob) return;
-      var file = null;
-      try { file = new File([blob], name, { type: "image/png" }); } catch (e) {}
-      if (file && navigator.share && navigator.canShare && navigator.canShare({ files: [file] })) {
-        var data = { files: [file], title: "Degenerate Sports Club" };
-        if (payload.text) data.text = payload.text + (payload.url ? " " + payload.url : "");
-        navigator.share(data).catch(function () {});
+    var file = null;
+    try { file = new File([blob], name, { type: "image/png" }); } catch (e) {}
+    var filesOnly = file ? { files: [file] } : null;
+    var supported = false;
+    try { supported = !!(file && navigator.share && navigator.canShare && navigator.canShare(filesOnly)); } catch (e) {}
+    if (supported) {
+      var data = { files: [file], title: "Degenerate Sports Club" };
+      // Put the link in the text. Android sends an image intent with one text extra,
+      // and some receiving apps drop a separate URL when files are attached.
+      if (payload.text) data.text = payload.text + (payload.url ? "\n" + payload.url : "");
+      else if (payload.url) data.text = payload.url;
+      try {
+        var sent = navigator.share(data);
+        if (sent && sent.catch) sent.catch(function (err) {
+          // The person closed the share sheet; leave them on the preview.
+          if (err && err.name === "AbortError") return;
+          downloadCanvas(blob, name);
+        });
         return;
-      }
-      var a = document.createElement("a"); a.href = URL.createObjectURL(blob); a.download = name;
-      document.body.appendChild(a); a.click(); a.remove();
-      setTimeout(function () { URL.revokeObjectURL(a.href); }, 4000);
-      if (notify) notify("Picture saved");
-    }, "image/png");
+      } catch (e) {}
+    }
+    downloadCanvas(blob, name);
+  }
+
+  function shareCanvas(canvas, name, payload) {
+    if (preview && preview.canvas === canvas && preview.blob) { sendBlob(preview.blob, name, payload); return; }
+    if (weekCanvas && weekCanvas === canvas && weekBlob) { sendBlob(weekBlob, name, payload); return; }
+    canvas.toBlob(function (blob) { sendBlob(blob, name, payload); }, "image/png");
   }
 
   var preview = null;
   function showPreview(canvas, name, alt, payload) {
     var el = document.getElementById("flairOverlay");
     if (!el) { el = document.createElement("div"); el.id = "flairOverlay"; el.className = "flair-overlay"; document.body.appendChild(el); }
-    preview = { canvas: canvas, name: name, payload: payload || null };
+    var current = { canvas: canvas, name: name, payload: payload || null, blob: null };
+    preview = current;
+    // Prepare the image now so Share opens the phone's share sheet directly from the tap.
+    if (canvas.toBlob) canvas.toBlob(function (blob) { if (blob) current.blob = blob; }, "image/png");
     el.hidden = false;
     el.innerHTML = '<div class="flair-dialog" role="dialog" aria-modal="true" aria-label="Share card"><div class="flair-dialog-head"><h3>Share card</h3>' +
       '<button type="button" class="comm-close-btn" data-flair-close aria-label="Close">✕</button></div>' +
       '<img src="' + canvas.toDataURL("image/png") + '" alt="' + esc(alt) + '">' +
-      (payload && payload.text ? '<p class="flair-share-text">' + esc(payload.text) + (payload.url ? ' <span>' + esc(payload.url.replace(/^https?:\/\//, "")) + "</span>" : "") + "</p>" : "") +
       '<div class="comm-modal-actions flair-dialog-actions"><button type="button" class="btn primary flair-send-btn" data-flair-send>' +
-      '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 15V4M8 8l4-4 4 4"/><path d="M5 13v6h14v-6"/></svg>' + "Share" + "</button>" +
+      '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 15V4M8 8l4-4 4 4"/><path d="M5 13v6h14v-6"/></svg>Share</button>' +
       (payload && payload.url ? '<button type="button" class="btn flair-copy-btn" data-flair-copy>Copy link</button>' : "") + "</div></div>";
-    var b = el.querySelector("[data-flair-send]"); if (b && b.focus) b.focus();
+    var b = el.querySelector("[data-flair-send]"); if (b && b.focus) b.focus({ preventScroll: true });
   }
   function closePreview() { var el = document.getElementById("flairOverlay"); if (el) el.hidden = true; preview = null; }
 
@@ -985,7 +1022,7 @@
   if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", start); else start();
 
   // ----- Weekly recap: redraw the recap picture as a flair card (logo, gold frame) -----
-  var weekBusy = false, weekTimer = null, weekCanvas = null, weekPayload = null;
+  var weekBusy = false, weekTimer = null, weekCanvas = null, weekPayload = null, weekBlob = null;
   function recapLinesFromAlt(alt) {
     return String(alt || "").split(". ").map(function (s) { var i = s.indexOf(": "); return i > 0 ? [s.slice(0, i), s.slice(i + 2).replace(/\.$/, "")] : null; }).filter(Boolean);
   }
@@ -1009,8 +1046,10 @@
         var c = drawWeekCard({ username: d.username || name, week: d.week || "" }, lines, res[1]);
         img.setAttribute("data-flair", "1");
         weekCanvas = c;
+        weekBlob = null;
+        if (c.toBlob) c.toBlob(function (blob) { if (weekCanvas === c) weekBlob = blob; }, "image/png");
         var wn = d.username || name;
-        weekPayload = { text: wn + "'s week on Degenerate Sports Club. Think you can top this week? Join the club free.", url: siteUrl(profileHash(wn)) };
+        weekPayload = { text: wn + "'s week on Degenerate Sports Club. Think you can top this week? Join Degenerate Sports Club free.", url: siteUrl(profileHash(wn)) };
         img.src = c.toDataURL("image/png");
       } catch (e) { img.setAttribute("data-flair", "skip"); }
     });

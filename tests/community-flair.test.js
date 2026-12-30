@@ -119,7 +119,7 @@ test("Flair text never uses the reserved words", () => {
   for (const f of ["community-flair.js", "community-flair.css"]) assert.doesNotMatch(read(f), /\b(paper|bankroll|stake)\b/i, f);
 });
 
-function cardEnv() {
+function cardEnv(location) {
   const drawn = [], images = [];
   const gradient = { addColorStop() {} };
   const context = new Proxy({}, { get(o, k) {
@@ -130,7 +130,7 @@ function cardEnv() {
     return typeof k === "string" ? () => {} : undefined;
   }, set() { return true; } });
   const kit = { state: {}, esc: s => String(s), fmtLine: (m, s, l) => m === "total" ? (s === "under" ? "Under " : "Over ") + l : m === "moneyline" ? s + " ML" : s + " " + (m === "spread" && l > 0 ? "+" : "") + l, fmtPrice: p => (p > 0 ? "+" : "") + p, fmtUnits: n => (n > 0 ? "+" : "") + Number(n).toFixed(2) + "u", host: () => ({}) };
-  const ctx = { console, setTimeout, clearTimeout, URL, getComputedStyle: () => ({ fontFamily: "sans-serif" }), RussdexCommunity: { _kit: kit }, document: { readyState: "complete", addEventListener() {}, querySelector: () => null, getElementById: () => null, querySelectorAll: () => [], createElement: () => ({ getContext: () => context, toDataURL: () => "data:," }), body: {} }, MutationObserver: null };
+  const ctx = { console, setTimeout, clearTimeout, URL, location, getComputedStyle: () => ({ fontFamily: "sans-serif" }), RussdexCommunity: { _kit: kit }, document: { readyState: "complete", addEventListener() {}, querySelector: () => null, getElementById: () => null, querySelectorAll: () => [], createElement: () => ({ getContext: () => context, toDataURL: () => "data:," }), body: {} }, MutationObserver: null };
   ctx.window = ctx;
   vm.runInNewContext(read("community-flair.js"), ctx);
   return { f: ctx.RussdexFlair, drawn, images };
@@ -149,13 +149,13 @@ test("Share cards cover won, lost, push, void and pending picks with a join call
   for (const [extra, word, units, cta] of cases) {
     const env = cardEnv();
     const c = env.f.drawPickCard(Object.assign({}, base, extra), { streak: 4, record: "3–1  ·  +1.94u" });
-    assert.equal(c.width, 1080); assert.equal(c.height, 1350);
+    assert.equal(c.width, 1080); assert.equal(c.height, 1440);
     const all = env.drawn.join("");
     assert.ok(env.drawn.includes(word), word);
     if (units) assert.ok(env.drawn.includes(units), units);
     assert.ok(env.drawn.includes(cta), cta);
     assert.ok(all.includes("3–1") && all.includes("4 wins in a row"), "record and streak");
-    assert.ok(all.includes("COMMUNITY PICK"));
+    assert.ok(!all.includes("COMMUNITY PICK"), "no header tag crowding the wordmark");
     if (extra.status === "pending" && !extra.live) assert.ok(env.drawn.includes("VS"));
     if (extra.live) assert.ok(env.drawn.includes("LIVE"));
   }
@@ -169,7 +169,7 @@ test("Share cards cover won, lost, push, void and pending picks with a join call
 test("Share text invites people to join and links to the member's profile", () => {
   const { f } = cardEnv();
   const p = { username: "Russ_The_Bus", away_abbr: "HOU", home_abbr: "ORE", away_score: 16, home_score: 38, market: "spread", side: "ORE", line: -5.5, price: -124, status: "won", net_units: 1.2098 };
-  assert.equal(f.pickShareText(p), "Russ_The_Bus cashed ORE -5.5 (-124) for +1.21u on Degenerate Sports Club. Think you can beat this? HOU @ ORE 16–38. Join the club free.");
+  assert.equal(f.pickShareText(p), "Russ_The_Bus cashed ORE -5.5 (-124) for +1.21u as ORE beat HOU 38–16. Think you can beat this? Join Degenerate Sports Club free.");
   assert.equal(f.pickShareUrl(p), "https://russthebus417.github.io/sports-projections-model/#u/Russ_The_Bus");
   assert.equal(f.pickShareUrl({ username: "bad name!" }), "https://russthebus417.github.io/sports-projections-model/#community");
   assert.match(f.pickShareText(Object.assign({}, p, { status: "lost" })), /Think you can do better\?/);
@@ -207,4 +207,29 @@ test("Card images load with CORS and fall back to initials", () => {
   const css = read("community-flair.css");
   assert.match(css, /\.flair-dialog \.flair-dialog-actions/);
   assert.doesNotMatch(src, /data-flair-close>Close/);
+});
+
+test("Share text reads naturally for totals, losses, pushes, draws and upcoming games", () => {
+  const { f } = cardEnv();
+  const p = { username: "Russ_The_Bus", sport: "ncaaf", away_abbr: "HOU", home_abbr: "ORE", away_score: 16, home_score: 38, market: "total", side: "over", line: 49.5, price: -110, status: "won", net_units: 1.21 };
+  const join = " Join Degenerate Sports Club free.";
+  assert.equal(f.pickShareText(p), "Russ_The_Bus cashed Over 49.5 (-110) for +1.21u as HOU and ORE combined for 54 points. Think you can beat this?" + join);
+  assert.equal(f.pickShareText(Object.assign({}, p, { side: "under", line: 50.5, status: "lost", net_units: -1 })), "Russ_The_Bus lost 1.00u on Under 50.5 (-110) as HOU and ORE combined for 54 points. Think you can do better?" + join);
+  assert.equal(f.pickShareText(Object.assign({}, p, { sport: "soccer", away_abbr: "HUL", home_abbr: "LEE", away_score: 1, home_score: 1, market: "moneyline", side: "DRAW", line: null, price: 240, net_units: 2.4 })), "Russ_The_Bus cashed DRAW ML (+240) for +2.40u as HUL and LEE drew 1–1. Think you can beat this?" + join);
+  assert.equal(f.pickShareText(Object.assign({}, p, { line: 54, status: "push", net_units: 0 })), "Russ_The_Bus pushed on Over 54 (-110) as HOU and ORE combined for 54 points. Got a pick of your own?" + join);
+  assert.equal(f.pickShareText(Object.assign({}, p, { status: "pending", away_score: null, home_score: null })), "Russ_The_Bus picked Over 49.5 (-110) for HOU @ ORE. Think you can beat this?" + join);
+  assert.equal(f.pickShareText(Object.assign({}, p, { sport: "soccer", away_score: 1, home_score: 0, line: 0.5 })), "Russ_The_Bus cashed Over 0.5 (-110) for +1.21u as HOU and ORE combined for 1 goal. Think you can beat this?" + join);
+  assert.equal(f.pickShareText(Object.assign({}, p, { status: "void" })), "Russ_The_Bus's Over 49.5 (-110) pick for HOU @ ORE was voided. Got a pick of your own?" + join);
+});
+
+test("Local previews still use the canonical live address everywhere on shared cards", () => {
+  const env = cardEnv({ protocol: "http:", origin: "http://localhost:28741", pathname: "/" });
+  const p = { username: "Russ_The_Bus", sport: "nfl", away_abbr: "BUF", home_abbr: "MIA", market: "spread", side: "BUF", line: 3.5, price: 145, status: "won", net_units: 1.45 };
+  const url = "https://russthebus417.github.io/sports-projections-model/#u/Russ_The_Bus";
+  assert.equal(env.f.pickShareUrl(p), url);
+  env.f.drawPickCard(p, null);
+  env.f.drawWeekCard({ username: "Russ_The_Bus", week: "2026-12-21" }, [["Posted picks", "5–2"]], null);
+  const all = env.drawn.join("\n");
+  assert.doesNotMatch(all, /localhost/);
+  assert.match(all, /russthebus417\.github\.io\/sports-projections-model/);
 });
