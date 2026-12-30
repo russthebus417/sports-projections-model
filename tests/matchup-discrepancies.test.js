@@ -141,7 +141,7 @@ test("degraded, stale, suspect and missing data are flagged or skipped", () => {
   let g = game("soccer", { data_quality_badge: "degraded", data_quality_reasons: ["league_injuries"] });
   let x = setup(g), h = x.t.gameDetail(g, false, false);
   assert.match(h, /md-card md-flagged/);
-  assert.match(h, /Incomplete data: the injury report is missing/);
+  assert.match(h, /dq-note"><b>Less certain than usual\.<\/b> The injury report is missing\./);
 
   g = game("soccer", { suspects: [{ market: "total", quarantine_reason: "Model and market disagree <script>" }] });
   x = setup(g);

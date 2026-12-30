@@ -121,11 +121,29 @@ def describe(game, reports, prof):
     return out if out["players"] else None
 
 
+QB_RATE, QB_USED = .86, 2.81      # points back for each yard an attempt he throws better than the regular, and for a full college record
+QB_RECORD = {}
+
+
+def qb_record(pid, player):
+    """(attempts, value) of a quarterback's whole college career: earlier seasons from college_qbs.json, and this one."""
+    import json
+    from pathlib import Path
+    if not QB_RECORD: QB_RECORD.update(json.loads(Path(__file__).with_name("models").joinpath("college_qbs.json").read_text())["players"])
+    a,v=QB_RECORD.get(str(pid),(0,0)); n=player.get("season_pass_attempts",0)
+    return a+n, v+player.get("season_pass_yards",0)+20*player.get("season_pass_td",0)-45*player.get("season_pass_int",0)
+
+
+def backup_relief(new, old):
+    """Share of a missing quarterback's cost that a backup's own record takes back, in points for a full-time starter.
+    Fitted on the closing lines of 2015-21; on 641 games from 2022 to 2026 it came closer to the closing line than one flat number for everybody."""
+    rate=lambda r:(r[1]+6.5*100)/(r[0]+100)
+    return max(0.,min(2.86+.75, QB_RATE*max(-2.5,min(2.5,rate(new)-rate(old)))+QB_USED*new[0]/(new[0]+100)))
+
+
 def apply_replacement(game, reports, prof, margin, total, audit, now):
-    """Pilot: half the fitted 2019–24 coefficient, capped at 1.5 points,
-    for an explicitly confirmed replacement with prior data. A roster-verified dominant prior backup has a quarter-weight capped scenario, not a starter confirmation. No market input.
-    Retrospective study used realized passer identity, so this is provisional.
-    """
+    """Size a missing quarterback by who is likely to replace him: a reported starter, or else the healthy quarterback on the roster who has thrown most.
+    No market input. An unreported backup is a guess, and the site says so."""
     from datetime import datetime, timedelta
     updates=[]; old_margin,old_total=margin,total
     for side,sign in (("home",1),("away",-1)):
@@ -154,42 +172,35 @@ def apply_replacement(game, reports, prof, margin, total, audit, now):
             for p,v in d.get("players",{}).items():
                 if p not in current or (history.get("players",{}).get(p) or {}).get("position")!="QB" or name_key(v["name"]) in banned:continue
                 attempts=v.get("recent",{}).get("att",0)
-                if attempts>0:candidates.append((attempts,p,v))
-            candidates.sort(key=lambda x:-x[0])
+                if attempts>0 or v.get("season_pass_attempts",0)>0:candidates.append((attempts,v.get("season_pass_attempts",0),p,v))
+            candidates.sort(key=lambda x:(-x[0],-x[1]))
             if not candidates:continue
-            attempts,pid,player=candidates[0]
-            if attempts<.8*sum(x[0] for x in candidates) or player.get("pass_games_last5",0)<2:continue
-            quality=d.get("qb_quality",{}).get(pid)
-            if not quality or quality["weighted_attempts"]<20:continue
+            attempts,_,pid,player=candidates[0]
             starter={"name":player["name"],"event_id":str(game["id"]),"team_id":str(team["id"]),
                      "source":"ESPN roster and prior passing usage","url":f"https://site.api.espn.com/apis/site/v2/sports/football/college-football/teams/{team['id']}/roster",
-                     "prior_backup_attempt_share":round(attempts/sum(x[0] for x in candidates),3)}
-        q=d.get("qb_quality",{}).get(pid)
-        if not q or name_key((d["players"].get(q["lead_id"]) or {}).get("name"))!=name_key(out["player"]): continue
+                     "prior_backup_attempt_share":round(attempts/max(sum(x[0] for x in candidates),1),3)}
+        old=[(p,v) for p,v in d.get("players",{}).items() if name_key(v["name"])==name_key(out["player"])]
+        if len(old)!=1 or pid==old[0][0]: continue
         if any(name_key(p["player"])==name_key(player["name"]) and p.get("status") in ("Out","Doubtful","In portal","Questionable") for p in mine): continue
         rows=[p for p in audit["players"] if p["team"]==team["abbr"] and p["player"]==out["player"] and p["status"]=="estimated"]
         if len(rows)!=1: continue
-        # These magnitudes are intentionally smaller than the fitted study,
-        # which did not have prospectively confirmed lineups.
-        weight,cap=(.5,1.5) if confirmed else (.25,.75)
-        clip=lambda v: max(-cap,min(cap,v))
-        dm=clip(weight*1.027765*q["rate_delta"]); dt=clip(weight*1.052402*q["rate_delta"])
-        if abs(dm)<.005 and abs(dt)<.005: continue
-        row=rows[0]; row["offense_loss"]=round(row["offense_loss"]-(dm+dt)/2,2)
-        row["defense_loss"]=round(row["defense_loss"]-(dm-dt)/2,2)
-        row["reason"]="regular quarterback; provisional adjustment for "+("confirmed replacement " if confirmed else "likely backup (starter unconfirmed) ")+player["name"]
-        row["coverage"]="usage_and_replacement_pilot"
+        from college_outs import QB_MARGIN
+        new,was=qb_record(pid,player),qb_record(*old[0]); row=rows[0]; cost=row["offense_loss"]+row["defense_loss"]      # QB_MARGIN times his share of the passes
+        if cost<=0: continue
+        dm=round(min(cost/QB_MARGIN*backup_relief(new,was),cost+.5),3); dt=0.
+        row["offense_loss"]=round(row["offense_loss"]-dm/2,2); row["defense_loss"]=round(row["defense_loss"]-dm/2,2)
+        row["reason"]=f"regular quarterback. {player['name']} "+("starts" if confirmed else "is the likely starter")+f" and has thrown {new[0]} college passes"
+        row["coverage"]="usage_and_backup_record"
         margin+=sign*dm; total+=dt
         updates.append({**starter,"name":player["name"],"team":team["abbr"],"replaces":out["player"],
-                        "weighted_attempts":round(q["weighted_attempts"],1),"margin_home_delta":round(sign*dm,3),
-                        "total_delta":round(dt,3),"rate_delta":round(q["rate_delta"],3),"provisional":True,"confirmed":confirmed,"weight":weight})
+                        "career_attempts":int(new[0]),"margin_home_delta":round(sign*dm,3),
+                        "total_delta":0.,"provisional":True,"confirmed":confirmed})
     if updates:
         audit["replacement_qbs"]=updates
         audit["replacement_baseline"]={"margin_home":round(old_margin,3),"total":round(old_total,3)}
         audit["adjusted"]={"home_score":round((total+margin)/2,2),"away_score":round((total-margin)/2,2)}
         audit["margin_delta"]=round(margin-audit["baseline"]["margin_home"],2)
         audit["total_delta"]=round(total-audit["baseline"]["total"],2)
-        if all(x["confirmed"] for x in updates) and not any("regular quarterback; replacement-specific ability not estimated" in p.get("reason","") for p in audit["players"]):
-            audit["limitations"]=[x for x in audit["limitations"] if x!="QB absence estimate does not measure the replacement's individual ability."]
-        audit["limitations"].append("Replacement-QB pilot uses prior passing data; inferred backups are not confirmed starters. Retrospective gains were small and the live adjustment is not yet prospectively validated.")
+        if not any("replacement-specific ability not estimated" in p.get("reason","") for p in audit["players"]):
+            audit["limitations"]=[x for x in audit["limitations"] if not x.startswith("QB absence estimate")]
     return margin,total,audit

@@ -13,21 +13,21 @@ function setup(){
 }
 test("shows research-adjusted number, weather and linked news separately from production",()=>{
  const g=setup(),h=t.mdNewsReview(g,{market:"total",line:43.5});
- assert.match(h,/Weather-adjusted test total: 49\.4/);
+ assert.match(h,/Test weather total/);
  assert.match(h,/52\.2 → 49\.4/);
  assert.match(h,/5\.9 points from the market line/);
- assert.match(h,/not yet used to change the live model/);
+ assert.match(h,/doesn’t change our number/);
  assert.match(h,/23 mph wind/);assert.match(h,/Player One/);
  assert.match(h,/https:\/\/news.google.com/);
  assert.doesNotMatch(h,/javascript:alert|<script>/);
- assert.match(h,/Headlines are leads, not verified facts/);
+ assert.match(h,/Headlines don’t change our number/);
 });
 test("already-priced availability shown; no report is not confirmation, stale or unavailable is explicit",()=>{
  const g=setup(),r={market:"moneyline"};
  assert.match(t.mdNewsReview(g,r),/Home win chance: 49\.7% → 48\.2%/);
  g.news_review.reports=[];g.news_review.status="no_relevant_reports";
  assert.match(t.mdNewsReview(g,r),/No matching headlines/);
- assert.match(t.mdNewsReview(g,r),/No news does not confirm/);
+ assert.match(t.mdNewsReview(g,r),/Headlines don’t change our number/);
  g.news_review.checked_at="2000-01-01T00:00:00Z";
  assert.match(t.mdNewsReview(g,r),/News check out of date/);
  g.news_review.status="unavailable";assert.match(t.mdNewsReview(g,r),/Search unavailable/);
@@ -39,24 +39,24 @@ test("a large move is not assumed to be news",()=>{
  const g=setup();g.news_review.version=3;g.news_review.movement={total:{opening:51.5,current:43.5,delta:-8}};
  g.news_review.status="no_relevant_reports";g.news_review.reports=[];
  const h=t.mdNewsReview(g,{market:"total",line:43.5});
- assert.match(h,/Large market move/);assert.match(h,/51\.5 → 43\.5/);assert.match(h,/cause has not been confirmed/);
- assert.match(h,/No news does not confirm/);
+ assert.match(h,/The line moved a lot/);assert.match(h,/51\.5 → 43\.5/);assert.match(h,/haven’t confirmed why/);
+ assert.match(h,/Headlines don’t change our number/);
 });
 
 test("player history gives actual production but does not call prior passer the starter",()=>{
  const g=setup();g.news_review.evidence.availability.player_context={research_only:true,players:[{team:"D",player:"<b>Player</b>",coverage:"recorded_history",recorded_last5:2,team_games:5,last_recorded:"2026-11-28",recent:{tackles:8,sacks:1}}],quarterbacks:[{team:"D",confirmed_starter:false,candidates:[{name:"Backup",season_pass_attempts:44,season_pass_yards:299,season_pass_td:3,season_pass_int:2}]}]};
  const h=t.mdNewsReview(g,{market:"total",line:43.5});
- assert.match(h,/Player history/);assert.match(h,/2 of 5 recent team games/);assert.match(h,/8 tackles/);
+ assert.match(h,/Player history/);assert.match(h,/2 of 5 recent games with stats/);assert.match(h,/8 tackles/);
  assert.match(h,/starter not confirmed/);assert.match(h,/44 season pass attempts/);
  assert.doesNotMatch(h,/<b>Player<\/b>/);
- assert.match(h,/not a confirmed missed game/);
+ assert.match(h,/doesn’t always mean he sat out/);
 });
 
 test("book investigation distinguishes actual forecast gap from causal clues",()=>{
  const g=setup();g.news_review.version=4;
  g.news_review.investigation={total:{remaining_gap:6.0,before_gap:8.7,gap_units:"points",book_count:2,range:0,books:[{name:"DraftKings",value:43.5},{name:"<book>",value:43.5}],market_notes:["Books moved together."],timing_clues:["Report before move."]}};
  const h=t.mdNewsReview(g,{market:"total",line:43.5});
- assert.match(h,/Remaining model–market gap/);assert.match(h,/6\.0 points/);assert.match(h,/2 current books agree/);
+ assert.match(h,/How far we still are from the books/);assert.match(h,/6\.0 points/);assert.match(h,/2 current books agree/);
  assert.match(h,/clues, not proof/);assert.match(h,/&lt;book&gt;/);assert.doesNotMatch(h,/<book>/);
 });
 
@@ -73,10 +73,10 @@ test("live goalie and availability evidence is not a second adjustment",()=>{
  const g=setup();g.news_review.version=6;
  g.news_review.evidence.live_player_inputs={kind:"goalies",teams:{PHI:{name:"Backup",status:"confirmed",source:"Daily Faceoff",prior_name:"Usual",gsax60:-.3,opponent_raw_goals_delta:.51},BOS:{name:"<unknown>",status:"expected"}}};
  const h=t.mdNewsReview(g,{market:"total",line:43.5});
- assert.match(h,/Player inputs already used/);assert.match(h,/Reported confirmed starter — used in forecast/);assert.match(h,/Usual → Backup/);assert.match(h,/not additive changes/);assert.doesNotMatch(h,/<unknown>/);
+ assert.match(h,/Players counted in our number/);assert.match(h,/Confirmed starter, counted in our number/);assert.match(h,/Usual → Backup/);assert.match(h,/don’t simply add up/);assert.doesNotMatch(h,/<unknown>/);
  g.news_review.evidence.live_player_inputs={kind:"availability",teams:{PHI:{players:[{player:"Unmatched",source:"unmatched_lineup_history",component_points:null}],qb:{market_listing_lead:"New QB",reference_qb:"Old QB"}}}};
  const h2=t.mdNewsReview(g,{market:"total",line:43.5});
- assert.match(h2,/no starter switch based on this alone/);assert.match(h2,/No separate quantified effect/);assert.match(h2,/Player not matched to lineup history/);
+ assert.match(h2,/We wait for a report before switching/);assert.match(h2,/hasn't played enough to size/);
 });
 
 test("NHL incomplete coverage and MLB verified batting-order research are explicit",()=>{

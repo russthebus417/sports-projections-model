@@ -1423,7 +1423,7 @@ def explain(rec, g, market, now, team_stats=None, props=None):
     notes = result["market_notes"]
     if first_note:
         if early:
-            first_note += " Part of the move happened before saved snapshots began."
+            first_note += " Part of the move happened before we started tracking it."
         notes.append(first_note)
     if steam and not any(r["kind"] == "steam" for r in result["reasons"]):
         notes.append(steam["text"])
@@ -1441,13 +1441,13 @@ def explain(rec, g, market, now, team_stats=None, props=None):
             if same:
                 if len(diff) == 1:
                     b0 = diff[0]
-                    notes.append(f"Consensus is {line_text(g, market, current)} across {len(same)} of {len(qs)} books ({b0} is at {line_text(g, market, qs[b0]['v'])}).")
+                    notes.append(f"{len(same)} of {len(qs)} books have {line_text(g, market, current)}. {b0} is at {line_text(g, market, qs[b0]['v'])}.")
                 else:
                     outliers = ", ".join(f"{b} {line_text(g, market, qs[b]['v'])}" for b in diff[:3])
-                    notes.append(f"Consensus is {line_text(g, market, current)} across {len(same)} of {len(qs)} books ({outliers}).")
+                    notes.append(f"{len(same)} of {len(qs)} books have {line_text(g, market, current)}. The others: {outliers}.")
             else:
                 outliers = ", ".join(f"{b} {line_text(g, market, qs[b]['v'])}" for b in diff[:4])
-                notes.append(f"Consensus {line_text(g, market, current)} sits between books ({outliers}).")
+                notes.append(f"The books don't agree yet: {outliers}.")
     return result
 
 

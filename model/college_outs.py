@@ -26,7 +26,9 @@ SITES = {"Sports Betting Dime": lambda y: f"https://www.sportsbettingdime.com/ne
          "Sportsbook Review": lambda y: f"https://www.sportsbookreview.com/picks/college-football/opt-out-tracker-injuries-transfers-coaching-changes-bowl-games-{y}-{(y + 1) % 100:02d}/",
          "Covers": lambda y: "https://www.covers.com/ncaaf/bowl-game-opt-out-tracker"}
 EVERY, KEEP = 3 * 3600, 36 * 3600         # seconds between reads, and how long the last good copy of a page may stand in
-QB_MARGIN, SKILL_MARGIN, QB_TOTAL, SKILL_TOTAL, USUAL = 3.85, 8.0, -2.1, -7.8, 0.107      # USUAL: share of yards missing in an ordinary game
+# QB_MARGIN: what a missing regular quarterback costs when his backup has hardly thrown a college pass. college_player_context.apply_replacement() takes some of it back
+# for a backup who has (research/cfb_qb_out.py: 1,330 games without the regular quarterback, 2015 to 2026).
+QB_MARGIN, SKILL_MARGIN, QB_TOTAL, SKILL_TOTAL, USUAL = 2.86, 8.0, -2.1, -7.8, 0.107      # USUAL: share of yards missing in an ordinary game
 # Regular defenders, by their share of recent tackles. research/college_defense_out.py: on totals the sign held (+3.6 in 2019-23, +12.3 in 2024-26) and unseen
 # games improved a little; on margins it did not settle on a sign (+6.4, then -1.4). Both get small weights on purpose: about 0.2 points for a man with a tenth of the tackles.
 DEF_MARGIN, DEF_TOTAL, DEF_USUAL, DEFENDERS = 2.0, 4.5, 0.075, 12
@@ -354,14 +356,14 @@ def apply_starts(game: dict, margin: float, total: float, audit: dict, exposure:
         used = 0.
         for row in audit["players"]:
             r = known.get((row["team"], person(row["player"])))
-            if row["team"] != game[side]["abbr"] or row.get("coverage") != "impact_not_quantified" or not r or row.get("p_out") != 1.0: continue
-            share, (m, t) = r["start_share"], STARTS.get(r["unit"], (0., 0.))
+            if row["team"] != game[side]["abbr"] or row.get("coverage") != "impact_not_quantified" or not r or not row.get("p_out"): continue
+            may = float(row["p_out"]); share, (m, t) = r["start_share"], STARTS.get(r["unit"], (0., 0.))
             if share < .5 or not m:
                 row.update(coverage="not_a_regular", reason="started fewer than half of his team's last five games, so our rating already plays without him" if m else "he hasn't been a regular lately, so our rating already plays without him" if str(row.get("position")) == "QB" else "this role isn't worth sizing"); continue
-            if r["unit"] == "offensive_line": over = max(0., used + share - START_USUAL) - max(0., used - START_USUAL); used += share
-            else: over = share
-            m, t = m * share, t * over; off, back = (m - t) / 2, (m + t) / 2; lost[side][0] += off; lost[side][1] += back
-            row.update(status="estimated", coverage="starts_estimate", offense_loss=round(off, 2), defense_loss=round(back, 2), reason=f"started {r['starts']} of his team's last {r['covered_games']} games, counted lightly because starters have only been recorded since late 2025")
+            if r["unit"] == "offensive_line": over = max(0., used + share * may - START_USUAL) - max(0., used - START_USUAL); used += share * may
+            else: over = share * may
+            m, t = m * share * may, t * over; off, back = (m - t) / 2, (m + t) / 2; lost[side][0] += off; lost[side][1] += back
+            row.update(status="estimated", coverage="starts_estimate", offense_loss=round(off, 2), defense_loss=round(back, 2), reason=f"started {r['starts']} of his team's last {r['covered_games']} games, counted lightly because starters have only been recorded since late 2025" + ("" if may >= 1 else f", and at {may:.0%} because he may play"))
     left = [r for r in audit["players"] if r.get("coverage") == "impact_not_quantified"]
     audit["limitations"] = [f"{len(left)} listed players have no quantified impact (including roles not covered by QB/rushing/receiving usage). Zero extra adjustment is not evidence of zero impact; prior absences may already be in team ratings." if "have no quantified impact" in x else x for x in audit["limitations"] if left or "have no quantified impact" not in x]
     if any(sum(map(abs, v)) for v in lost.values()):
@@ -391,7 +393,7 @@ def apply(game: dict, margin: float, total: float, report: list[dict] | None, us
     if uncovered:
         limits.append(f"{len(uncovered)} listed players have no quantified impact (including roles not covered by QB/rushing/receiving usage). Zero extra adjustment is not evidence of zero impact; prior absences may already be in team ratings.")
     if any("regular quarterback;" in r["reason"] for r in rows):
-        limits.append("QB absence estimate does not measure the replacement's individual ability.")
+        limits.append("QB absence estimate: his likely backup isn't known.")
     h, a = max(0.0, h0 - loss["home"][0] + loss["away"][1]), max(0.0, a0 - loss["away"][0] + loss["home"][1]); score = lambda x, y: {"home_score": round(x, 2), "away_score": round(y, 2)}
     return h - a, h + a, {"version": VERSION, "baseline": {**score(h0, a0), "margin_home": round(margin, 2), "total": round(total, 2)}, "adjusted": score(h, a), "margin_delta": round(h - a - margin, 2), "total_delta": round(h + a - total, 2),
                           "players": sorted(rows, key=lambda x: -x["offense_loss"] - x["defense_loss"]), "limitations": limits, "sd_extra": 0.0, "validated": False, "tested": True}

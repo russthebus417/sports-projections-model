@@ -324,7 +324,7 @@ class LineInsightsTest(unittest.TestCase):
         _, out3 = self.run_steps([(0, g_mv)])
         notes = " ".join(out3["games"]["nfl:1"]["explanations"]["total"]["market_notes"])
         self.assertNotIn("; different:", notes)
-        self.assertIn("Consensus is 51.5 across 3 of 4 books (BetMGM is at 52).", notes)
+        self.assertIn("3 of 4 books have 51.5. BetMGM is at 52.", notes)
 
         # Range grading records centered_hit baseline alongside range_hit
         L.update(state, {"slate": [game(spread=-3.5)]}, T0 + timedelta(hours=1))
