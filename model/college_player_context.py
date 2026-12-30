@@ -184,15 +184,19 @@ def apply_replacement(game, reports, prof, margin, total, audit, now):
         if any(name_key(p["player"])==name_key(player["name"]) and p.get("status") in ("Out","Doubtful","In portal","Questionable") for p in mine): continue
         rows=[p for p in audit["players"] if p["team"]==team["abbr"] and p["player"]==out["player"] and p["status"]=="estimated"]
         if len(rows)!=1: continue
-        from college_outs import QB_MARGIN
+        from college_outs import qb_margin
         new,was=qb_record(pid,player),qb_record(*old[0]); row=rows[0]; cost=row["offense_loss"]+row["defense_loss"]      # QB_MARGIN times his share of the passes
         if cost<=0: continue
-        dm=round(min(cost/QB_MARGIN*backup_relief(new,was),cost+.5),3); dt=0.
+        dm=round(min(cost/qb_margin(game)*backup_relief(new,was),cost+.5),3); dt=0.
         row["offense_loss"]=round(row["offense_loss"]-dm/2,2); row["defense_loss"]=round(row["defense_loss"]-dm/2,2)
-        row["reason"]=f"regular quarterback. {player['name']} "+("starts" if confirmed else "is the likely starter")+f" and has thrown {new[0]} college passes"
+        # With so few throws the order means little, and ESPN's roster can miss a man who has been playing. Name everybody it could be.
+        others=[] if confirmed or player.get("season_pass_attempts",0)>=20 else sorted((v["name"] for p,v in d["players"].items() if p not in (pid,old[0][0]) and v.get("season_pass_attempts",0)>=3
+                and name_key(v["name"]) not in {name_key(q["player"]) for q in mine}),key=str)[:2]
+        who=" or ".join([player["name"]]+others)
+        row["reason"]=f"regular quarterback. {who} "+("starts" if confirmed else "should start")+("" if others else f", and we have {int(new[0])} college passes on record for him")
         row["coverage"]="usage_and_backup_record"
         margin+=sign*dm; total+=dt
-        updates.append({**starter,"name":player["name"],"team":team["abbr"],"replaces":out["player"],
+        updates.append({**starter,"name":who,"others":others,"team":team["abbr"],"replaces":out["player"],
                         "career_attempts":int(new[0]),"margin_home_delta":round(sign*dm,3),
                         "total_delta":0.,"provisional":True,"confirmed":confirmed})
     if updates:

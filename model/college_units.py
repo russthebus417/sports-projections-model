@@ -14,24 +14,36 @@ from college_player_context import name_key
 
 CORE="https://sports.core.api.espn.com/v2/sports/football/leagues/college-football"
 SITE="https://site.api.espn.com/apis/site/v2/sports/football/college-football"
-MAX_TEAMS=10
+MAX_TEAMS=20
 WINDOW=5
 GROUPS={
-    "offensive_line":set("OL OT OG C OC G T LT RT LG RG".split()),
-    "defensive_line":set("DL DE DT NT EDGE".split()),
-    "linebackers":set("LB ILB OLB MLB SLB WLB".split()),
-    "secondary":set("DB CB S FS SS SAF NB".split()),
+    "offensive_line":set("OL OT OG C OC G T LT RT LG RG IOL".split()),
+    "defensive_line":set("DL DE DT NT EDGE IDL".split()),
+    "linebackers":set("LB ILB OLB MLB SLB WLB MIKE WILL SAM".split()),
+    "secondary":set("DB CB S FS SS SAF NB SCB NCB NICKEL STAR".split()),
     "quarterback":{"QB"},
     "skill":set("RB FB HB WR TE".split()),
-    "special_teams":set("K PK P LS".split()),
+    "special_teams":set("K PK P LS KOS KR PR".split()),
 }
 LABELS={"offensive_line":"Offensive line","defensive_line":"Defensive line","linebackers":"Linebackers",
         "secondary":"Secondary","quarterback":"Quarterback","skill":"Skill positions","special_teams":"Special teams"}
 
 
+def groups(position):
+    """Every group a position belongs to. Trackers write hybrids as LB/S or WR/PR."""
+    parts=str(position or "").strip().upper().replace("-","/").split("/")
+    return {k for p in parts for k,v in GROUPS.items() if p.strip() in v}
+
+
 def unit(position):
-    pos=str(position or "").strip().upper()
-    return next((k for k,v in GROUPS.items() if pos in v),None)
+    """The main group: the first one named that isn't special teams."""
+    parts=str(position or "").strip().upper().replace("-","/").split("/")
+    found=[k for p in parts for k,v in GROUPS.items() if p.strip() in v]
+    return next((k for k in found if k!="special_teams"),found[0] if found else None)
+
+
+DEFENSE={"defensive_line","linebackers","secondary"}
+LISTED=("out","doubtful","in portal","questionable")
 
 
 def athlete_id(row):
@@ -87,7 +99,7 @@ def fetch_history(games, reports, finished, before, now, box_profiles=None, fetc
         if game["start"]<=now:continue
         for side in ("home","away"):
             t=game[side]; tid=str(t["id"])
-            rows=[x for x in reports.get(game["id"],[]) if x.get("team")==t["abbr"] and str(x.get("status")).lower()=="out"]
+            rows=[x for x in reports.get(game["id"],[]) if x.get("team")==t["abbr"] and str(x.get("status")).lower() in LISTED]
             if rows:targets[tid]=max(targets.get(tid,0),sum(2 if unit(x.get("position")) in ("offensive_line","defensive_line","linebackers","secondary") else 1 for x in rows))
     ids=sorted(targets,key=lambda t:(-targets[t],t))[:MAX_TEAMS]
     earlier=finished[finished.day<before]
@@ -127,7 +139,7 @@ def exposure(game,reports,history):
     if not reports:return None
     for side in ("away","home"):
         t=game[side]; d=(history or {}).get(str(t["id"]),{})
-        mine=[p for p in reports if p.get("team")==t["abbr"] and str(p.get("status")).lower()=="out"]
+        mine=[p for p in reports if p.get("team")==t["abbr"] and str(p.get("status")).lower() in LISTED]
         if not mine:continue
         group=defaultdict(list)
         for p in mine:
@@ -139,12 +151,12 @@ def exposure(game,reports,history):
             matches=[(i,v) for i,v in (d.get("players") or {}).items() if name_key(v.get("name"))==name]
             row={"team":t["abbr"],"player":p["player"],"position":p.get("position"),"unit":pos,
                  "covered_games":int(d.get("covered",0)),"scheduled_games":int(d.get("scheduled",0)),
-                 "status":"Out","source":p.get("source"),"source_checks":p.get("source_checks") or [],
+                 "status":p.get("status") or "Out","source":p.get("source"),"source_checks":p.get("source_checks") or [],
                  "coverage":"unknown"}
             if len(matches)==1:
                 aid,v=matches[0]
                 # A conflicting current roster role is not silently accepted.
-                if unit(v.get("position")) not in (None,pos):row["coverage"]="position_conflict"
+                if unit(v.get("position")) not in {None}|groups(p.get("position"))|(DEFENSE if pos in DEFENSE else set()):row["coverage"]="position_conflict"
                 elif row["covered_games"]>=3 and row["covered_games"]==row["scheduled_games"]:
                     count=sum(aid in s["players"] for s in d["starts"])
                     row.update(athlete_id=aid,coverage="prior_starts",starts=count,
@@ -152,7 +164,8 @@ def exposure(game,reports,history):
                 elif row["covered_games"]:
                     row["coverage"]="partial_history"
             elif len(matches)>1:row["coverage"]="ambiguous_name"
-            rows.append(row);group[pos].append(row)
+            rows.append(row)
+            if str(p.get("status")).lower()=="out":group[pos].append(row)      # the unit counts, and the study built on them, stay with players who are out
         for pos,v in group.items():
             known=[x for x in v if x["coverage"]=="prior_starts"]
             units.append({"team":t["abbr"],"unit":pos,"label":LABELS[pos],"out_count":len(v),"matched_count":len(known),

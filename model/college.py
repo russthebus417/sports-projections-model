@@ -232,7 +232,7 @@ def drivers(sport: str, g: dict, r: ratings.CollegeRating, missing: list[dict] |
         f = getattr(r, "brings", {}).get(g[s]["id"])
         if f and r.games.get(g[s]["id"], 0) < 4: out.append(football_start.said(g[s]["short"], f))
     for q in audit.get("replacement_qbs") or []:
-        out.append(f"{q['name']} {'starts' if q.get('confirmed') else 'is the likely starter'} for {q['team']} in place of {q['replaces']}. He has thrown {q.get('career_attempts', 0)} college passes, and our number counts how well.")
+        out.append(f"{q['name']} {'starts' if q.get('confirmed') else 'should start'} for {q['team']} in place of {q['replaces']}. " + ("Neither has thrown much this season." if q.get("others") else f"We have {q.get('career_attempts', 0)} college passes on record for him, and our number counts how good they were."))
     if sites: out.append(f"Player news: {', '.join(sites)}. At least two of them named each player.")
     return out
 
@@ -380,6 +380,8 @@ def build(sport: str, g: dict, lines: list[MarketLine], odds_id, r: ratings.Coll
                 pm, pt, audit = absences.apply_starts(g, pm, pt, audit, audit["unit_exposure"])
                 audit["pace_context"]={g[side]["abbr"]:player_profiles.get("_pace",{}).get(str(g[side]["id"])) for side in ("away","home") if str(g[side]["id"]) in player_profiles.get("_pace",{})}
             except Exception as e: print(f"WARNING: no CFB unit context: {e!r}")
+        try: audit = absences.settle_rest(g, audit, (use or {}).get("_seen"))
+        except Exception as e: print(f"WARNING: listed players not checked against box scores: {e!r}")
         if g.get("coaching_context"):audit["coaching_context"]=g["coaching_context"]
     else: pm,pt,audit=availability.apply(sport,g,pm,pt,missing,histories or {},now)
     audit["baseline"]["home_win_prob"]=round(phi(audit["baseline"]["margin_home"]/win),4)
@@ -600,6 +602,22 @@ def merge(dash: dict, state: dict, upcoming: list[dict], today: str) -> None:
 AHEAD_DAYS, AHEAD_MINUTES = 6, 25
 
 
+def who_plays(season: int, games: list[dict], reports: dict, g: pd.DataFrame, day: str, now: datetime) -> tuple[dict, dict]:
+    """Box-score shares, playing history and recent starters behind the names on football's reports. Used for today's games and the coming days alike."""
+    use, people = {}, {}
+    if any(reports.values()):
+        try:
+            box = absences.read_box(season); order = dict(zip(g["gid"], g["day"])); use = absences.usage(box, order); use["_seen"] = absences.seen(box, order)
+            from college_player_context import profiles
+            people = profiles(box, g, day, {str(x[s]["id"]) for x in games for s in ("home", "away") if reports.get(x["id"])})
+        except Exception as e: print(f"WARNING: no football box scores or player history: {e!r}")
+    if any(x["start"] > now for x in games):
+        from college_units import fetch_history
+        try: people["_starter_history"] = fetch_history(games, reports, g, day, now, people)
+        except Exception as e: print(f"WARNING: no historical starting rosters: {e!r}")
+    return use, people
+
+
 def look_ahead(r, today: date, now: datetime, saved: dict) -> dict | None:
     """Our number on basketball games in the coming days, as soon as sportsbooks post a total. price_watch.py records the early totals
     worth recording. None if it was checked less than AHEAD_MINUTES ago."""
@@ -625,7 +643,7 @@ def look_ahead(r, today: date, now: datetime, saved: dict) -> dict | None:
 PREVIEW_DAYS = {"ncaaf": 7, "ncaab": 3}
 
 
-def preview(sport: str, r, today: date, now: datetime, saved: dict, state: dict, raw, season: int, dates: dict) -> dict | None:
+def preview(sport: str, r, today: date, now: datetime, saved: dict, state: dict, raw, season: int, done: pd.DataFrame | None = None) -> dict | None:
     """Full cards for the coming days, for the site only: never recorded, graded or offered as plays. None if it was done under AHEAD_MINUTES ago."""
     at = (saved.get("checked") or {}).get(sport)
     if at and saved.get("date") == today.isoformat() and now - when(at) < timedelta(minutes=AHEAD_MINUTES): return None
@@ -634,17 +652,17 @@ def preview(sport: str, r, today: date, now: datetime, saved: dict, state: dict,
         day = today + timedelta(days=n)
         try:
             games = [g for g in scoreboard(sport, day) if g["start"].astimezone(ET).date() == day and g["start"] > now and not any(x in g["status"].upper() for x in DEAD)]
-            events = odds(sport, day) if games else []; then = r.on(day.isoformat()) if hasattr(r, "on") else r; news, use = {}, {}
+            events = odds(sport, day) if games else []; then = r.on(day.isoformat()) if hasattr(r, "on") else r; news, use, people = {}, {}, {}
             if sport == "ncaaf" and games:
                 try:
                     news = bowl_news(state, sport, games, day, raw, now, events)
-                    if any(news.values()): use = absences.usage(absences.read_box(season), dates)
                 except Exception as e: print(f"WARNING: no player news for {day}: {e!r}")
+                if done is not None: use, people = who_plays(season, games, news, done, today.isoformat(), now)
             sky = skies(to_check(games, now), now) if sport == "ncaaf" else {}
             for g in games:
                 lines, oid = match(g, events)
                 if not lines and sport == "ncaab" and not (g["home"]["rank"] or g["away"]["rank"]): continue
-                c = build(sport, g, lines, oid, then, None, now, news.get(g["id"]), None, use, sky.get(g["id"]))
+                c = build(sport, g, lines, oid, then, None, now, news.get(g["id"]), None, use, sky.get(g["id"]), people)
                 out.append({**c, "total_probability_order": "over_under", "line_history": [], "ahead": True, **({"football_challenger": {"weather": sky.get(g["id"]) or {}, "research_only": True}} if sport == "ncaaf" else {})})
         except Exception as e:      # that day keeps its last forecast, with its own time on it
             print(f"WARNING: no {sport} look-ahead for {day}: {e!r}"); out += [c for c in kept if when(c["start_utc"]).astimezone(ET).date() == day]
@@ -730,19 +748,9 @@ def main(argv=None) -> None:
                         print(f"College hoops injuries: {sum(map(len,secondary.values()))} identity-matched secondary reports across {len(secondary)} games")
                 except Exception as e:print(f"WARNING: basketball player availability: {e!r}")
                 if not histories:histories=historical_boxes(sport,games,reports,r,now)
-            elif any(reports.values()):
-                try:
-                    box = absences.read_box(season); use = absences.usage(box, dict(zip(g["gid"], g["day"])))
-                    try:
-                        from college_player_context import profiles
-                        player_profiles = profiles(box, g, today.isoformat(), {str(x[s]["id"]) for x in games for s in ("home","away") if reports.get(x["id"])})
-                    except Exception as e: print(f"WARNING: no player history context: {e!r}")
-                except Exception as e: print(f"WARNING: no football box scores: {e!r}")
+            elif sport == "ncaaf": use, player_profiles = who_plays(season, games, reports, g, today.isoformat(), now)
             if sport=="ncaaf" and any(x["start"]>now for x in games):
-                from college_units import fetch_history, read_pace
-                try:
-                    player_profiles["_starter_history"]=fetch_history(games,reports,g,today.isoformat(),now,player_profiles)
-                except Exception as e: print(f"WARNING: no historical starting rosters: {e!r}")
+                from college_units import read_pace
                 try:
                     ids={str(x[s]["id"]) for x in games if x["start"]>now for s in ("away","home")}
                     player_profiles["_pace"]=read_pace(season,g,today.isoformat(),ids)
@@ -755,7 +763,7 @@ def main(argv=None) -> None:
                 except Exception as e: print(f"WARNING: no college look-ahead: {e!r}")      # today's games come first
             if r is not None:
                 try:
-                    f = a.data_dir / "college_preview.json"; nxt = preview(sport, r, today, now, json.loads(f.read_text()) if f.exists() else {}, state, raw, season, dict(zip(g["gid"], g["day"])))
+                    f = a.data_dir / "college_preview.json"; nxt = preview(sport, r, today, now, json.loads(f.read_text()) if f.exists() else {}, state, raw, season, g[g["day"] < today.isoformat()])
                     if nxt is not None: write(f, nxt, indent=None); print(f"College {sport} coming days: {sum(c['sport'] == sport for c in nxt['games'])} games")
                 except Exception as e: print(f"WARNING: no {sport} coming days: {e!r}")      # today's games come first
             waiting = {when(c["start_utc"]).astimezone(ET).date() for c in state[sport]["recent"] if not c.get("result")}
