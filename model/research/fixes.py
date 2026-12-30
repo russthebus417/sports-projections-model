@@ -37,3 +37,12 @@ def study(tag, d, kind, half, gap, feats, win=False, stretch=1.):
     X1 = np.column_stack([X]); base = stretch * (o + mun + .5 * tm); r1 = d.c.values - base; b = np.linalg.solve(X[~N].T @ X[~N] + np.eye(X.shape[1]) * 1e-6, X[~N].T @ r1[~N]); al = np.linalg.solve(X.T @ X + np.eye(X.shape[1]) * 1e-6, X.T @ r1); compare("ALL + full league share " + str(b.round(3)) + " full-sample " + str(al.round(3)), d, live, base + X @ b, win, N)
 b2b = lambda x, s: (x["r" + s] == 1).values * 1.
 def big(v, t): return np.sign(v) * np.maximum(0, np.abs(v) - t)
+def grid(tag, d, kind, half, gap, feats, win=False, stretch=1., shares=(.65, .8, .9, 1.)):
+    """Team share, then the situations refitted on top of the share. All judged on the newer half; seasons listed."""
+    d = d.dropna(subset=["o", "c", "y"]).sort_values("date", kind="stable").reset_index(drop=True); d["neutral"] = d.neutral.astype(float) if "neutral" in d else 0.; mu, tm = parts(d, half, -1 if kind == "margin" else 1); mun = mu * (1 - d.neutral.values) if kind == "margin" else mu
+    o = d.o.values; live = stretch * (o + .5 * mun + .5 * tm); N = np.arange(len(d)) >= len(d) // 2; say(f"## GRID {tag}"); x = context(d, gap); yr = d.date.astype(str).str[:4].values; L = (lambda v: -(d.y.values * np.log(ex(v)) + (1 - d.y.values) * np.log(1 - ex(v)))) if win else (lambda v: (d.y.values - v) ** 2)
+    for b in shares:
+        f = stretch * (o + .5 * mun + b * tm); compare(f"older half, team share {b}", d, live, f, win, ~N); compare(f"newer half, team share {b}", d, live, f, win, N); g = L(live) - L(f); say("   result gain by year", {y: round(float(g[yr == y].mean()), 4) for y in sorted(set(yr))})
+        F = feats(d, x, f)
+        if F:
+            X = np.column_stack([np.asarray(v, float) for v in F.values()]); r = d.c.values - f; I = np.eye(X.shape[1]) * 1e-6; w = np.linalg.solve(X[~N].T @ X[~N] + I, X[~N].T @ r[~N]); al = np.linalg.solve(X.T @ X + I, X.T @ r); compare(f"   + situations {dict(zip(F, w.round(3).tolist()))} all games {al.round(3).tolist()}", d, live, f + X @ w, win, N)
