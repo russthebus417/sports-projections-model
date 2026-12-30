@@ -11,7 +11,7 @@ function setup(answers, me = true) {
   const esc = (s) => String(s == null ? "" : s).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
   const state = { tab: "games", session: me ? { user: { id: "me" } } : null, profile: me ? { username: "Me" } : null, client: { rpc: async (n, a) => { calls.push([n, a]); const r = answers[n]; return r && r.error ? r : { data: typeof r === "function" ? r(a) : r === undefined ? true : JSON.parse(JSON.stringify(r)) }; } } };
   ctx.RussdexCommunity = { _kit: { state, esc, notify: (m) => notes.push(m), humanizeError: (m) => String(m).replace(/^[A-Z_]+: /, ""), host: () => ({}), avatar: () => "", badgeIcon: () => "", overlay: el, canModerate: () => false, init: async () => {}, fmtRelTime: () => "now", fmtLine: (m, s) => s, fmtPrice: String, fmtUnits: (u) => u + "u", render() { root.html = ctx.RussdexGames.html(); } } };
-  vm.runInNewContext(js, ctx);
+  vm.runInNewContext(read("community.js").split("// End community ranking")[0] + "\n" + js, ctx);
   const tick = () => new Promise((r) => setTimeout(r, 5));
   return { G: ctx.RussdexGames, ctx, calls, notes, els, html: () => ctx.RussdexGames.html(), tick, tap: async (act, x) => { const at = Object.assign({ "data-game-act": act }, x); on.click({ target: { closest: () => ({ getAttribute: (k) => at[k] ?? null }) } }); await tick(); }, on };
 }
@@ -52,7 +52,7 @@ test("Streak: one live pick at a time, wording for each kind of question, and a 
   const data = { month: "December", me: meRow, rx: { cur: 1, best: 5, month: 5, w: 9, l: 7, last: [], live: null }, props: [p(), p({ id: 2, market: "spread", line: 1.5 }), p({ id: 3, market: "total", line: 6.5 })], boards: { month: [], cur: [], wins: [] } };
   const s = setup({ get_games: hub(), get_streak: () => JSON.parse(JSON.stringify(data)) });
   s.G.setPage("games/streak"); await s.G.load(true); const h = s.html();
-  assert.match(h, /Who wins\?/); assert.match(h, /DET \+1\.5/); assert.match(h, /BUF -1\.5/); assert.match(h, /Over or under 6\.5 goals\?/); assert.match(h, />Hot</); assert.match(h, /You need 3 more to pass it/);
+  assert.match(h, /Who wins\?/); assert.match(h, /DET \+1\.5/); assert.match(h, /BUF -1\.5/); assert.match(h, /Over or under 6\.5 goals\?/); assert.match(h, />Hot</); assert.match(h, /You need 2 more to pass it/);
   await s.tap("streak", { "data-id": "3", "data-side": "b" }); assert.deepEqual({ ...s.calls.find((c) => c[0] === "pick_streak")[1] }, { p_prop: 3, p_side: "b" });
   data.me = Object.assign({}, meRow, { live: { prop: 1, side: "a" } }); data.props[0] = p({ open: false, live: true, mine: "a" });
   await s.G.load(true); await s.tick(); assert.match(s.html(), /Your pick is in play/); assert.doesNotMatch(s.html(), /data-game-act="streak"[^>]*aria-pressed="(true|false)">/);

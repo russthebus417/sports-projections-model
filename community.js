@@ -1,3 +1,34 @@
+// Community leaderboard order: primary score, then win percentage, then wins.
+(function (global) {
+  "use strict";
+  function wins(r) { return Number(r.w != null ? r.w : r.wins) || 0; }
+  function losses(r) { return Number(r.l != null ? r.l : r.losses) || 0; }
+  function hasRecord(r) { return !!r && ((r.w != null && r.l != null) || (r.wins != null && r.losses != null)); }
+  function compare(a, b, key) {
+    var primary = (Number(a[key]) || 0), other = Number(b[key]) || 0;
+    var diff = other - primary;
+    if (diff) return diff;
+    var aw = wins(a), bw = wins(b), an = aw + losses(a), bn = bw + losses(b);
+    var cross = bw * (an || 1) - aw * (bn || 1);
+    return cross || bw - aw;
+  }
+  function sort(rows, key) {
+    return (rows || []).slice().sort(function (a, b) { return compare(a, b, key); });
+  }
+  function rank(rows, key) {
+    var out = [], list = sort(rows, key);
+    list.forEach(function (r, i) {
+      out.push(i > 0 && compare(list[i - 1], r, key) === 0 ? out[i - 1] : i + 1);
+    });
+    return { rows: list, ranks: out };
+  }
+  function note(rows) {
+    return (rows || []).some(hasRecord) ? '<p class="muted small comm-tie-note">Ties go to the higher win %, then more wins.</p>' : "";
+  }
+  global.RussdexRanking = { compare: compare, sort: sort, rank: rank, hasRecord: hasRecord, note: note };
+})(typeof window !== "undefined" ? window : globalThis);
+// End community ranking
+
 (function (global) {
   "use strict";
 
@@ -1888,10 +1919,12 @@
       } else if (!cstate.leaderboard.length) {
         bodyHtml += '<section class="card comm-empty"><p>No one has 10 graded picks ' + (cstate.lbPeriod === "week" ? "this week" : "all time") + ' yet.</p><p class="muted small">Post pregame picks from any matchup page to start building a verified record.</p></section>';
       } else {
+        var lbRanked = global.RussdexRanking.rank(cstate.leaderboard, "net_units");
+        cstate.leaderboard = lbRanked.rows;
         var personal = cstate.leaderboard.findIndex(function(r) { return cstate.session && cstate.session.user.id === r.user_id; });
         if (personal >= 0) {
           var row = cstate.leaderboard[personal], leader = cstate.leaderboard[0], gap = Number(leader.net_units)-Number(row.net_units);
-          bodyHtml += '<div class="comm-lb-personal"><div><small>Your position</small><strong>#' + (personal+1) + '</strong></div><div><small>Win rate</small><strong>' + pct({w:row.wins,l:row.losses}) + '</strong></div><div><small>' + (personal===0 ? "Net units" : "Behind leader") + '</small><strong>' + esc(fmtUnits(personal===0 ? Number(row.net_units) : gap)) + '</strong></div></div>';
+          bodyHtml += '<div class="comm-lb-personal"><div><small>Your position</small><strong>#' + lbRanked.ranks[personal] + '</strong></div><div><small>Win rate</small><strong>' + pct({w:row.wins,l:row.losses}) + '</strong></div><div><small>' + (lbRanked.ranks[personal]===1 ? "Net units" : gap===0 ? "Behind on tiebreaker" : "Behind leader") + '</small><strong>' + esc(gap===0 && lbRanked.ranks[personal]>1 ? pct({w:leader.wins,l:leader.losses}) + " · " + leader.wins + " wins" : fmtUnits(lbRanked.ranks[personal]===1 ? Number(row.net_units) : gap)) + '</strong></div></div>';
         }
         bodyHtml += '<div class="table-scroll"><table class="data comm-lb-table"><thead><tr><th>#</th><th>User</th><th>W-L-P</th><th>Win %</th><th>Net</th><th></th></tr></thead><tbody>';
         for (var i = 0; i < cstate.leaderboard.length; i++) {
@@ -1900,8 +1933,8 @@
           var uCls = uVal > 0 ? "up" : uVal < 0 ? "down" : "";
           var isOwn = cstate.session && cstate.session.user && cstate.session.user.id === r.user_id;
           var isF = !!cstate.followingSet[r.user_id];
-          bodyHtml += '<tr class="' + (isOwn ? "comm-lb-me " : "") + (i<3 ? "comm-medal-"+(i+1) : "") + '">' +
-            "<td>" + (i + 1) + "</td>" +
+          bodyHtml += '<tr class="' + (isOwn ? "comm-lb-me " : "") + (lbRanked.ranks[i]<=3 ? "comm-medal-"+lbRanked.ranks[i] : "") + '">' +
+            "<td>" + lbRanked.ranks[i] + "</td>" +
             '<td><button type="button" class="comm-user-btn" data-comm-act="filter-user" data-u="' + esc(r.username) + '">' + avatar(r, "sm") + "<b>" + esc(r.username) + "</b>" + crownMark(r.user_id) + "</button></td>" +
             "<td>" + esc(r.wins + "-" + r.losses + (Number(r.pushes) ? "-" + r.pushes : "")) + "</td>" +
             "<td>" + pct({w:r.wins,l:r.losses}) + "</td>" +
@@ -1911,7 +1944,7 @@
               : "") + "</td>" +
           "</tr>";
         }
-        bodyHtml += "</tbody></table></div>";
+        bodyHtml += "</tbody></table></div>" + global.RussdexRanking.note(cstate.leaderboard);
       }
     } else {
       if (cstate.tab === "following" && !cstate.session && !cstate.demoData) {

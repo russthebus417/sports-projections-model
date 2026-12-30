@@ -56,7 +56,7 @@ function loadCompete() {
   const ctx = { console, document: { addEventListener() {} } };
   ctx.window = ctx;
   ctx.globalThis = ctx;
-  vm.runInNewContext(competeJs, ctx);
+  vm.runInNewContext(read("community.js").split("// End community ranking")[0] + "\n" + competeJs, ctx);
   const esc = (s) => String(s == null ? "" : s).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
   const state = {
     demoData: { compete: { crowns: { holder: { user_id: "u1", username: "Ace", week: "2026-12-21" } } } },
