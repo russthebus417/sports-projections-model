@@ -4646,3 +4646,10 @@ button.rx-hero-tile:focus-visible, .rx-vs-row:focus-visible { outline: 2px solid
 .parlay-sport-badge { margin-right: 2px; }
 .parlay-sport-badge .league-logo { display: inline-flex; width: 16px; height: 16px; }
 .comm-parlay-leg .comm-ticket-matchup { display: flex; align-items: center; gap: 4px; }
+.ev-parlay-foot { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.ev-parlay-stats { display: flex; flex-wrap: nowrap; gap: 10px; white-space: nowrap; font-size: 0.74rem; }
+.ev-parlay-stats span { white-space: nowrap; }
+.ev-parlay-load { flex: 0 0 auto; width: auto; min-height: 32px; padding: 4px 12px; font-size: 0.8rem; }
+.ev-parlay-stats { flex-wrap: nowrap; white-space: nowrap; font-size: 0.74rem; }
+.ev-parlay-stats span { white-space: nowrap; }
+.ev-parlay-load { flex: 0 0 auto; width: auto; min-height: 32px; padding: 4px 10px; font-size: 0.78rem; }

@@ -961,7 +961,7 @@
         p_before_id: null,
         p_username: cstate.userFilter || null
       };
-      var parlayReq = cstate.client.rpc("get_community_parlays", parlayParams).then(
+      var parlayReq = withTimeout(Promise.resolve(cstate.client.rpc("get_community_parlays", parlayParams)), RPC_TIMEOUT_MS, "Parlays took too long to load.").then(
         function (r) { return (r && !r.error && Array.isArray(r.data)) ? r.data : []; },
         function () { return []; }
       );
@@ -1920,6 +1920,9 @@
     legs.forEach(function (l) { if (l.sport && sports.indexOf(l.sport) < 0) sports.push(l.sport); });
     var locked = !!pa.line_locked_at && pa.status === "pending";
 
+    var legBooks = [];
+    legs.forEach(function (l) { if (l.book && legBooks.indexOf(l.book) < 0) legBooks.push(l.book); });
+    var sameLegBook = legBooks.length === 1 && legs.every(function (l) { return !!l.book; });
     var legsHtml = legs.map(function (l) {
       var hasScore = l.away_score != null && l.home_score != null;
       var matchup = '<button type="button" class="comm-game-btn" data-comm-act="open-game" data-gid="' + esc(l.game_id) + '">' +
@@ -1928,7 +1931,7 @@
       var sportMark = host().sportMark ? host().sportMark(l.sport) : "";
       return '<li class="comm-parlay-leg leg-' + esc(["won", "lost", "push", "void"].indexOf(l.status) >= 0 ? l.status : "pending") + '">' +
         '<div class="comm-ticket-matchup">' + (sportMark ? '<span class="parlay-sport-badge">' + sportMark + "</span>" : "") + matchup + "</div>" +
-        '<div class="comm-parlay-leg-pick"><b>' + esc(fmtLine(l.market, l.side, l.line)) + '</b><small class="muted">' + esc(fmtPrice(l.price)) + (l.book ? " · " + esc(l.book) : "") + "</small></div>" +
+        '<div class="comm-parlay-leg-pick"><b>' + esc(fmtLine(l.market, l.side, l.line)) + '</b><small class="muted">' + esc(fmtPrice(l.price)) + (l.book && !sameLegBook ? " · " + esc(l.book) : "") + "</small></div>" +
         legStatusPill(l.status) +
       "</li>";
     }).join("");

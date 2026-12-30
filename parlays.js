@@ -439,7 +439,13 @@
   }
 
   function findHostGame(gameId) {
-    var list = (global.RussdexCommunityHost && global.RussdexCommunityHost.games) || [];
+    var h = global.RussdexCommunityHost || {};
+    var list = [];
+    try {
+      if (typeof h.allGames === "function") list = h.allGames() || [];
+      else if (global.RussdexGamedayHost && typeof global.RussdexGamedayHost.games === "function") list = global.RussdexGamedayHost.games() || [];
+      else if (Array.isArray(h.games)) list = h.games;
+    } catch (e) { list = []; }
     for (var i = 0; i < list.length; i++) {
       var g = list[i];
       if ((g.sport + ":" + g.event_id) === gameId) return g;
@@ -489,7 +495,8 @@
       line: String(leg.market).toLowerCase() === "moneyline" ? null : (leg.line != null && leg.line !== "" ? Number(leg.line) : null),
       price: Math.round(Number(leg.price)),
       book: bookDisplay(leg.book || ""),
-      russdex_prob: resolveLegProb(leg)
+      russdex_prob: resolveLegProb(leg),
+      play_prob: num(leg.play_prob) && leg.play_prob > 0 && leg.play_prob < 1 ? leg.play_prob : null
     };
     if (!americanToDecimal(clean.price)) return { ok: false, reason: "No active price for this leg." };
 
@@ -621,9 +628,9 @@
         '</div>' +
         '<div class="ev-parlay-legs">' + legsHtml + '</div>' +
         '<div class="ev-parlay-foot">' +
-          '<div class="ev-parlay-stats small" title="Play chance: the other books\' fair chance, combined. Books: the chance implied by the combined odds.">' +
-            '<span>Play chance <strong>' + playPct + '</strong></span>' +
-            '<span>Books <strong>' + bkPct + '</strong></span>' +
+          '<div class="ev-parlay-stats small" title="Fair chance: the other books\' fair chance, combined. Books: the chance implied by the combined odds.">' +
+            '<span>Fair chance <strong>' + playPct + '</strong></span>' +
+            '<span>Implied <strong>' + bkPct + '</strong></span>' +
           '</div>' +
           '<button type="button" class="btn primary ev-parlay-load" data-parlay-act="load-ev" data-ev-idx="' + idx + '">Load into slip</button>' +
         '</div>' +
@@ -680,6 +687,9 @@
     }
 
     sheet.hidden = false;
+    var slipBooks = [];
+    slipState.legs.forEach(function (l) { var b = l.book ? bookDisplay(l.book) : ""; if (b && slipBooks.indexOf(b) < 0) slipBooks.push(b); });
+    var sameBook = slipBooks.length === 1 && slipState.legs.every(function (l) { return !!l.book; });
     var legsHtml = count ? slipState.legs.map(function (l) {
       return '<div class="parlay-slip-leg">' +
         '<div class="parlay-slip-leg-main">' +
@@ -693,7 +703,7 @@
           '</div>' +
           '<div class="parlay-slip-leg-pick">' +
             '<strong>' + esc(fmtLegPick(l)) + '</strong>' +
-            '<span class="parlay-slip-leg-price">' + esc(fmtAmerican(l.price)) + (l.book ? ' · ' + esc(l.book) : '') + '</span>' +
+            '<span class="parlay-slip-leg-price">' + esc(fmtAmerican(l.price)) + (l.book && !sameBook ? ' · ' + esc(l.book) : '') + '</span>' +
           '</div>' +
         '</div>' +
         '<button type="button" class="parlay-leg-rm" data-parlay-act="remove-leg" data-game="' + esc(l.game_id) + '" aria-label="Remove leg">✕</button>' +
@@ -708,13 +718,19 @@
     var canPost = count >= MIN_LEGS && count <= MAX_LEGS && !slipState.busy;
     var summaryHtml = "";
     if (count >= 2 && combo) {
-      var rxLine = combo.russdexProb != null
-        ? '<span>Russdex chance <strong>' + Math.round(combo.russdexProb * 100) + '%</strong></span>'
-        : '';
+      var fair = 1, allFair = slipState.legs.length > 0;
+      slipState.legs.forEach(function (l) {
+        if (num(l.play_prob) && l.play_prob > 0 && l.play_prob < 1) fair *= l.play_prob; else allFair = false;
+      });
+      var chanceLabel = '', chanceVal = null;
+      if (allFair) { chanceLabel = 'Fair chance (other books)'; chanceVal = fair; }
+      else if (combo.russdexProb != null) { chanceLabel = 'Russdex chance'; chanceVal = combo.russdexProb; }
       summaryHtml = '<div class="parlay-slip-summary">' +
         '<div class="parlay-slip-row"><span>Combined odds</span><strong>' + esc(fmtAmerican(combo.price)) + '</strong></div>' +
         '<div class="parlay-slip-row"><span>Payout (' + esc(combo.units) + 'u)</span><strong>+' + combo.profitUnits.toFixed(2) + 'u <span class="muted small">(' + combo.payoutUnits.toFixed(2) + 'u total)</span></strong></div>' +
-        (rxLine ? '<div class="parlay-slip-row">' + rxLine + '<span>Books <strong>' + Math.round(combo.impliedProb * 100) + '%</strong></span></div>' : '') +
+        (chanceVal != null ? '<div class="parlay-slip-row"><span>' + chanceLabel + '</span><strong>' + Math.round(chanceVal * 100) + '%</strong></div>' : '') +
+        (combo.impliedProb != null ? '<div class="parlay-slip-row"><span>Implied by the odds</span><strong>' + Math.round(combo.impliedProb * 100) + '%</strong></div>' : '') +
+        (combo.bookLabel && combo.bookLabel !== 'Mixed' ? '<div class="parlay-slip-row"><span>Sportsbook</span><strong>' + esc(combo.bookLabel) + '</strong></div>' : '') +
       '</div>';
     }
 
@@ -793,7 +809,11 @@
       } else {
         var msg = (res && res.error) || "Could not post parlay.";
         // Handle server PRICE_CHANGED|game_id|line|price|book by refreshing that leg
-        if (msg.indexOf("PRICE_CHANGED|") === 0) {
+        if (msg.indexOf("BOOK_UNAVAILABLE|") === 0) {
+          var bp = msg.split("|");
+          var bl = slipState.legs.filter(function (l) { return l.game_id === bp[1]; })[0];
+          slipState.err = (bl ? bl.away_abbr + " @ " + bl.home_abbr : "A leg") + ": " + bookDisplay(bp[2] || "that sportsbook") + " no longer has this price, so the parlay was not posted. Remove that leg or try again after the next refresh.";
+        } else if (msg.indexOf("PRICE_CHANGED|") === 0) {
           var parts = msg.split("|");
           var gid = parts[1], newLine = parts[2], newPrice = Number(parts[3]), newBook = parts[4] || "";
           var diffs = [];
@@ -803,10 +823,13 @@
             var label = lg.away_abbr + " @ " + lg.home_abbr;
             if (isFinite(newPrice) && newPrice !== lg.price) diffs.push(label + ": " + fmtAmerican(lg.price) + " is now " + fmtAmerican(newPrice));
             if (newLine !== "" && isFinite(Number(newLine)) && lg.market !== "moneyline" && Number(newLine) !== Number(lg.line)) diffs.push(label + ": line " + lg.line + " is now " + Number(newLine));
-            if (newBook && lg.book && bookDisplay(newBook) !== lg.book) diffs.push(label + ": " + lg.book + " price isn't the posted price; the site posts " + bookDisplay(newBook));
+            if (newBook && lg.book && bookDisplay(newBook) !== lg.book) {
+              // Never swap in another sportsbook's price.
+              diffs.push(label + ": " + lg.book + " no longer has this price. The leg was not changed.");
+              continue;
+            }
             if (isFinite(newPrice)) lg.price = newPrice;
             if (newLine !== "" && isFinite(Number(newLine)) && lg.market !== "moneyline") lg.line = Number(newLine);
-            if (newBook) lg.book = bookDisplay(newBook);
           }
           saveSlip();
           slipState.err = (diffs.length ? diffs.join(". ") + ". " : "A leg price changed. ") + "Your slip now shows the price the site will post. Tap Post parlay to confirm.";

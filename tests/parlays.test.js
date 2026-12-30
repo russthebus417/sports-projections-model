@@ -136,7 +136,7 @@ test("+EV parlay suggestions use better-price plays at one sportsbook and enforc
   const html = Parlays.renderEvSection([g1, g2], opts);
   assert.match(html, /\+EV Parlays/);
   assert.match(html, /Load into slip/);
-  assert.match(html, /Play chance/);
+  assert.match(html, /Fair chance/);
   assert.doesNotMatch(html, /Best available/);
   assert.doesNotMatch(html, /\b(paper|bankroll|stake)\b/i);
 
