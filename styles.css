@@ -4653,3 +4653,57 @@ button.rx-hero-tile:focus-visible, .rx-vs-row:focus-visible { outline: 2px solid
 .ev-parlay-stats { flex-wrap: nowrap; white-space: nowrap; font-size: 0.74rem; }
 .ev-parlay-stats span { white-space: nowrap; }
 .ev-parlay-load { flex: 0 0 auto; width: auto; min-height: 32px; padding: 4px 10px; font-size: 0.78rem; }
+
+/* Parlays v2: generated names, untested sports toggle, player prop legs */
+.ev-parlays-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 10px; flex-wrap: wrap; }
+.ev-untested-toggle {
+  display: inline-flex; align-items: center; gap: 6px; padding: 5px 10px; border-radius: 999px;
+  border: 1px solid var(--line, rgba(255,255,255,.16)); background: transparent; color: var(--muted, #9aa4b2);
+  font-size: 12px; font-weight: 600; cursor: pointer; white-space: nowrap;
+}
+.ev-untested-toggle .ev-toggle-dot {
+  width: 8px; height: 8px; border-radius: 50%; background: currentColor; opacity: .45;
+}
+.ev-untested-toggle.on {
+  border-color: var(--accent, #22c55e); color: var(--ink, #f8fafc); background: rgba(34,197,94,.12);
+}
+.ev-untested-toggle.on .ev-toggle-dot { background: var(--accent, #22c55e); opacity: 1; }
+.ev-parlay-title-row { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 4px; }
+.ev-parlay-name { margin: 0; font-size: 15px; font-weight: 800; letter-spacing: -.01em; line-height: 1.2; }
+.ev-untested-badge {
+  font-size: 10px; font-weight: 700; text-transform: uppercase; letter-spacing: .04em;
+  padding: 2px 7px; border-radius: 999px; border: 1px solid var(--line, rgba(255,255,255,.22));
+  color: var(--muted, #9aa4b2); background: rgba(148,163,184,.12); flex-shrink: 0;
+}
+.ev-show-untested-btn { font-weight: 700; }
+.parlay-player-chip, .comm-player-btn {
+  display: inline-flex; align-items: center; gap: 5px; background: none; border: 0; padding: 0;
+  color: inherit; font: inherit; cursor: pointer; text-align: left; min-width: 0;
+}
+.parlay-player-chip .media-icon, .comm-player-btn .media-icon {
+  width: 22px; height: 22px; flex: 0 0 22px; border-radius: 50%; overflow: hidden;
+}
+.parlay-player-name, .comm-player-name { font-weight: 700; font-size: 13px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.comm-parlay-leg { grid-template-columns: minmax(0, 1fr) auto auto; gap: 6px; }
+.comm-parlay-leg .comm-ticket-matchup { min-width: 0; }
+.comm-parlay-leg .comm-player-btn small { display: none; }
+.comm-parlay-leg .comm-player-btn { max-width: 100%; }
+.comm-parlay-leg .comm-player-btn small { flex-shrink: 0; font-size: 11px; }
+.ev-parlay-leg-match { min-width: 0; flex: 1 1 auto; }
+.ev-parlay-leg-pick { flex-shrink: 0; }
+.parlay-player-team { font-size: 11px; }
+.parlay-slip-name {
+  font-size: 14px; font-weight: 800; letter-spacing: -.01em; margin: 2px 0 4px;
+  color: var(--ink, #f8fafc);
+}
+.parlay-slip-mu { font-size: 11px; margin-left: 4px; opacity: .75; }
+.comm-parlay-name {
+  font-size: 15px; font-weight: 800; letter-spacing: -.01em; margin: 6px 0 4px;
+  color: var(--ink, #f8fafc);
+}
+.prop-parlay-btn {
+  display: inline-flex; align-items: center; justify-content: center; margin-left: 4px;
+  padding: 1px 5px; border-radius: 5px; border: 1px solid var(--line, rgba(255,255,255,.18));
+  background: transparent; color: var(--muted, #9aa4b2); font-size: 11px; font-weight: 700; cursor: pointer;
+}
+.prop-parlay-btn:hover { border-color: var(--accent, #22c55e); color: var(--ink, #f8fafc); }

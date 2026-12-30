@@ -196,3 +196,185 @@ test("parlays.js has no banned words or alert() and SQL migration has RLS + secu
   assert.match(sql, /PRICE_CHANGED/);
   assert.match(sql, /perform private\.grade_pending_parlays\(\)/i);
 });
+
+
+// ---- Parlays v2: Player props, untested sports, and generated names ----
+
+test("generateParlayName is deterministic, sport-aware, and free of banned words", () => {
+  const { Parlays: P } = freshEnv();
+  const propLegs = [
+    { game_id: "nba:1", sport: "nba", market: "prop", player_name: "Ausar Thompson", player_team: "DET", stat_key: "reb", side: "under", line: 8.5, price: -113 },
+    { game_id: "nba:2", sport: "nba", market: "prop", player_name: "OG Anunoby", player_team: "NYK", stat_key: "reb", side: "under", line: 5.5, price: -127 }
+  ];
+  const n1 = P.generateParlayName(propLegs);
+  const n2 = P.generateParlayName([propLegs[1], propLegs[0]]);
+  assert.ok(n1.length >= 6 && n1.length <= 48, "name length reasonable: " + n1);
+  assert.equal(n1, n2, "same legs in different order must produce the exact same name");
+  assert.ok(/Thompson/i.test(n1) && /Anunoby/i.test(n1));
+
+  // Sport-scoped nicknames: NHL WSH/TOR must NOT be Wizards/Raptors
+  const nhlLegs = [
+    { game_id: "nhl:1", sport: "nhl", market: "total", side: "under", line: 6, away_abbr: "WSH", home_abbr: "NYI", away_name: "Washington Capitals", home_name: "New York Islanders" },
+    { game_id: "nhl:2", sport: "nhl", market: "total", side: "over", line: 6, away_abbr: "TOR", home_abbr: "LA", away_name: "Toronto Maple Leafs", home_name: "Los Angeles Kings" }
+  ];
+  const nhlName = P.generateParlayName(nhlLegs);
+  assert.ok(!/Wizards|Raptors/i.test(nhlName), "NHL name must not use NBA nicknames: " + nhlName);
+  assert.ok(/Caps|Leafs/i.test(nhlName), "NHL name should use NHL nicknames: " + nhlName);
+
+  // Check banned words across several leg combos
+  const samples = [
+    n1, nhlName,
+    P.generateParlayName([propLegs[0], nhlLegs[0]]),
+    P.generateParlayName([
+      { game_id: "soccer:1", sport: "soccer", market: "moneyline", side: "LIV", away_abbr: "COV", home_abbr: "LIV", away_name: "Coventry City", home_name: "Liverpool" },
+      { game_id: "soccer:2", sport: "soccer", market: "moneyline", side: "RMA", away_abbr: "GET", home_abbr: "RMA", away_name: "Getafe", home_name: "Real Madrid" }
+    ])
+  ];
+  for (const name of samples) {
+    assert.ok(!/\b(paper|bankroll|stake)\b/i.test(name), "banned word in name: " + name);
+  }
+});
+
+test("propEvLegs and buildEvParlays include tested props, mix with game legs, and enforce one leg per game", () => {
+  const { Parlays: P } = freshEnv();
+  const nowMs = Date.parse("2026-12-30T15:00:00Z");
+  const games = [
+    {
+      sport: "nba", event_id: "p1", status: "STATUS_SCHEDULED", start_utc: "2026-12-31T00:00:00Z",
+      away: { abbr: "DET", name: "Detroit Pistons" }, home: { abbr: "NO", name: "New Orleans Pelicans" },
+      markets: []
+    },
+    {
+      sport: "nba", event_id: "p2", status: "STATUS_SCHEDULED", start_utc: "2026-12-31T01:00:00Z",
+      away: { abbr: "NYK", name: "New York Knicks" }, home: { abbr: "UTA", name: "Utah Jazz" },
+      markets: []
+    }
+  ];
+  const props = {
+    generated_at: "2026-12-30T14:55:00Z",
+    games: {
+      "nba:p1": {
+        "Ausar Thompson": {
+          team: "DET", sit: 0.05,
+          stats: {
+            reb: {
+              line: 8.5,
+              books: [
+                { book: "BetRivers", line: 8.5, over: -108, under: -113 },
+                { book: "DraftKings", line: 8.5, over: 108, under: -135 },
+                { book: "FanDuel", line: 8.5, over: 106, under: -132 },
+                { book: "BetMGM", line: 8.5, over: 105, under: -130 }
+              ]
+            }
+          }
+        }
+      },
+      "nba:p2": {
+        "OG Anunoby": {
+          team: "NYK", sit: 0.05,
+          stats: {
+            reb: {
+              line: 5.5,
+              books: [
+                { book: "BetRivers", line: 5.5, over: -105, under: -127 },
+                { book: "DraftKings", line: 5.5, over: -110, under: -115 }
+              ]
+            }
+          }
+        }
+      }
+    },
+    top: {
+      "nba:p2": [
+        { player: "OG Anunoby", team: "NYK", stat: "reb", side: "under", line: 5.5, price: -127, book: "BetRivers", market: 0.54, ours: 0.61, proj: 4.8, gap: 0.07 }
+      ]
+    }
+  };
+
+  const combos = P.buildEvParlays(games, { nowMs, snapshotAgeMin: 5, props, propsAgeMin: 5, includeUntested: false });
+  assert.equal(combos.length, 1);
+  assert.equal(combos[0].book, "BetRivers");
+  assert.equal(combos[0].untested, false);
+  assert.ok(combos[0].name && combos[0].name.length > 0);
+  assert.equal(combos[0].legs[0].market, "prop");
+  assert.equal(P.fmtLegPick(combos[0].legs[0]), "Under 8.5 Reb");
+
+  // Stale props must produce zero prop legs
+  const stale = P.propEvLegs(games, { nowMs, snapshotAgeMin: 5, props, propsAgeMin: 90 });
+  assert.equal(stale.length, 0);
+});
+
+test("untested sports toggle includes soccer 3-way ML with true 3-way devig and marks combos Untested", () => {
+  const { Parlays: P } = freshEnv();
+  const nowMs = Date.parse("2026-12-30T15:00:00Z");
+  const soccerGames = [
+    {
+      sport: "soccer", event_id: "s1", status: "Scheduled", start_utc: "2027-01-03T12:00:00Z",
+      away: { abbr: "COV", name: "Coventry City" }, home: { abbr: "LIV", name: "Liverpool" },
+      markets: [{
+        market: "moneyline", three_way: true, side_labels: { a: "COV", d: "DRAW", b: "LIV" },
+        books: [
+          { book: "Caesars", a: { price: 820 }, d: { price: 440 }, b: { price: -295 } },
+          { book: "DraftKings", a: { price: 900 }, d: { price: 480 }, b: { price: -360 } },
+          { book: "FanDuel", a: { price: 920 }, d: { price: 470 }, b: { price: -355 } },
+          { book: "BetMGM", a: { price: 880 }, d: { price: 460 }, b: { price: -350 } }
+        ]
+      }]
+    },
+    {
+      sport: "soccer", event_id: "s2", status: "Scheduled", start_utc: "2027-01-03T15:00:00Z",
+      away: { abbr: "GET", name: "Getafe" }, home: { abbr: "RMA", name: "Real Madrid" },
+      markets: [{
+        market: "moneyline", three_way: true, side_labels: { a: "GET", d: "DRAW", b: "RMA" },
+        books: [
+          { book: "Caesars", a: { price: 730 }, d: { price: 400 }, b: { price: -260 } },
+          { book: "DraftKings", a: { price: 800 }, d: { price: 430 }, b: { price: -310 } },
+          { book: "FanDuel", a: { price: 820 }, d: { price: 425 }, b: { price: -305 } },
+          { book: "BetMGM", a: { price: 790 }, d: { price: 420 }, b: { price: -300 } }
+        ]
+      }]
+    },
+    {
+      // Incomplete 3-way row (missing draw) must be skipped
+      sport: "soccer", event_id: "s3", status: "Scheduled", start_utc: "2027-01-03T18:00:00Z",
+      away: { abbr: "AAA", name: "Club A" }, home: { abbr: "BBB", name: "Club B" },
+      markets: [{
+        market: "moneyline", three_way: true, side_labels: { a: "AAA", d: "DRAW", b: "BBB" },
+        books: [
+          { book: "Caesars", a: { price: 200 }, b: { price: -150 } },
+          { book: "DraftKings", a: { price: 220 }, b: { price: -260 } },
+          { book: "FanDuel", a: { price: 220 }, b: { price: -260 } },
+          { book: "BetMGM", a: { price: 220 }, b: { price: -260 } }
+        ]
+      }]
+    }
+  ];
+
+  // Off by default: 0 tested parlays
+  const def = P.buildEvParlays(soccerGames, { nowMs, snapshotAgeMin: 5, includeUntested: false });
+  assert.equal(def.length, 0);
+
+  // Empty tested view should offer one-tap Show untested button
+  const emptyHtml = P.renderEvSection(soccerGames, { nowMs, snapshotAgeMin: 5, includeUntested: false });
+  assert.ok(emptyHtml.includes("Show untested"), "empty state should link to Show untested when untested parlays exist");
+
+  // Enabled: finds soccer combo, skips incomplete s3, marks untested: true
+  const on = P.buildEvParlays(soccerGames, { nowMs, snapshotAgeMin: 5, includeUntested: true });
+  assert.equal(on.length, 1);
+  assert.equal(on[0].untested, true);
+  assert.ok(on[0].legs.every((l) => l.game_id !== "soccer:s3"), "incomplete 3-way row must be skipped");
+
+  const onHtml = P.renderEvSection(soccerGames, { nowMs, snapshotAgeMin: 5, includeUntested: true });
+  assert.ok(onHtml.includes("Untested"), "untested suggestion must render Untested badge");
+});
+
+test("v2 migration defines prop quotes/results, additive sync, and revokes anon/public execute", () => {
+  const sql = fs.readFileSync(path.join(REPO, "supabase/migrations/20261230_5_parlay_props_names.sql"), "utf8");
+  assert.ok(sql.includes("private.prop_quotes"));
+  assert.ok(sql.includes("private.prop_results"));
+  assert.ok(sql.includes("private.store_prop_quotes"));
+  assert.ok(sql.includes("private.store_prop_results"));
+  assert.ok(sql.includes("store_market_refs") && sql.includes("store_book_quotes") && sql.includes("update_contests"), "sync must stay additive");
+  assert.ok(sql.includes("p_name text default null"), "post_parlay must remain backward-compatible with 3-arg callers");
+  assert.ok(sql.includes("revoke all on function public.post_parlay(jsonb, numeric, text, text) from public, anon"));
+});

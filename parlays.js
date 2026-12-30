@@ -4,6 +4,7 @@
   "use strict";
 
   var STORAGE_KEY = "dsc_parlay_slip_v1";
+  var UNTESTED_KEY = "dsc_parlay_untested_v1";
   var MAX_LEGS = 8;
   var MIN_LEGS = 2;
   var MAX_PRICE_AGE = 90;
@@ -31,6 +32,8 @@
     collapsedCount: 2
   };
   var PW_SPORTS = { nfl: 1, nba: 1, nhl: 1, mlb: 1 };
+  var UNTESTED_SPORTS = { ncaaf: 1, ncaab: 1, soccer: 1, ufc: 1 };
+  var PROP_EV_RULES = { minEv: 0.02, maxEv: 0.06, topMinEv: 0.015, topMaxEv: 0.08, topShrink: 0.5, maxDecimal: 2.6, minPeerBooks: 3, maxOverround: 1.09 };
   var PW_BOOK_WEIGHTS = { pinnacle: 3.0, betonline: 2.0, betonlineag: 2.0, draftkings: 1.5, "draftkings (espn)": 1.5, espn_draftkings: 1.5, fanduel: 1.5, betmgm: 1.0, caesars: 1.0, williamhill_us: 1.0, betrivers: 1.0 };
   var PW_SPORT_SD = { nfl: [13.5, 13.5], nba: [14.5, 19.5], nhl: [2.4, 2.1], mlb: [3.1, 3.2] };
   var PW_NFL_KEY = { 1: 1.05, 2: 0.85, 3: 1.6, 4: 1.1, 5: 0.85, 6: 1.2, 7: 1.45, 8: 1.05, 9: 0.9, 10: 1.25, 12: 0.95, 13: 1.05, 14: 1.2, 17: 1.1 };
@@ -45,6 +48,148 @@
     nba: "NBA", nfl: "NFL", nhl: "NHL", mlb: "MLB",
     ncaab: "NCAAB", ncaaf: "NCAAF", soccer: "Soccer", ufc: "UFC"
   };
+  var PROP_STAT_SHORT = {
+    pts: "Pts", reb: "Reb", ast: "Ast", fg3m: "3PM", pra: "PRA",
+    pass_yds: "Pass Yds", pass_tds: "Pass TD", rush_yds: "Rush Yds",
+    rec: "Rec", rec_yds: "Rec Yds", sog: "SOG", hpts: "Pts", hast: "Ast"
+  };
+  var TEAM_NICKS = {
+    // Sport-scoped overrides where abbreviations collide across leagues
+    "nhl:WSH": "Caps", "nhl:TOR": "Leafs", "nhl:LA": "Kings", "nhl:LAK": "Kings",
+    "nhl:NYI": "Isles", "nhl:NYR": "Rangers", "nhl:NJ": "Devils", "nhl:NJD": "Devils",
+    "nhl:TB": "Bolts", "nhl:TBL": "Bolts", "nhl:CAR": "Canes", "nhl:COL": "Avs",
+    "nhl:MTL": "Habs", "nhl:NSH": "Preds", "nhl:OTT": "Sens", "nhl:PIT": "Pens",
+    "nhl:VGK": "Knights", "nhl:CBJ": "Jackets",
+    "nba:WSH": "Wizards", "nba:WAS": "Wizards", "nba:TOR": "Raptors", "nba:SAC": "Kings",
+    "nba:LAL": "Lakers", "nba:LAC": "Clippers", "nba:CLE": "Cavs", "nba:DAL": "Mavs",
+    "nba:MIN": "Wolves", "nba:NO": "Pels", "nba:NOP": "Pels", "nba:PHI": "Sixers",
+    "nba:POR": "Blazers", "nba:GS": "Warriors", "nba:GSW": "Warriors",
+    "nfl:BAL": "Ravens", "nfl:CIN": "Bengals", "nfl:GB": "Packers", "nfl:JAX": "Jags",
+    "nfl:KC": "Chiefs", "nfl:LV": "Raiders", "nfl:NE": "Pats", "nfl:SF": "Niners"
+  };
+
+  function propStatLabel(k) {
+    return PROP_STAT_SHORT[String(k || "").toLowerCase()] || String(k || "").toUpperCase();
+  }
+
+  function hashStr(str) {
+    var h = 2166136261;
+    for (var i = 0; i < str.length; i++) {
+      h ^= str.charCodeAt(i);
+      h = Math.imul(h, 16777619);
+    }
+    return h >>> 0;
+  }
+
+  function playerLastName(name) {
+    var parts = String(name || "").trim().split(/\s+/).filter(Boolean);
+    if (!parts.length) return "";
+    var last = parts[parts.length - 1];
+    if (/^(jr\.?|sr\.?|ii|iii|iv)$/i.test(last) && parts.length > 1) last = parts[parts.length - 2];
+    return last;
+  }
+
+  function pickedTeamForLeg(l) {
+    if (!l) return { sport: "", abbr: "", full: "" };
+    if (l.market === "total") return { sport: l.sport || "", abbr: l.away_abbr || l.home_abbr || "", full: l.away_name || l.home_name || "" };
+    if (l.side === l.home_abbr) return { sport: l.sport || "", abbr: l.home_abbr, full: l.home_name || "" };
+    if (l.side === l.away_abbr) return { sport: l.sport || "", abbr: l.away_abbr, full: l.away_name || "" };
+    return { sport: l.sport || "", abbr: l.side || l.home_abbr || "", full: l.home_name || l.away_name || "" };
+  }
+
+  function teamNick(sport, abbr, fullName) {
+    var sp = String(sport || "").toLowerCase();
+    var a = String(abbr || "").toUpperCase();
+    if (sp && TEAM_NICKS[sp + ":" + a]) return TEAM_NICKS[sp + ":" + a];
+    var cleanFull = String(fullName || "").trim()
+      .replace(/\b(FC|CF|SC|AC|AS|SS|SV|RB|TSG|VfB|VfL|1\.)\b/gi, "")
+      .replace(/\s+/g, " ").trim();
+    var parts = cleanFull.split(/\s+/).filter(Boolean);
+    if (parts.length > 1) {
+      // Keep short soccer city/club names like "Inter Milan" -> "Inter", "Real Madrid" -> "Madrid"
+      if (sp === "soccer" && parts[0].length >= 4 && /^(milan|united|city|town|rovers|albion|wanderers|hotspur|villa)$/i.test(parts[parts.length - 1])) {
+        return parts[0];
+      }
+      return parts[parts.length - 1];
+    }
+    if (parts.length === 1 && parts[0].length > 2) return parts[0];
+    return a || "Squad";
+  }
+
+  // Deterministic DraftKings-style parlay name from the legs (same legs -> same name).
+  function generateParlayName(legs) {
+    var raw = Array.isArray(legs) ? legs : [];
+    if (!raw.length) return "";
+    function legKey(l) {
+      return [l.game_id, l.market, l.side, l.stat_key || l.stat || "", l.player_name || l.player || ""].join("|");
+    }
+    var list = raw.slice().sort(function (a, b) {
+      var ka = legKey(a), kb = legKey(b);
+      return ka < kb ? -1 : ka > kb ? 1 : 0;
+    });
+    var canon = list.map(legKey).join(";");
+    var h = hashStr(canon);
+    var props = list.filter(function (l) { return l.market === "prop" && (l.player_name || l.player); });
+    var games = list.filter(function (l) { return l.market !== "prop"; });
+    var sports = [];
+    list.forEach(function (l) { if (l.sport && sports.indexOf(l.sport) < 0) sports.push(l.sport); });
+    var allUnders = list.every(function (l) { return l.side === "under"; });
+    var allOvers = list.every(function (l) { return l.side === "over"; });
+    var stats = props.map(function (l) { return String(l.stat_key || l.stat || "").toLowerCase(); });
+
+    function pick(arr) { return arr[h % arr.length]; }
+
+    if (props.length >= 2 && games.length === 0) {
+      var p1 = playerLastName(props[0].player_name || props[0].player);
+      var p2 = playerLastName(props[1].player_name || props[1].player);
+      var pair = p1 && p2 && p1 !== p2 ? (p1 + " & " + p2) : (p1 || p2 || "Player");
+      if (stats.every(function (x) { return x === "fg3m"; })) {
+        return pick([pair + " Splash Show", pair + " Downtown", "Three-Point Party: " + pair]);
+      }
+      if (stats.every(function (x) { return x === "ast" || x === "hast"; })) {
+        return pick([pair + " Dime Drop", pair + " Dish", allUnders ? pair + " No-Pass Zone" : pair + " Assist Club"]);
+      }
+      if (stats.every(function (x) { return x === "reb"; })) {
+        return pick([pair + " Glass Work", pair + " Board Watch", allUnders ? pair + " Box-Out" : pair + " Crash the Glass"]);
+      }
+      if (stats.every(function (x) { return x === "sog"; })) {
+        return pick([pair + " Ice Snipers", pair + " On Net", pair + " Puck Watch"]);
+      }
+      if (props.length >= 3) {
+        return pick([pair + " & Co.", pair + " Trio", "The " + p1 + " Triple"]);
+      }
+      return pick([pair + " Stat Pack", pair + " Double", pair + " Spotlight", pair + " Combo"]);
+    }
+
+    if (props.length >= 1 && games.length >= 1) {
+      var pl = playerLastName(props[0].player_name || props[0].player);
+      var g0 = games[0];
+      var pt0 = pickedTeamForLeg(g0); var tn = teamNick(pt0.sport, pt0.abbr, pt0.full);
+      return pick([pl + " & " + tn + " Mix", pl + " + " + tn + " Special", pl + "'s " + tn + " Ticket"]);
+    }
+
+    // All game legs
+    var p1t = pickedTeamForLeg(list[0]); var t1 = teamNick(p1t.sport, p1t.abbr, p1t.full);
+    var p2t = list[1] ? pickedTeamForLeg(list[1]) : null; var t2 = p2t ? teamNick(p2t.sport, p2t.abbr, p2t.full) : "";
+    var duo = t1 && t2 && t1 !== t2 ? (t1 + " & " + t2) : (t1 || "Game");
+    if (sports.length === 1 && sports[0] === "nhl") {
+      if (allUnders) return pick(["Ice Cold: " + duo, duo + " Goalie Duel", "Freeze Out: " + duo]);
+      if (allOvers) return pick(["Lamp Lighters: " + duo, duo + " Goal Rush", "Red Light " + duo]);
+      return pick([duo + " Ice Mix", duo + " Puck Ticket", "On Ice: " + duo]);
+    }
+    if (sports.length === 1 && sports[0] === "soccer") {
+      if (allUnders) return pick(["Clean Sheets: " + duo, duo + " Pitch Lock", "Low-Block " + duo]);
+      if (allOvers) return pick(["Goal Fest: " + duo, duo + " Net Busters", "Pitch Fireworks: " + duo]);
+      return pick([duo + " Pitch Combo", duo + " Matchday Mix", "Full-Time " + duo]);
+    }
+    if (sports.every(function (x) { return x === "ncaaf" || x === "ncaab"; })) {
+      return pick(["Campus Combo: " + duo, duo + " College Ticket", "Rivalry Mix: " + duo]);
+    }
+    if (allUnders) return pick(["Lockdown: " + duo, "Under the Lights: " + duo, duo + " Defense First"]);
+    if (allOvers) return pick(["Track Meet: " + duo, "Shootout: " + duo, duo + " Fireworks"]);
+    return pick([duo + " Combo", duo + " Ticket", duo + " Double", "The " + t1 + " Special"]);
+  }
+
 
   function esc(s) {
     return String(s == null ? "" : s).replace(/[&<>"']/g, function (c) {
@@ -84,16 +229,22 @@
 
   function fmtLegPick(leg) {
     if (!leg) return "";
+    if (leg.market === "prop") {
+      var pdir = String(leg.side || "").toLowerCase() === "under" ? "Under" : "Over";
+      var st = propStatLabel(leg.stat_key || leg.stat);
+      return pdir + (leg.line != null ? " " + leg.line : "") + (st ? " " + st : "");
+    }
+    if (leg.market === "moneyline") return leg.side === "DRAW" ? "Draw" : (leg.side + " ML");
     if (leg.market === "total") {
-      var side = String(leg.side || "").toLowerCase() === "under" ? "Under" : "Over";
-      return side + (leg.line != null && leg.line !== "" ? " " + leg.line : "");
+      var dir = String(leg.side || "").toLowerCase() === "under" ? "Under" : "Over";
+      return dir + (leg.line != null ? " " + leg.line : "");
     }
     if (leg.market === "spread") {
-      var ln = fmtLine("spread", leg.line);
-      return (leg.side || "") + (ln ? " " + ln : "");
+      var ln = Number(leg.line);
+      var ltxt = isFinite(ln) ? (ln > 0 ? "+" + ln : String(ln)) : "";
+      return leg.side + (ltxt ? " " + ltxt : "");
     }
-    if (leg.side === "DRAW") return "Draw";
-    return (leg.side || "") + " ML";
+    return String(leg.side || "");
   }
 
   function bookDisplay(book) {
@@ -158,6 +309,20 @@
     k = 0.5 * (lo + hi);
     return Math.pow(pa, k) / (Math.pow(pa, k) + Math.pow(pb, k));
   }
+  function devigPower3Way(da, dd, db) {
+    var pa = 1 / da, pd = 1 / dd, pb = 1 / db, sum = pa + pd + pb;
+    if (sum <= 1 + 1e-12) return [pa / sum, pd / sum, pb / sum];
+    var lo = 0.01, hi = 100, i, k, s;
+    for (i = 0; i < 64; i++) {
+      k = 0.5 * (lo + hi);
+      s = Math.pow(pa, k) + Math.pow(pd, k) + Math.pow(pb, k);
+      if (Math.abs(s - 1) < 1e-10) break;
+      if (s > 1) lo = k; else hi = k;
+    }
+    k = 0.5 * (lo + hi);
+    var qa = Math.pow(pa, k), qd = Math.pow(pd, k), qb = Math.pow(pb, k), qs = qa + qd + qb;
+    return [qa / qs, qd / qs, qb / qs];
+  }
   function weightedLogitMean(items) {
     var z = 0, w = 0;
     items.forEach(function (it) {
@@ -202,9 +367,10 @@
     return out == null ? null : Math.min(0.99, Math.max(0.01, out));
   }
 
-  function isGameCleanForEv(g, nowMs) {
+  function isGameCleanForEv(g, nowMs, includeUntested) {
     if (!g || !g.sport || !g.event_id) return false;
-    if (!PW_SPORTS[g.sport]) return false;           // price watch covers NFL, NBA, NHL, MLB only
+    var sp = String(g.sport).toLowerCase();
+    if (!PW_SPORTS[sp] && !(includeUntested && UNTESTED_SPORTS[sp])) return false;
     var st = String(g.status || "").toUpperCase();
     if (st && st !== "STATUS_SCHEDULED" && st !== "SCHEDULED") return false;
     if (g.carried_snapshot) return false;
@@ -218,24 +384,70 @@
     return true;
   }
 
-  // Every better-price play, kept per sportsbook (a parlay must be placeable at one book).
+  // Every better-price game play, kept per sportsbook (a parlay must be placeable at one book).
   function priceWatchLegs(games, opts) {
     var o = opts || {};
     var nowMs = isFinite(o.nowMs) ? o.nowMs : Date.now();
     var rules = Object.assign({}, EV_RULES, o.rules || {});
     var paused = o.pausedKinds || {};
+    var includeUntested = !!o.includeUntested;
     var snapAge = num(o.snapshotAgeMin) ? o.snapshotAgeMin : null;
     var out = [];
-    if (snapAge == null || snapAge > rules.maxPriceAge) return out;   // never suggest on old prices
+    if (snapAge == null || snapAge > rules.maxPriceAge) return out;
     (Array.isArray(games) ? games : []).forEach(function (g) {
-      if (!isGameCleanForEv(g, nowMs)) return;
-      if (paused["price:" + g.sport]) return;
+      if (!isGameCleanForEv(g, nowMs, includeUntested)) return;
+      var sp = String(g.sport).toLowerCase();
+      var isUntested = !PW_SPORTS[sp];
+      if (!isUntested && paused["price:" + sp]) return;
       var gameAge = g.pricedAt ? (nowMs - g.pricedAt) / 6e4 : snapAge;
       if (gameAge > rules.maxPriceAge) return;
-      var gameId = g.sport + ":" + g.event_id;
+      var gameId = sp + ":" + g.event_id;
       (Array.isArray(g.markets) ? g.markets : []).forEach(function (m) {
-        if (!m || m.three_way || ["moneyline", "spread", "total"].indexOf(m.market) < 0) return;
+        if (!m || ["moneyline", "spread", "total"].indexOf(m.market) < 0) return;
         var L = m.side_labels || {};
+        var is3Way = !!(m.three_way || (m.market === "moneyline" && L.d));
+        if (is3Way) {
+          // Handle soccer 3-way moneylines with true 3-way power devig; skip rows missing draw.
+          var rows3 = (m.books || []).map(function (q) {
+            if (!q || pwSynthetic(q.book) || q.stale) return null;
+            if (num(q.quote_age_min) && q.quote_age_min > rules.maxPriceAge) return null;
+            var da = q.a && americanToDecimal(q.a.price);
+            var dd = q.d && americanToDecimal(q.d.price);
+            var db = q.b && americanToDecimal(q.b.price);
+            if (!da || !dd || !db) return null;
+            var sum = 1 / da + 1 / dd + 1 / db;
+            if (sum < 1 || sum > 1.12) return null;
+            return { q: q, p3: devigPower3Way(da, dd, db), w: pwBookWeight(q.book) };
+          }).filter(Boolean);
+          [["a", 0], ["d", 1], ["b", 2]].forEach(function (pair) {
+            var k = pair[0], idx = pair[1];
+            if (!L[k]) return;
+            rows3.forEach(function (r) {
+              var peers = [];
+              rows3.forEach(function (x) { if (x !== r) peers.push({ p: x.p3[idx], w: x.w }); });
+              if (peers.length < rules.minPeerBooks) return;
+              var p = weightedLogitMean(peers);
+              var x = r.q[k];
+              if (!x || x.price == null) return;
+              var d = americanToDecimal(x.price);
+              if (!d || d > rules.maxLegDecimal) return;
+              var ev = p * d - 1;
+              if (ev < rules.minLegEv || ev > rules.maxLegEv || p < rules.minLegProb) return;
+              out.push({
+                game_id: gameId, sport: sp, untested: isUntested,
+                away_abbr: (g.away && g.away.abbr) || "", home_abbr: (g.home && g.home.abbr) || "",
+                away_name: (g.away && (g.away.name || g.away.abbr)) || "", home_name: (g.home && (g.home.name || g.home.abbr)) || "",
+                start_utc: g.start_utc,
+                market: "moneyline", side: String(L[k]),
+                line: null, price: Math.round(Number(x.price)), decimal: d,
+                book: bookDisplay(r.q.book), book_key: String(r.q.book || "").toLowerCase().replace(/[^a-z0-9]/g, ""),
+                play_prob: p, implied_prob: 1 / d, leg_ev: ev, peers: peers.length, interp: 0,
+                kind: "price"
+              });
+            });
+          });
+          return;
+        }
         var rows = (m.books || []).map(function (q) {
           if (!q || pwSynthetic(q.book) || q.stale) return null;
           if (num(q.quote_age_min) && q.quote_age_min > rules.maxPriceAge) return null;
@@ -251,9 +463,9 @@
             rows.forEach(function (x) {
               if (x === r) return;
               if (x.line === r.line) { peers.push({ p: x.p, w: x.w }); exact++; }
-              else if (m.market === "spread" || m.market === "total") {
-                var sp = pwShiftProb(g.sport, m.market, x.line, x.p, r.line);
-                if (sp != null) { peers.push({ p: sp, w: x.w * rules.interpWeight }); interp++; }
+              else if (!isUntested && (m.market === "spread" || m.market === "total")) {
+                var spProb = pwShiftProb(sp, m.market, x.line, x.p, r.line);
+                if (spProb != null) { peers.push({ p: spProb, w: x.w * rules.interpWeight }); interp++; }
               }
             });
             if (peers.length < rules.minPeerBooks) return;
@@ -264,7 +476,6 @@
             if (!d || d > rules.maxLegDecimal) return;
             var line = m.market === "moneyline" ? null : x.line;
             if (m.market !== "moneyline" && !num(line)) return;
-            // If this book is listed in m.best[] for this side, its line must be the priced line.
             var bestEntry = (m.best || []).filter(function (bst) { return bst && bst.side === L[k] && bookDisplay(bst.book_display || bst.book) === bookDisplay(r.q.book); })[0];
             if (bestEntry) {
               if (bestEntry.stale) return;
@@ -274,7 +485,7 @@
             var minEv = exact > 0 ? rules.minLegEv : rules.minLegEvInterp;
             if (ev < minEv || ev > rules.maxLegEv || p < rules.minLegProb) return;
             out.push({
-              game_id: gameId, sport: g.sport,
+              game_id: gameId, sport: sp, untested: isUntested,
               away_abbr: (g.away && g.away.abbr) || "", home_abbr: (g.home && g.home.abbr) || "",
               away_name: (g.away && (g.away.name || g.away.abbr)) || "", home_name: (g.home && (g.home.name || g.home.abbr)) || "",
               start_utc: g.start_utc,
@@ -291,34 +502,166 @@
     return out;
   }
 
+  // Tested player prop legs from published props.json:
+  // 1) Better-price prop plays (exact same peer-book devig rules as model/price_watch.py).
+  // 2) Pipeline's tested prop plays (props.top[game_id]), verified against props.games books
+  //    (so the server's private.prop_quotes has the exact book/line/price) and conservatively
+  //    shrunk 50% toward the no-vig market probability to keep parlay EV believable.
+  function propEvLegs(games, opts) {
+    var o = opts || {};
+    var P = o.props;
+    if (!P || !P.games || typeof P.games !== "object") return [];
+    var nowMs = isFinite(o.nowMs) ? o.nowMs : Date.now();
+    var rules = Object.assign({}, EV_RULES, o.rules || {});
+    var pr = Object.assign({}, PROP_EV_RULES, o.propRules || {});
+    var paused = o.pausedKinds || {};
+    var propsAge = num(o.propsAgeMin) ? o.propsAgeMin : (P.generated_at ? (nowMs - Date.parse(P.generated_at)) / 6e4 : null);
+    if (propsAge == null || propsAge > rules.maxPriceAge) return [];
+
+    var gameMap = Object.create(null);
+    (Array.isArray(games) ? games : []).forEach(function (g) {
+      if (isGameCleanForEv(g, nowMs, false)) gameMap[g.sport + ":" + g.event_id] = g;
+    });
+
+    var byKey = Object.create(null);
+    function addPropLeg(leg) {
+      var k = leg.game_id + "|" + leg.player_name + "|" + leg.stat_key + "|" + leg.side + "|" + leg.book_key;
+      // Prefer peer-book better-price probability over shrunk model probability if both qualify
+      if (!byKey[k] || (leg.kind === "prop_price" && byKey[k].kind !== "prop_price")) byKey[k] = leg;
+    }
+
+    // Source A: Prop price-watch (peer-book no-vig fair price on props.json)
+    Object.keys(P.games).forEach(function (gid) {
+      var g = gameMap[gid];
+      if (!g || paused["prop_price:" + g.sport]) return;
+      var players = P.games[gid] || {};
+      Object.keys(players).forEach(function (pname) {
+        var pdata = players[pname];
+        if (!pdata || !pdata.stats || pdata.sit >= 0.95) return;
+        Object.keys(pdata.stats).forEach(function (stat) {
+          var m = pdata.stats[stat];
+          if (!m || !Array.isArray(m.books)) return;
+          var rows = m.books.map(function (b) {
+            if (!b || pwSynthetic(b.book) || !num(b.line)) return null;
+            var do_ = americanToDecimal(b.over), du_ = americanToDecimal(b.under);
+            if (!do_ || !du_) return null;
+            var sum = 1 / do_ + 1 / du_;
+            if (sum < 1 || sum > pr.maxOverround) return null;
+            return { b: b, line: Number(b.line), p_over: devigPower2Way(do_, du_), w: pwBookWeight(b.book) };
+          }).filter(Boolean);
+          rows.forEach(function (r) {
+            var peers = [];
+            rows.forEach(function (x) { if (x !== r && Math.abs(x.line - r.line) < 1e-9) peers.push({ p: x.p_over, w: x.w }); });
+            if (peers.length < pr.minPeerBooks) return;
+            var pOver = weightedLogitMean(peers);
+            [["over", pOver], ["under", 1 - pOver]].forEach(function (pair) {
+              var side = pair[0], p = pair[1];
+              var price = r.b[side];
+              var d = americanToDecimal(price);
+              if (!d || d > pr.maxDecimal) return;
+              var ev = p * d - 1;
+              if (ev < pr.minEv || ev > pr.maxEv || p < rules.minLegProb) return;
+              addPropLeg({
+                game_id: gid, sport: g.sport, untested: false,
+                away_abbr: (g.away && g.away.abbr) || "", home_abbr: (g.home && g.home.abbr) || "",
+                away_name: (g.away && (g.away.name || g.away.abbr)) || "", home_name: (g.home && (g.home.name || g.home.abbr)) || "",
+                start_utc: g.start_utc,
+                market: "prop", side: side, line: r.line,
+                player_name: pname, player_team: pdata.team || "", stat_key: stat,
+                price: Math.round(Number(price)), decimal: d,
+                book: bookDisplay(r.b.book), book_key: String(r.b.book || "").toLowerCase().replace(/[^a-z0-9]/g, ""),
+                play_prob: p, implied_prob: 1 / d, leg_ev: ev,
+                kind: "prop_price"
+              });
+            });
+          });
+        });
+      });
+    });
+
+    // Source B: Pipeline's tested prop plays (props.top[game_id])
+    var topMap = P.top || {};
+    Object.keys(topMap).forEach(function (gid) {
+      var g = gameMap[gid];
+      if (!g) return;
+      var players = P.games[gid] || {};
+      (Array.isArray(topMap[gid]) ? topMap[gid] : []).forEach(function (t) {
+        if (!t || !t.player || !t.stat || !t.side || !t.book || !num(t.line) || !num(t.price) || t.moved != null) return;
+        if (paused[g.sport + ":" + t.stat]) return;
+        var pdata = players[t.player];
+        var stObj = pdata && pdata.stats && pdata.stats[t.stat];
+        if (!stObj || !Array.isArray(stObj.books) || pdata.sit >= 0.95) return;
+        var side = String(t.side).toLowerCase();
+        if (side !== "over" && side !== "under") return;
+        var bKey = String(t.book).toLowerCase().replace(/[^a-z0-9]/g, "");
+        // Require exact match in props.games books so server private.prop_quotes can price it
+        var matched = stObj.books.filter(function (b) {
+          return b && String(b.book || "").toLowerCase().replace(/[^a-z0-9]/g, "") === bKey
+            && Math.abs(Number(b.line) - Number(t.line)) < 1e-9
+            && Math.round(Number(b[side])) === Math.round(Number(t.price));
+        })[0];
+        if (!matched) return;
+        var d = americanToDecimal(t.price);
+        if (!d || d > pr.maxDecimal) return;
+        var mkt = num(t.market) && t.market > 0 && t.market < 1 ? t.market : (1 / d);
+        var ours = num(t.ours) && t.ours > 0 && t.ours < 1 ? t.ours : null;
+        if (!ours || ours <= mkt) return;
+        // Conservative 50% shrink toward no-vig market probability
+        var p = mkt + pr.topShrink * (ours - mkt);
+        var ev = p * d - 1;
+        if (ev < pr.topMinEv || ev > pr.topMaxEv || p < rules.minLegProb) return;
+        addPropLeg({
+          game_id: gid, sport: g.sport, untested: false,
+          away_abbr: (g.away && g.away.abbr) || "", home_abbr: (g.home && g.home.abbr) || "",
+          away_name: (g.away && (g.away.name || g.away.abbr)) || "", home_name: (g.home && (g.home.name || g.home.abbr)) || "",
+          start_utc: g.start_utc,
+          market: "prop", side: side, line: Number(t.line),
+          player_name: t.player, player_team: t.team || pdata.team || "", stat_key: t.stat,
+          price: Math.round(Number(t.price)), decimal: d,
+          book: bookDisplay(matched.book), book_key: bKey,
+          play_prob: p, implied_prob: 1 / d, leg_ev: ev,
+          kind: "prop_top"
+        });
+      });
+    });
+
+    return Object.keys(byKey).map(function (k) { return byKey[k]; });
+  }
+
   function scoreCombo(legs, rules) {
-    var dec = 1, prob = 1;
-    for (var i = 0; i < legs.length; i++) { dec *= legs[i].decimal; prob *= legs[i].play_prob; }
+    var dec = 1, prob = 1, untested = false;
+    for (var i = 0; i < legs.length; i++) {
+      dec *= legs[i].decimal;
+      prob *= legs[i].play_prob;
+      if (legs[i].untested) untested = true;
+    }
     var ev = prob * dec - 1;
     if (ev < rules.minParlayEv || ev > rules.maxParlayEv) return null;
     return {
+      name: generateParlayName(legs),
+      untested: untested,
       legs: legs.slice(), leg_count: legs.length, same_book: true, book: legs[0].book,
       combined_decimal: Math.round(dec * 1e6) / 1e6,
       combined_price: decimalToAmerican(dec),
       play_prob: prob, russdex_prob: prob,
       implied_prob: 1 / dec, ev: ev,
-      key: legs.map(function (l) { return l.game_id + ":" + l.market + ":" + l.side; }).sort().join("|")
+      key: legs.map(function (l) { return l.game_id + ":" + l.market + ":" + (l.player_name || "") + ":" + (l.stat_key || "") + ":" + l.side; }).sort().join("|")
     };
   }
 
   function buildEvParlays(games, opts) {
     var o = opts || {};
     var rules = Object.assign({}, EV_RULES, o.rules || {});
-    var legs = priceWatchLegs(games, o);
+    var legs = priceWatchLegs(games, o).concat(propEvLegs(games, o));
     var byBook = Object.create(null);
     legs.forEach(function (l) {
       var bk = byBook[l.book_key] || (byBook[l.book_key] = Object.create(null));
-      // one leg per game per book: keep the one closest to a typical play (lowest leg EV that still qualifies)
-      if (!bk[l.game_id] || l.leg_ev < bk[l.game_id].leg_ev) bk[l.game_id] = l;
+      // One leg per game per book: prefer tested over untested, then lowest qualifying EV
+      var cur = bk[l.game_id];
+      if (!cur || (cur.untested && !l.untested) || (cur.untested === l.untested && l.leg_ev < cur.leg_ev)) bk[l.game_id] = l;
     });
     var combos = [];
     Object.keys(byBook).forEach(function (key) {
-      // Order games by start time, not by edge size, so suggestions are not "the biggest disagreements".
       var pool = Object.keys(byBook[key]).map(function (gid) { return byBook[key][gid]; })
         .sort(function (a, b) { return Date.parse(a.start_utc) - Date.parse(b.start_utc) || (a.game_id < b.game_id ? -1 : 1); });
       for (var i = 0; i < pool.length; i++) {
@@ -332,14 +675,13 @@
         }
       }
     });
-    // Prefer higher combined play chance (more realistic parlays), then earlier games.
+    // Prefer tested combos first, then higher combined play chance, then earlier games.
     combos.sort(function (a, b) {
-      return b.play_prob - a.play_prob || Date.parse(a.legs[0].start_utc) - Date.parse(b.legs[0].start_utc) || (a.key < b.key ? -1 : 1);
+      return (a.untested ? 1 : 0) - (b.untested ? 1 : 0) || b.play_prob - a.play_prob || Date.parse(a.legs[0].start_utc) - Date.parse(b.legs[0].start_utc) || (a.key < b.key ? -1 : 1);
     });
     var picked = [], used = Object.create(null), books = Object.create(null);
     function overlap(c) { return c.legs.some(function (l) { return used[l.game_id]; }); }
     function take(c) { c.legs.forEach(function (l) { used[l.game_id] = true; }); books[c.book] = true; picked.push(c); }
-    // Pass 1: disjoint games, and spread across books when possible.
     [true, false].forEach(function (newBookOnly) {
       [2, 3].forEach(function (n) {
         for (var i = 0; i < combos.length && picked.length < rules.maxSuggestions; i++) {
@@ -491,8 +833,11 @@
       home_logo: String(leg.home_logo || ""),
       start_utc: leg.start_utc || null,
       market: String(leg.market).toLowerCase(),
-      side: String(leg.market).toLowerCase() === "total" ? String(leg.side).toLowerCase() : String(leg.side),
+      side: (String(leg.market).toLowerCase() === "total" || String(leg.market).toLowerCase() === "prop") ? String(leg.side).toLowerCase() : String(leg.side),
       line: String(leg.market).toLowerCase() === "moneyline" ? null : (leg.line != null && leg.line !== "" ? Number(leg.line) : null),
+      player_name: String(leg.player_name || leg.player || ""),
+      player_team: String(leg.player_team || leg.team || ""),
+      stat_key: String(leg.stat_key || leg.stat || "").toLowerCase(),
       price: Math.round(Number(leg.price)),
       book: bookDisplay(leg.book || ""),
       russdex_prob: resolveLegProb(leg),
@@ -558,13 +903,29 @@
   function openSlip() { slipState.open = true; slipState.err = ""; renderSlip(); }
   function closeSlip() { slipState.open = false; renderSlip(); }
 
+  function getIncludeUntested() {
+    try { return typeof localStorage !== "undefined" && localStorage.getItem(UNTESTED_KEY) === "1"; } catch (e) { return false; }
+  }
+  function setIncludeUntested(v) {
+    try { if (typeof localStorage !== "undefined") localStorage.setItem(UNTESTED_KEY, v ? "1" : "0"); } catch (e) {}
+  }
+
   function hostMarks() {
     var h = global.RussdexCommunityHost || {};
     var m = global.RussdexParlayMarks || globalThis.RussdexParlayMarks || {};
     return {
       mark: typeof h.mark === "function" ? h.mark : m.mark,
-      sportMark: typeof h.sportMark === "function" ? h.sportMark : m.sportMark
+      sportMark: typeof h.sportMark === "function" ? h.sportMark : m.sportMark,
+      playerMark: typeof h.playerMark === "function" ? h.playerMark : m.playerMark
     };
+  }
+  function playerChipHtml(sport, team, name) {
+    var h = hostMarks();
+    var pic = typeof h.playerMark === "function" ? h.playerMark(sport, team, name) : "";
+    return '<span class="tap-player parlay-player-chip" role="link" tabindex="0" data-act="player" data-k="' + esc(sport) + '" data-id="' + esc(team || "") + '" data-n="' + esc(name) + '" aria-label="Open ' + esc(name) + ' player page">' +
+      pic + '<span class="parlay-player-name">' + esc(name) + '</span>' +
+      (team ? '<span class="parlay-player-team muted">' + esc(team) + '</span>' : '') +
+      '</span>';
   }
   function teamMarkHtml(sport, abbr, name) {
     var h = hostMarks();
@@ -583,17 +944,35 @@
   }
 
   function renderEvSection(games, opts) {
-    var list = buildEvParlays(games, opts);
+    var o = Object.assign({}, opts || {});
+    var includeUntested = typeof o.includeUntested === "boolean" ? o.includeUntested : getIncludeUntested();
+    o.includeUntested = includeUntested;
+    var list = buildEvParlays(games, o);
     slipState.lastEvList = list;
+    slipState.lastEvArgs = { games: games, opts: opts || {} };
+
+    var toggleBtn = '<button type="button" class="ev-untested-toggle' + (includeUntested ? " on" : "") + '" data-parlay-act="toggle-untested" aria-pressed="' + (includeUntested ? "true" : "false") + '">' +
+      '<span class="ev-toggle-dot" aria-hidden="true"></span>Include untested sports' +
+    '</button>';
+
     var header = '<div class="ev-parlays-head">' +
       '<div><h2 class="ev-parlays-title">+EV Parlays</h2>' +
-      '<p class="muted small ev-parlays-sub">2–3 legs, one per game, all at one sportsbook. Each leg is a better-price play: that book pays more than the other books\' fair price.</p></div>' +
+      '<p class="muted small ev-parlays-sub">2–3 legs, one per game, all at one sportsbook. Built from tested prop plays and better-price plays.</p></div>' +
+      toggleBtn +
       '</div>';
 
     if (!list.length) {
+      var untestedCount = 0;
+      if (!includeUntested) {
+        untestedCount = buildEvParlays(games, Object.assign({}, o, { includeUntested: true })).length;
+      }
+      var emptyMsg = untestedCount > 0
+        ? 'No tested +EV parlays qualify right now. ' + untestedCount + ' untested college/soccer/UFC ' + (untestedCount === 1 ? 'parlay is' : 'parlays are') + ' available. ' +
+          '<button type="button" class="text-link ev-show-untested-btn" data-parlay-act="enable-untested">Show untested</button>'
+        : 'No +EV parlays qualify right now. Suggestions need at least two upcoming games with a tested prop play or better-price play at the same sportsbook.';
       return '<section class="ev-parlays-sec" aria-label="Suggested +EV parlays">' +
         header +
-        '<div class="ev-parlays-empty muted small">No +EV parlays qualify right now. Suggestions need at least two upcoming NFL, NBA, NHL or MLB games with a better-price play at the same sportsbook.</div>' +
+        '<div class="ev-parlays-empty muted small">' + emptyMsg + '</div>' +
         '</section>';
     }
 
@@ -602,15 +981,16 @@
       var playPct = Math.round(c.play_prob * 100) + "%";
       var bkPct = Math.round(c.implied_prob * 100) + "%";
       var legsHtml = c.legs.map(function (l) {
-        return '<div class="ev-parlay-leg">' +
-          '<div class="ev-parlay-leg-match">' +
-            sportMarkHtml(l.sport) +
+        var leftHtml = l.market === "prop" && l.player_name
+          ? sportMarkHtml(l.sport) + playerChipHtml(l.sport, l.player_team, l.player_name)
+          : sportMarkHtml(l.sport) +
             teamMarkHtml(l.sport, l.away_abbr, l.away_name) +
             teamLinkHtml(l.sport, l.away_abbr, l.away_name) +
             '<span class="muted">@</span>' +
             teamMarkHtml(l.sport, l.home_abbr, l.home_name) +
-            teamLinkHtml(l.sport, l.home_abbr, l.home_name) +
-          '</div>' +
+            teamLinkHtml(l.sport, l.home_abbr, l.home_name);
+        return '<div class="ev-parlay-leg">' +
+          '<div class="ev-parlay-leg-match">' + leftHtml + '</div>' +
           '<div class="ev-parlay-leg-pick">' +
             '<strong>' + esc(fmtLegPick(l)) + '</strong>' +
             '<span class="ev-parlay-leg-odds">' + esc(fmtAmerican(l.price)) + '</span>' +
@@ -619,6 +999,10 @@
       }).join("");
 
       return '<article class="ev-parlay-card' + (idx >= EV_RULES.collapsedCount && !slipState.evMore ? " ev-extra" : "") + '">' +
+        '<div class="ev-parlay-title-row">' +
+          '<h3 class="ev-parlay-name">' + esc(c.name || generateParlayName(c.legs)) + '</h3>' +
+          (c.untested ? '<span class="ev-untested-badge" title="Includes a sport not yet proven in testing">Untested</span>' : '') +
+        '</div>' +
         '<div class="ev-parlay-top">' +
           '<span class="ev-parlay-meta">' + c.leg_count + '-leg · ' + esc(c.book) + '</span>' +
           '<div class="ev-parlay-badges">' +
@@ -628,7 +1012,7 @@
         '</div>' +
         '<div class="ev-parlay-legs">' + legsHtml + '</div>' +
         '<div class="ev-parlay-foot">' +
-          '<div class="ev-parlay-stats small" title="Fair chance: the other books\' fair chance, combined. Books: the chance implied by the combined odds.">' +
+          '<div class="ev-parlay-stats small" title="Fair chance: combined fair chance of the legs. Implied: the chance implied by the combined odds.">' +
             '<span>Fair chance <strong>' + playPct + '</strong></span>' +
             '<span>Implied <strong>' + bkPct + '</strong></span>' +
           '</div>' +
@@ -694,12 +1078,14 @@
       return '<div class="parlay-slip-leg">' +
         '<div class="parlay-slip-leg-main">' +
           '<div class="parlay-slip-leg-match small muted">' +
-            sportMarkHtml(l.sport) +
-            teamMarkHtml(l.sport, l.away_abbr, l.away_name) +
-            teamLinkHtml(l.sport, l.away_abbr, l.away_name) +
-            '<span>@</span>' +
-            teamMarkHtml(l.sport, l.home_abbr, l.home_name) +
-            teamLinkHtml(l.sport, l.home_abbr, l.home_name) +
+            (l.market === "prop" && l.player_name
+              ? sportMarkHtml(l.sport) + playerChipHtml(l.sport, l.player_team, l.player_name) + '<span class="parlay-slip-mu">(' + esc(l.away_abbr + "@" + l.home_abbr) + ')</span>'
+              : sportMarkHtml(l.sport) +
+                teamMarkHtml(l.sport, l.away_abbr, l.away_name) +
+                teamLinkHtml(l.sport, l.away_abbr, l.away_name) +
+                '<span>@</span>' +
+                teamMarkHtml(l.sport, l.home_abbr, l.home_name) +
+                teamLinkHtml(l.sport, l.home_abbr, l.home_name)) +
           '</div>' +
           '<div class="parlay-slip-leg-pick">' +
             '<strong>' + esc(fmtLegPick(l)) + '</strong>' +
@@ -740,6 +1126,7 @@
         '<button type="button" class="comm-close-btn" data-parlay-act="close-slip" aria-label="Close">✕</button>' +
       '</div>' +
       '<div class="parlay-slip-body">' +
+      (count >= 2 ? '<div class="parlay-slip-name">' + esc(generateParlayName(slipState.legs)) + '</div>' : '') +
       '<p class="muted small parlay-slip-rule">2–8 legs · One leg per game (combined odds assume independent legs).</p>' +
       (slipState.notice ? '<p class="small parlay-slip-notice">' + esc(slipState.notice) + '</p>' : '') +
       '<div class="parlay-slip-legs">' + legsHtml + '</div>' +
@@ -791,7 +1178,7 @@
     renderSlip();
 
     var payload = slipState.legs.map(function (l) {
-      return {
+      var item = {
         game_id: l.game_id,
         market: l.market,
         side: l.side,
@@ -799,9 +1186,15 @@
         displayed_line: l.market === "moneyline" ? null : l.line,
         displayed_book: l.book || null
       };
+      if (l.market === "prop") {
+        item.player_name = l.player_name || "";
+        item.stat_key = l.stat_key || "";
+      }
+      return item;
     });
+    var parlayName = generateParlayName(slipState.legs);
 
-    comm.postParlay(payload, Math.round(u * 100) / 100, slipState.note).then(function (res) {
+    comm.postParlay(payload, Math.round(u * 100) / 100, slipState.note, parlayName).then(function (res) {
       slipState.busy = false;
       if (res && res.ok) {
         clearSlip();
@@ -867,6 +1260,16 @@
         renderSlip();
       } else if (act === "post-parlay") {
         submitSlip();
+      } else if (act === "toggle-untested" || act === "enable-untested") {
+        var next = act === "enable-untested" ? true : !getIncludeUntested();
+        setIncludeUntested(next);
+        slipState.evMore = false;
+        var secU = btn.closest(".ev-parlays-sec");
+        if (secU && slipState.lastEvArgs) {
+          var tmp = document.createElement("div");
+          tmp.innerHTML = renderEvSection(slipState.lastEvArgs.games, Object.assign({}, slipState.lastEvArgs.opts, { includeUntested: next }));
+          if (tmp.firstElementChild) secU.replaceWith(tmp.firstElementChild);
+        }
       } else if (act === "toggle-ev-more") {
         slipState.evMore = !slipState.evMore;
         var sec = btn.closest(".ev-parlays-sec");
@@ -889,9 +1292,12 @@
           away_logo: btn.getAttribute("data-away-logo") || "",
           home_logo: btn.getAttribute("data-home-logo") || "",
           start_utc: btn.getAttribute("data-start") || null,
-          market: btn.getAttribute("data-market"),
+          market: btn.getAttribute("data-pmarket") || btn.getAttribute("data-market"),
           side: btn.getAttribute("data-side"),
           line: btn.getAttribute("data-line") !== "" && btn.getAttribute("data-line") != null ? Number(btn.getAttribute("data-line")) : null,
+          player_name: btn.getAttribute("data-player") || "",
+          player_team: btn.getAttribute("data-team") || "",
+          stat_key: btn.getAttribute("data-stat") || "",
           price: Number(btn.getAttribute("data-price")),
           book: btn.getAttribute("data-book") || ""
         };
@@ -937,6 +1343,11 @@
     fmtLegPick: fmtLegPick,
     combineLegs: combineLegs,
     buildEvParlays: buildEvParlays,
+    propEvLegs: propEvLegs,
+    generateParlayName: generateParlayName,
+    propStatLabel: propStatLabel,
+    getIncludeUntested: getIncludeUntested,
+    setIncludeUntested: setIncludeUntested,
     renderEvSection: renderEvSection,
     computeParlayHitChance: computeParlayHitChance,
     addLeg: addLeg,
