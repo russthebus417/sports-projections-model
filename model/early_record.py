@@ -1,123 +1,266 @@
-"""What every line was when we first saw it, what our number was at that moment, and what both were at set times before the start.
-
-Built to answer two questions research can't: could the opening number really have been bet, and does being early pay live? model/research/opens.py found that our
-number beat the first posted line in past games, but the early-total rule has not worked live. Nothing here is a play.
-
-    python early_record.py --dashboard dashboard.json --data-dir <model-data> --out early_lines.json
-"""
+"""Observe lines at actual feed checks. Separate research only, never publish a pick."""
 from __future__ import annotations
 
 import argparse
 import json
-import math
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
-from zoneinfo import ZoneInfo
 
-ET = ZoneInfo("America/New_York")
-STAGES = (24., 6., 2., 1., .5, 5 / 60)      # hours before the start; each keeps the first look at or after it
-# Points between our number and the first line. From research/opens.py before any live result: these are watched, everything else is only recorded.
-CUTS = {("nba", "total"): 5., ("ncaab", "total"): 3., ("ncaaf", "spread"): 3., ("ncaaf", "total"): 3.}
+import clv_gate
+from early_study import CUTS, MAX_HOURS, MIN_GAMES, NEAR, PRICE, VERSION, evaluate, rules
+from price_watch import ET, dec, finite, logit_mean, rows, when, write
+
+STAGES = (24., 6., 2., 1., .5, 5 / 60)
 SPORTS = {"nba", "nfl", "nhl", "mlb", "ncaaf", "ncaab"}
-NEAR = .5             # still "there" when the line is within half a point of where we first saw it
-AGAIN = 3             # hours since our last look, at most, for a new line to count as one we saw appear
-KEEP = 220            # days a finished game stays in the file
-finite = lambda v: isinstance(v, (int, float)) and not isinstance(v, bool) and math.isfinite(v)
-dec = lambda p: (1 + (p / 100 if p > 0 else 100 / -p)) if finite(p) and abs(p) >= 100 else None
+MAX_GAP = timedelta(hours=MAX_HOURS)
 
 
-def when(ts):
-    try: t = datetime.fromisoformat(str(ts).replace("Z", "+00:00")); return t if t.tzinfo else None
-    except ValueError: return None
+def quote(pairs, line, up):
+    # Stored in home-margin / total coordinates, always high side first.
+    offers = [dict(book=b, price=p if up else o, opposite=o if up else p,
+                   captured_at=t, updated_at=u)
+              for b, number, p, o, t, u in pairs if number == line]
+    return max(offers, key=lambda x: dec(x["price"]), default={})
 
 
-def look(c: dict, market: str) -> dict | None:
-    """The usual line now as points toward the home team (or the total), our number, and the best price on our side at that line."""
-    m = next((x for x in c.get("markets") or [] if x.get("market") == market), None); line = ((m or {}).get("consensus") or {}).get("line"); ours = (c.get("proj") or {}).get("total" if market == "total" else "margin_home")
-    if not finite(line) or not finite(ours) or (market == "total" and line <= 0): return None
-    home = line if market == "total" else -line; up = ours > home      # up: over, or the home side
-    k = ("a" if up else "b") if market == "total" else ("b" if up else "a"); want = line if market == "total" else (line if up else -line)
-    ps = [(dec((q.get(k) or {}).get("price")), q[k]["price"], q.get("book")) for q in m.get("books") or [] if not q.get("stale") and (q.get(k) or {}).get("line") == want and dec((q.get(k) or {}).get("price"))]
-    best = max(ps, default=None); opened = (c.get("movement") or {}).get(f"{market}_open")
-    return {"line": round(home, 2), "ours": round(ours, 2), **({"price": best[1], "book": best[2]} if best else {}), **({"open": round(opened if market == "total" else -opened, 2)} if finite(opened) else {})}
+def look(c, market, up=None):
+    m = next((x for x in c.get("markets") or [] if x["market"] == market), None)
+    total = market == "total"
+    line = ((m or {}).get("consensus") or {}).get("line")
+    ours = (c.get("proj") or {}).get("total" if total else "margin_home")
+    if not finite(line) or not finite(ours) or (total and line <= 0):
+        return None
+    line = line if total else -line
+    opened = (c.get("movement") or {}).get(market+"_open")
+    pairs, fair = [], {}
+    for book, bline, pa, q in rows(m):
+        if not book or q["a"].get("line") != (bline if total else -bline):
+            continue
+        high, low = (q["a"], q["b"]) if total else (q["b"], q["a"])
+        number = bline if total else -bline
+        pairs.append([book, number, high["price"], low["price"], q.get("captured_at"), q.get("updated_at")])
+        if number == line:
+            fair[book] = pa if total else 1-pa
+    x = {"line": line, "ours": ours, "pairs": pairs, "version": c.get("model_version"),
+         "projection_at": c.get("snapshot_captured_at"), **quote(pairs, line, ours > line if up is None else up)}
+    if finite(opened):
+        x["open"] = opened if total else -opened
+    if len(fair) >= 2:
+        x["p_high"] = logit_mean(list(fair.values()))
+    return x
 
 
-def cards(dash: dict, *more: dict) -> dict:
-    out = {}
-    for d in more:
-        for c in d.get("games") or []: out[f"{c.get('sport')}:{c.get('event_id')}"] = c
-    for c in dash.get("slate") or []: out[f"{c.get('sport')}:{c.get('event_id')}"] = c
-    return {k: c for k, c in out.items() if c.get("sport") in SPORTS and when(c.get("start_utc"))}
+def eligible(g, m, f):
+    cut = CUTS.get((g["sport"], m))
+    return bool(cut and abs(f["ours"] - f["line"]) >= cut
+                and (g["sport"] != "ncaab" or f.get("min_games", 0) >= MIN_GAMES)
+                and abs(f.get("open", f["line"]) - f["line"]) <= NEAR
+                and (dec(f.get("price")) or 0) >= dec(PRICE))
 
 
-def update(saved: dict, dash: dict, more: list[dict], now: datetime) -> dict:
-    games = saved.setdefault("games", {}); saved.setdefault("since", now.isoformat(timespec="seconds")); stamp = now.isoformat(timespec="minutes"); live = cards(dash, *more)
-    # "fresh": we looked shortly before and there was no line yet. A line that was already up may have been sitting there because nobody disagreed with it.
-    before = when(saved.get("updated_at")); recent = bool(before and now - before <= timedelta(hours=AGAIN)); covered = set(saved.get("days") or []); day = lambda c: f"{c['sport']}:{when(c['start_utc']).astimezone(ET).date()}"
-    for key, c in live.items():
-        start = when(c["start_utc"]); left = (start - now).total_seconds() / 3600
-        if left <= 0 or c.get("result") or c.get("carried_snapshot"): continue
-        now_ = {m: x for m in ("spread", "total") if not (m == "spread" and c["sport"] in ("nhl", "mlb")) and (x := look(c, m))}      # a puck or run line never moves off 1.5
-        known = key in games
-        g = games.setdefault(key, {"sport": c["sport"], "away": c["away"]["abbr"], "home": c["home"]["abbr"], "first": {}, "at": {}}); g["start"] = start.isoformat()
-        for m, x in now_.items(): g["first"].setdefault(m, {"t": stamp, "left": round(left, 1), "fresh": recent and (known or day(c) in covered), **x})
-        if now_: g["last"] = {"t": stamp, **{m: [x["line"], x["ours"]] for m, x in now_.items()}}
-        for h in STAGES:
-            k = f"{h:.2g}"
-            if left <= h and k not in g["at"] and now_: g["at"][k] = {"left": round(left, 2), **{m: [x["line"], x["ours"]] for m, x in now_.items()}}
-    ends = {f"{c.get('sport')}:{c.get('event_id')}": c.get("result") or {} for box in ("recent", "slate") for c in dash.get(box) or []}
-    for key, g in games.items():
-        r = ends.get(key) or {}
-        if "score" not in g and finite(r.get("home_score")) and finite(r.get("away_score")): g["score"] = [r["home_score"], r["away_score"]]
-    saved["days"] = sorted({day(c) for c in live.values() if when(c["start_utc"]) > now})
-    old = now - timedelta(days=KEEP); saved["games"] = {k: g for k, g in games.items() if when(g["start"]) > old and ("score" in g or when(g["start"]) > now - timedelta(days=10))}
-    saved["updated_at"] = stamp; saved["watch"] = watch(saved["games"], now); saved["record"] = record(saved["games"]); return saved
+def follow(g, market, first, x):
+    """Recheck the original side and exact number, even if our opinion flips."""
+    up = first["ours"] > first["line"]
+    offer = quote(x.get("pairs", []), first["line"], up)
+    price = dec(offer.get("price")) or 0
+    check = {"t": x["t"], "minutes": round((when(x["t"]) - when(first["t"])).total_seconds()/60, 2),
+             **offer, "available": price >= dec(PRICE),
+             "same_or_better": bool(first.get("price") and price >= dec(first["price"]))}
+    history = g.setdefault("follow", {}).setdefault(market, {})
+    history.setdefault("next", check)
+    if check["available"]:
+        history["last_available"] = check
+    else:
+        history.setdefault("first_unavailable", check)
 
 
-def side(g: dict, market: str, up: bool) -> str:
-    return ("Over" if up else "Under") if market == "total" else g["home" if up else "away"]
+def observe(g, c, market, now, log):
+    check = c.get("odds_check") or {}
+    at = when(check.get("at") or c.get("snapshot_captured_at"))
+    previous = g.setdefault("seen", {}).get(market)
+    if not at or at > now or at >= when(g["start"]) or (previous and at <= when(previous)):
+        return
+    stamp = at.astimezone(timezone.utc).isoformat()
+    f = g["first"].get(market)
+    x = look(c, market, f["ours"] > f["line"] if f else None)
+    empty = market in check.get("empty", []) and check.get("id") is not None
+    if not x and not check:
+        return
+    # Don't count a cached snapshot, a feed outage or an invalid pair as a missed price.
+    if check and not empty and x and check.get("at") and any(
+            captured and when(captured) != at for *_, captured, _ in x["pairs"]):
+        return
+    g["seen"][market] = stamp
+    blank = g.setdefault("blank", {}).pop(market, None)
+    if not x or (empty and f and f.get("id") == check["id"]):
+        # A rejected quote, failed request or unavailable projection is not a blank.
+        if empty:
+            g["blank"][market] = {"t": stamp, "id": check["id"]}
+        g["last"].pop(market, None)
+        if empty and f and f.get("id") == check.get("id"):
+            follow(g, market, f, {"t": stamp})
+        log[market] = {"t": stamp, "empty": empty, "id": check.get("id")}
+        return
+    left = (when(g["start"]) - at).total_seconds() / 3600
+    x.update(t=stamp, left=round(left, 3), id=check.get("id"))
+    if not f:
+        fresh = bool(blank and blank["id"] == check.get("id") and not empty
+                     and at - when(blank["t"]) <= MAX_GAP)
+        f = g["first"][market] = dict(x, fresh=fresh, prior=blank, min_games=c.get("min_games_played") or 0)
+        f["eligible"] = eligible(g, market, f)
+    elif check and not empty and x["pairs"] and f.get("id") == check.get("id"):
+        follow(g, market, f, x)
+    if x.get("p_high") and left <= 1:
+        g.setdefault("close", {})[market] = x
+    g["last"][market] = x
+    log[market] = {**x, "min_games": f["min_games"], "eligible": f["eligible"], "fresh": f["fresh"]}
+    for h in STAGES:
+        if left <= h:
+            stage = g["at"].setdefault(f"{h:.2g}", {"left": round(left, 2)})
+            stage.setdefault(market, x)
 
 
-def watch(games: dict, now: datetime) -> list[dict]:
-    """Coming games where we were far from the first line and it has hardly moved."""
+def grade(g, m, f):
+    up = f["ours"] > f["line"]
+    total = m == "total"
+    h, a = g["score"]
+    diff = ((h + a if total else h - a) - f["line"]) * (1 if up else -1)
+    history = g.get("follow", {}).get(m, {})
+    nxt = history.get("next", {})
+    close = g.get("close", {}).get(m)
+    def value(entry):
+        if not close:
+            return None
+        # clv_gate expects the selected team's handicap, not home margin.
+        sign = 1 if total or not up else -1
+        return clv_gate.game_value({"sport": g["sport"], "market": m, "side": "over" if up else "under",
+            "line": sign*f["line"], "price": entry["price"], "flagged_at": entry["t"], "start_utc": g["start"],
+            "close": {"line": sign*close["line"], "captured_at": close["t"],
+                      "p": close["p_high"] if up else 1-close["p_high"]}})
+    def profit(entry):
+        return dec(entry["price"]) - 1 if diff > 0 else -1 if diff < 0 else 0
+    last = g["last"].get(m)
+    moved = (last["line"] - f["line"]) * (1 if up else -1) if last and last["t"] != f["t"] else None
+    return {"day": when(g["start"]).astimezone(ET).date().isoformat(), "entry": f["t"],
+            "last_available_minutes": history.get("last_available", {}).get("minutes"),
+            "first_unavailable_minutes": history.get("first_unavailable", {}).get("minutes"),
+            "minutes": nxt.get("minutes"), "profit": profit(f), "cv": value(f), "moved": moved, "checked": bool(nxt),
+            "first": {k: f.get(k) for k in ("line", "ours", "book", "price", "opposite")},
+            "available": nxt.get("available", False), "same_price": nxt.get("same_or_better", False),
+            "next_profit": profit(nxt) if nxt.get("available") else None,
+            "next_cv": value(nxt) if nxt.get("available") else None}
+
+
+def watch(games, now):
     out = []
     for key, g in games.items():
-        if when(g["start"]) <= now or "last" not in g or now - when(g["last"]["t"]) > timedelta(hours=3): continue
+        if "score" in g or when(g["start"]) <= now:
+            continue
         for m, f in g["first"].items():
-            cut = CUTS.get((g["sport"], m)); n = g["last"].get(m)
-            if not cut or not n or abs(n[1] - n[0]) < cut or abs(f["ours"] - f["line"]) < cut or (n[1] > n[0]) != (f["ours"] > f["line"]) or abs(n[0] - f["line"]) > NEAR: continue
-            if finite(f.get("open")) and abs(n[0] - f["open"]) > NEAR: continue      # it had already moved before we saw it
-            up = n[1] > n[0]; out.append({"game": key, "sport": g["sport"], "away": g["away"], "home": g["home"], "start_utc": g["start"], "market": m, "side": side(g, m, up), "first": f["line"], "now": n[0], "ours": n[1], "gap": round(abs(n[1] - n[0]), 1), "seen": f["t"], "fresh": bool(f.get("fresh"))})
+            x = g["last"].get(m)
+            if not f["eligible"] or not x or now - when(x["t"]) > MAX_GAP:
+                continue
+            up = f["ours"] > f["line"]
+            if (not eligible(g, m, {**x, "min_games": f["min_games"]}) or abs(x["line"] - f["line"]) > NEAR
+                    or (x["ours"] > x["line"]) != up or abs(x["line"] - f.get("open", f["line"])) > NEAR):
+                continue
+            side = ("Over" if up else "Under") if m == "total" else g["home" if up else "away"]
+            out.append({"game": key, "sport": g["sport"], "away": g["away"], "home": g["home"],
+                        "start_utc": g["start"], "market": m, "side": side, "first": f["line"],
+                        "now": x["line"], "ours": x["ours"], "gap": round(abs(x["ours"]-x["line"]), 1),
+                        "seen": f["t"], "fresh": f["fresh"], "checked": x["t"], "book": x["book"], "price": x["price"]})
     return sorted(out, key=lambda x: (x["start_utc"], -x["gap"]))
 
 
-def record(games: dict) -> dict:
-    """Finished games past the cuts, at the first line we saw. "fresh" ones are lines we saw appear, the only fair test of being early."""
-    out = {}
-    for g in games.values():
-        if "score" not in g: continue
-        h, a = g["score"]
-        for m, f in g["first"].items():
-            cut = CUTS.get((g["sport"], m)); y = h + a if m == "total" else h - a; close = (g.get("last") or {}).get(m)
-            if not cut or abs(f["ours"] - f["line"]) < cut: continue
-            sg = 1 if f["ours"] > f["line"] else -1; d = (y - f["line"]) * sg; mv = (close[0] - f["line"]) * sg if close else None; pay = (dec(f.get("price")) or dec(-110)) - 1
-            for k in (f"{g['sport']}:{m}", *([f"{g['sport']}:{m}:fresh"] if f.get("fresh") else [])):
-                r = out.setdefault(k, {"w": 0, "l": 0, "p": 0, "units": 0., "toward": 0, "against": 0, "moved": 0., "n": 0}); r["w" if d > 0 else "l" if d < 0 else "p"] += 1; r["units"] = round(r["units"] + (pay if d > 0 else -1. if d < 0 else 0.), 3)
-                if mv is not None: r["n"] += 1; r["toward"] += mv > 0; r["against"] += mv < 0; r["moved"] = round(r["moved"] + mv, 2)
-    return out
+def summarize(saved, stamp):
+    records, studies = {}, {}
+    for k, by_game in saved["results"].items():
+        group = list(by_game.values())
+        values = [r["profit"] for r in group]
+        moves = [r["moved"] for r in group if r["moved"] is not None]
+        records[k] = {"w": sum(v > 0 for v in values), "l": sum(v < 0 for v in values),
+                      "p": values.count(0), "units": round(sum(values), 4), "n": len(moves),
+                      "moved": sum(moves), "toward": sum(v > 0 for v in moves), "against": sum(v < 0 for v in moves)}
+        if k.endswith(":fresh"):
+            studies[k] = evaluate(saved.setdefault("plans", {}).setdefault(k, {}), group, stamp)
+    saved.update(record=records, studies=studies)
 
 
-def main(argv=None) -> None:
-    ap = argparse.ArgumentParser(); ap.add_argument("--dashboard", type=Path, required=True); ap.add_argument("--data-dir", type=Path, required=True); ap.add_argument("--out", type=Path, required=True); a = ap.parse_args(argv)
-    read = lambda p: json.loads(p.read_text()) if p.exists() else {}
-    more = []
-    for n in ("ahead.json", "college_preview.json"):
-        try: more.append(read(a.data_dir / n))
-        except ValueError as e: print(f"WARNING: {n} not read: {e!r}")
-    saved = json.loads(a.out.read_text()) if a.out.exists() else {}      # an unreadable record stops here and stays as it is
-    saved = update(saved, json.loads(a.dashboard.read_text()), more, datetime.now(timezone.utc)); a.out.write_text(json.dumps(saved, separators=(",", ":")) + "\n")
-    (a.data_dir / "early_watch.json").write_text(json.dumps({k: saved[k] for k in ("updated_at", "since", "watch", "record")}, separators=(",", ":")) + "\n")      # the small file the site reads
-    print(f"First lines: {len(saved['games'])} games, {len(saved['watch'])} worth watching, record {({k: (r['w'], r['l']) for k, r in saved['record'].items()})}")
+def update(saved, dash, more, now, log=None):
+    stamp = now.astimezone(timezone.utc).isoformat(timespec="seconds")
+    if not saved:
+        saved.update(version=VERSION, rules=rules(), since=stamp, games={}, results={})
+    if saved.get("version") != VERSION or saved.get("rules") != rules():
+        raise ValueError("Archive and version the study before changing the locked rules")
+    games = saved["games"]
+    for d in [*more, {"games": dash.get("slate")}]:
+        for c in (d.get("checks") or []) + (d.get("games") or []):
+            start = when(c.get("start_utc"))
+            if c.get("sport") not in SPORTS or not start or start <= now or c.get("result") or c.get("carried_snapshot"):
+                continue
+            key = f"{c['sport']}:{c['event_id']}"
+            g = games.setdefault(key, {"sport": c["sport"], "away": c["away"]["abbr"], "home": c["home"]["abbr"],
+                                       "first": {}, "at": {}, "last": {}})
+            if "score" in g:
+                continue
+            g["start"] = start.isoformat()
+            observed = {}
+            for m in (["total"] if c["sport"] in ("nhl", "mlb") else ["spread", "total"]):
+                observe(g, c, m, now, observed)
+            if observed and log is not None:
+                log.append({"game": key, "start": g["start"], "away": g["away"], "home": g["home"],
+                            "recorded": stamp, **observed})
+    for box in ("recent", "slate"):
+        for c in dash.get(box) or []:
+            key = f"{c.get('sport')}:{c.get('event_id')}"
+            g, r = games.get(key), c.get("result") or {}
+            if not g or "score" in g or not (finite(r.get("home_score")) and finite(r.get("away_score"))):
+                continue
+            g["score"] = [r["home_score"], r["away_score"]]
+            for m, f in g["first"].items():
+                if f["eligible"]:
+                    group = f"{g['sport']}:{m}:" + ("fresh" if f["fresh"] else "unknown")
+                    saved["results"].setdefault(group, {})[key] = grade(g, m, f)
+            if log is not None:
+                log.append({"game": key, "recorded": stamp, "score": g["score"]})
+    # Full observation logs and graded rows persist beyond this working window.
+    saved["games"] = {k:g for k,g in games.items() if now - when(g["start"]) < timedelta(days=10)}
+    saved.update(updated_at=stamp, watch=watch(saved["games"], now))
+    summarize(saved, stamp)
+    return saved
+
+
+def read(path):
+    return json.loads(path.read_text()) if path.exists() else {}
+
+
+def main():
+    ap = argparse.ArgumentParser()
+    ap.add_argument("--dashboard", type=Path, required=True)
+    ap.add_argument("--data-dir", type=Path, required=True)
+    ap.add_argument("--out", type=Path, required=True)
+    a = ap.parse_args()
+    saved = read(a.out)
+    if saved and "version" not in saved:
+        archive = a.data_dir / "early_lines_v1.json"
+        if archive.exists() and read(archive) != saved:
+            raise ValueError("Refusing to overwrite previous study")
+        write(archive, saved, indent=None)
+        saved = {}
+    college = read(a.data_dir / "college.json")
+    more = [read(a.data_dir / name) for name in ("ahead.json", "college_preview.json")]
+    more.extend({"checks": college.get(s, {}).get("checks")} for s in ("ncaab", "ncaaf"))
+    now, log = datetime.now(timezone.utc), []
+    update(saved, read(a.dashboard), more, now, log)
+    if log:
+        folder = a.data_dir / "early_observations"
+        folder.mkdir(exist_ok=True)
+        with (folder / f"{now.date()}.jsonl").open("a") as file:
+            for item in log:
+                print(json.dumps(item, separators=(",", ":")), file=file)
+    write(a.out, saved, indent=None)
+    write(a.data_dir / "early_watch.json", {k:saved[k] for k in ("version","rules","updated_at","since","watch","record","studies")}, indent=None)
+    print(f"Opening study {VERSION}: {len(saved['games'])} games, {len(saved['watch'])} on watch")
 
 
 if __name__ == "__main__":

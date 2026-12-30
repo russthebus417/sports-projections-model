@@ -408,6 +408,15 @@ def parse_games(data: dict, *, sport: str = "") -> list[dict]:
             "home_abbr": home.get("abbr"), "away_abbr": away.get("abbr"),
             "commence_time": start, "status": g.get("status"),
             "lines": list(lines.values()),
+            # An explicitly listed event can have no prices yet. Never infer
+            # absence from failed parsing, a missing event or a bad response.
+            "odds_check": {
+                "at": captured_utc, "id": gid,
+                "empty": [market for market in ("spread", "total")
+                          if not any((book.get("event") or {}).get(market)
+                                     for book in markets.values() if isinstance(book, dict)
+                                     and isinstance(book.get("event"), dict))],
+            } if isinstance(g.get("markets"), dict) and gid is not None else None,
         })
     return out
 

@@ -3547,15 +3547,23 @@ facts+='<p><b>'+esc(q.name)+'</b> '+(q.confirmed===false?'should start':'starts'
   // Coming games where our number was far from the first line and the line has hardly moved (model/early_record.py). Being tested, never a play.
   function earlyLines(sport) {
     var E = state.earlyLines || {}, now = Date.now(), R = E.record || {}, name = { total: "totals", spread: "spreads" };
-    var list = (E.watch || []).filter(function (x) { return (sport === "all" || x.sport === sport) && Date.parse(x.start_utc) > now; });
-    var fresh = Object.keys(R).filter(function (k) { return /:fresh$/.test(k) && (sport === "all" || k.indexOf(sport + ":") === 0); }).map(function (k) { var r = R[k], p = k.split(":"); return sportLabel(p[0]) + " " + (name[p[1]] || p[1]) + " " + recordText(r); });
+    var list = (E.watch || []).filter(function (x) { return (sport === "all" || x.sport === sport) && Date.parse(x.start_utc) > now && (!x.checked || now - Date.parse(x.checked) <= 10800000); });
+    var fresh = Object.keys(R).filter(function (k) { return /:fresh$/.test(k) && (sport === "all" || k.indexOf(sport + ":") === 0); }).map(function (k) {
+      var r = R[k], p = k.split(":"), study = (E.studies || {})[k], a = study && study.all;
+      var summary = sportLabel(p[0]) + " " + (name[p[1]] || p[1]) + " · " + recordText(r);
+      if (!a) return summary;
+      var cv = a.closing_value, checks = a.checked_again;
+      return summary + " · " + study.phase + " · return " + signedPct(a.return.mean) +
+        (cv.n ? " · closing value " + signedPct(cv.mean) + " across " + cv.n + " lines on " + cv.days + " game days" : " · no closing comparison yet") +
+        (checks ? " · same line at −115 or better on " + a.available_again + " of " + checks + " rechecks (median wait " + fixed(a.median_minutes_to_next_check, 0) + " min)" : " · no recheck yet");
+    });
     if (!list.length && !fresh.length) return "";
     var num1 = function (x, v) { return x.market === "total" ? lineFmt(v) : v === 0 ? "even" : (v > 0 ? x.home : x.away) + " −" + lineFmt(Math.abs(v)); };
     var item = function (x) {
-      return '<li><span><b>' + esc(x.away + " at " + x.home) + ": " + esc(x.market === "total" ? x.side + " " + lineFmt(x.now) : x.side + (x.side === x.home ? spreadFmt(-x.now).replace(/^/, " ") : spreadFmt(x.now).replace(/^/, " "))) + "</b><small>" + esc(sportLabel(x.sport) + " · " + calendarDate(x.start_utc)) + " · we have " + esc(num1(x, Math.round(x.ours * 10) / 10)) + (x.fresh ? " · saw it go up" : "") + '</small></span><span class="end"><b>' + fixed(x.gap, 1) + "</b><small>points apart</small></span></li>";
+      return '<li><span><b>' + esc(x.away + " at " + x.home) + ": " + esc(x.market === "total" ? x.side + " " + lineFmt(x.now) : x.side + (x.side === x.home ? spreadFmt(-x.now).replace(/^/, " ") : spreadFmt(x.now).replace(/^/, " "))) + "</b><small>" + esc(sportLabel(x.sport) + " · " + calendarDate(x.start_utc)) + " · we have " + esc(num1(x, Math.round(x.ours * 10) / 10)) + (x.fresh ? " · new line observed" : " · opening time unknown") + (x.book ? " · " + esc(x.book) + " " + american(x.price) : "") + '</small></span><span class="end"><b>' + fixed(x.gap, 1) + "</b><small>points apart</small></span></li>";
     };
-    return fold("early-lines", "Early lines", "Testing, not plays" + (list.length ? " · " + list.length + " now" : ""), '<p class="muted small">Our number is far from the first line we saw, and the line has hardly moved. In past games, getting the first line paid. Live, it hasn’t yet, so watch these and don’t bet on them.</p>' +
-      (list.length ? '<ul class="lines">' + list.slice(0, 12).map(item).join("") + "</ul>" : '<p class="muted">None right now.</p>') + '<p class="muted small">' + (fresh.length ? "Lines we saw go up, record so far: " + esc(fresh.join(", ")) + "." : "No finished games yet from lines we saw go up.") + "</p>");
+    return fold("early-lines", "Early lines", "Testing, not plays" + (list.length ? " · " + list.length + " now" : ""), '<p class="muted small">We only count a new line if we checked that game and market within three hours before it appeared. We track prices of −115 or better. Prices can change between checks. Closing value estimates how the first price compared with the market just before the game.</p>' +
+      (list.length ? '<ul class="lines">' + list.slice(0, 12).map(item).join("") + "</ul>" : '<p class="muted">None right now.</p>') + '<p class="muted small">' + (fresh.length ? "New lines with a recorded price · " + fresh.map(esc).join(".<br>") + "." : "No finished games yet from lines we saw go up.") + "</p>");
   }
   function noGames(sport) {
     var next = (state.data.upcoming || []).filter(function (u) { return u.sport === sport; })[0], month = new Date().getMonth();

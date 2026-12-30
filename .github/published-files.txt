@@ -7,6 +7,8 @@ college_availability_results.json
 college_preview.json
 college_unit_study.json
 early_lines.json
+early_lines_v1.json
+early_observations
 early_watch.json
 football_challenger.json
 forecast_tracker.json
@@ -28,6 +30,7 @@ soccer_players.json
 past_lines.json
 teams
 teams.json
+teammate_watch
 timing_review.json
 ufc.json
 weight_challenger.json
