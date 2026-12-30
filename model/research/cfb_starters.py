@@ -47,8 +47,9 @@ if __name__ == "__main__":
                 q = q.sort_values("att", ascending=False)
                 for n in q.name: who.setdefault((day, nm(n)), []).append((gid, t))
                 Mx[(gid, t)] = (nm(q.name.iloc[0]), q.att.iloc[0] / q.att.sum())
-            for (day, ev, ab), q in d[d.season == y].groupby(["day", "event", "abbr"]):
-                men = q.groupby("player").agg(b=("book", "nunique"), l=("line", "median")).sort_values(["b", "l"], ascending=False); top = men.index[0]; hit = who.get((day, nm(top)), []); H.append((y, day, ev, ab, top, len(men), int(men.b.iloc[0]), hit[0][0] if len(hit) == 1 else None, hit[0][1] if len(hit) == 1 else None, float(Mx[hit[0]][0] == nm(top)) if len(hit) == 1 else 0. if not hit else None))
-        h = pd.DataFrame(H, columns=["season", "day", "event", "abbr", "qb", "n", "books", "gid", "team", "main"]); say("team-games", len(h), "one QB listed", int((h.n == 1).sum())); say("props QB was the main passer by season", h.groupby("season").main.agg(["mean", "size"]).round(3).to_dict("index"), "threw at all", round(h.gid.notna().mean(), 3))
+            for (day, ev, pl), q in d[d.season == y].groupby(["day", "event", "player"]):
+                hit = who.get((day, nm(pl)), [])
+                if len(hit) == 1: H.append((y, day, ev, "", pl, 1, q.book.nunique(), hit[0][0], hit[0][1], float(Mx[hit[0]][0] == nm(pl)), q.line.median()))
+        h = pd.DataFrame(H, columns=["season", "day", "event", "abbr", "qb", "n", "books", "gid", "team", "main", "line"]).sort_values(["books", "line"], ascending=False).drop_duplicates(["gid", "team"]); say("team-games", len(h), "one QB listed", int((h.n == 1).sum())); say("props QB was the main passer by season", h.groupby("season").main.agg(["mean", "size"]).round(3).to_dict("index"), "games", h.gid.nunique())
         say("by books", h.groupby("books").main.agg(["mean", "size"]).round(3).to_dict("index")); h.to_csv(D / "cfb_props_qb.csv", index=False)
         for i, c in enumerate(range(0, len(h), 60)): print("CSV", ";".join(f"{r.gid},{r.team},{nm(r.qb)}" for r in h.iloc[c:c + 60].itertuples() if r.gid), flush=True)
