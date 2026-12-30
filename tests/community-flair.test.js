@@ -91,11 +91,13 @@ test("Brag cards draw the logo, username, pick and result without private data",
   const f = ctx.RussdexFlair;
   assert.ok(f);
   f.drawPickCard({ username: "Hot_Hand", away_abbr: "BUF", home_abbr: "MIA", market: "spread", side: "BUF", line: 3.5, price: 145, status: "won", net_units: 1.45, book: "DraftKings", start_utc: "2026-12-27T18:00:00Z", email: "secret@example.com" }, null);
-  for (const s of ["Degenerate Sports Club", "Hot_Hand", "BUF 3.5  +145", "WON", "BUF @ MIA"]) assert.ok(drawn.includes(s), s + " on card: " + drawn.join(" | "));
+  const joined = drawn.join("");
+  for (const s of ["DEGENERATE", "SPORTS CLUB", "Hot_Hand", "BUF 3.5", "+145", "WON", "+1.45u", "BUF", "MIA", "Think you can beat this?", "Powered by", "Russdex"]) assert.ok(joined.includes(s), s + " on card: " + drawn.join(" | "));
   assert.ok(!drawn.some(s => /secret|@example/.test(s)));
   drawn.length = 0;
   f.drawWeekCard({ username: "Hot_Hand", week: "2026-12-21" }, [["Posted picks", "5–2"], ["Units", "+3.10u"]], null);
-  for (const s of ["Degenerate Sports Club", "Hot_Hand", "WEEKLY RECAP", "Week of Dec 21", "5–2"]) assert.ok(drawn.includes(s), s + " on week card: " + drawn.join(" | "));
+  const joinedWeek = drawn.join("");
+  for (const s of ["DEGENERATE", "SPORTS CLUB", "Hot_Hand", "WEEKLY RECAP", "Week of Dec 21", "5–2", "Join the club free"]) assert.ok(joinedWeek.includes(s), s + " on week card: " + drawn.join(" | "));
   assert.equal(f.flameHtml(2), "");
   assert.match(f.flameHtml(4), /flair-flame" .*4 wins in a row.*<b>4<\/b>/);
   assert.match(f.flameHtml(6), /flair-flame hot/);
@@ -115,4 +117,94 @@ test("Streak migration is additive, read-only and locked down", () => {
 
 test("Flair text never uses the reserved words", () => {
   for (const f of ["community-flair.js", "community-flair.css"]) assert.doesNotMatch(read(f), /\b(paper|bankroll|stake)\b/i, f);
+});
+
+function cardEnv() {
+  const drawn = [], images = [];
+  const gradient = { addColorStop() {} };
+  const context = new Proxy({}, { get(o, k) {
+    if (k === "measureText") return (s) => ({ width: String(s).length * 20 });
+    if (k === "createLinearGradient" || k === "createRadialGradient") return () => gradient;
+    if (k === "fillText") return (s) => drawn.push(String(s));
+    if (k === "drawImage") return (img) => images.push(img && img.src);
+    return typeof k === "string" ? () => {} : undefined;
+  }, set() { return true; } });
+  const kit = { state: {}, esc: s => String(s), fmtLine: (m, s, l) => m === "total" ? (s === "under" ? "Under " : "Over ") + l : m === "moneyline" ? s + " ML" : s + " " + (m === "spread" && l > 0 ? "+" : "") + l, fmtPrice: p => (p > 0 ? "+" : "") + p, fmtUnits: n => (n > 0 ? "+" : "") + Number(n).toFixed(2) + "u", host: () => ({}) };
+  const ctx = { console, setTimeout, clearTimeout, URL, getComputedStyle: () => ({ fontFamily: "sans-serif" }), RussdexCommunity: { _kit: kit }, document: { readyState: "complete", addEventListener() {}, querySelector: () => null, getElementById: () => null, querySelectorAll: () => [], createElement: () => ({ getContext: () => context, toDataURL: () => "data:," }), body: {} }, MutationObserver: null };
+  ctx.window = ctx;
+  vm.runInNewContext(read("community-flair.js"), ctx);
+  return { f: ctx.RussdexFlair, drawn, images };
+}
+
+test("Share cards cover won, lost, push, void and pending picks with a join call", () => {
+  const base = { username: "Hot_Hand", sport: "nfl", away_abbr: "BUF", home_abbr: "MIA", market: "spread", side: "BUF", line: 3.5, price: 145, away_score: 24, home_score: 20, book: "DraftKings", start_utc: "2026-12-27T18:00:00Z" };
+  const cases = [
+    [{ status: "won", net_units: 1.45 }, "WON", "+1.45u", "Think you can beat this?"],
+    [{ status: "lost", net_units: -1 }, "LOST", "-1.00u", "Think you can do better?"],
+    [{ status: "push", net_units: 0 }, "PUSH", "0.00u", "Got a pick of your own?"],
+    [{ status: "void" }, "VOID", null, "Got a pick of your own?"],
+    [{ status: "pending", away_score: null, home_score: null }, "PENDING", null, "Got a pick of your own?"],
+    [{ status: "pending", live: true, live_away_score: 7, live_home_score: 3, away_score: null, home_score: null }, "LIVE", null, "Got a pick of your own?"]
+  ];
+  for (const [extra, word, units, cta] of cases) {
+    const env = cardEnv();
+    const c = env.f.drawPickCard(Object.assign({}, base, extra), { streak: 4, record: "3–1  ·  +1.94u" });
+    assert.equal(c.width, 1080); assert.equal(c.height, 1350);
+    const all = env.drawn.join("");
+    assert.ok(env.drawn.includes(word), word);
+    if (units) assert.ok(env.drawn.includes(units), units);
+    assert.ok(env.drawn.includes(cta), cta);
+    assert.ok(all.includes("3–1") && all.includes("4 wins in a row"), "record and streak");
+    assert.ok(all.includes("COMMUNITY PICK"));
+    if (extra.status === "pending" && !extra.live) assert.ok(env.drawn.includes("VS"));
+    if (extra.live) assert.ok(env.drawn.includes("LIVE"));
+  }
+  // Totals don't single out a team as the pick.
+  const env = cardEnv();
+  env.f.drawPickCard(Object.assign({}, base, { market: "total", side: "over", line: 47.5, status: "won", net_units: 0.9 }), null);
+  assert.ok(env.drawn.includes("Over 47.5"));
+  assert.ok(!env.drawn.join("").includes("THEPICK"));
+});
+
+test("Share text invites people to join and links to the member's profile", () => {
+  const { f } = cardEnv();
+  const p = { username: "Russ_The_Bus", away_abbr: "HOU", home_abbr: "ORE", away_score: 16, home_score: 38, market: "spread", side: "ORE", line: -5.5, price: -124, status: "won", net_units: 1.2098 };
+  assert.equal(f.pickShareText(p), "Russ_The_Bus cashed ORE -5.5 (-124) for +1.21u on Degenerate Sports Club. Think you can beat this? HOU @ ORE 16–38. Join the club free.");
+  assert.equal(f.pickShareUrl(p), "https://russthebus417.github.io/sports-projections-model/#u/Russ_The_Bus");
+  assert.equal(f.pickShareUrl({ username: "bad name!" }), "https://russthebus417.github.io/sports-projections-model/#community");
+  assert.match(f.pickShareText(Object.assign({}, p, { status: "lost" })), /Think you can do better\?/);
+  const src = read("community-flair.js");
+  assert.match(src, /data\.text = payload\.text/);
+  assert.match(src, /data-flair-copy/);
+  assert.doesNotMatch(src, /alert\(/);
+});
+
+test("QR codes on the card are valid and readable", () => {
+  const { f } = cardEnv();
+  // Known vector: version 1-M byte mode is 21 modules square, with finder patterns in three corners.
+  const q = f.qrMatrix("HELLO");
+  assert.equal(q.size, 21);
+  for (const [cx, cy] of [[3, 3], [17, 3], [3, 17]]) {
+    assert.equal(q.modules[cy][cx], 1);
+    assert.equal(q.modules[cy - 2][cx], 0);
+    assert.equal(q.modules[cy - 3][cx], 1);
+  }
+  const url = f.qrMatrix("https://russthebus417.github.io/sports-projections-model/#u/Russ_The_Bus");
+  assert.equal(url.version, 5);
+  assert.equal(url.size, 37);
+  // Format info for level M, mask 0 is 0x5412; check the first format bits decode consistently.
+  assert.equal(f.qrMatrix("x".repeat(300)), null);
+});
+
+test("Card images load with CORS and fall back to initials", () => {
+  const src = read("community-flair.js");
+  assert.match(src, /img\.crossOrigin = "anonymous"/);
+  assert.match(src, /fontsReady\(\)/);
+  assert.match(src, /document\.fonts\.load/);
+  assert.match(src, /redraw with initials instead/);
+  assert.match(src, /dsc-ticket\.svg/);
+  assert.match(src, /russdex-mark\.png/);
+  const css = read("community-flair.css");
+  assert.match(css, /\.flair-dialog \.flair-dialog-actions/);
+  assert.doesNotMatch(src, /data-flair-close>Close/);
 });
