@@ -30,6 +30,11 @@ from models.distributions import load_quant_defaults, nhl_game_distribution, shr
 EXPECTED = .8      # a goalie two sources expect starts about this often. An assumption, not fitted: nobody keeps the old expected lists
 
 
+# Goals of margin for playing last night. They were .12 at home and .25 away, half of which reaches the published number; closing lines and results
+# since 2024 wanted about .2 more each (model/research/fixes.py).
+TIRED = {"home": .32, "away": .45}
+
+
 class NHLEngine(ProjectionEngine):
     name = "nhl_xg_gsax_v1"
 
@@ -189,7 +194,7 @@ class NHLEngine(ProjectionEngine):
             made = [("attack", (x["xgf60"] - lg) * .86), ("powerplay", (x["pp_xgf60"] - pp) * .11), ("finishing", x["finishing"])]
             allowed = [("defense", (x["xga60"] - lg) * .86), ("penaltykill", (x["pk_xga60"] - pk) * .11), ("goalie", -.85 * g["gsax60"])]
             margin += [(f"{k}_{s}", sign * v) for k, v in made] + [(f"{k}_{s}", -sign * v) for k, v in allowed]; total += [(f"{k}_{s}", v) for k, v in made + allowed]
-            if tired: margin.append((f"tired_{s}", -.12 if s == "home" else .25))
+            if tired: margin.append((f"tired_{s}", -TIRED["home"] if s == "home" else TIRED["away"]))
             goalie = "goalie not known yet, so an average one" if g["name"] == "league_avg" else f"{g['name']}{'' if g['status'] == 'confirmed' else ' (expected)' if g['status'] == 'expected' else ' (not confirmed)'}, {abs(g['gsax60']):.2f} goals a game {'better' if g['gsax60'] >= 0 else 'worse'} than average"
             notes.update({f"attack_{s}": how.said(f"makes {x['xgf60']:.2f} expected goals an hour at even strength", how.place(c("xgf60"), t)), f"defense_{s}": how.said(f"allows {x['xga60']:.2f} expected goals an hour at even strength", how.place(c("xga60"), t, False)),
                           f"powerplay_{s}": how.said("power play chances", how.place(c("pp_xgf60", "real_pp"), t)), f"penaltykill_{s}": how.said("chances allowed short-handed", how.place(c("pk_xga60", "real_pk"), t, False)),
@@ -300,11 +305,11 @@ class NHLEngine(ProjectionEngine):
         h_b2b = self._is_b2b(h_mp, gdate_str)
         a_b2b = self._is_b2b(a_mp, gdate_str)
         if h_b2b:
-            mu_h -= 0.06
-            mu_a += 0.06
+            mu_h -= TIRED["home"] / 2
+            mu_a += TIRED["home"] / 2
         if a_b2b:
-            mu_a -= 0.12
-            mu_h += 0.13
+            mu_a -= TIRED["away"] / 2
+            mu_h += TIRED["away"] / 2
 
         # Goalie GSAx/60 with Daily Faceoff live starter confirmation
         df_map = self._get_dailyfaceoff(gdate_str)

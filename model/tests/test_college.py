@@ -166,6 +166,16 @@ def test_who_is_already_missing():
     e = exposure({"home": {"id": "1", "abbr": "LOU"}, "away": {"id": "2", "abbr": "AUB"}}, [{"team": "LOU", "player": "Big Guard", "position": "IOL", "status": "In portal"}], hist); assert e["players"][0]["start_share"] == 1 and not e["units"]
 
 
+def test_situations():
+    now = datetime(2027, 1, 20, 17, tzinfo=timezone.utc); g = lambda neutral=False: {"home": {"id": "1", "short": "Home"}, "away": {"id": "2", "short": "Away"}, "neutral": neutral, "start": now}
+    class Hoops: tired = {"2"}; games = {"1": 20, "2": 20}
+    m, t, _ = C.situations("ncaab", g(), Hoops, 28.); assert abs(dict(m)["mismatch"] - .9) < 1e-9 and dict(m)["home"] == -.5 and dict(t) == {"tired_away": -1.25}
+    m, t, _ = C.situations("ncaab", g(True), Hoops, -5.); assert m == [] and dict(t)["neutral"] == -1.6
+    class Foot: games = {"1": 5, "2": 1}; prior_games = pd.DataFrame({"h": ["1", "2"], "a": ["8", "9"], "start": pd.to_datetime([now - timedelta(days=14), now - timedelta(days=7)], utc=True)})
+    m, t, n = C.situations("ncaaf", g(), Foot, -34.); assert dict(m)["rest"] == .7 and dict(m)["home"] == .6 and abs(dict(m)["mismatch"] + .96) < 1e-9 and t == [] and "Home had a week off" in n["rest"]["text"]
+    said = C.lost([{"offense_loss": 4., "defense_loss": 1.9}], ["Al Quinn"], "LOU", "AUB")["text"]; assert said == "Al Quinn. About 4.0 fewer points for LOU and 1.9 more for AUB."
+
+
 def test_weather():
     from unittest import mock
     W = lambda **k: {"status": "outdoor", "roof": "open", "wind_speed_10m": 4, "precipitation_4h": 0., **k}; d = lambda **k: C.sky_delta(W(**k))[0]
@@ -253,4 +263,4 @@ def test_rosters():
 
 
 if __name__ == "__main__":
-    test_teams(); test_outs(); test_who_is_already_missing(); test_weather(); test_moved_bowls(); test_coach_news(); test_rosters(); print("college tests passed")
+    test_teams(); test_outs(); test_who_is_already_missing(); test_situations(); test_weather(); test_moved_bowls(); test_coach_news(); test_rosters(); print("college tests passed")

@@ -431,7 +431,7 @@ class NFLEngine(ProjectionEngine):
         for nf in (h_nf, a_nf):
             d = g[((g["home_team"] == nf) | (g["away_team"] == nf))]["gameday"]
             days[nf] = (pd.Timestamp(now_utc).tz_convert(config.LOCAL_TZ).tz_localize(None).normalize() - pd.Timestamp(d.max())).days if len(d) else 7
-        out = m["rating"].margin(h_nf, a_nf, value[h_nf], value[a_nf], bool(game.neutral_site), days[h_nf] - days[a_nf])
+        out = m["rating"].margin(h_nf, a_nf, value[h_nf], value[a_nf], bool(game.neutral_site), days[h_nf] - days[a_nf], nfl_rating.off(days[h_nf]) - nfl_rating.off(days[a_nf]))
         if research is not None and out is not None and availability_deltas:
             research["qb_margin_delta"] = round(availability_deltas.get(h_nf, 0.) - availability_deltas.get(a_nf, 0.), 4)
         if research is not None and out is not None:
@@ -442,7 +442,7 @@ class NFLEngine(ProjectionEngine):
                 research.pop("qb_margin_delta", None)      # that experiment would now count the same quarterback twice
         if out is not None and parts is not None:
             try:      # an explanation must never cost us the projection
-                rt, rest = m["rating"], nfl_rating.REST * max(-4, min(4, days[h_nf] - days[a_nf]))
+                rt, rest = m["rating"], nfl_rating.REST * max(-4, min(4, days[h_nf] - days[a_nf])) + nfl_rating.BYE * (nfl_rating.off(days[h_nf]) - nfl_rating.off(days[a_nf]))
                 full = {q: n for a, b in (("home_qb_id", "home_qb_name"), ("away_qb_id", "away_qb_name")) if b in g for q, n in zip(g[a], g[b])}
                 for (event, nf), name in (m.get("posted") or {}).items():
                     if event == f"nfl:{game.event_id}":

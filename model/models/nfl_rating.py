@@ -14,6 +14,8 @@ import pandas as pd
 HALF, OFFSEASON, RIDGE, CLIP = 12.0, 0.6, 7.0, 24.0
 QB_HALF, QB_K, QB_NEW, QB_PLAYS = 34.0, 250.0, -0.18, 38 * 0.8     # QB_NEW: points per play for an unknown passer. 38 = dropbacks and designed runs
 REST = 0.12
+BYE = 1.2      # a week off, on top of REST; half of it reaches the published margin (model/research/fixes.py: closing lines wanted .6 more in 2021-23 and in 2024-26)
+off = lambda days: float(13 <= days < 60)
 # The published margin is half this rating and half a scores-only Elo, which can't see who plays quarterback. So Elo gets the difference
 # between tonight's quarterbacks and the ones in the games it learned from. Picked on 2021-24 (research/qb_blend.py); on 2025-26 the
 # average miss fell from 9.74 to 9.63 points, and from 10.38 to 9.87 in the 85 games with a real quarterback change.
@@ -103,6 +105,6 @@ class NFLRating:
         p = miss.get(q, 0.0)
         return (1 - p) * self.value(q) + p * min(backup, self.value(q)), q
 
-    def margin(self, home: str, away: str, qb_home: float, qb_away: float, neutral=False, rest=0.0) -> float | None:
+    def margin(self, home: str, away: str, qb_home: float, qb_away: float, neutral=False, rest=0.0, bye=0.0) -> float | None:
         if home not in self.team or away not in self.team: return None
-        return float(self.team[home] - self.team[away] + (0 if neutral else self.home) + qb_home - qb_away + REST * max(-4, min(4, rest)))
+        return float(self.team[home] - self.team[away] + (0 if neutral else self.home) + qb_home - qb_away + REST * max(-4, min(4, rest)) + BYE * bye)

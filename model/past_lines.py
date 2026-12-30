@@ -1,7 +1,7 @@
 """What the books' closing lines for each team's EARLIER games say about our number. The line of the game being forecast is never used.
 
 For every finished game we keep how far the closing line sat from our own number. If the books keep rating a team higher than we do,
-we go half of the way with them. Few games means a small change. Tests: model/research/past_lines5.py, past_lines4.py (README has results).
+we go most of the way with them (TEAM). Few games means a small change. Tests: model/research/fixes.py, past_lines5.py, past_lines4.py (README has results).
 
     python past_lines.py --dashboard dashboard.json --ledger past_lines.json      saves today's games before they start
 """
@@ -15,10 +15,13 @@ SEED = Path(__file__).with_name("models") / "past_lines_seed.json"      # this s
 # half: days until a game counts half. The pull towards no change and the share taken are the same everywhere.
 HALF = {"nba": 15., "nhl": 15., "mlb": 15., "nfl": 30., "ncaaf": 30., "ncaab": 30.}
 PULL, SHARE, MIN_GAMES = 1., .5, 60
+# SHARE is for what is off across the whole league. A gap that belongs to a team lasts, so more of it is taken: these came closest to the next closing line on the older
+# half of games, and beat half of the way on the newer half, both against the close and the result. NHL totals did better at half; MLB winners were about even.
+TEAM = {"nba": (.8, .8), "nfl": (.8, .8), "ncaaf": (.8, .8), "ncaab": (.8, .8), "nhl": (.65, .5), "mlb": (.65, .8)}      # (margin or winner, total)
 KEEP = {"nfl": 400, "ncaaf": 150}      # days; the others start each season fresh
 CAP = {"nba": (6., 10.), "nhl": (.8, 1.2), "mlb": (1., 1.5), "nfl": (6., 6.), "ncaaf": (12., 10.), "ncaab": (8., 12.)}      # a bad line must never run away with a game
 WINNER = {"nhl", "mlb"}       # one-goal and one-run sports are compared by win chance, not by the spread
-VERSION = "past_lines_v1"
+VERSION = "past_lines_v2"
 # Win chances that ran too close to 50-50 (model/research/underdogs2.py). NHL and MLB: log odds times this, which moves the score too.
 # NBA and NFL: spreads were right on average, but the same spread should mean a slightly higher win chance.
 STRETCH = {"nhl": 1.2, "mlb": 1.15}
@@ -44,8 +47,8 @@ def load(path: str | Path | None = None) -> list:
     return [r for r in seed() if (r[0], r[2], r[3], r[4]) not in have] + [[k.split(":")[0], k, *v] for k, v in saved.items()]
 
 
-def rate(rows: list, sport: str, day: str, home: str, away: str, col: int, sign: int, neutral: bool = False) -> float:
-    """Expected gap for this game. col 5 margin, 6 total, 7 win chance. sign -1: home minus away, +1: both teams added."""
+def rate(rows: list, sport: str, day: str, home: str, away: str, col: int, sign: int, neutral: bool = False, shares: tuple[float, float] = (1., 1.)) -> float:
+    """Expected gap for this game. col 5 margin, 6 total, 7 win chance. sign -1: home minus away, +1: both teams added. shares: how much of the league-wide and of the team part to take."""
     since = (date.fromisoformat(day) - timedelta(days=KEEP.get(sport, 150))).isoformat()
     rs = [r for r in rows if r[0] == sport and since < r[2] < day and finite(r[col])]
     if len(rs) < MIN_GAMES: return 0.
@@ -54,7 +57,7 @@ def rate(rows: list, sport: str, day: str, home: str, away: str, col: int, sign:
     mu = float(np.average(y, weights=w)); r = w * (y - mu); M = np.eye(n) * PULL
     np.add.at(M, (h, h), w); np.add.at(M, (a, a), w); np.add.at(M, (h, a), sign * w); np.add.at(M, (a, h), sign * w)
     s = np.linalg.solve(M, np.bincount(h, r, n) + sign * np.bincount(a, r, n)); g = lambda t: float(s[ix[t]]) if t in ix else 0.
-    return (0. if neutral and sign < 0 else mu) + g(home) + sign * g(away)
+    return shares[0] * (0. if neutral and sign < 0 else mu) + shares[1] * (g(home) + sign * g(away))
 
 
 def expect(sport: str, day: str, home, away, neutral: bool = False, rows: list | None = None) -> dict | None:
@@ -64,10 +67,10 @@ def expect(sport: str, day: str, home, away, neutral: bool = False, rows: list |
     if rows is None:
         if _rows is None: _rows = load()
         rows = _rows
-    home, away = str(home), str(away); (cm, ct) = CAP[sport]; clip = lambda v, c: max(-c, min(c, v)); out = {}
-    if sport in WINNER: out["win"] = round(clip(SHARE * rate(rows, sport, day, home, away, 7, -1, neutral), .8), 4)
-    else: out["margin"] = round(clip(SHARE * rate(rows, sport, day, home, away, 5, -1, neutral), cm), 3)
-    out["total"] = round(clip(SHARE * rate(rows, sport, day, home, away, 6, 1), ct), 3)
+    home, away = str(home), str(away); (cm, ct) = CAP[sport]; tm, tt = TEAM[sport]; clip = lambda v, c: max(-c, min(c, v)); out = {}
+    if sport in WINNER: out["win"] = round(clip(rate(rows, sport, day, home, away, 7, -1, neutral, (SHARE, tm)), .8), 4)
+    else: out["margin"] = round(clip(rate(rows, sport, day, home, away, 5, -1, neutral, (SHARE, tm)), cm), 3)
+    out["total"] = round(clip(rate(rows, sport, day, home, away, 6, 1, False, (SHARE, tt)), ct), 3)
     return out if any(out.values()) else None
 
 
@@ -75,7 +78,7 @@ def text(value: float, home: str, away: str, total: float = 0.) -> str:
     """One plain sentence for the margin and one for the total."""
     out = [f"The books' lines for these teams' earlier games rated {home if value > 0 else away} higher than we did"] if abs(value) >= .02 else []
     if abs(total) >= .05: out.append(("their" if out else "The books'") + f" totals for these teams ran {'higher' if total > 0 else 'lower'} than ours")
-    return ", and ".join(out) + ". We went half of the way." if out else "The books' lines for these teams' earlier games were close to our numbers."
+    return ", and ".join(out) + ". We moved most of the way towards them." if out else "The books' lines for these teams' earlier games were close to our numbers."
 
 
 def apply(sport: str, proj, move: dict | None, home: str, away: str) -> None:

@@ -39,7 +39,7 @@ ET = ZoneInfo(config.LOCAL_TZ)
 # "win" turns our margin into a win chance. Football: 15 fits best in 2016-21 and again in 2022-26 (4,377 and 3,966 games); 16 was from before the rating got better.
 SPORTS = {"ncaaf": {"path": "football/college-football", "groups": 80, "sd": (16.0, 16.0), "win": 15.0, "days": 10},
           "ncaab": {"path": "basketball/mens-college-basketball", "groups": 50, "sd": (11.7, 17.0), "days": 5}}
-VERSIONS = {"ncaaf": "college_rating_v5", "ncaab": "college_hoops_v1"}      # model/models/college_hoops.py since Dec 27, 2026
+VERSIONS = {"ncaaf": "college_rating_v6", "ncaab": "college_hoops_v2"}      # model/models/college_hoops.py since Dec 27, 2026
 SKY = {"from": 6., "wind": -.14, "rain": -7.9, "rain_cap": .5, "calm": .38, "most": -7.}      # college football totals: mph, points a mph, points an inch
 DEAD = ("CANCEL", "POSTPON", "SUSPEND", "FORFEIT")
 MAX_AGE = 30.0          # minutes before a quote counts as old
@@ -328,7 +328,33 @@ def to_check(games: list[dict], now: datetime) -> list[dict]:
     return [{"sport": "ncaaf", "event_id": g["id"], "start_utc": g["start"].isoformat(), "snapshot_captured_at": now.isoformat(), "football_venue": g.get("football_venue")} for g in games if now < g["start"] <= now + timedelta(days=6.5)]
 
 
-def explain(sport: str, g: dict, r, skip: set[str], audit: dict, pm: float, pt: float, sky: tuple | None = None, past: dict | None = None) -> dict | None:
+# Where our number kept missing in the same direction (model/research/deficiencies.py, fixes.py): sized on the older half of games, better on the newer half against both
+# the closing line and the result. "big": extra points for each point a favorite is past "from".
+FIX = {"ncaaf": {"from": 14., "big": .048, "early_home": .6, "bye": .7}, "ncaab": {"from": 18., "big": .09, "late_home": -.5, "neutral": -1.6, "tired": -1.25}}
+
+
+def situations(sport: str, g: dict, r, pm: float) -> tuple[list, list, dict]:
+    """Margin pieces towards the home team, total pieces, and notes for the breakdown."""
+    f = FIX[sport]; h, a = str(g["home"]["id"]), str(g["away"]["id"]); at = not g["neutral"]; day = g["start"].astimezone(ET).date(); margin, total, notes = [], [], {}
+    if abs(pm) > f["from"]: margin.append(("mismatch", math.copysign(f["big"] * (abs(pm) - f["from"]), pm)))
+    if sport == "ncaaf":
+        if at and min(r.games.get(h, 0), r.games.get(a, 0)) < 3: margin.append(("home", f["early_home"]))
+        p = r.prior_games; last = {t: p.loc[(p["h"] == t) | (p["a"] == t), "start"].max() for t in (h, a)}; off = {t: pd.notna(x) and 12 < (day - x.tz_convert(ET).date()).days < 60 for t, x in last.items()}
+        if off[h] != off[a]: margin.append(("rest", f["bye"] if off[h] else -f["bye"])); notes["rest"] = {"text": f"{g['home' if off[h] else 'away']['short']} had a week off before this game."}
+    else:
+        if at and day.month < 9: margin.append(("home", f["late_home"]))
+        if not at: total.append(("neutral", f["neutral"]))
+        tired = [s for s, t in (("home", h), ("away", a)) if t in getattr(r, "tired", ())]; total += [(f"tired_{s}", f["tired"] / len(tired)) for s in tired]
+    return margin, total, notes
+
+
+def lost(mine: list[dict], who: list[str], own: str, other: str) -> dict:
+    """Who is out, and what it takes from one side of the ball and gives to the other."""
+    out = how.said(*who[:4]); a, b = (sum(x[k] for x in mine) for k in ("offense_loss", "defense_loss"))
+    return {"text": f"{out['text']} About {a:.1f} fewer points for {own} and {b:.1f} more for {other}."} if out and a >= .05 and b >= .05 else out
+
+
+def explain(sport: str, g: dict, r, skip: set[str], audit: dict, pm: float, pt: float, sky: tuple | None = None, past: dict | None = None, fixes: tuple = ((), (), {})) -> dict | None:
     """How we got the margin and the total, one team and one factor at a time."""
     try:
         h, a = g["home"]["id"], g["away"]["id"]; margin, start, total = r.why(h, a, g["neutral"], skip); notes = {}; few = ratings.SET[sport]["few"] / 2
@@ -339,10 +365,11 @@ def explain(sport: str, g: dict, r, skip: set[str], audit: dict, pm: float, pt: 
             margin.append((f"missing_{s}", -sign * sum(x["offense_loss"] + x["defense_loss"] for x in mine))); total.append((f"missing_{s}", sum(x["defense_loss"] - x["offense_loss"] for x in mine)))
             who = [x["player"] for x in mine] + [n + " (sat last game)" for n in sat(r, g[s], skip)]
             notes.update({f"attack_{s}": how.said(f"about {r.me + r.O[t]:.0f} points per 100 possessions" if full and t in r.O else "points scored, adjusted for schedule", how.place(off, t)), f"defense_{s}": how.said(f"allows about {r.me - r.D[t]:.0f} per 100 possessions" if full and t in r.D else "points allowed, adjusted for schedule", how.place(dfn, t)),
-                          f"missing_{s}": how.said(*who[:4]), f"tired_{s}": how.said("played yesterday"), **({f"minutes_{s}": how.said(r.shifted(t, skip))} if hasattr(r, "shifted") and r.shifted(t, skip) else {})})
+                          f"missing_{s}": lost(mine, who, g[s]["abbr"], g["away" if s == "home" else "home"]["abbr"]), f"tired_{s}": how.said("played yesterday"), **({f"minutes_{s}": how.said(r.shifted(t, skip))} if hasattr(r, "shifted") and r.shifted(t, skip) else {})})
             if sport == "ncaaf" and not r.games.get(t, 0): notes.update({f"{k}_{s}": how.said("from last season" + (" and who is on the roster now" if t in getattr(r, "brings", {}) else "")) for k in ("attack", "defense")})
             if full and t in r.P: notes[f"pace_{s}"] = how.said(f"{r.mp + 2 * r.P[t]:.0f} possessions a game", "pace " + how.place({x: r.P[x] for x in teams}, t))
         if sky: total.append(("weather", sky[0])); notes["weather"] = {"text": sky[1]}
+        margin += list(fixes[0]); total += list(fixes[1]); notes.update(fixes[2])
         if past: margin.append(("pastlines", past["margin"])); total.append(("pastlines", past["total"])); notes["pastlines"] = {"text": past_lines.text(past["margin"], g["home"]["abbr"], g["away"]["abbr"], past["total"])}
         return {**how.finish(margin, round(pm, 2), {k: v for k, v in notes.items() if v}), "total": how.finish_total(start, total, round(pt, 2))}
     except Exception as e:      # an extra, never a reason to lose the card
@@ -363,6 +390,9 @@ def build(sport: str, g: dict, lines: list[MarketLine], odds_id, r: ratings.Coll
     try: past = past_lines.expect(sport, g["start"].astimezone(ZoneInfo("America/New_York")).date().isoformat(), g["home"]["id"], g["away"]["id"], g["neutral"])
     except Exception as e: print(f"WARNING: no past lines: {e!r}")
     if past: pm += past["margin"]; pt += past["total"]
+    fixes = ((), (), {})
+    try: fixes = situations(sport, g, r, pm); pm += sum(v for _, v in fixes[0]); pt += sum(v for _, v in fixes[1])
+    except Exception as e: print(f"WARNING: situations skipped: {e!r}")
     sd = SPORTS[sport]["sd"]; win = SPORTS[sport].get("win", sd[0]); stamp = now.isoformat(timespec="seconds")
     sky = sky_delta(weather) if sport == "ncaaf" else None; pt += sky[0] if sky else 0.
     if sport == "ncaaf":
@@ -394,7 +424,7 @@ def build(sport: str, g: dict, lines: list[MarketLine], odds_id, r: ratings.Coll
         history = (history + [{"t": stamp[:16], "spread": by["spread"]["line"], "total": by["total"]["line"]}])[-12:]
     side = lambda x: {k: x[k] for k in ("abbr", "name", "short", "record", "rank", "colors")}
     delta = audit["margin_delta"]
-    why = explain(sport, g, r, skip, audit, pm, pt, sky, past)
+    why = explain(sport, g, r, skip, audit, pm, pt, sky, past, fixes)
     faced = versus(sport, g, r)
     limits = list(audit["limitations"])  # Missing availability is not evidence of a healthy lineup.
     return {"sport": sport, "event_id": g["id"], "odds_id": odds_id, "team_ids": {"home": str(g["home"]["id"]), "away": str(g["away"]["id"])}, **({"past_lines": {"version": past_lines.VERSION, **past}} if past else {}), "model_version": getattr(r, "version", VERSIONS[sport]), "total_probability_order": "over_under", "football_venue": g.get("football_venue") if sport == "ncaaf" else None, **({"football_inputs": {"baseline_weather_delta": sky[0], "weather_note": sky[1], "weather": weather}} if sky else {}), "away": side(g["away"]), "home": side(g["home"]), "neutral": g["neutral"], "note": g["note"],
