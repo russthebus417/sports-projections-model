@@ -74,7 +74,9 @@
     ready: false,
     session: null,
     profile: null,
-    tab: "latest",           // "latest" | "following" | "leaderboard"
+    tab: "latest",           // "latest" | "following" | "leaderboard" | "members"
+    members: { rows: [], total: 0, sort: "new", search: "", loading: false, error: "" },
+    daily: {},
     feedSport: "all", feedResult: "all", feedOrder: "latest", chartRange: "all", clubhouse: null,
     lbPeriod: "week",        // "week" | "all"
     feed: [],
@@ -936,6 +938,78 @@
       return "Line moved to " + (parts[1] ? parts[1] + " " : "") + fmtPrice(parts[2]) + " (" + (parts[3] || "Market") + "). Tap Post again to lock the updated price.";
     }
     return s;
+  }
+
+  // ----- Members: everyone with a public profile. Never an email address. -----
+  var memSeq = 0, memTimer = null, MEMBERS = 30;
+  function onMembers() { return cstate.tab === "members" && !cstate.route && !cstate.userFilter; }
+  function loadMembers(more) {
+    var m = cstate.members, seq = ++memSeq;
+    if (!more) m.rows = [];
+    m.loading = true; m.error = ""; renderMembers();
+    return init().then(function () {
+      return withTimeout(cstate.client.rpc("get_members", { p_sort: m.sort, p_search: m.search, p_limit: MEMBERS, p_offset: m.rows.length }), RPC_TIMEOUT_MS, "Members took too long to load. Try again.");
+    }).then(function (res) {
+      if (seq !== memSeq) return;
+      m.loading = false;
+      if (res.error) m.error = res.error.code === "PGRST202" ? "The members page isn't on yet. It needs a site database update." : humanizeError(res.error.message);
+      else {
+        var known = {}, got = res.data || [];
+        m.rows.forEach(function (r) { known[r.user_id] = true; });
+        m.rows = m.rows.concat(got.filter(function (r) { return !known[r.user_id]; }));
+        m.total = got.length ? Number(got[0].member_count) : more ? m.rows.length : 0;
+      }
+      renderMembers();
+    }).catch(function (e) { if (seq !== memSeq) return; m.loading = false; m.error = humanizeError(e && e.message); renderMembers(); });
+  }
+  function membersList() {
+    var m = cstate.members, uid = cstate.session && cstate.session.user ? cstate.session.user.id : null;
+    var rows = m.rows.map(function (r) {
+      var graded = Number(r.wins) + Number(r.losses) + Number(r.pushes), units = Number(r.net_units || 0), on = !!cstate.followingSet[r.user_id], joined = "";
+      try { joined = new Intl.DateTimeFormat("en-US", { month: "short", year: "numeric" }).format(new Date(r.joined)); } catch (e) {}
+      return '<li><button type="button" class="comm-user-btn" data-comm-act="filter-user" data-u="' + esc(r.username) + '">' + avatar(r, "sm") + "<span><b>" + esc(r.username) + "</b><small>" + (joined ? "Joined " + esc(joined) + " · " : "") + plural(Number(r.follower_count), "follower") + "</small></span></button>" +
+        '<span class="comm-member-end"><span class="comm-member-rec">' + (graded ? "<b>" + esc(rec({ w: r.wins, l: r.losses, p: r.pushes })) + '</b><small class="' + tone(units) + '">' + esc(fmtUnits(units)) + "</small>" : '<small class="muted">No graded picks</small>') + "</span>" +
+        (uid && cstate.profile && uid !== r.user_id ? '<button type="button" class="comm-follow-btn' + (on ? " on" : "") + '" data-comm-act="toggle-follow" data-uid="' + esc(r.user_id) + '">' + (on ? "Following" : "Follow") + "</button>" : "") + "</span></li>";
+    }).join("");
+    return (rows ? '<ul class="comm-people comm-members">' + rows + "</ul>" : "") + (m.error ? '<p class="err">' + esc(m.error) + '</p><button type="button" class="btn comm-sm-btn" data-comm-act="retry-members">Try again</button>' : m.loading ? '<p class="loading">Loading members…</p>' : !rows ? '<p class="muted">' + (m.search ? "No member has that in their name." : "No members yet.") + "</p>" : "") +
+      (!m.loading && !m.error && m.rows.length < m.total ? '<div class="comm-more-wrap"><button type="button" class="btn comm-more-btn" data-comm-act="more-members">Show more</button></div>' : "");
+  }
+  function membersHtml() {
+    var m = cstate.members, sorts = [["new", "Newest"], ["picks", "Most picks"], ["followers", "Most followed"], ["name", "A to Z"]];
+    return '<section class="card comm-members-card"><h2>Club members</h2><label class="sr-only" for="commMemberSearch">Find a member</label><input type="search" id="commMemberSearch" maxlength="20" autocomplete="off" placeholder="Find a member" value="' + esc(m.search) + '">' +
+      '<div class="seg comm-member-sort" role="group" aria-label="Sort members">' + sorts.map(function (s) { return '<button type="button" data-comm-act="sort-members" data-k="' + s[0] + '" aria-pressed="' + (m.sort === s[0]) + '">' + s[1] + "</button>"; }).join("") + '</div><div id="commMembers" aria-live="polite">' + membersList() + "</div></section>";
+  }
+  // Only the list is redrawn, so typing in the search box is never interrupted.
+  function renderMembers() {
+    if (!onMembers()) return;
+    var el = typeof document !== "undefined" && document.getElementById("commMembers");
+    if (el) el.innerHTML = membersList(); else renderCommunityRoot();
+  }
+
+  // ----- Daily email: off until someone turns it on -----
+  function loadDailyEmail() {
+    var uid = cstate.session && cstate.session.user ? cstate.session.user.id : null, d = cstate.daily;
+    if (!uid || cstate.demoData || !cstate.client || d.uid === uid) return;      // asked once per sign-in, even if it can't be read
+    d = cstate.daily = { uid: uid, ready: false, on: false, busy: false, error: "" };
+    Promise.resolve(cstate.client.rpc("get_daily_email")).then(function (res) {
+      if (cstate.daily !== d) return;
+      d.ready = !!res && !res.error && typeof res.data === "boolean"; d.on = d.ready && res.data;      // if it can't be read, the switch isn't shown
+      if (d.ready) renderCommunityRoot();
+    }).catch(function () {});
+  }
+  function setDailyEmail() {
+    var d = cstate.daily;
+    if (!d.ready || d.busy) return;
+    var want = !d.on; d.busy = true; d.error = ""; renderCommunityRoot();
+    Promise.resolve(cstate.client.rpc("set_daily_email", { p_on: want })).then(function (res) {
+      if (res.error) d.error = humanizeError(res.error.message); else d.on = res.data === true;
+    }).catch(function () { d.error = "That didn't save. Try again."; }).then(function () { d.busy = false; if (cstate.daily === d) renderCommunityRoot(); });
+  }
+  function dailyEmailHtml() {
+    var d = cstate.daily, uid = cstate.session && cstate.session.user ? cstate.session.user.id : null;
+    if (!uid || !cstate.profile || d.uid !== uid || !d.ready) return "";
+    return '<section class="card comm-daily"><div><h2>Daily email</h2><p class="muted small">' + (d.on ? "You're signed up. We'll send it to your Google sign-in address once emails start." : "Top picks, best games, yesterday's results and the club leaderboard, around 11 AM ET. Emails haven't started yet, but you can sign up now.") + ' Turn it off any time.</p>' + (d.error ? '<p class="comm-err" role="alert">' + esc(d.error) + "</p>" : "") + "</div>" +
+      '<button type="button" class="btn comm-sm-btn' + (d.on ? "" : " primary") + '" data-comm-act="daily-email"' + (d.busy ? " disabled" : "") + ">" + (d.busy ? "Saving…" : d.on ? "Turn off" : "Email me daily") + "</button></section>";
   }
 
   var feedSeq = 0;
@@ -2186,6 +2260,8 @@
   function renderCommunityRoot() {
     var root = document.getElementById("communityRoot");
     if (!root) return;
+    if (cstate.route || onMembers()) loadDailyEmail();
+    if (onMembers() && document.getElementById("commMembers") && (document.activeElement || {}).id === "commMemberSearch") { renderMembers(); return; }
     if (cstate.route) { root.innerHTML = renderProfile(); return; }
     if (cstate.tab === "games" && global.RussdexGames && global.RussdexGames.page()) { root.innerHTML = global.RussdexGames.html(); return; }      // each game is its own page
 
@@ -2195,6 +2271,7 @@
       '<button type="button" data-comm-act="tab" data-k="games" aria-pressed="' + (cstate.tab === "games" && !cstate.userFilter) + '">Games</button>' +
       '<button type="button" data-comm-act="tab" data-k="leaderboard" aria-pressed="' + (cstate.tab === "leaderboard" && !cstate.userFilter) + '">Leaderboard</button>' +
       '<button type="button" data-comm-act="tab" data-k="compete" aria-pressed="' + (cstate.tab === "compete" && !cstate.userFilter) + '">Compete</button>' +
+      '<button type="button" data-comm-act="tab" data-k="members" aria-pressed="' + (cstate.tab === "members" && !cstate.userFilter) + '">Members</button>' +
       (canModerate() ? '<button type="button" data-comm-act="tab" data-k="reports" aria-pressed="' + (cstate.tab === "reports") + '">Reports</button>' : "") +
     "</div>";
 
@@ -2205,6 +2282,8 @@
 
     if (cstate.tab === "reports" && canModerate()) {
       bodyHtml += renderModeration();
+    } else if (onMembers()) {
+      bodyHtml += dailyEmailHtml() + membersHtml();
     } else if (cstate.tab === "games" && !cstate.userFilter) {
       bodyHtml += global.RussdexCommunityGames ? global.RussdexCommunityGames.html() : '<p class="loading">Loading games…</p>';
     } else if (cstate.tab === "compete" && !cstate.userFilter) {
@@ -2578,6 +2657,7 @@
         else renderAll();
       }
       else if (cstate.tab === "leaderboard") { withCompete(function (m) { m.start(competeKit()); m.onShow("leaderboard"); renderAll(); }); loadLeaderboard(); }
+      else if (cstate.tab === "members") loadMembers(false);
       else if (cstate.tab === "compete") { renderAll(); withCompete(function (m) { m.start(competeKit()); m.onShow("compete"); renderAll(); }); }
       else loadFeed(true);
     }
@@ -2586,6 +2666,10 @@
       loadLeaderboard();
     }
     else if (act === "load-more") loadFeed(false);
+    else if (act === "more-members") loadMembers(true);
+    else if (act === "retry-members") loadMembers(false);
+    else if (act === "sort-members") { cstate.members.sort = t.getAttribute("data-k") || "new"; loadMembers(false); renderCommunityRoot(); }
+    else if (act === "daily-email") setDailyEmail();
     else if (act === "clear-feed-filters") { cstate.feedSport = cstate.feedResult = "all"; cstate.feedOrder = "latest"; renderCommunityRoot(); }
     else if (act === "club-go") {
       var dest = t.getAttribute("data-k");
@@ -2708,6 +2792,10 @@
   function handleInput(e) {
     if (e.target && e.target.name === "username" && e.target.closest && e.target.closest('[data-comm-form="username"]')) cstate.usernameInput = e.target.value;
     if (e.target && e.target.id === "commUnits") { cstate.postUnits = e.target.value; updatePostPreview(); }
+    if (e.target && e.target.id === "commMemberSearch") {
+      cstate.members.search = e.target.value.trim().slice(0, 20);
+      clearTimeout(memTimer); memTimer = setTimeout(function () { loadMembers(false); }, 300);
+    }
     if (e.target && e.target.id === "commGameSearch") {
       cstate.postSearch = e.target.value;
       var list = document.getElementById("commGameList");
@@ -2970,7 +3058,7 @@
         : uid && cstate.profile
           ? '<button type="button" class="btn comm-sm-btn' + (following ? "" : " primary") + '" data-comm-act="toggle-follow" data-uid="' + esc(u.user_id) + '">' + (following ? "Following" : "Follow") + '</button><button type="button" class="btn comm-sm-btn" data-comm-act="rival" data-u="' + esc(u.username) + '">Compare</button>' + (compete() ? compete().profileAction(u.username, own) : "") + '<button type="button" class="btn comm-sm-btn comm-danger-btn" data-comm-act="open-report" data-rtype="profile" data-rid="' + esc(u.user_id) + '" data-rlabel="@' + esc(u.username) + '">Report</button>' : "") +
         (canModerate() && !own ? (u.avatar_locked ? '<button type="button" class="btn comm-sm-btn" data-comm-act="allow-pictures" data-uid="' + esc(u.user_id) + '">Moderator: allow pictures again</button>' : '<button type="button" class="btn comm-sm-btn comm-danger-btn" data-comm-act="clear-profile" data-uid="' + esc(u.user_id) + '">Moderator: remove picture and bio</button>') : "") +
-      "</div>" + safeSection(function () { return compete() ? compete().profileHtml(u.username, u.user_id, own) : ""; }) + (own ? deleteConfirmHtml("@" + u.username) : "") + safeSection(function () { return profileBadgePanel(u, d.badges, own); }) + "</section>";
+      "</div>" + safeSection(function () { return compete() ? compete().profileHtml(u.username, u.user_id, own) : ""; }) + (own ? deleteConfirmHtml("@" + u.username) : "") + safeSection(function () { return profileBadgePanel(u, d.badges, own); }) + "</section>" + (own ? dailyEmailHtml() : "");
 
     if (!graded) {
       html += '<section class="card comm-empty"><p>' + (own ? "Your record starts with your first graded pick." : "No graded picks yet.") + '</p><p class="muted small">' + (Number(d.pending) ? plural(d.pending, "pick") + " waiting for a result. " : "") +
@@ -3178,7 +3266,7 @@
 
   function mount(name, opts) {
     var code = !name && ((opts && opts.join) || savedInvite());
-    if (opts && opts.tab === "compete") cstate.tab = "compete";
+    if (opts && (opts.tab === "compete" || opts.tab === "members")) cstate.tab = opts.tab;
     if (code || (opts && /^games/.test(opts.tab || ""))) cstate.tab = "games";
     else if (cstate.tab === "games" && !name) cstate.tab = "latest";
     if (cstate.route !== (name || null)) { cstate.chartRange = "all"; cstate.profileBadgesOpen = false; cstate.profileSettingsOpen = false; cstate.badgesOpen = false; }
@@ -3213,6 +3301,7 @@
       }
       if (cstate.tab === "reports" && canModerate()) return loadModerationReports(false);
       if (cstate.tab === "leaderboard") return loadLeaderboard();
+      if (cstate.tab === "members") return loadMembers(false);
       if (cstate.tab === "compete") { withCompete(function (m) { m.start(competeKit()); m.onShow("compete"); renderAll(); }); return; }
       return loadFeed(true);
     }).catch(failed);

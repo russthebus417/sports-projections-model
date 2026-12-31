@@ -6657,6 +6657,7 @@ facts+='<p><b>'+esc(q.name)+'</b> '+(q.confirmed===false?'should start':'starts'
     else if (/^game\/([a-z0-9]{2,12}:[^\/]{1,80})(?:\/(main|stats|players|books))?$/.test(hash)) { var gm = /^game\/([a-z0-9]{2,12}:[^\/]{1,80})(?:\/(main|stats|players|books))?$/.exec(hash); state.view = "game"; state.game = gm[1]; state.gameTab[gm[1]] = gm[2] || "main"; }
     else if (/^u\/[A-Za-z0-9_]{3,20}$/.test(hash)) { state.view = "community"; state.commUser = hash.slice(2); }
     else if (/^games(\/(streak|pickem|groups|rivals|leaders|g\/[0-9a-f-]{36}))?$/.test(hash) || /^join\/[A-Za-z0-9]{8}$/.test(hash)) { state.view = "community"; state.commUser = null; state.commTab = hash.slice(0, 5) === "games" ? hash : "games"; if (hash.slice(0, 5) === "join/") state.commJoin = hash.slice(5); }
+    else if (hash === "members") { state.view = "community"; state.commUser = null; state.commTab = "members"; }
     else if (hash === "community") { state.view = "community"; state.commUser = null; state.commTab = null; }
     else if (["slate", "props", "results", "stats", "calc", "audit", "moves"].indexOf(hash) !== -1) state.view = hash;
   }
@@ -10419,7 +10420,7 @@ facts+='<p><b>'+esc(q.name)+'</b> '+(q.confirmed===false?'should start':'starts'
   }
   // Keeps the address in step when someone switches tabs inside Community.
   function communityTabChanged(k) {
-    state.commTab = k === "games" ? "games" : null;
+    state.commTab = k === "games" || k === "members" ? k : null;
     if (state.view !== "community" || state.commUser) return;
     var app = $("#app"); if (app && app.setAttribute) app.setAttribute("data-comm", "c:" + (state.commTab || ""));
     try { history.replaceState(history.state, "", viewHash("community")); } catch (e) {}

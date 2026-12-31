@@ -1,0 +1,60 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="robots" content="noindex">
+<meta name="theme-color" content="#050a1c">
+<meta name="description" content="Stop the daily email from Degenerate Sports Club.">
+<title>Daily email · Degenerate Sports Club</title>
+<link rel="icon" href="./dsc-ticket.svg?v=r1229133552" type="image/svg+xml">
+<link rel="icon" href="./icon-96.png?v=r1229133552" type="image/png" sizes="96x96">
+<link rel="apple-touch-icon" href="./apple-touch-icon.png?v=r1229133552">
+<link rel="preload" href="./fonts/archivo.woff" as="font" type="font/woff" crossorigin>
+<link rel="stylesheet" href="./styles.css?v=r1229133552">
+<style>
+  body.privacy-page { padding-bottom: 40px; }
+  .privacy-top { display: flex; align-items: center; gap: 10px; padding: calc(12px + env(safe-area-inset-top)) 16px 12px; border-bottom: 1px solid var(--line); }
+  .privacy-top img { width: 46px; height: auto; flex: none; }
+  .privacy-top a { letter-spacing: .02em; }
+  .privacy-top a { color: var(--ink); text-decoration: none; font-weight: 700; }
+  .privacy-main { max-width: 720px; margin: 0 auto; padding: 20px 16px 32px; }
+  .privacy-main h1 { font-size: 1.8rem; margin-bottom: 6px; }
+  .privacy-main h2 { font-size: 1.2rem; margin: 26px 0 8px; }
+  .privacy-main p, .privacy-main li { color: var(--ink); line-height: 1.55; }
+  .privacy-main p { margin: 0 0 10px; }
+  .privacy-main ul { list-style: disc; padding-left: 22px; margin: 0 0 10px; }
+  .privacy-main li { margin: 0 0 6px; }
+  .privacy-main a { color: var(--blue); }
+  .privacy-main .card { margin: 14px 0; }
+  .privacy-back { display: inline-flex; align-items: center; min-height: 44px; margin-top: 18px; font-weight: 650; }
+  @media (max-width: 380px) { .privacy-main { padding-inline: 14px; } }
+</style>
+</head>
+<body class="privacy-page">
+<header class="privacy-top">
+  <img class="brand-mark" src="./dsc-ticket.svg?v=r1229133552" alt="" width="46" height="33">
+  <a href="./">Degenerate Sports Club</a>
+</header>
+<main class="privacy-main">
+  <h1>Stop the daily email?</h1>
+  <p id="say">You won't get it again unless you turn it back on. Your account stays as it is.</p>
+  <button type="button" class="btn primary" id="stop">Stop the emails</button>
+  <a class="privacy-back" href="./">← Back to Degenerate Sports Club</a>
+</main>
+<script>
+// Asks for a tap, because mail apps open links by themselves to check them. The code stays after the #, so it is never sent to the web host.
+(function () {
+  var code = location.hash.slice(1), b = document.getElementById("stop"), say = document.getElementById("say");
+  if (!/^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i.test(code)) { b.hidden = true; say.textContent = "This link is incomplete. Open it from the email again, or sign in and turn the daily email off on the Members tab."; return; }
+  b.onclick = function () {
+    b.disabled = true; b.textContent = "Stopping…";
+    fetch("https://fvzbvcfklwkafnlwfqdz.supabase.co/rest/v1/rpc/stop_daily_email", { method: "POST", headers: { apikey: "sb_publishable_WZO1jGY6pzk2EHVQwxs-fQ_BaZzk2aK", "Content-Type": "application/json" }, body: JSON.stringify({ p_token: code }) }).then(function (r) {
+      if (!r.ok) throw 0;
+      b.hidden = true; say.textContent = "Done. The daily email is off.";
+    }).catch(function () { b.disabled = false; b.textContent = "Try again"; say.textContent = "That didn't work. Check your connection and try again."; });
+  };
+})();
+</script>
+</body>
+</html>

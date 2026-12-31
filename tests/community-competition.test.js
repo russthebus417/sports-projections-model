@@ -21,7 +21,7 @@ test("competition script is loaded on demand with the shared cache version", () 
 
 test("duels and bad beats live in one Community sub-tab, and the ladder lives in Leaderboard", () => {
   const tabs = [...communityJs.matchAll(/data-comm-act="tab" data-k="([a-z]+)"/g)].map((m) => m[1]);
-  assert.deepEqual(tabs, ["latest", "following", "games", "leaderboard", "compete", "reports"]);
+  assert.deepEqual(tabs, ["latest", "following", "games", "leaderboard", "compete", "members", "reports"]);
   assert.match(communityJs, /cstate\.tab === "compete" && !cstate\.userFilter/);
   assert.match(communityJs, /compete\(\)\.leaderboardHtml\(\)/);
   assert.doesNotMatch(read("index.html"), /data-view="compete"/);

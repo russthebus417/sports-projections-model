@@ -225,6 +225,7 @@ jobs:
           python -m tests.test_catch_up
           python -m tests.test_college_hoops
           python -m tests.test_cbb_line_teacher
+          python -m tests.test_daily_email
           python -m tests.test_college_football_start
           python -m tests.test_college_starters
           python -m tests.test_college_coaches
