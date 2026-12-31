@@ -202,6 +202,11 @@ def run_game_pipeline(
     shift_note: str = "",
 ) -> GamePipelineResult:
     """Authoritative single-game pipeline (identical for live scans and historical replay)."""
+    if config.standalone_predictions():
+        # Defense in depth: all callers, including research/CLI, get the same runtime isolation.
+        game.lines = []
+        use_market_anchor = False
+        shift, past = 0., None
     prev = (param_revision or parameter_revision()) + ("-chance2" if live else "")      # records of win chances start over
     def simulate(p):
         if apply_ensemble and p.is_ready:

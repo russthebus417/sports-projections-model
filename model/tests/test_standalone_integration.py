@@ -8,6 +8,11 @@ import college
 import past_lines
 import soccer
 import ufc
+import run
+from datetime import date
+from data.types import Game, TeamSide, MarketLine
+from models.base import Projection, GameContext
+from models.pipeline import run_game_pipeline
 from models.nfl import posted_starters
 from models import college_rating
 from tests.test_college import event, season
@@ -26,6 +31,32 @@ class StandaloneIntegrationTests(unittest.TestCase):
             self.assertIsNone(past_lines.expect("nba", "2026-12-26", "H", "A"))
         with patch("models.nfl.Path", side_effect=AssertionError("prop file touched")):
             self.assertEqual(posted_starters("old-odds.json", NOW), {})
+
+    def test_pro_collect_does_not_request_or_restore_odds(self):
+        from unittest.mock import Mock
+        game = Game("nfl", "1", datetime.now(timezone.utc)+timedelta(hours=3),
+                    TeamSide("h","H","Home"),TeamSide("a","A","Away"),
+                    lines=[MarketLine(book="fixture",total=99)])
+        engine=Mock(); engine.project.return_value=Projection("nfl","1","test",10,40,.6,25,15)
+        with patch.object(run.espn,"scoreboard",return_value=[game]), patch.object(run.odds_sources,"attach_multibook",side_effect=AssertionError("odds requested")), patch.object(run.espn,"league_injuries",return_value={"H":[],"A":[]}), patch.object(run,"get_engine",return_value=engine), patch.object(run,"_live_elo_pred",return_value=(None,0,0)), patch.object(run.weather,"game_weather",return_value=None), patch.object(run,"run_game_pipeline") as pipeline:
+            pipeline.return_value=Mock(proj=engine.project.return_value,alerts=[])
+            result=run.collect("nfl",date.today(),False,None,pregame_only=True)
+        self.assertEqual(game.lines,[])
+        self.assertEqual(result["odds"]["provider"],"disabled_standalone")
+        self.assertFalse(pipeline.call_args.kwargs["use_market_anchor"])
+        self.assertIsNone(pipeline.call_args.kwargs["past"])
+
+    def test_pipeline_rejects_explicit_odds_and_market_adjustments(self):
+        game=Game("nba","2",NOW+timedelta(hours=3),TeamSide("h","H","Home"),TeamSide("a","A","Away"),
+                  lines=[MarketLine(book="fixture",total=280)])
+        proj=Projection("nba","2","test",4,220,.6,112,108)
+        # No market adjustment or alert, even if a caller hands in old prices.
+        with patch("models.pipeline.attach_simulation"), patch("past_lines.nudge",side_effect=AssertionError("prop adjustment accepted")), patch("past_lines.apply",side_effect=AssertionError("old lines accepted")):
+            r=run_game_pipeline(game,GameContext(),proj,past={"margin":99,"total":99},shift=50,live=True,apply_ensemble=False)
+        self.assertEqual(r.game.lines,[])
+        self.assertEqual(r.proj.proj_margin_home,4)
+        self.assertEqual(r.proj.proj_total,220)
+        self.assertFalse(r.alerts)
 
     def test_college_without_a_book(self):
         with patch.object(college.multibook_free, "_get", side_effect=AssertionError("odds requested")):
