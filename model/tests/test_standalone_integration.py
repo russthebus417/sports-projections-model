@@ -64,7 +64,9 @@ class StandaloneIntegrationTests(unittest.TestCase):
         scores, _ = season()
         r = college_rating.CollegeRating("ncaab", scores, NOW.date().isoformat())
         games = college.parse_scoreboard({"events":[event(1,"101","104",NOW+timedelta(hours=3))]})
-        result = college.update("ncaab", {}, games, [], r, NOW.date(), NOW)
+        with patch.object(college, "match", wraps=college.match) as match:
+            result = college.update("ncaab", {}, games, [{"id":"market_fixture"}], r, NOW.date(), NOW)
+            self.assertEqual(match.call_args.args[1], [])
         self.assertEqual(len(result["cards"]), 1)
         self.assertTrue(all(not m["books"] for m in result["cards"][0]["markets"]))
 

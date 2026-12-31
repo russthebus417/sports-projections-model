@@ -403,6 +403,8 @@ def explain(sport: str, g: dict, r, skip: set[str], audit: dict, pm: float, pt: 
 
 
 def build(sport: str, g: dict, lines: list[MarketLine], odds_id, r: ratings.CollegeRating, old: dict | None, now: datetime, missing: list[dict] | None = None, histories: dict | None = None, use: dict | None = None, weather: dict | None = None, player_profiles: dict | None = None) -> dict:
+    if config.standalone_predictions():
+        lines, odds_id = [], None
     skip = known_out(sport, g, r, missing, histories, now) if sport=="ncaab" else set()
     if sport == "ncaab": drop_reported(r, g, missing)
     # A secondary report must not stack on top of the model's existing
@@ -561,6 +563,8 @@ def bowl_news(state: dict, sport: str, games: list[dict], today: date, raw: pd.D
 
 def update(sport: str, saved: dict, games: list[dict], events: list[dict], r: ratings.CollegeRating | None, today: date, now: datetime, missing: dict | None = None, histories: dict | None = None, use: dict | None = None, sky: dict | None = None, player_profiles: dict | None = None) -> dict:
     """saved: {"date", "cards", "recent"}. Pregame cards are rebuilt; started games keep their last pregame card."""
+    if config.standalone_predictions():
+        events = []
     old = {c["event_id"]: c for c in saved.get("cards") or []}; recent = {c["event_id"]: c for c in saved.get("recent") or []}
     if saved.get("date") != today.isoformat():
         for c in old.values():

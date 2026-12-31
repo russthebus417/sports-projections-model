@@ -9,6 +9,9 @@ on:
       - 'model/props.py'
       - 'model/research/cbb_mismatch_study.py'
       - 'model/tests/test_nfl_rating.py'
+      - 'model/tests/test_standalone.py'
+      - 'model/tests/test_standalone_integration.py'
+      - 'model/standalone.py'
       - 'model/tests/test_props.py'
       - 'model/forecast_pilot.py'
       - 'model/tests/test_forecast_pilot.py'
@@ -168,6 +171,7 @@ jobs:
           SPORTS_MODEL_OFFLINE: "1"
         run: |
           python -m tests.test_automation_cycle
+          python -m unittest tests.test_standalone tests.test_standalone_integration
           python -m tests.test_risk_gates
           python -m tests.test_nba_impact_feed
           python -m unittest tests.test_nba_official
