@@ -203,9 +203,39 @@
     return !q ? "Choose a line to preview the pick." : o.error ? o.error : units === null ? unitsHint() : "Risk " + fmtSize(units) + " to win " + toWin(o.price, units).toFixed(2) + "u";
   }
 
+  function composerPregameClosed() {
+    var P = global.RussdexPregame, g = cstate.postGameMeta;
+    if (!P || !g || cstate.postLive || cstate.demoData) return false;
+    if (P.closed(g)) return true;
+    var start = Date.parse(g.start_utc || "");
+    if (!isFinite(start) || start > Date.now()) return false;
+    return !P.delayed(g);
+  }
+
+  function watchPregame(gameId, seq) {
+    var P = global.RussdexPregame;
+    if (!P || typeof setTimeout !== "function") return;
+    function tick() {
+      if (seq !== postSeq || cstate.postGameId !== gameId || cstate.postLive || cstate.postMessage) return;
+      var g = cstate.postGameMeta, start = Date.parse((g || {}).start_utc || "");
+      if (!g) return;
+      if (isFinite(start) && start <= Date.now() && !cstate.postSubmitting && !P.closed(g)) {
+        P.check(g, true);
+      }
+      var delay = isFinite(start) && start > Date.now() ? Math.min(30000, Math.max(500, start - Date.now() + 100)) : 30000;
+      if (typeof document !== "undefined") setTimeout(tick, delay);
+    }
+    if (typeof document !== "undefined") {
+      var start = Date.parse((cstate.postGameMeta || {}).start_utc || "");
+      var delay = isFinite(start) && start > Date.now() ? start - Date.now() + 100 : 30000;
+      // Long-running timers are capped by browsers; recheck at least once a day.
+      setTimeout(tick, Math.min(delay, 86400000));
+    }
+  }
+
   function postDisabled() {
     var q = chosenQuote(), o = q && ownLine(q);
-    return cstate.postSubmitting || !q || validUnits() === null || !!(o && o.error) || !!(cstate.postSource && !cstate.postDecimal) || !!cstate.demoData;
+    return composerPregameClosed() || cstate.postSubmitting || !q || validUnits() === null || !!(o && o.error) || !!(cstate.postSource && !cstate.postDecimal) || !!cstate.demoData;
   }
 
   function updatePostPreview() {
@@ -1158,26 +1188,49 @@
     if (cstate.demoData) { done(cstate.demoData.postGames || []); return; }
     return pickRead(function (signal) { return init().then(function () {
       var now = Date.now();
-      var query = cstate.client.from("games").select("game_id,sport,away_abbr,home_abbr,away_name,home_name,start_utc,quotes!inner(market,updated_at)")
+      var query = cstate.client.from("games").select("game_id,sport,away_abbr,home_abbr,away_name,home_name,start_utc,status,raw_status,quotes!inner(market,updated_at)")
         .eq("status", "scheduled").gt("start_utc", new Date(now).toISOString())
         .eq("quotes.is_stale", false).gte("quotes.updated_at", new Date(now - 90 * 60000).toISOString())
         .order("start_utc").limit(300);
       // Games being played are an extra: if they can't be read, upcoming ones still show.
       var playing = Promise.resolve().then(function () {
-        return cstate.client.from("games").select("game_id,sport,away_abbr,home_abbr,away_name,home_name,start_utc,status")
-          .in("status", ["scheduled", "live"]).neq("sport", "ufc").lte("start_utc", new Date(now).toISOString()).gt("start_utc", new Date(now - 5 * 36e5).toISOString())
+        return cstate.client.from("games").select("game_id,sport,away_abbr,home_abbr,away_name,home_name,start_utc,status,raw_status")
+          .in("status", ["scheduled", "live"]).lte("start_utc", new Date(now).toISOString()).gt("start_utc", new Date(now - 5 * 36e5).toISOString())
           .order("start_utc", { ascending: false }).limit(60);
       }).then(function (q) { return q; }).catch(function () { return {}; });
       return Promise.all([abortable(query, signal), playing]);
     }); }, "Matchups are taking too long to load. Please retry.").then(function (both) {
-      var res = both[0], live = ((both[1] || {}).data || []).filter(inPlay);
-      if (res.error && !live.length) { done([], humanizeError(res.error.message)); return; }
+      var res = both[0], P = global.RussdexPregame;
+      var candidates = (both[1] || {}).data || [];
+      var live = candidates.filter(inPlay);
+      if (res.error && !live.length && !candidates.some(function(g){return g.sport === "ufc";})) { done([], humanizeError(res.error.message)); return; }
       var now = Date.now();
-      done(live.concat((res.data || []).filter(function(g) {
+      var upcoming = (res.data || []).filter(function(g) {
         var start = Date.parse(g.start_utc), maxAge = start - now < 3 * 3600000 ? 45 : 90;
-        return start > now && (g.quotes || []).some(function(q) { return Date.parse(q.updated_at) >= now - maxAge * 60000; });
-      })));
+        return start > now && (!P || !P.closed(g)) && (g.quotes || []).some(function(q) { return Date.parse(q.updated_at) >= now - maxAge * 60000; });
+      });
+      if (!P) { done(live.concat(upcoming)); return; }
+      // Show the list immediately; update labels only when ESPN confirms a delayed start.
+      var delayedCandidates = candidates.filter(function(g) {
+        var t = Date.parse(g.start_utc);
+        return isFinite(t) && t <= now && now - t < 9 * 3600000 && !P.closed(g);
+      });
+      done(live.concat(upcoming));
+      delayedCandidates.forEach(function(g) {
+        P.check(g, false).then(function(open) {
+          if (seq !== postSeq || !cstate.postPicker || !open) return;
+          if (!cstate.postGames.some(function(x){return x.game_id === g.game_id;})) cstate.postGames.push(g);
+          updatePickerPregameList();
+        });
+      });
     }).catch(function(e) { done([], humanizeError(e && e.message)); });
+  }
+
+  function updatePickerPregameList() {
+    if (typeof document === "undefined") return;
+    var el = document.getElementById("commGameList");
+    if (el) el.innerHTML = pickerRowsHtml();
+    else if (cstate.postPicker && cstate.postGames.length && !cstate.postError) renderPostModal();
   }
 
   function pickerRowsHtml() {
@@ -1190,7 +1243,7 @@
     return rows.map(function(g) {
       var aLogo = composerLogoHtml(g.sport, g.away_abbr, g.away_name, "sm");
       var hLogo = composerLogoHtml(g.sport, g.home_abbr, g.home_name, "sm");
-      return '<button type="button" class="comm-pick-game" data-comm-act="choose-post-game" data-gid="' + esc(g.game_id) + '"><span class="comm-pick-game-logos">' + aLogo + hLogo + '</span><span class="comm-pick-game-info"><b>' + esc((g.away_name || g.away_abbr) + " @ " + (g.home_name || g.home_abbr)) + '</b><small>' + (inPlay(g) ? '<em class="comm-live-tag">Live</em> ' + esc(sportName(g.sport)) : esc(sportName(g.sport) + " · " + startLabel(g.start_utc))) + '</small></span><span class="comm-pick-game-chev" aria-hidden="true">›</span></button>';
+      return '<button type="button" class="comm-pick-game" data-comm-act="choose-post-game" data-gid="' + esc(g.game_id) + '"><span class="comm-pick-game-logos">' + aLogo + hLogo + '</span><span class="comm-pick-game-info"><b>' + esc((g.away_name || g.away_abbr) + " @ " + (g.home_name || g.home_abbr)) + '</b><small>' + (inPlay(g) && !(global.RussdexPregame && global.RussdexPregame.delayed(g, false)) ? '<em class="comm-live-tag">Live</em> ' + esc(sportName(g.sport)) : esc(sportName(g.sport) + " · " + startLabel(g.start_utc))) + '</small></span><span class="comm-pick-game-chev" aria-hidden="true">›</span></button>';
     }).join("");
   }
 
@@ -1209,7 +1262,47 @@
     cstate.postPicker = false;
     cstate.postGameMeta = opts.game || (host().gameInfo ? host().gameInfo(gameId) : null);
     cstate.postSource = opts.source || null;
-    if (!cstate.postSource && inPlay(cstate.postGameMeta) && !cstate.demoData) { loadLiveLine(gameId, seq); return; }
+    var P = global.RussdexPregame;
+    if (P && !cstate.demoData) {
+      var meta = cstate.postGameMeta;
+      var metaStart = Date.parse((meta || {}).start_utc || "");
+      if (!meta && !opts.pregameChecked) {
+        renderPostModal();
+        return pickRead(function (signal) {
+          return init().then(function () {
+            return abortable(cstate.client.from("games").select("game_id,sport,away_abbr,home_abbr,away_name,home_name,start_utc,status,raw_status").eq("game_id", gameId).limit(1), signal);
+          });
+        }, "Matchups are taking too long to load. Please retry.").then(function (res) {
+          if (seq !== postSeq) return;
+          var found = res && !res.error && res.data && res.data[0];
+          if (found) return openPostModal(gameId, Object.assign({}, opts, {game:found}));
+          cstate.postLoading = false;
+          cstate.postError = res && res.error ? humanizeError(res.error.message || "") : "Game not found in synced slate.";
+          renderPostModal();
+        }).catch(function (e) {
+          if (seq !== postSeq) return;
+          cstate.postLoading = false; cstate.postError = humanizeError(e && e.message); renderPostModal();
+        });
+      }
+      if (meta && !opts.pregameChecked && isFinite(metaStart) && metaStart <= Date.now()) {
+        renderPostModal();
+        return P.check(meta, false).then(function (open) {
+          if (seq !== postSeq) return;
+          if (open) return openPostModal(gameId, Object.assign({}, opts, {game:meta, pregameChecked:true}));
+          if (!cstate.postSource && inPlay(meta)) return loadLiveLine(gameId, seq);
+          cstate.postLoading = false;
+          cstate.postError = "Pregame picks are locked. The game has started or its pregame status could not be verified.";
+          renderPostModal();
+        });
+      }
+      if (meta && P.closed(meta) && (!isFinite(metaStart) || metaStart > Date.now())) {
+        cstate.postLoading = false;
+        cstate.postError = "Pregame picks are locked for this game.";
+        renderPostModal();
+        return;
+      }
+      if (meta) watchPregame(gameId, seq);
+    } else if (!cstate.postSource && inPlay(cstate.postGameMeta) && !cstate.demoData) { loadLiveLine(gameId, seq); return; }
     renderPostModal();
 
     function done(rows, decimal, error) {
@@ -1386,6 +1479,24 @@
     renderPostModal();
 
     if (cstate.postLive) { submitLivePick(q, units); return; }
+    var P = global.RussdexPregame, preMeta = cstate.postGameMeta;
+    var preStart = Date.parse((preMeta || {}).start_utc || "");
+    if (P && preMeta && !cstate.pregameSubmitVerified &&
+        (P.closed(preMeta) || (isFinite(preStart) && preStart <= Date.now()))) {
+      var checkSeq = postSeq;
+      P.check(preMeta, true).then(function(open) {
+        if (checkSeq !== postSeq) return;
+        cstate.postSubmitting = false;
+        if (!open) {
+          cstate.postError = "Pregame picks are locked. The game has started or its pregame status could not be verified.";
+          renderPostModal();
+          return;
+        }
+        cstate.pregameSubmitVerified = true;
+        try { submitPostPick(); } finally { cstate.pregameSubmitVerified = false; }
+      });
+      return;
+    }
     var note = cstate.postNote.trim(), got = mine || q, args = {
       p_game_id: q.game_id,
       p_market: q.market,
@@ -2386,7 +2497,8 @@
         if (source && !cstate.postDecimal) inner += cstate.postRulesLoading ? '<p class="muted small">Checking whether attributed picks are available…</p>' : '<p class="comm-err">Attributed picks are not verified as available. You can review the line or retry.</p><button type="button" class="text-link" data-comm-act="retry-post-lines">Retry lines</button>';
         if (cstate.postError) inner += '<p class="comm-err" role="alert">' + esc(cstate.postError) + '</p>';
         var submitPickLabel = chosen ? " · " + fmtLine(chosen.market, chosen.side, chosen.line) : "";
-        var canAddParlay = !!chosen && !cstate.postLive && !cstate.postOwn && chosen.price != null;
+        if (composerPregameClosed()) inner += '<p class="comm-err" role="status">Pregame picks are locked. The game has started or its pregame status is being checked.</p>';
+        var canAddParlay = !!chosen && !cstate.postLive && !cstate.postOwn && chosen.price != null && !composerPregameClosed();
         inner += '<div class="comm-modal-actions comm-composer-footer">' +
           '<button type="button" id="commSubmitPick" class="btn primary comm-submit-btn" data-comm-act="submit-post"' + (postDisabled() ? " disabled" : "") + '>' + (cstate.postSubmitting ? "Posting…" : (cstate.postLive ? "Post live pick" : "Post pick") + submitPickLabel + (validUnits() === null ? "" : " · " + validUnits() + "u")) + '</button>' +
           (canAddParlay ? '<button type="button" class="btn comm-add-parlay-btn" data-comm-act="add-to-parlay">+ Add to parlay</button>' : '') +
@@ -2549,15 +2661,18 @@
     else if (act === "clear-parlay-note") clearParlayNote(t.getAttribute("data-paid"));
     else if (act === "add-to-parlay") {
       var q = chosenQuote();
-      var g = cstate.postGame || (host().games || []).find(function (x) { return (x.sport + ":" + x.event_id) === cstate.postGameId; });
-      if (q && global.RussdexParlays) {
+      var g = cstate.postGame || cstate.postGameMeta || (host().gameInfo ? host().gameInfo(cstate.postGameId) : null);
+      if (q && global.RussdexParlays && composerPregameClosed()) {
+        cstate.postError = "Pregame picks are locked for this game.";
+        renderPostModal();
+      } else if (q && global.RussdexParlays) {
         var r = global.RussdexParlays.addLeg({
           game_id: cstate.postGameId,
           sport: (g && g.sport) || q.sport || "",
           away_abbr: (g && g.away && g.away.abbr) || (g && g.away_abbr) || "",
           home_abbr: (g && g.home && g.home.abbr) || (g && g.home_abbr) || "",
-          away_name: (g && g.away && (g.away.name || g.away.abbr)) || "",
-          home_name: (g && g.home && (g.home.name || g.home.abbr)) || "",
+          away_name: (g && g.away && (g.away.name || g.away.abbr)) || (g && (g.away_name || g.away_abbr)) || "",
+          home_name: (g && g.home && (g.home.name || g.home.abbr)) || (g && (g.home_name || g.home_abbr)) || "",
           away_logo: (g && g.away && g.away.logo) || "",
           home_logo: (g && g.home && g.home.logo) || "",
           start_utc: (g && g.start_utc) || null,
@@ -3102,6 +3217,17 @@
       return loadFeed(true);
     }).catch(failed);
   }
+
+  if (global.RussdexPregame) global.RussdexPregame.subscribe(function () {
+    if (typeof document === "undefined") return;
+    if (cstate.postPicker) { updatePickerPregameList(); return; }
+    if (!cstate.postGameId || cstate.postLive || cstate.postMessage || cstate.postSubmitting) return;
+    updatePostPreview();
+    var overlay = document.getElementById("commPostOverlay");
+    if (!overlay || overlay.hidden) return;
+    var add = overlay.querySelector ? overlay.querySelector('[data-comm-act="add-to-parlay"]') : null;
+    if (add) add.disabled = composerPregameClosed();
+  });
 
   global.RussdexCommunity = {
     mount: mount,

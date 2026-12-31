@@ -243,6 +243,7 @@
       (j.events || []).forEach(function (e) {
         var c = (e.competitions || [])[0] || {}, t = (c.status || {}).type || {}, by = {};
         (c.competitors || []).forEach(function (x) { by[x.homeAway] = x; });
+        if (window.RussdexPregame) window.RussdexPregame.record(p[0] + ":" + e.id, window.RussdexPregame.competitionState(c));
         if (!by.home || !by.away || !/^(in|post)$/.test(t.state)) return;
         var h = Number(by.home.score), a = Number(by.away.score);
         if (!isFinite(h) || !isFinite(a)) return;
@@ -1340,7 +1341,7 @@
     if (isUfc(g.sport)) return ufcBoardRow(g);
     if (isSoccer(g.sport)) return soccerBoardRow(g);
     var id = gameKey(g), open = !!state.open[id], ended = isFinal(g), live = !ended && started(g), n = numbers(g), cells, count = ended || live || COLLEGE[g.sport] ? 0 : playCountFor(g);
-    var time = ended ? "Final" + (/OT|SO/i.test(g.result.end_type || "") ? " " + g.result.end_type : "") : live ? (g.now && g.now.text ? g.now.text.replace(" - ", " ") : "Started") : when(g);
+    var time = ended ? "Final" + (/OT|SO/i.test(g.result.end_type || "") ? " " + g.result.end_type : "") : live ? (g.now && g.now.text ? g.now.text.replace(" - ", " ") : (typeof window !== "undefined" && window.RussdexPregame && window.RussdexPregame.delayed(g, false) ? "Waiting to start" : "Started")) : when(g);
     function pair(a, b, cls) { return '<span class="cell ' + (cls || "") + '"><b>' + a + "</b><b>" + b + "</b></span>"; }
     if (ended) {
       var x = gradeGame(g), by = {};
@@ -2356,9 +2357,13 @@ facts+='<p><b>'+esc(q.name)+'</b> '+(q.confirmed===false?'should start':'starts'
     return '<div class="row-detail"><div class="detail-matchup">' +
       '<span>' + matchLogo(g, g.away, "detail-logo") + '<b>' + esc(matchName(g, g.away)) + '</b></span>' +
       '<small>' + (isUfc(g.sport) ? "VS" : "@") + '</small>' +
-      '<span>' + matchLogo(g, g.home, "detail-logo") + '<b>' + esc(matchName(g, g.home)) + '</b></span></div>' + (before && !past && !g.ahead && (g.markets || []).some(function(m) { return ["moneyline","spread","total"].indexOf(m.market) >= 0 && (m.books || []).some(function(b){return !b.stale;}); }) ? '<div class="comm-matchup-actions"><button type="button" class="btn primary comm-add-pick" data-act="comm-open-post" data-gid="' + esc(id) + '" aria-label="Add community pick">+ Add pick</button><button type="button" class="text-link" data-act="comm-chat" data-gid="' + esc(id) + '">Game chat</button></div>' : canPickLive(g) ? '<div class="comm-matchup-actions"><button type="button" class="btn primary comm-add-pick" data-act="comm-open-post" data-gid="' + esc(id) + '">+ Live pick</button><button type="button" class="text-link" data-act="comm-chat" data-gid="' + esc(id) + '">Game chat</button></div>' : "") + (tabs.length > 1 ? '<div class="subtabs" role="group" aria-label="Game detail">' + tabs.map(function (t) { return '<button type="button" data-act="game-tab" data-id="' + esc(id) + '" data-k="' + t[0] + '" aria-pressed="' + (t[0] === cur) + '">' + t[1] + "</button>"; }).join("") +
+      '<span>' + matchLogo(g, g.home, "detail-logo") + '<b>' + esc(matchName(g, g.home)) + '</b></span></div>' + (before && !past && !g.ahead && !(typeof pregameClosed === "function" ? pregameClosed(g) : (started(g) || isFinal(g))) && (g.markets || []).some(function(m) { return ["moneyline","spread","total"].indexOf(m.market) >= 0 && (m.books || []).some(function(b){return !b.stale;}); }) ? '<div class="comm-matchup-actions"><button type="button" class="btn primary comm-add-pick" data-act="comm-open-post" data-gid="' + esc(id) + '" aria-label="Add community pick">+ Add pick</button><button type="button" class="text-link" data-act="comm-chat" data-gid="' + esc(id) + '">Game chat</button></div>' : ((typeof delayedPregameActions === "function" && delayedPregameActions(g, id)) || (canPickLive(g) ? '<div class="comm-matchup-actions"><button type="button" class="btn primary comm-add-pick" data-act="comm-open-post" data-gid="' + esc(id) + '">+ Live pick</button><button type="button" class="text-link" data-act="comm-chat" data-gid="' + esc(id) + '">Game chat</button></div>' : ""))) + (tabs.length > 1 ? '<div class="subtabs" role="group" aria-label="Game detail">' + tabs.map(function (t) { return '<button type="button" data-act="game-tab" data-id="' + esc(id) + '" data-k="' + t[0] + '" aria-pressed="' + (t[0] === cur) + '">' + t[1] + "</button>"; }).join("") +
       '<button class="share-game" data-act="share-game" data-id="' + esc(id) + '" aria-label="Share ' + esc(matchupName(g)) + ' link" title="Share matchup" type="button">' + SHARE_ICON + "</button>" +
       (past ? "" : '<button class="save-game" data-act="save" data-id="' + esc(id) + '" aria-pressed="' + saved + '" aria-label="' + (saved ? "Unsave " : "Save ") + esc(g.away.abbr + " at " + g.home.abbr) + '" type="button">' + (saved ? "★" : "☆") + "</button>") + "</div>" : '<div class="subtabs subtabs-actions"><button class="share-game" data-act="share-game" data-id="' + esc(id) + '" aria-label="Share ' + esc(matchupName(g)) + ' link" title="Share matchup" type="button">' + SHARE_ICON + " Share</button></div>") + html + "</div>";
+  }
+  function delayedPregameActions(g, id) {
+    if (!g || isFinal(g) || g.past || g.ahead || typeof window === "undefined" || !window.RussdexPregame || !window.RussdexPregame.delayed(g)) return "";
+    return '<div class="comm-matchup-actions"><button type="button" class="btn primary comm-add-pick" data-act="comm-open-post" data-gid="' + esc(id) + '" aria-label="Add community pick">+ Add pick</button><button type="button" class="text-link" data-act="comm-chat" data-gid="' + esc(id) + '">Game chat</button></div>';
   }
   function canPickLive(g) { var t = Date.parse(g.start_utc); return started(g) && !isFinal(g) && !isUfc(g.sport) && !g.ahead && t > Date.now() - 6 * 36e5; }
   // Plays we made on this game once it has started: props and better prices, with results when they're in.
@@ -2497,6 +2502,12 @@ facts+='<p><b>'+esc(q.name)+'</b> '+(q.confirmed===false?'should start':'starts'
     state.breakUntil = g && num(g.coolUntil) ? g.coolUntil : 0;
   }
 
+  function pregameClosed(g) {
+    if (!g) return false;
+    var P = typeof window !== "undefined" && window.RussdexPregame;
+    if (!P || (!isFinite(Date.parse(g.start_utc || "")) && !P.closed(g))) return started(g) || isFinal(g);
+    return !P.isOpen(g);
+  }
   function started(g) { var t = Date.parse(g && g.start_utc); return isFinite(t) && t <= Date.now(); }
   function gameFor(k) { return games().concat(aheadGames()).filter(function (g) { return gameKey(g) === k; })[0] || null; }
   // Forecasts for the days after today (model/ahead.py and preview() in model/college.py). Kept apart from games(), so they never count as today's games or plays.
@@ -2892,7 +2903,7 @@ facts+='<p><b>'+esc(q.name)+'</b> '+(q.confirmed===false?'should start':'starts'
   }
   function bookTable(m, ctx) {
     var o = propTop(m, "over"), u = propTop(m, "under");
-    var canP = !!(ctx && ctx.g && ctx.name && ctx.stat && !started(ctx.g) && !isFinal(ctx.g));
+    var canP = !!(ctx && ctx.g && ctx.name && ctx.stat && !(typeof pregameClosed === "function" ? pregameClosed(ctx.g) : (started(ctx.g) || isFinal(ctx.g))) && !isFinal(ctx.g));
     function addBtn(b, side) {
       if (!canP || !num(b[side]) || !num(b.line)) return "";
       var g = ctx.g;
@@ -6326,6 +6337,12 @@ facts+='<p><b>'+esc(q.name)+'</b> '+(q.confirmed===false?'should start':'starts'
     window.scrollTo(0, 0);
   }
 
+  if (typeof window !== "undefined" && window.RussdexPregame) window.RussdexPregame.subscribe(function () {
+    if (typeof state === "undefined" || !state || !state.data) return;
+    if (editingField()) state.pendingLiveRender = true;
+    else render();
+  });
+
   function editingField() {
     return /^(INPUT|SELECT|TEXTAREA)$/.test((document.activeElement || {}).tagName || "");
   }
@@ -7904,7 +7921,7 @@ facts+='<p><b>'+esc(q.name)+'</b> '+(q.confirmed===false?'should start':'starts'
     }
     if (!g) return backBar() + '<section class="card"><h1>Game not found</h1><p>This game is no longer on the board.</p><p><button type="button" class="btn primary" data-act="view" data-v="slate">See today\'s games</button></p></section>';
     var ended = isFinal(g), live = !ended && started(g), sc = g.soccer || {}, n = matchName(g, g.away) + (isUfc(g.sport) || g.neutral ? " vs " : " at ") + matchName(g, g.home);
-    var time = ended ? "Final" : live ? (g.now && g.now.text ? "Live, " + g.now.text.replace(" - ", " ") : "Started") : when(g);
+    var time = ended ? "Final" : live ? (g.now && g.now.text ? "Live, " + g.now.text.replace(" - ", " ") : typeof window !== "undefined" && window.RussdexPregame && window.RussdexPregame.delayed(g, false) ? when(g) + " · Waiting to start" : "Started") : when(g);
     return backBar() + '<h1 class="offscreen">' + esc(n) + '</h1><section class="game-page' + (live ? " live" : "") + '" data-game="' + esc(gameKey(g)) + '"><p class="game-when">' + sportTag(g.sport, g) + "<b>" + esc(time) + "</b>" + (sc.venue ? "<span>" + esc(sc.venue) + "</span>" : "") + "</p>" + gameDetail(g, ended, live) + "</section>";
   }
   function backBar(extra) {
@@ -9295,7 +9312,7 @@ facts+='<p><b>'+esc(q.name)+'</b> '+(q.confirmed===false?'should start':'starts'
         (num(p.price) ? ' data-price="' + esc(p.price) + '" data-book="' + esc(p.book || "") + '"' : "") +
         (sel.market === "prop" ? ' data-player="' + esc(sel.player) + '" data-stat="' + esc(sel.stat) + '" data-team="' + esc(sel.team || "") + '"' : "") +
         ' aria-pressed="' + saved + '" aria-label="' + (saved ? "Remove saved pick" : "Save pick") + '" title="' + (saved ? "Saved to My Picks" : "Save to My Picks") + '">' + (saved ? "✓" : "+") + "</button>";
-      if (num(p.price) && !started(p.g) && !isFinal(p.g)) {
+      if (num(p.price) && !(typeof pregameClosed === "function" ? pregameClosed(p.g) : (started(p.g) || isFinal(p.g))) && !isFinal(p.g)) {
         pickHtml += '<button type="button" class="slip-icon-btn slip-parlay-btn" data-parlay-act="add-leg"' +
           ' data-game-id="' + esc(gid) + '" data-sport="' + esc(p.g.sport) + '"' +
           ' data-away="' + esc(p.g.away.abbr) + '" data-home="' + esc(p.g.home.abbr) + '"' +
@@ -9315,7 +9332,7 @@ facts+='<p><b>'+esc(q.name)+'</b> '+(q.confirmed===false?'should start':'starts'
       "</div>";
   }
   function gamePickBar(g) {
-    if (!g || isFinal(g) || started(g) || g.past) return "";
+    if (!g || isFinal(g) || (typeof pregameClosed === "function" ? pregameClosed(g) : (started(g) || isFinal(g))) || g.past) return "";
     var opts = [];
     var sp = marketOf(g, "spread"), sc = sp.consensus || {};
     if (num(sc.line) && !isUfc(g.sport) && !isSoccer(g.sport)) {
@@ -10506,7 +10523,7 @@ facts+='<p><b>'+esc(q.name)+'</b> '+(q.confirmed===false?'should start':'starts'
   var communityLoadPromise = null;
   function ensureCommunityLoaded(cb) {
     window.RussdexCommunityHost = { toast: showToast, openUser: openCommunityUser, openTeam: goTeam, tabChanged: communityTabChanged, authChanged: function (info) { headerAuthState = info || { session: null, profile: null, avatarHtml: "" }; renderHeaderAuth(); if (window.RussdexWelcome && typeof window.RussdexWelcome.onAuthChange === "function") window.RussdexWelcome.onAuthChange(headerAuthState); }, colors: function (sport, abbr) { return (TEAM_COLORS[sport] || {})[mediaTeam(sport, abbr)] || null; }, logo: function (sport, abbr) { try { return matchLogo({ sport: sport }, { abbr: abbr }, "gp-logo"); } catch (e) { return ""; } },
-      go: function (tab) { state.commUser = null; state.commTab = tab; setView("community"); }, openGame: goGame, teams: communityTeams, gameInfo: function(id) { var g = gameFor(id); return g ? {game_id:id, sport:g.sport, away_name:g.away.name || g.away.abbr, home_name:g.home.name || g.home.abbr, away_abbr:g.away.abbr, home_abbr:g.home.abbr, away_record:g.away.record || "", home_record:g.home.record || "", away_rank:g.away.rank || null, home_rank:g.home.rank || null, start_utc:g.start_utc} : null; },
+      go: function (tab) { state.commUser = null; state.commTab = tab; setView("community"); }, openGame: goGame, teams: communityTeams, gameInfo: function(id) { var g = gameFor(id); return g ? {game_id:id, sport:g.sport, away_name:g.away.name || g.away.abbr, home_name:g.home.name || g.home.abbr, away_abbr:g.away.abbr, home_abbr:g.home.abbr, away_record:g.away.record || "", home_record:g.home.record || "", away_rank:g.away.rank || null, home_rank:g.home.rank || null, start_utc:g.start_utc,status:g.status} : null; },
       mark: function (sport, abbr) { try { return matchLogo({ sport: sport }, { abbr: abbr }, "comm-logo"); } catch (e) { return ""; } },
       sportMark: function (sport) { try { return sportLogo(sport); } catch (e) { return ""; } },
       playerMark: function (sport, team, name) { try { return playerPicture(sport, team, name); } catch (e) { return ""; } },

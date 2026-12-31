@@ -1,3 +1,173 @@
+// Shared eligibility for regular community picks and manual parlay legs.
+// The database independently verifies delayed games when a pick is posted.
+(function (global) {
+  "use strict";
+  var PATHS = { nfl:"football/nfl", ncaaf:"football/college-football", nba:"basketball/nba", ncaab:"basketball/mens-college-basketball", nhl:"hockey/nhl", mlb:"baseball/mlb", soccer:"soccer/all", ufc:"mma/ufc" };
+  var CACHE_MS = 90000, WINDOW_MS = 9 * 3600000;
+  var cache = Object.create(null), pending = Object.create(null), failed = Object.create(null), listeners = [], timer = null;
+
+  function info(g) {
+    g = g || {};
+    var id = String(g.game_id || ((g.sport || "") + ":" + (g.event_id || "")));
+    var p = id.split(":");
+    return { id:id, sport:String(g.sport || p[0] || "").toLowerCase(), event:String(g.event_id || p[1] || "") };
+  }
+  function closedStatus(s) {
+    s = String(s || "").toLowerCase();
+    return /progress|halftime|final|full_time|end_period|end_of_|canceled|cancelled|postponed|abandoned|suspended|status_end_/.test(s) ||
+      ["live","ft"].indexOf(s) >= 0;
+  }
+  function hostGame(id) {
+    var h = global.RussdexCommunityHost || {};
+    try {
+      var list = typeof h.allGames === "function" ? h.allGames() || [] : [];
+      for (var i=0;i<list.length;i++) if (list[i] && (list[i].sport + ":" + list[i].event_id) === id) return list[i];
+    } catch (e) {}
+    return null;
+  }
+  function startOf(g, other) {
+    var t = Date.parse((g && g.start_utc) || "");
+    if (!isFinite(t) && other) t = Date.parse(other.start_utc || "");
+    return t;
+  }
+  function closed(g) {
+    if (!g) return false;
+    var id = info(g).id, h = global.RussdexCommunityHost || {}, items = [g], other = hostGame(id);
+    if (other && other !== g) items.push(other);
+    if (cache[id] && cache[id].locked) return true;
+    for (var i=0;i<items.length;i++) {
+      var x=items[i];
+      if (x.result && x.result.away_score != null && x.result.home_score != null) return true;
+      if (x.now && (x.now.final || x.now.state === "in" || x.now.state === "post")) return true;
+      var st = x.status || x.game_status || "";
+      if (x.raw_status != null && String(st).toLowerCase() === "live") st = x.raw_status;
+      if (closedStatus(st) || closedStatus(x.raw_status)) return true;
+    }
+    try {
+      var ls = typeof h.liveScores === "function" ? (h.liveScores() || {})[id] : null;
+      if (ls && (ls.final || ls.state === "in" || ls.state === "post")) return true;
+    } catch (e) {}
+    return false;
+  }
+  function notifyChange() {
+    if (timer || typeof setTimeout !== "function") return;
+    timer = setTimeout(function () {
+      timer = null;
+      listeners.forEach(function (fn) { try { fn(); } catch (e) {} });
+    }, 0);
+  }
+  function record(id, state, silent) {
+    id = String(id);
+    var old = cache[id], before = old && old.state;
+    if (old && old.locked) state = "started";
+    cache[id] = { state:state, at:Date.now(), locked:state === "started" || !!(old && old.locked) };
+    if (!silent && before !== state) notifyChange();
+  }
+  function get(url) {
+    var f = global.fetch || (typeof fetch === "function" ? fetch : null);
+    if (!f) return Promise.reject(new Error("Game status unavailable"));
+    return new Promise(function (resolve, reject) {
+      var done = false, controller = typeof AbortController === "function" ? new AbortController() : null;
+      var t = setTimeout(function () {
+        if (done) return;
+        done = true;
+        if (controller) controller.abort();
+        reject(new Error("Game status timed out"));
+      }, 5000);
+      Promise.resolve().then(function () {
+        return f.call(global, url, { credentials:"omit", signal:controller ? controller.signal : undefined });
+      }).then(function (r) {
+        if (!r || !r.ok) throw new Error("Game status unavailable");
+        return r.json();
+      }).then(function (d) {
+        if (done) return;
+        done=true; clearTimeout(t); resolve(d);
+      }, function (e) {
+        if (done) return;
+        done=true; clearTimeout(t); reject(e);
+      });
+    });
+  }
+  function competitionState(c) {
+    if (!c || !c.status || !c.status.type) return "unknown";
+    var t=c.status.type;
+    if (t.state === "in" || t.state === "post" || t.completed === true || closedStatus(t.name)) return "started";
+    if (t.state !== "pre" || ["STATUS_SCHEDULED","STATUS_DELAYED"].indexOf(t.name) < 0) return "unknown";
+    if (Number(c.status.period || 0) !== 0) return "started";
+    if ((c.competitors || []).some(function (x) { return x.score != null && x.score !== "" && Number(x.score) !== 0; })) return "started";
+    return "pre";
+  }
+  function check(g, force) {
+    if (!g) return Promise.resolve(false);
+    var a=info(g), other=hostGame(a.id), start=startOf(g,other);
+    if (closed(g)) return Promise.resolve(false);
+    if (isFinite(start) && start > Date.now()) return Promise.resolve(true);
+    if (!isFinite(start) || Date.now()-start >= WINDOW_MS || !PATHS[a.sport] || !/^[0-9]+$/.test(a.event)) return Promise.resolve(false);
+    var c=cache[a.id];
+    if (!force && c && Date.now()-c.at < CACHE_MS) return Promise.resolve(c.state === "pre" && !closed(g));
+    if (pending[a.id]) return pending[a.id];
+    var base="https://site.web.api.espn.com/apis/site/v2/sports/"+PATHS[a.sport];
+    var promise;
+    if (a.sport === "ufc") {
+      var utc=new Date(start).toISOString().slice(0,10).replace(/-/g,"");
+      var parts={};
+      new Intl.DateTimeFormat("en-US",{timeZone:"America/New_York",year:"numeric",month:"2-digit",day:"2-digit"}).formatToParts(new Date(start)).forEach(function(p){parts[p.type]=p.value;});
+      var day=parts.year+parts.month+parts.day;
+      var board=function(d) {
+        return get(base+"/scoreboard?dates="+d).then(function(j) {
+          var found=null;
+          ((j && j.events)||[]).forEach(function(e) { (e.competitions||[]).forEach(function(c) { if(String(c.id)===a.event) found=c; }); });
+          return found;
+        });
+      };
+      promise=board(day).then(function(c){ return !c && utc!==day ? board(utc) : c; }).then(competitionState);
+    } else {
+      promise=get(base+"/summary?event="+encodeURIComponent(a.event)).then(function(j) {
+        var h=j && j.header, c=h && h.competitions && h.competitions[0];
+        if (!h || String(h.id)!==a.event || !c || (c.id != null && String(c.id)!==a.event)) return "unknown";
+        return competitionState(c);
+      });
+    }
+    pending[a.id]=promise.then(function(st) {
+      delete failed[a.id];
+      record(a.id,st);
+      return st === "pre" && !closed(g);
+    },function() {
+      failed[a.id]=Date.now();
+      record(a.id,"unknown");
+      return false;
+    }).then(function(ok) {
+      delete pending[a.id];
+      return ok;
+    });
+    return pending[a.id];
+  }
+  function delayed(g, background) {
+    if (!g || closed(g)) return false;
+    var id=info(g).id, start=startOf(g,hostGame(id)), now=Date.now();
+    if (!isFinite(start) || start > now || now-start >= WINDOW_MS) return false;
+    var c=cache[id];
+    if (background !== false && (!c || now-c.at >= CACHE_MS) && !pending[id] &&
+        (!failed[id] || now-failed[id] >= 20000) &&
+        typeof global.document !== "undefined" && typeof global.fetch === "function") {
+      // Avoid repeating a fetch synchronously from a render listener on failure.
+      failed[id]=now;
+      check(g,true);
+    }
+    return !!c && c.state === "pre" && now-c.at < CACHE_MS;
+  }
+  function isOpen(g) {
+    if (!g || closed(g)) return false;
+    var start=startOf(g,hostGame(info(g).id));
+    return isFinite(start) && (start > Date.now() || delayed(g));
+  }
+  global.RussdexPregame={
+    closed:closed, check:check, delayed:delayed, isOpen:isOpen, record:record,
+    competitionState:competitionState,
+    subscribe:function(fn){listeners.push(fn);}
+  };
+})(typeof window !== "undefined" ? window : globalThis);
+
 // Parlay builder, persistent slip, combined hit-chance, and +EV parlay suggestions.
 // Pure presentation helper over published dashboard data and Supabase RPCs (never modifies model/).
 (function (global) {
@@ -1685,6 +1855,15 @@
     return "";
   }
 
+  function pregameLegClosed(leg) {
+    var P = global.RussdexPregame;
+    if (!P || !leg) return false;
+    if (P.closed(leg)) return true;
+    var g = findHostGame(String(leg.game_id));
+    var start = Date.parse(leg.start_utc || (g && g.start_utc) || "");
+    return isFinite(start) && start <= Date.now() && !P.delayed(leg);
+  }
+
   function addLeg(leg, opts) {
     if (!leg || !leg.game_id || !leg.market || !leg.side) return { ok: false, reason: "Invalid leg" };
     var o = opts || {};
@@ -1710,6 +1889,13 @@
       play_prob: num(leg.play_prob) && leg.play_prob > 0 && leg.play_prob < 1 ? leg.play_prob : null
     };
     if (!americanToDecimal(clean.price)) return { ok: false, reason: "No active price for this leg." };
+    if (pregameLegClosed(clean)) {
+      var closedReason = "This game has started or its pregame status could not be verified.";
+      slipState.err = closedReason;
+      slipState.notice = closedReason;
+      renderSlip();
+      return { ok: false, reason: closedReason };
+    }
 
     slipState.err = "";
     var desc = (clean.market === "prop" && clean.player_name ? clean.player_name + " " : "") + fmtLegPick(clean);
@@ -2077,6 +2263,12 @@
     var u = Number(slipState.units);
     if (!isFinite(u) || u < 0.01 || u > 5) {
       slipState.err = "Units must be between 0.01 and 5.";
+      renderSlip();
+      return;
+    }
+    if (slipState.busy) return;
+    if (slipState.legs.some(pregameLegClosed)) {
+      slipState.err = "A game in this parlay has started or its pregame status could not be verified. Remove that leg or retry.";
       renderSlip();
       return;
     }
