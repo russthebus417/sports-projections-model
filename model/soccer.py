@@ -21,6 +21,7 @@ import urllib.error
 import urllib.request
 from zoneinfo import ZoneInfo
 
+import config
 import dashboard
 import how
 import pregame
@@ -1430,7 +1431,7 @@ def run_update(dash: dict, state: dict, today: date, now: datetime, ratings: soc
     # Fetch Action Network multi-book odds for unique ET dates of slate matches
     an_dates = sorted({m["start"].astimezone(ET).date() for m in slate_matches})
     an_by_date: dict[date, list[dict]] = {}
-    if an_dates:
+    if an_dates and not config.standalone_predictions():
         with ThreadPoolExecutor(max_workers=4) as pool:
             for d, games in zip(an_dates, pool.map(fetch_action_soccer, an_dates)):
                 an_by_date[d] = games
@@ -1439,7 +1440,7 @@ def run_update(dash: dict, state: dict, today: date, now: datetime, ratings: soc
         et_day = m["start"].astimezone(ET).date()
         an_pool = an_by_date.get(et_day, []) + an_by_date.get(et_day + timedelta(days=1), [])
         an_quotes = match_action_odds(m, an_pool, now) if an_pool else []
-        quotes = an_quotes + list(m.get("espn_odds") or [])
+        quotes = [] if config.standalone_predictions() else an_quotes + list(m.get("espn_odds") or [])
         out = None
         try:
             out = absent(m) if absent else None
@@ -1448,7 +1449,7 @@ def run_update(dash: dict, state: dict, today: date, now: datetime, ratings: soc
         return build_card(m, quotes, now, ratings, out)
 
     slate_cards = [_build_with_odds(m) for m in slate_matches]
-    recent_cards = [build_card(m, list(m.get("espn_odds") or []), now) for m in recent_matches]
+    recent_cards = [build_card(m, [] if config.standalone_predictions() else list(m.get("espn_odds") or []), now) for m in recent_matches]
 
     # Once a match starts, keep the last card made before it
     prior_by_id = {

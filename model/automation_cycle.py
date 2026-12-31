@@ -183,7 +183,7 @@ def cycle(output: Path, previous: Path | None, grade: bool = True):
                 card.pop("calibrated_forecasts", None)
             dash["model_calibration"] = {"status": "unavailable", "note": "Calibration checks did not finish; current forecasts unchanged."}
             print(f"WARNING: Calibration export skipped: {type(exc).__name__}")
-        dash["meta"]["automation"] = {"mode":"free_scheduled","provider_key_enabled":False,
+        dash["meta"]["automation"] = {"mode":"standalone" if config.standalone_predictions() else "free_scheduled","provider_key_enabled":False,
                                         "grading":grade_status,"feeds":feed_status,
                                         "history":"new prospective history; historical DB was not imported"}
         # Producer retains known v2.4 order; the frontend version-scoped fix applies to all cards.

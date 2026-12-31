@@ -220,6 +220,10 @@ def collect(
     pregame_only: bool = False,
 ) -> dict:
     games = espn.scoreboard(sport, day.isoformat())
+    standalone = config.standalone_predictions()
+    if standalone:
+        for g in games:
+            g.lines = []
     if pregame_only:
         # Preserve the schedule/status without producing new post-start forecasts.
         if con is not None:
@@ -233,7 +237,8 @@ def collect(
         if not games:
             return {"sport": sport, "date": day.isoformat(), "rows": [], "alerts": [],
                     "game_results": [], "errors": [], "odds": {"provider": "not_needed", "games": 0}}
-    odds_status = odds_sources.attach_multibook(sport, day.isoformat(), games, fresh=fresh, provider=provider)
+    odds_status = ({"provider": "disabled_standalone", "games": len(games), "matched": 0}
+                   if standalone else odds_sources.attach_multibook(sport, day.isoformat(), games, fresh=fresh, provider=provider))
     engine = get_engine(sport)
     try:
         league_inj = espn.league_injuries(sport)
@@ -271,10 +276,10 @@ def collect(
         for side in (g.away, g.home):
             if side.abbr in league_inj:
                 ctx.injuries[side.abbr] = league_inj[side.abbr]
-        if not g.lines or len(ctx.injuries) < 2:
+        if (not standalone and not g.lines) or len(ctx.injuries) < 2:
             try:
                 s = espn.summary(sport, g.event_id)
-                if not g.lines:
+                if not standalone and not g.lines:
                     g.lines = [espn.parse_odds(o) for o in (s.get("pickcenter") or []) if o]
                 if len(ctx.injuries) < 2:
                     for k, v in espn.summary_injuries(sport, g.event_id, s).items():
@@ -322,7 +327,7 @@ def collect(
         try: past = past_lines.expect(sport, day.isoformat(), g.home.abbr, g.away.abbr, g.neutral_site) if pregame_only else None
         except Exception as e: print(f"WARNING: no past lines for {g.label}: {e!r}")
         shift, tell = 0.0, None
-        if sport == "nba" and pregame_only:
+        if sport == "nba" and pregame_only and not standalone:
             try:
                 from datetime import timezone
                 shift, tell = gap_reasons.from_files(f"nba:{g.event_id}", g.home.abbr, g.away.abbr, datetime.now(timezone.utc))
@@ -331,6 +336,7 @@ def collect(
             g, ctx, proj,
             elo_pred=elo_pred, elo_games_home=gh, elo_games_away=ga,
             drift_downgrade=drift_downgrade, pilot_policy=pilot_policy, past=past, live=pregame_only,
+            use_market_anchor=not standalone,
             shift=shift, shift_note=gap_reasons.note(tell, shift, g.home.abbr, g.away.abbr),
         )
         game_results.append(gr)

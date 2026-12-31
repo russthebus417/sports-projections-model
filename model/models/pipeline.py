@@ -212,7 +212,7 @@ def run_game_pipeline(
         if shift and p.is_ready:      # NBA player props that are missing or low (gap_reasons.py)
             import past_lines
             p.adjustments = dict(p.adjustments or {}); past_lines.nudge(game.sport, p, shift, "propstell", shift_note)
-        if (past or live) and p.is_ready:      # live only: what the books' lines for earlier games say (past_lines.py)
+        if (past or live) and p.is_ready and not config.standalone_predictions():      # live only: what the books' lines for earlier games say (past_lines.py)
             import past_lines
             before = deepcopy(p)
             try: past_lines.apply(game.sport, p, past, game.home.abbr, game.away.abbr)

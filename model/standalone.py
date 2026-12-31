@@ -1,0 +1,205 @@
+"""Score the runtime-odds-free research run, even when no bookmaker exists.
+
+Never grade a price, create plays, or backfill a forecast. The independent test
+runs in a separate database and state branch; only fresh pregame forecasts
+are frozen, and only exact matching official final results settle them.
+"""
+from __future__ import annotations
+import argparse
+from datetime import datetime, timezone
+import json
+import math
+from pathlib import Path
+
+SPORTS = ("nfl", "nba", "nhl", "mlb", "ncaaf", "ncaab", "soccer", "ufc")
+VERSION = 1
+
+
+def finite(v):
+    return isinstance(v, (int, float)) and not isinstance(v, bool) and math.isfinite(v)
+
+
+def prob(v):
+    return finite(v) and 0 <= v <= 1
+
+
+def utc(v):
+    try:
+        d = datetime.fromisoformat(str(v).replace("Z", "+00:00"))
+        return d.astimezone(timezone.utc) if d.tzinfo else None
+    except (TypeError, ValueError):
+        return None
+
+
+def identity(g):
+    sport, event, start = g.get("sport"), g.get("event_id"), utc(g.get("start_utc"))
+    teams = tuple((g.get(s) or {}).get("abbr") for s in ("away", "home"))
+    if sport not in SPORTS or event is None or not start or not all(teams):
+        return None
+    return (f"{sport}:{event}", start, teams)
+
+
+def has_quotes(g):
+    # A contaminated card must never enter this ledger, even if the
+    # standalone flag was accidentally set on a normal production export.
+    for m in g.get("markets") or []:
+        c = m.get("consensus") or {}
+        if m.get("books") or m.get("market_informed") or any(c.get(k) is not None for k in ("line", "fair_prob_a", "fair_prob_b", "fair_value", "draw_prob", "fair_prob_draw")):
+            return True
+    return bool(g.get("past_lines") or g.get("alerts") or g.get("suspects") or
+                any(v is not None for v in (g.get("movement") or {}).values()))
+
+
+def forecast(g):
+    p, sport = g.get("proj") or {}, g.get("sport")
+    total, margin, win = p.get("total"), p.get("margin_home"), p.get("home_win_prob")
+    if not (finite(total) and total >= 0 and prob(win)):
+        return None
+    if sport != "ufc" and (not finite(margin) or abs(margin) > total):
+        return None
+    if sport == "soccer":
+        draw, away = p.get("draw_prob"), p.get("away_win_prob")
+        if not all(map(prob, (win, draw, away))) or abs(win + draw + away - 1) > .003:
+            return None
+        return {"margin": margin, "total": total, "outcome": [win, draw, away]}
+    return {"margin": margin if sport != "ufc" else None, "total": total, "outcome": win}
+
+
+def update(dashboard, ledger, now):
+    if (dashboard.get("meta") or {}).get("automation", {}).get("mode") != "standalone":
+        raise ValueError("Refusing a dashboard that was not created in standalone mode")
+    if ledger.get("version", VERSION) != VERSION or not isinstance(ledger.get("games", {}), dict):
+        raise ValueError("Unsupported standalone ledger")
+    ledger["version"] = VERSION
+    games = ledger.setdefault("games", {})
+    for g in dashboard.get("slate") or []:
+        ident = identity(g)
+        captured = utc(g.get("snapshot_captured_at"))
+        if not ident or not captured:
+            continue
+        key, start, teams = ident
+        status = str(g.get("status", "")).upper()
+        if (not captured <= now < start or g.get("result") or g.get("carried_snapshot")
+                or any(w in status for w in ("FINAL", "IN_PROGRESS", "CANCEL", "POSTPON", "SUSPEND", "COMPLETED"))
+                or has_quotes(g)):
+            continue
+        p = forecast(g)
+        if p is None:
+            continue
+        games.setdefault(key, {"sport": g["sport"], "teams": list(teams),
+                               "start_utc": start.isoformat(), "captured_at": captured.isoformat(),
+                               "model_version": g.get("model_version") or "unrecorded", "forecast": p,
+                               "quality_reasons": [str(x) for x in (g.get("data_quality_reasons") or [])],
+                               "availability": (g.get("availability_coverage") or {}).get("status"),
+                               "injury_report_present": g.get("injury_report") is not None})
+    for g in (dashboard.get("slate") or []) + (dashboard.get("recent") or []):
+        ident = identity(g)
+        if not ident:
+            continue
+        key, start, teams = ident
+        r = games.get(key)
+        if not r or utc(r["start_utc"]) != start or tuple(r["teams"]) != teams or now < start:
+            continue
+        status = str(g.get("status", "")).upper()
+        if "FINAL" not in status and status not in ("COMPLETED", "POST"):
+            continue
+        result = g.get("result") or {}
+        h, a = result.get("home_score"), result.get("away_score")
+        if not all(finite(v) and v >= 0 for v in (h, a)):
+            continue
+        r["result"] = {"home": h, "away": a}
+        rounds = result.get("total_rounds")
+        if r["sport"] == "ufc" and finite(rounds) and rounds >= 0:
+            r["result"]["total_rounds"] = rounds
+    ledger["updated_at"] = now.isoformat()
+    return ledger
+
+
+def summarize(ledger):
+    sports = {}
+    for r in ledger["games"].values():
+        s = sports.setdefault(r["sport"], {"recorded": 0, "graded": 0, "wins": 0, "winner_n": 0,
+                                          "brier_sum": 0., "margin_n": 0, "margin_abs": 0., "margin_sq": 0.,
+                                          "total_n": 0, "total_abs": 0., "total_sq": 0.})
+        s["recorded"] += 1
+        result = r.get("result")
+        if not result:
+            continue
+        s["graded"] += 1
+        h, a, f = result["home"], result["away"], r["forecast"]
+        if r["sport"] == "soccer":
+            y = 0 if h > a else 1 if h == a else 2
+            ps = f["outcome"]
+            s["winner_n"] += 1
+            s["wins"] += int(ps.index(max(ps)) == y)
+            s["brier_sum"] += sum((p - int(i == y))**2 for i, p in enumerate(ps)) / 2
+        elif h != a:
+            y, p = int(h > a), f["outcome"]
+            s["winner_n"] += 1
+            s["wins"] += int((p >= .5) == bool(y))
+            s["brier_sum"] += (p - y)**2
+        for name, y in (("margin", h-a), ("total", result.get("total_rounds") if r["sport"] == "ufc" else h+a)):
+            if finite(y) and finite(f[name]):
+                err = f[name]-y
+                s[name+"_n"] += 1
+                s[name+"_abs"] += abs(err)
+                s[name+"_sq"] += err**2
+    misses = {sport: {"margin": [], "total": []} for sport in SPORTS}
+    for key, r in ledger["games"].items():
+        y = r.get("result")
+        if not y:
+            continue
+        vals = {"margin": y["home"]-y["away"],
+                "total": y.get("total_rounds") if r["sport"] == "ufc" else y["home"]+y["away"]}
+        for metric, value in vals.items():
+            pred = r["forecast"][metric]
+            if finite(pred) and finite(value):
+                misses[r["sport"]][metric].append({"game": key, "teams": r["teams"], "prediction": pred,
+                    "result": value, "error": round(pred-value, 3), "quality_reasons": r.get("quality_reasons", []),
+                    "availability": r.get("availability"), "injury_report_present": r.get("injury_report_present")})
+    out = {}
+    for sport in SPORTS:
+        s = sports.get(sport)
+        if not s:
+            out[sport] = {"recorded": 0, "graded": 0, "pending": 0}
+            continue
+        n = s["winner_n"]
+        row = {"recorded": s["recorded"], "graded": s["graded"], "pending": s["recorded"]-s["graded"],
+               "winner_n": n, "correct_outcomes": s["wins"],
+               "winner_accuracy": round(s["wins"]/n, 4) if n else None,
+               "brier": round(s["brier_sum"]/n, 5) if n else None}
+        for name in ("margin", "total"):
+            n = s[name+"_n"]
+            row[name] = {"n": n, "mae": round(s[name+"_abs"]/n, 4) if n else None,
+                         "rmse": round(math.sqrt(s[name+"_sq"]/n), 4) if n else None}
+        row["largest_misses"] = {m: sorted(v, key=lambda x: -abs(x["error"]))[:5] for m,v in misses[sport].items()}
+        out[sport] = row
+    return {"version": VERSION, "updated_at": ledger["updated_at"], "sports": out,
+            "method": "first observed runtime-odds-free pregame forecast; final result grading; historical fit may have used lines; soccer uses three-way half Brier; not a betting return or market benchmark"}
+
+
+def write(path, obj):
+    path = Path(path)
+    temp = path.with_suffix(path.suffix + ".tmp")
+    temp.write_text(json.dumps(obj, allow_nan=False, separators=(",", ":")) + "\n")
+    temp.replace(path)
+
+
+def main():
+    p = argparse.ArgumentParser()
+    p.add_argument("--dashboard", required=True, type=Path)
+    p.add_argument("--ledger", required=True, type=Path)
+    p.add_argument("--summary", required=True, type=Path)
+    a = p.parse_args()
+    dash = json.loads(a.dashboard.read_text())
+    state = json.loads(a.ledger.read_text()) if a.ledger.exists() else {}
+    state = update(dash, state, datetime.now(timezone.utc))
+    summary = summarize(state)
+    write(a.ledger, state)
+    write(a.summary, summary)
+    for sport, row in summary["sports"].items():
+        print(f"{sport}: {row['recorded']} forecasts, {row['graded']} graded, {row['pending']} pending")
+
+
+if __name__ == "__main__":
+    main()

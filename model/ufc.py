@@ -786,9 +786,10 @@ def enrich_bouts(bouts: list[dict], now: datetime, fetch_profiles: bool = True) 
     # Fetch Action Network competitions by unique ET dates
     event_dates = sorted({b["start"].astimezone(ET).date() for b in bouts})
     action_by_date: dict[date, list[dict]] = {}
-    with ThreadPoolExecutor(max_workers=4) as pool:
-        for d, comps in zip(event_dates, pool.map(fetch_action_ufc, event_dates)):
-            action_by_date[d] = comps
+    if not config.standalone_predictions():
+        with ThreadPoolExecutor(max_workers=4) as pool:
+            for d, comps in zip(event_dates, pool.map(fetch_action_ufc, event_dates)):
+                action_by_date[d] = comps
 
     # Fetch ESPN athlete profiles in parallel (cached for 7 days)
     if fetch_profiles:
@@ -806,6 +807,9 @@ def enrich_bouts(bouts: list[dict], now: datetime, fetch_profiles: bool = True) 
                 for k, v in prof.items():
                     if v not in (None, "", {}):
                         b[side][k] = v
+
+    if config.standalone_predictions():
+        return [build_card(b, [], now) for b in bouts]
 
     # Fetch ESPN Core odds in parallel
     def _odds_for(b: dict) -> tuple[str, list[MarketLine]]:

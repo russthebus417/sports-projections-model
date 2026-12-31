@@ -63,6 +63,8 @@ def rate(rows: list, sport: str, day: str, home: str, away: str, col: int, sign:
 def expect(sport: str, day: str, home, away, neutral: bool = False, rows: list | None = None) -> dict | None:
     """How much to move our margin (or win chance, in log odds) and total. None when there is nothing to go on."""
     global _rows
+    import config
+    if config.standalone_predictions(): return None
     if sport not in HALF: return None
     if rows is None:
         if _rows is None: _rows = load()
