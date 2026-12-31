@@ -1,0 +1,583 @@
+{
+  "version": "nba_replacement_rotation_v1",
+  "market_inputs": false,
+  "holdout_season": 2026,
+  "lead_minutes": [
+    60,
+    360
+  ],
+  "rating_date": "strictly prior calendar day",
+  "player_stats": "Pregame eligible players, prior same-team rates x expected minutes; DNP=0, actual counts include OT; no props lines",
+  "results": [
+    {
+      "season_end": 2024,
+      "counts": {
+        "games": 1312,
+        "verified_start_with_history": 1248,
+        "pregame_reports_both_teams": 1211
+      },
+      "team_all": {
+        "n": 2422,
+        "minute_reallocation_mae": {
+          "n": 2422,
+          "incumbent": 36.852,
+          "challenger": 36.4439,
+          "delta": -0.4081
+        },
+        "lineup_impact_mae": {
+          "n": 2421,
+          "incumbent": 1.4506,
+          "challenger": 1.4207,
+          "delta": -0.0298
+        }
+      },
+      "team_changed": {
+        "n": 912,
+        "minute_reallocation_mae": {
+          "n": 912,
+          "incumbent": 37.156,
+          "challenger": 36.0722,
+          "delta": -1.0838
+        },
+        "lineup_impact_mae": {
+          "n": 912,
+          "incumbent": 1.4436,
+          "challenger": 1.3644,
+          "delta": -0.0792
+        }
+      },
+      "margin_all": {
+        "n": 1210,
+        "incumbent_rmse": 13.797,
+        "challenger_rmse": 13.8132,
+        "delta": 0.0162,
+        "delta_95pct_day_bootstrap": [
+          -0.0041,
+          0.0377
+        ]
+      },
+      "margin_changed": {
+        "n": 735,
+        "incumbent_rmse": 13.8128,
+        "challenger_rmse": 13.8393,
+        "delta": 0.0266,
+        "delta_95pct_day_bootstrap": [
+          -0.0098,
+          0.0613
+        ]
+      },
+      "player_stats_all": {
+        "n": 24542,
+        "pts": {
+          "incumbent_mae": 4.7995,
+          "challenger_mae": 4.796,
+          "delta": -0.0035
+        },
+        "reb": {
+          "incumbent_mae": 1.9839,
+          "challenger_mae": 1.9786,
+          "delta": -0.0052
+        },
+        "ast": {
+          "incumbent_mae": 1.3968,
+          "challenger_mae": 1.3956,
+          "delta": -0.0012
+        }
+      },
+      "player_stats_changed": {
+        "n": 9526,
+        "pts": {
+          "incumbent_mae": 4.79,
+          "challenger_mae": 4.7811,
+          "delta": -0.009
+        },
+        "reb": {
+          "incumbent_mae": 1.9549,
+          "challenger_mae": 1.9414,
+          "delta": -0.0135
+        },
+        "ast": {
+          "incumbent_mae": 1.3831,
+          "challenger_mae": 1.38,
+          "delta": -0.0031
+        }
+      },
+      "lead_minutes": 60
+    },
+    {
+      "season_end": 2024,
+      "counts": {
+        "games": 1312,
+        "verified_start_with_history": 1248,
+        "pregame_reports_both_teams": 1241
+      },
+      "team_all": {
+        "n": 2482,
+        "minute_reallocation_mae": {
+          "n": 2482,
+          "incumbent": 40.5218,
+          "challenger": 40.1429,
+          "delta": -0.3789
+        },
+        "lineup_impact_mae": {
+          "n": 2481,
+          "incumbent": 1.598,
+          "challenger": 1.5747,
+          "delta": -0.0233
+        }
+      },
+      "team_changed": {
+        "n": 951,
+        "minute_reallocation_mae": {
+          "n": 951,
+          "incumbent": 39.5179,
+          "challenger": 38.529,
+          "delta": -0.9889
+        },
+        "lineup_impact_mae": {
+          "n": 951,
+          "incumbent": 1.5112,
+          "challenger": 1.4504,
+          "delta": -0.0608
+        }
+      },
+      "margin_all": {
+        "n": 1240,
+        "incumbent_rmse": 13.8284,
+        "challenger_rmse": 13.8473,
+        "delta": 0.0188,
+        "delta_95pct_day_bootstrap": [
+          -0.0028,
+          0.0409
+        ]
+      },
+      "margin_changed": {
+        "n": 754,
+        "incumbent_rmse": 13.9471,
+        "challenger_rmse": 13.9779,
+        "delta": 0.0307,
+        "delta_95pct_day_bootstrap": [
+          -0.0045,
+          0.0647
+        ]
+      },
+      "player_stats_all": {
+        "n": 25862,
+        "pts": {
+          "incumbent_mae": 4.9541,
+          "challenger_mae": 4.9486,
+          "delta": -0.0055
+        },
+        "reb": {
+          "incumbent_mae": 2.0193,
+          "challenger_mae": 2.0147,
+          "delta": -0.0047
+        },
+        "ast": {
+          "incumbent_mae": 1.416,
+          "challenger_mae": 1.4148,
+          "delta": -0.0013
+        }
+      },
+      "player_stats_changed": {
+        "n": 10007,
+        "pts": {
+          "incumbent_mae": 4.9095,
+          "challenger_mae": 4.8951,
+          "delta": -0.0143
+        },
+        "reb": {
+          "incumbent_mae": 1.985,
+          "challenger_mae": 1.9729,
+          "delta": -0.0121
+        },
+        "ast": {
+          "incumbent_mae": 1.4034,
+          "challenger_mae": 1.4001,
+          "delta": -0.0032
+        }
+      },
+      "lead_minutes": 360
+    },
+    {
+      "season_end": 2025,
+      "counts": {
+        "games": 1309,
+        "verified_start_with_history": 1247,
+        "pregame_reports_both_teams": 1216
+      },
+      "team_all": {
+        "n": 2432,
+        "minute_reallocation_mae": {
+          "n": 2432,
+          "incumbent": 37.3238,
+          "challenger": 37.0134,
+          "delta": -0.3104
+        },
+        "lineup_impact_mae": {
+          "n": 2432,
+          "incumbent": 1.475,
+          "challenger": 1.4587,
+          "delta": -0.0163
+        }
+      },
+      "team_changed": {
+        "n": 862,
+        "minute_reallocation_mae": {
+          "n": 862,
+          "incumbent": 37.2606,
+          "challenger": 36.385,
+          "delta": -0.8757
+        },
+        "lineup_impact_mae": {
+          "n": 862,
+          "incumbent": 1.3819,
+          "challenger": 1.336,
+          "delta": -0.0459
+        }
+      },
+      "margin_all": {
+        "n": 1216,
+        "incumbent_rmse": 13.7586,
+        "challenger_rmse": 13.7506,
+        "delta": -0.008,
+        "delta_95pct_day_bootstrap": [
+          -0.0277,
+          0.0123
+        ]
+      },
+      "margin_changed": {
+        "n": 688,
+        "incumbent_rmse": 13.9042,
+        "challenger_rmse": 13.8901,
+        "delta": -0.0141,
+        "delta_95pct_day_bootstrap": [
+          -0.0482,
+          0.023
+        ]
+      },
+      "player_stats_all": {
+        "n": 25099,
+        "pts": {
+          "incumbent_mae": 4.8503,
+          "challenger_mae": 4.8445,
+          "delta": -0.0058
+        },
+        "reb": {
+          "incumbent_mae": 2.0248,
+          "challenger_mae": 2.0178,
+          "delta": -0.007
+        },
+        "ast": {
+          "incumbent_mae": 1.3785,
+          "challenger_mae": 1.3767,
+          "delta": -0.0018
+        }
+      },
+      "player_stats_changed": {
+        "n": 9306,
+        "pts": {
+          "incumbent_mae": 4.7786,
+          "challenger_mae": 4.7629,
+          "delta": -0.0157
+        },
+        "reb": {
+          "incumbent_mae": 1.9856,
+          "challenger_mae": 1.9667,
+          "delta": -0.0189
+        },
+        "ast": {
+          "incumbent_mae": 1.3499,
+          "challenger_mae": 1.345,
+          "delta": -0.0049
+        }
+      },
+      "lead_minutes": 60
+    },
+    {
+      "season_end": 2025,
+      "counts": {
+        "games": 1309,
+        "verified_start_with_history": 1247,
+        "pregame_reports_both_teams": 1236
+      },
+      "team_all": {
+        "n": 2472,
+        "minute_reallocation_mae": {
+          "n": 2472,
+          "incumbent": 41.7818,
+          "challenger": 41.4977,
+          "delta": -0.2842
+        },
+        "lineup_impact_mae": {
+          "n": 2472,
+          "incumbent": 1.6371,
+          "challenger": 1.6249,
+          "delta": -0.0122
+        }
+      },
+      "team_changed": {
+        "n": 844,
+        "minute_reallocation_mae": {
+          "n": 844,
+          "incumbent": 39.8621,
+          "challenger": 39.0298,
+          "delta": -0.8323
+        },
+        "lineup_impact_mae": {
+          "n": 844,
+          "incumbent": 1.4155,
+          "challenger": 1.3799,
+          "delta": -0.0356
+        }
+      },
+      "margin_all": {
+        "n": 1236,
+        "incumbent_rmse": 13.908,
+        "challenger_rmse": 13.903,
+        "delta": -0.005,
+        "delta_95pct_day_bootstrap": [
+          -0.0232,
+          0.0127
+        ]
+      },
+      "margin_changed": {
+        "n": 682,
+        "incumbent_rmse": 13.9092,
+        "challenger_rmse": 13.9002,
+        "delta": -0.0091,
+        "delta_95pct_day_bootstrap": [
+          -0.0441,
+          0.0229
+        ]
+      },
+      "player_stats_all": {
+        "n": 26359,
+        "pts": {
+          "incumbent_mae": 5.0166,
+          "challenger_mae": 5.0115,
+          "delta": -0.0051
+        },
+        "reb": {
+          "incumbent_mae": 2.0646,
+          "challenger_mae": 2.0586,
+          "delta": -0.006
+        },
+        "ast": {
+          "incumbent_mae": 1.4013,
+          "challenger_mae": 1.3995,
+          "delta": -0.0019
+        }
+      },
+      "player_stats_changed": {
+        "n": 9169,
+        "pts": {
+          "incumbent_mae": 4.9288,
+          "challenger_mae": 4.914,
+          "delta": -0.0148
+        },
+        "reb": {
+          "incumbent_mae": 2.0296,
+          "challenger_mae": 2.0124,
+          "delta": -0.0172
+        },
+        "ast": {
+          "incumbent_mae": 1.3791,
+          "challenger_mae": 1.3737,
+          "delta": -0.0055
+        }
+      },
+      "lead_minutes": 360
+    },
+    {
+      "season_end": 2026,
+      "counts": {
+        "games": 1310,
+        "verified_start_with_history": 1247,
+        "pregame_reports_both_teams": 1210
+      },
+      "team_all": {
+        "n": 2419,
+        "minute_reallocation_mae": {
+          "n": 2419,
+          "incumbent": 36.1012,
+          "challenger": 35.6717,
+          "delta": -0.4295
+        },
+        "lineup_impact_mae": {
+          "n": 2406,
+          "incumbent": 1.4,
+          "challenger": 1.3734,
+          "delta": -0.0266
+        }
+      },
+      "team_changed": {
+        "n": 958,
+        "minute_reallocation_mae": {
+          "n": 958,
+          "incumbent": 36.2976,
+          "challenger": 35.2131,
+          "delta": -1.0844
+        },
+        "lineup_impact_mae": {
+          "n": 956,
+          "incumbent": 1.526,
+          "challenger": 1.459,
+          "delta": -0.067
+        }
+      },
+      "margin_all": {
+        "n": 1196,
+        "incumbent_rmse": 14.1725,
+        "challenger_rmse": 14.1805,
+        "delta": 0.008,
+        "delta_95pct_day_bootstrap": [
+          -0.0176,
+          0.0343
+        ]
+      },
+      "margin_changed": {
+        "n": 765,
+        "incumbent_rmse": 14.0367,
+        "challenger_rmse": 14.0494,
+        "delta": 0.0127,
+        "delta_95pct_day_bootstrap": [
+          -0.0322,
+          0.0561
+        ]
+      },
+      "player_stats_all": {
+        "n": 25271,
+        "pts": {
+          "incumbent_mae": 4.7046,
+          "challenger_mae": 4.6967,
+          "delta": -0.0078
+        },
+        "reb": {
+          "incumbent_mae": 1.9636,
+          "challenger_mae": 1.9578,
+          "delta": -0.0059
+        },
+        "ast": {
+          "incumbent_mae": 1.3644,
+          "challenger_mae": 1.3616,
+          "delta": -0.0028
+        }
+      },
+      "player_stats_changed": {
+        "n": 10498,
+        "pts": {
+          "incumbent_mae": 4.6098,
+          "challenger_mae": 4.591,
+          "delta": -0.0188
+        },
+        "reb": {
+          "incumbent_mae": 1.9176,
+          "challenger_mae": 1.9034,
+          "delta": -0.0142
+        },
+        "ast": {
+          "incumbent_mae": 1.3328,
+          "challenger_mae": 1.3262,
+          "delta": -0.0067
+        }
+      },
+      "lead_minutes": 60
+    },
+    {
+      "season_end": 2026,
+      "counts": {
+        "games": 1310,
+        "verified_start_with_history": 1247,
+        "pregame_reports_both_teams": 1230
+      },
+      "team_all": {
+        "n": 2459,
+        "minute_reallocation_mae": {
+          "n": 2459,
+          "incumbent": 40.1245,
+          "challenger": 39.7211,
+          "delta": -0.4034
+        },
+        "lineup_impact_mae": {
+          "n": 2447,
+          "incumbent": 1.5493,
+          "challenger": 1.5199,
+          "delta": -0.0294
+        }
+      },
+      "team_changed": {
+        "n": 1069,
+        "minute_reallocation_mae": {
+          "n": 1069,
+          "incumbent": 39.3266,
+          "challenger": 38.3987,
+          "delta": -0.9279
+        },
+        "lineup_impact_mae": {
+          "n": 1067,
+          "incumbent": 1.555,
+          "challenger": 1.4875,
+          "delta": -0.0675
+        }
+      },
+      "margin_all": {
+        "n": 1217,
+        "incumbent_rmse": 14.2872,
+        "challenger_rmse": 14.2902,
+        "delta": 0.003,
+        "delta_95pct_day_bootstrap": [
+          -0.022,
+          0.031
+        ]
+      },
+      "margin_changed": {
+        "n": 833,
+        "incumbent_rmse": 14.0584,
+        "challenger_rmse": 14.0628,
+        "delta": 0.0044,
+        "delta_95pct_day_bootstrap": [
+          -0.0345,
+          0.045
+        ]
+      },
+      "player_stats_all": {
+        "n": 26596,
+        "pts": {
+          "incumbent_mae": 4.8395,
+          "challenger_mae": 4.8325,
+          "delta": -0.007
+        },
+        "reb": {
+          "incumbent_mae": 2.0017,
+          "challenger_mae": 1.9964,
+          "delta": -0.0052
+        },
+        "ast": {
+          "incumbent_mae": 1.379,
+          "challenger_mae": 1.376,
+          "delta": -0.0029
+        }
+      },
+      "player_stats_changed": {
+        "n": 11862,
+        "pts": {
+          "incumbent_mae": 4.7423,
+          "challenger_mae": 4.7267,
+          "delta": -0.0157
+        },
+        "reb": {
+          "incumbent_mae": 1.9559,
+          "challenger_mae": 1.9442,
+          "delta": -0.0117
+        },
+        "ast": {
+          "incumbent_mae": 1.3579,
+          "challenger_mae": 1.3513,
+          "delta": -0.0066
+        }
+      },
+      "lead_minutes": 360
+    }
+  ]
+}

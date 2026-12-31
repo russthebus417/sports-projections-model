@@ -1,0 +1,39 @@
+name: NBA standalone replacement research
+on:
+  workflow_dispatch:
+  pull_request:
+    paths:
+      - 'model/models/nba_replacements.py'
+      - 'model/research/nba_replacement_study.py'
+      - 'model/tests/test_nba_replacements.py'
+      - '.github/workflows/nba-replacement-research.yml'
+permissions:
+  contents: read
+jobs:
+  study:
+    runs-on: ubuntu-latest
+    timeout-minutes: 18
+    env:
+      RUSSDEX_STANDALONE: '1'
+      ODDS_API_KEY: ''
+      OPENBLAS_NUM_THREADS: '1'
+      OMP_NUM_THREADS: '1'
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/setup-python@v6
+        with:
+          python-version: '3.13'
+          cache: pip
+          cache-dependency-path: model/requirements.txt
+      - run: python -m pip install --disable-pip-version-check -r model/requirements.txt
+      - name: Test replacement rotation and chronology
+        working-directory: model
+        run: python -m unittest tests.test_nba_replacements
+      - name: Replay archived pregame reports
+        working-directory: model
+        run: python -m research.nba_replacement_study
+      - uses: actions/upload-artifact@v4
+        with:
+          name: nba-replacement-study
+          path: model/output/nba-replacement-study.json
+          if-no-files-found: error
