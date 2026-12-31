@@ -127,6 +127,7 @@ def empty_card(sport, game, check):
 
 def odds(sport: str, day: date) -> list[dict]:
     """Football lists the whole week, and all the bowls, on one page."""
+    if config.standalone_predictions(): return []
     url = f"{multibook_free.BASE}/{sport}?bookIds={multibook_free.REQUEST_IDS}&period=game" + ("" if sport == "ncaaf" else f"&division=D1&date={day:%Y%m%d}")
     data = multibook_free._get(url, fresh=True, ttl=0)
     return multibook_free.parse_games(data, sport=sport) if data else []
@@ -402,6 +403,8 @@ def explain(sport: str, g: dict, r, skip: set[str], audit: dict, pm: float, pt: 
 
 
 def build(sport: str, g: dict, lines: list[MarketLine], odds_id, r: ratings.CollegeRating, old: dict | None, now: datetime, missing: list[dict] | None = None, histories: dict | None = None, use: dict | None = None, weather: dict | None = None, player_profiles: dict | None = None) -> dict:
+    if config.standalone_predictions():
+        lines, odds_id = [], None
     skip = known_out(sport, g, r, missing, histories, now) if sport=="ncaab" else set()
     if sport == "ncaab": drop_reported(r, g, missing)
     # A secondary report must not stack on top of the model's existing
@@ -560,6 +563,8 @@ def bowl_news(state: dict, sport: str, games: list[dict], today: date, raw: pd.D
 
 def update(sport: str, saved: dict, games: list[dict], events: list[dict], r: ratings.CollegeRating | None, today: date, now: datetime, missing: dict | None = None, histories: dict | None = None, use: dict | None = None, sky: dict | None = None, player_profiles: dict | None = None) -> dict:
     """saved: {"date", "cards", "recent"}. Pregame cards are rebuilt; started games keep their last pregame card."""
+    if config.standalone_predictions():
+        events = []
     old = {c["event_id"]: c for c in saved.get("cards") or []}; recent = {c["event_id"]: c for c in saved.get("recent") or []}
     if saved.get("date") != today.isoformat():
         for c in old.values():
@@ -575,10 +580,10 @@ def update(sport: str, saved: dict, games: list[dict], events: list[dict], r: ra
             check = check_for(events, oid)
             if not lines and check:
                 checks.append(empty_card(sport, g, check))
-            if lines or sport == "ncaaf" or c:
+            if lines or sport == "ncaaf" or c or (config.standalone_predictions() and all(str(g[s]["id"]) in r.m for s in ("home", "away"))):
                 report=(missing or {}).get(g["id"]); current=(sky or {}).get(g["id"])
                 if sky_delta(current) is None: current=((c or {}).get("football_inputs") or {}).get("weather")      # a weather feed that blinks keeps the last forecast
-                if not lines and c and c.get("conference_report") == g.get("conference_report") and same_people(c.get("injury_report"),report) and c.get("model_version")==getattr(r,"version",VERSIONS[sport]):
+                if not config.standalone_predictions() and not lines and c and c.get("conference_report") == g.get("conference_report") and same_people(c.get("injury_report"),report) and c.get("model_version")==getattr(r,"version",VERSIONS[sport]):
                     c = {**c, "start_utc": g["start"].isoformat(), "status": g["status"]}
                 else:
                     # New availability information must not be held back by a quote outage.
@@ -684,7 +689,8 @@ def who_plays(season: int, games: list[dict], reports: dict, g: pd.DataFrame, da
         if box is not None:
             props = []
             try:
-                first = min(x["start"] for x in games if x["start"] > now).astimezone(ET); props = starters.posted(starters.read_props(first.strftime("%Y%m%d")))
+                if not config.standalone_predictions():
+                    first = min(x["start"] for x in games if x["start"] > now).astimezone(ET); props = starters.posted(starters.read_props(first.strftime("%Y%m%d")))
             except Exception as e: print(f"WARNING: no college passing props: {e!r}")
             try:
                 people["_qb"] = starters.expected([x for x in games if x["start"] > now], people, starters.behind(box, order, day, playing), props, day, {t: v.get("players") for t, v in (people.get("_starter_history") or {}).items()})
@@ -827,7 +833,7 @@ def main(argv=None) -> None:
                 try:
                     import college_basketball_health as health
                     state["cbb_injury_source"]=health.refresh(state.get("cbb_injury_source"),now)
-                    eligible=[x for x in games if x["start"]>now and match(x,events)[0]]
+                    eligible=[x for x in games if x["start"]>now and (match(x,events)[0] or (config.standalone_predictions() and all(str(x[s]["id"]) in r.m for s in ("home", "away"))))]
                     teams={str(x[s]["id"]) for x in eligible for s in ("home","away")}
                     if teams:
                         histories,identities=health.player_histories(rosters.read_box(season,cache_seconds=3600),g,today.isoformat(),teams)
@@ -854,12 +860,12 @@ def main(argv=None) -> None:
                     player_profiles["_pace"]=read_pace(season,g,today.isoformat(),ids)
                 except Exception as e: print(f"WARNING: no historical pace context: {e!r}")
             state[sport] = update(sport,state.get(sport) or {},games,events,r,today,now,reports,histories,use,skies(to_check(games,now),now) if sport == "ncaaf" else None,player_profiles)
-            if sport == "ncaab" and hasattr(r, "on"):
+            if not config.standalone_predictions() and sport == "ncaab" and hasattr(r, "on"):
                 try:
                     f = a.data_dir / "college_ahead.json"; ahead = look_ahead(r, today, now, json.loads(f.read_text()) if f.exists() else {})
                     if ahead is not None: write(f, ahead, indent=None); print(f"College look-ahead: {len(ahead['games'])} games with totals in the next {AHEAD_DAYS} days")
                 except Exception as e: print(f"WARNING: no college look-ahead: {e!r}")      # today's games come first
-            if r is not None:
+            if not config.standalone_predictions() and r is not None:
                 try:
                     f = a.data_dir / "college_preview.json"; nxt = preview(sport, r, today, now, json.loads(f.read_text()) if f.exists() else {}, state, raw, season, g[g["day"] < today.isoformat()], sources)
                     if nxt is not None: write(f, nxt, indent=None); print(f"College {sport} coming days: {sum(c['sport'] == sport for c in nxt['games'])} games")
@@ -888,7 +894,7 @@ def main(argv=None) -> None:
                 if nxt: break
         except Exception as e:
             print(f"WARNING: no upcoming {sport}: {e!r}"); errors += 1
-        feeds.append({"sport": sport, "provider": "actionnetwork", "errors": errors})
+        feeds.append({"sport": sport, "provider": "disabled_standalone" if config.standalone_predictions() else "actionnetwork", "errors": errors})
     if a.teams: return
     merge(dash, state, upcoming, today.isoformat())
     dash["meta"].setdefault("automation", {}).setdefault("feeds", []).extend(feeds)

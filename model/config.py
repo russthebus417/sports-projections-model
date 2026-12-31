@@ -24,6 +24,11 @@ HTTP_RETRIES = 3
 ODDS_API_KEY = os.environ.get("ODDS_API_KEY") or None
 
 
+def standalone_predictions() -> bool:
+    """Opt-in research run: no current or historical sportsbook inputs at inference."""
+    return os.environ.get("RUSSDEX_STANDALONE") == "1"
+
+
 @dataclass(frozen=True)
 class SportConfig:
     key: str                 # internal key

@@ -60,6 +60,8 @@ def how_names(name) -> list[str]:
 
 def posted_starters(path: str | None = None, now: datetime | None = None) -> dict[tuple[str, str], str]:
     """Fresh, game-specific quarterback listing leads. Prices never enter the rating."""
+    if config.standalone_predictions():
+        return {}
     path = path or os.environ.get("POSTED_PROPS")
     try:
         board = json.loads(Path(path).read_text()); now = now or datetime.now(timezone.utc)
@@ -383,7 +385,7 @@ class NFLEngine(ProjectionEngine):
                     if p == 0.5 and q in m.get("full", ()): p = QB_FULL_PRACTICE
                     if q: miss[q] = max(miss.get(q, 0.0), p); listed[q] = x.get("player") or "?"
             value[nf], who[side.abbr] = m["rating"].tonight(nf, miss, m["hurt"])
-            name = m.get("posted", {}).get((f"nfl:{game.event_id}", nf))
+            name = None if config.standalone_predictions() else m.get("posted", {}).get((f"nfl:{game.event_id}", nf))
             pid = m["names"].get((nf, qb_name_key(name))) if name else None
             blocked_name = any(qb_name_key(x.get("player") or "") == qb_name_key(name)
                                and injury_miss_prob(x.get("status")) > .5 for x in inj) if name else False
@@ -444,7 +446,7 @@ class NFLEngine(ProjectionEngine):
             try:      # an explanation must never cost us the projection
                 rt, rest = m["rating"], nfl_rating.REST * max(-4, min(4, days[h_nf] - days[a_nf])) + nfl_rating.BYE * (nfl_rating.off(days[h_nf]) - nfl_rating.off(days[a_nf]))
                 full = {q: n for a, b in (("home_qb_id", "home_qb_name"), ("away_qb_id", "away_qb_name")) if b in g for q, n in zip(g[a], g[b])}
-                for (event, nf), name in (m.get("posted") or {}).items():
+                for (event, nf), name in ({} if config.standalone_predictions() else (m.get("posted") or {})).items():
                     if event == f"nfl:{game.event_id}":
                         pid = m["names"].get((nf, qb_name_key(name)))
                         if pid: full.setdefault(pid, name)

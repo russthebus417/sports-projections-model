@@ -202,6 +202,11 @@ def run_game_pipeline(
     shift_note: str = "",
 ) -> GamePipelineResult:
     """Authoritative single-game pipeline (identical for live scans and historical replay)."""
+    if config.standalone_predictions():
+        # Defense in depth: all callers, including research/CLI, get the same runtime isolation.
+        game.lines = []
+        use_market_anchor = False
+        shift, past = 0., None
     prev = (param_revision or parameter_revision()) + ("-chance2" if live else "")      # records of win chances start over
     def simulate(p):
         if apply_ensemble and p.is_ready:
@@ -212,7 +217,7 @@ def run_game_pipeline(
         if shift and p.is_ready:      # NBA player props that are missing or low (gap_reasons.py)
             import past_lines
             p.adjustments = dict(p.adjustments or {}); past_lines.nudge(game.sport, p, shift, "propstell", shift_note)
-        if (past or live) and p.is_ready:      # live only: what the books' lines for earlier games say (past_lines.py)
+        if (past or live) and p.is_ready and not config.standalone_predictions():      # live only: what the books' lines for earlier games say (past_lines.py)
             import past_lines
             before = deepcopy(p)
             try: past_lines.apply(game.sport, p, past, game.home.abbr, game.away.abbr)

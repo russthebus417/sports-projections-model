@@ -1,0 +1,115 @@
+name: Standalone forecasts (no sportsbook inputs)
+on:
+  workflow_dispatch:
+  pull_request:
+    paths:
+      - 'model/**'
+      - '.github/workflows/standalone-forecasts.yml'
+  schedule:
+    # Three opportunities per day; intentionally not every market refresh.
+    - cron: '16 1,15,20 * * *'
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/setup-python@v6
+        with:
+          python-version: '3.13'
+          cache: pip
+          cache-dependency-path: model/requirements.txt
+      - run: python -m pip install --disable-pip-version-check -r model/requirements.txt
+      - name: Standalone and core regression tests
+        working-directory: model
+        env:
+          SPORTS_MODEL_OFFLINE: '1'
+        run: |
+          python -m unittest tests.test_standalone tests.test_standalone_integration
+          python -m tests.test_college
+          python -m unittest tests.test_soccer tests.test_ufc tests.test_automation_cycle
+
+  forecast:
+    if: github.event_name != 'pull_request'
+    needs: test
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    permissions:
+      contents: write
+    concurrency:
+      group: standalone-forecast-data
+      cancel-in-progress: false
+    env:
+      RUSSDEX_STANDALONE: '1'
+      ODDS_API_KEY: ''
+      POSTED_PROPS: ''
+      PROP_HISTORY: ''
+      PAST_LINES: ''
+      SPORTS_MODEL_DB: ${{ runner.temp }}/standalone.sqlite
+      OPENBLAS_NUM_THREADS: '2'
+      OMP_NUM_THREADS: '2'
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/setup-python@v6
+        with:
+          python-version: '3.13'
+          cache: pip
+          cache-dependency-path: model/requirements.txt
+      - run: python -m pip install --disable-pip-version-check -r model/requirements.txt
+      - run: command -v pdftotext >/dev/null || (sudo apt-get update && sudo apt-get install -y poppler-utils)
+      - uses: actions/cache@v4
+        with:
+          path: |
+            ${{ runner.temp }}/standalone.sqlite
+            model/storage/cache
+            model/output/hist_cache
+          key: standalone-v1-${{ github.run_id }}-${{ github.run_attempt }}
+          restore-keys: standalone-v1-
+      - name: Restore isolated public research records
+        shell: bash
+        run: |
+          set -euo pipefail
+          dest="$RUNNER_TEMP/standalone-data"
+          if git ls-remote --exit-code origin refs/heads/standalone-data >/dev/null; then
+            git fetch --no-tags origin refs/heads/standalone-data
+            git worktree add --detach "$dest" FETCH_HEAD
+          else
+            git worktree add --detach "$dest" HEAD
+            git -C "$dest" switch --orphan standalone-data
+          fi
+          # Reuse only previously published soccer match xG, never prices,
+          # and avoid a second request to the possibly quota-limited xG API.
+          if git fetch --no-tags --depth=1 origin refs/heads/model-data; then
+            git show FETCH_HEAD:soccer_xg.json > "$RUNNER_TEMP/standalone-xg.json" || true
+            if test -s "$RUNNER_TEMP/standalone-xg.json"; then
+              cp "$RUNNER_TEMP/standalone-xg.json" "$dest/soccer_xg.json"
+            fi
+          fi
+      - name: Run without any sportsbook queries
+        shell: bash
+        run: |
+          set -euo pipefail
+          dest="$RUNNER_TEMP/standalone-data"
+          (cd model && timeout 600 python automation_cycle.py --out "$RUNNER_TEMP/standalone-dashboard.json" --previous "$dest/dashboard.json")
+          (cd model && timeout 300 python college.py --dashboard "$RUNNER_TEMP/standalone-dashboard.json" --data-dir "$dest") || echo "::warning::College standalone data unavailable"
+          (cd model && timeout 180 python ufc.py --dashboard "$RUNNER_TEMP/standalone-dashboard.json" --data-dir "$dest") || echo "::warning::UFC standalone data unavailable"
+          (cd model && PITCHAPI_API_KEY='' timeout 300 python soccer.py --dashboard "$RUNNER_TEMP/standalone-dashboard.json" --data-dir "$dest") || echo "::warning::Soccer standalone data unavailable"
+          python model/standalone.py --dashboard "$RUNNER_TEMP/standalone-dashboard.json" --ledger "$dest/standalone_ledger.json" --summary "$dest/standalone_summary.json"
+          cp "$RUNNER_TEMP/standalone-dashboard.json" "$dest/dashboard.json"
+      - name: Publish research only (never the live site)
+        shell: bash
+        run: |
+          set -euo pipefail
+          dest="$RUNNER_TEMP/standalone-data"
+          git -C "$dest" config user.name 'github-actions[bot]'
+          git -C "$dest" config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          for p in dashboard.json standalone_ledger.json standalone_summary.json college.json college_football_start.json college_availability_results.json college_unit_study.json conference_history ufc.json soccer.json soccer_players.json; do
+            if test -e "$dest/$p"; then git -C "$dest" add -- "$p"; fi
+          done
+          if ! git -C "$dest" diff --cached --quiet; then
+            git -C "$dest" commit -m 'Record standalone pregame forecasts and official finals'
+            git -C "$dest" push origin HEAD:refs/heads/standalone-data
+          fi

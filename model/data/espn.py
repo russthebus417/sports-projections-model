@@ -131,7 +131,7 @@ def scoreboard(sport: str, date: str | None = None) -> list[Game]:
             venue_name=venue.get("fullName"), venue_indoor=venue.get("indoor"),
             neutral_site=bool(c.get("neutralSite")),
             week=(e.get("week") or {}).get("number", week),
-            lines=[parse_odds(o) for o in (c.get("odds") or []) if o],
+            lines=[] if config.standalone_predictions() else [parse_odds(o) for o in (c.get("odds") or []) if o],
             espn_weather=e.get("weather"),
         )
         games.append(g)
@@ -144,6 +144,8 @@ def summary(sport: str, event_id: str) -> dict:
 
 
 def summary_lines(sport: str, event_id: str) -> list[MarketLine]:
+    if config.standalone_predictions():
+        return []
     s = summary(sport, event_id)
     return [parse_odds(o) for o in (s.get("pickcenter") or []) if o]
 
