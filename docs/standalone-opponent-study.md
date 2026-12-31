@@ -1,0 +1,12 @@
+# Independent opponent-adjusted team scoring research
+
+Separate offensive and defensive team effects are jointly estimated from completed scores using ridge regression with exponentially decaying game weights. The model compares to the existing score-only Elo engine, with a fixed equal-weight blend also evaluated. Both models are trained strictly on earlier calendar days. No market fields enter the models. Same-day outcomes cannot enter forecasts; duplicate IDs are discarded. Neutral NBA and NFL venues are represented when the source identifies them. NHL/MLB research uses designated home teams and does not account for neutral-venue or park adjustments. NBA/NHL/MLB scores come from the project's existing public score loaders, without odds calls.
+
+Local NFL replay of 1,139 completed games in 2022–2025 found:
+- Total MAE: Elo 10.6167, opponent model 10.5178, blend 10.5470. The opponent model improved three of four seasons; paired week-block bootstrap 95% interval of MAE change -0.2003 to -0.0021 points.
+- Margin MAE: Elo 9.9522, opponent model 9.9945, blend 9.9470. Neither challenger established a reliable margin improvement.
+- Winner accuracy: Elo 63.91%, opponent model 63.64%, blend 64.35%. These comparisons are exploratory and are against the score-only Elo component, not the full current production model. Existing Elo settings may have been historically selected using markets.
+
+The NFL total candidates are now included alongside the existing independent forecast for prospective comparison. They use the already downloaded NFL score history and require the existing NFL research event identity verification. First-observed pregame predictions are frozen, without filling earlier entries retrospectively. No change to live projections. The independently scheduled historical matrix runs one public-data replay for each of NFL, NBA, NHL and MLB, and attaches results to GitHub Actions. This requires no sportsbook key or extra paid data; historical replay is triggered only on research code/workflow changes or on demand. Test season ranges are 2022–2025 for NFL and 2024–2026 (ending year) for NBA/NHL, calendar year for MLB. Do not interpret historical differences as evidence of profitability or comparison against full Russdex.
+
+Reproduction: from model/, run `OPENBLAS_NUM_THREADS=1 python -m research.standalone_team --sport nfl --begin 2022 --end 2025 --csv /path/to/games.csv --out output/opponent-nfl.json`. Omit --csv to use public scores. Other sport jobs use their existing public score source. 

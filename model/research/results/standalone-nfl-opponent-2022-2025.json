@@ -1,0 +1,267 @@
+{
+  "version": "opponent_scores_v1",
+  "sport": "nfl",
+  "period": [
+    2022,
+    2025
+  ],
+  "method": "prior-day scores only, fixed model specs, equal-weight blend with score-only Elo; not the full production model",
+  "settings": [
+    160.0,
+    6.0,
+    13.5
+  ],
+  "overall": {
+    "games": 1139,
+    "elo": {
+      "margin_mae": 9.9522,
+      "margin_rmse": 12.8985,
+      "total_mae": 10.6167,
+      "total_rmse": 13.4318,
+      "winner_n": 1136,
+      "winner_accuracy": 0.6391,
+      "brier": 0.22212
+    },
+    "opponent": {
+      "margin_mae": 9.9945,
+      "margin_rmse": 12.9199,
+      "margin_paired_mae_delta": 0.0423,
+      "margin_paired_week_ci95": [
+        -0.0672,
+        0.1511
+      ],
+      "total_mae": 10.5178,
+      "total_rmse": 13.35,
+      "total_paired_mae_delta": -0.0989,
+      "total_paired_week_ci95": [
+        -0.2003,
+        -0.0021
+      ],
+      "winner_n": 1136,
+      "winner_accuracy": 0.6364,
+      "brier": 0.22463
+    },
+    "blend": {
+      "margin_mae": 9.947,
+      "margin_rmse": 12.8774,
+      "margin_paired_mae_delta": -0.0052,
+      "margin_paired_week_ci95": [
+        -0.0591,
+        0.0479
+      ],
+      "total_mae": 10.547,
+      "total_rmse": 13.3677,
+      "total_paired_mae_delta": -0.0697,
+      "total_paired_week_ci95": [
+        -0.1218,
+        -0.0204
+      ],
+      "winner_n": 1136,
+      "winner_accuracy": 0.6435,
+      "brier": 0.22251
+    }
+  },
+  "by_season": {
+    "2022": {
+      "games": 284,
+      "elo": {
+        "margin_mae": 9.061,
+        "margin_rmse": 11.8498,
+        "total_mae": 10.8396,
+        "total_rmse": 13.6763,
+        "winner_n": 282,
+        "winner_accuracy": 0.6348,
+        "brier": 0.22292
+      },
+      "opponent": {
+        "margin_mae": 9.0677,
+        "margin_rmse": 11.8005,
+        "margin_paired_mae_delta": 0.0066,
+        "margin_paired_week_ci95": [
+          -0.2219,
+          0.2342
+        ],
+        "total_mae": 10.8549,
+        "total_rmse": 13.6327,
+        "total_paired_mae_delta": 0.0153,
+        "total_paired_week_ci95": [
+          -0.2318,
+          0.2354
+        ],
+        "winner_n": 282,
+        "winner_accuracy": 0.6383,
+        "brier": 0.22559
+      },
+      "blend": {
+        "margin_mae": 9.033,
+        "margin_rmse": 11.7888,
+        "margin_paired_mae_delta": -0.028,
+        "margin_paired_week_ci95": [
+          -0.1435,
+          0.0868
+        ],
+        "total_mae": 10.8232,
+        "total_rmse": 13.6275,
+        "total_paired_mae_delta": -0.0164,
+        "total_paired_week_ci95": [
+          -0.1427,
+          0.0933
+        ],
+        "winner_n": 282,
+        "winner_accuracy": 0.6489,
+        "brier": 0.2233
+      }
+    },
+    "2023": {
+      "games": 285,
+      "elo": {
+        "margin_mae": 10.4991,
+        "margin_rmse": 13.6913,
+        "total_mae": 10.7378,
+        "total_rmse": 13.5179,
+        "winner_n": 285,
+        "winner_accuracy": 0.6105,
+        "brier": 0.23223
+      },
+      "opponent": {
+        "margin_mae": 10.4553,
+        "margin_rmse": 13.5374,
+        "margin_paired_mae_delta": -0.0438,
+        "margin_paired_week_ci95": [
+          -0.2546,
+          0.1439
+        ],
+        "total_mae": 10.5912,
+        "total_rmse": 13.4328,
+        "total_paired_mae_delta": -0.1466,
+        "total_paired_week_ci95": [
+          -0.3554,
+          0.0544
+        ],
+        "winner_n": 285,
+        "winner_accuracy": 0.6175,
+        "brier": 0.22915
+      },
+      "blend": {
+        "margin_mae": 10.4583,
+        "margin_rmse": 13.5874,
+        "margin_paired_mae_delta": -0.0408,
+        "margin_paired_week_ci95": [
+          -0.147,
+          0.0557
+        ],
+        "total_mae": 10.6416,
+        "total_rmse": 13.4526,
+        "total_paired_mae_delta": -0.0962,
+        "total_paired_week_ci95": [
+          -0.2067,
+          0.0073
+        ],
+        "winner_n": 285,
+        "winner_accuracy": 0.6175,
+        "brier": 0.22994
+      }
+    },
+    "2024": {
+      "games": 285,
+      "elo": {
+        "margin_mae": 10.1112,
+        "margin_rmse": 13.1197,
+        "total_mae": 10.1846,
+        "total_rmse": 13.0143,
+        "winner_n": 285,
+        "winner_accuracy": 0.6702,
+        "brier": 0.21077
+      },
+      "opponent": {
+        "margin_mae": 10.265,
+        "margin_rmse": 13.3073,
+        "margin_paired_mae_delta": 0.1538,
+        "margin_paired_week_ci95": [
+          -0.0666,
+          0.3864
+        ],
+        "total_mae": 10.0296,
+        "total_rmse": 12.9469,
+        "total_paired_mae_delta": -0.155,
+        "total_paired_week_ci95": [
+          -0.3611,
+          0.0484
+        ],
+        "winner_n": 285,
+        "winner_accuracy": 0.6596,
+        "brier": 0.21967
+      },
+      "blend": {
+        "margin_mae": 10.1569,
+        "margin_rmse": 13.1816,
+        "margin_paired_mae_delta": 0.0457,
+        "margin_paired_week_ci95": [
+          -0.0652,
+          0.1609
+        ],
+        "total_mae": 10.0919,
+        "total_rmse": 12.9553,
+        "total_paired_mae_delta": -0.0927,
+        "total_paired_week_ci95": [
+          -0.1941,
+          0.0097
+        ],
+        "winner_n": 285,
+        "winner_accuracy": 0.6702,
+        "brier": 0.21433
+      }
+    },
+    "2025": {
+      "games": 285,
+      "elo": {
+        "margin_mae": 10.1343,
+        "margin_rmse": 12.8608,
+        "total_mae": 10.7056,
+        "total_rmse": 13.5104,
+        "winner_n": 284,
+        "winner_accuracy": 0.6408,
+        "brier": 0.22256
+      },
+      "opponent": {
+        "margin_mae": 10.1869,
+        "margin_rmse": 12.9613,
+        "margin_paired_mae_delta": 0.0526,
+        "margin_paired_week_ci95": [
+          -0.1537,
+          0.2385
+        ],
+        "total_mae": 10.5964,
+        "total_rmse": 13.3792,
+        "total_paired_mae_delta": -0.1092,
+        "total_paired_week_ci95": [
+          -0.2579,
+          0.0358
+        ],
+        "winner_n": 284,
+        "winner_accuracy": 0.6303,
+        "brier": 0.22413
+      },
+      "blend": {
+        "margin_mae": 10.1365,
+        "margin_rmse": 12.879,
+        "margin_paired_mae_delta": 0.0022,
+        "margin_paired_week_ci95": [
+          -0.0986,
+          0.0926
+        ],
+        "total_mae": 10.6324,
+        "total_rmse": 13.4271,
+        "total_paired_mae_delta": -0.0732,
+        "total_paired_week_ci95": [
+          -0.1434,
+          -0.0104
+        ],
+        "winner_n": 284,
+        "winner_accuracy": 0.6373,
+        "brier": 0.22246
+      }
+    }
+  },
+  "source": "nflverse/nfldata data/games.csv, public schedule source blob 5ce23a8480bccff45f85f203c5518fcd099f57cd; local downloaded rows; completed prior dates only"
+}
