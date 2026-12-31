@@ -87,11 +87,21 @@
     });
   }
 
+  function canShareItem(p) {
+    return !!p && (p.status === "won" || p.status === "pending") && !!me() && me() === p.user_id;
+  }
   function pickById(id) {
     var list = S.feed || [];
-    for (var i = 0; i < list.length; i++) if (String(list[i].id) === String(id)) return list[i];
+    for (var i = 0; i < list.length; i++) if (list[i] && list[i].kind !== "parlay" && String(list[i].id) === String(id)) return list[i];
     var gf = S.gameFeeds || {};
-    for (var k in gf) { var items = (gf[k] && gf[k].items) || []; for (var j = 0; j < items.length; j++) if (String(items[j].id) === String(id)) return items[j]; }
+    for (var k in gf) { var items = (gf[k] && gf[k].items) || []; for (var j = 0; j < items.length; j++) if (items[j] && items[j].kind !== "parlay" && String(items[j].id) === String(id)) return items[j]; }
+    return null;
+  }
+  function parlayById(id) {
+    var list = (S.feed || []).concat(S.fresh || []);
+    var gf = S.gameFeeds || {};
+    for (var k in gf) list = list.concat((gf[k] && gf[k].items) || []);
+    for (var i = 0; i < list.length; i++) if (list[i] && list[i].kind === "parlay" && String(list[i].id) === String(id)) return list[i];
     return null;
   }
 
@@ -112,9 +122,24 @@
 
   function me() { return S.session && S.session.user ? S.session.user.id : (S.demoData && S.demoData.demoUser ? S.demoData.demoUser.user_id : null); }
 
-  function shareBtn(pid) {
-    return '<button type="button" class="flair-share-btn" data-flair-share="' + esc(pid) + '" aria-label="Share this win" title="Share this win">' +
+  function shareLabel(p, parlay) {
+    if (parlay) return "Share this parlay";
+    return p && p.status === "pending" ? "Share this pick" : "Share this win";
+  }
+  function shareBtn(pid, p, parlay) {
+    var label = shareLabel(p, parlay);
+    return '<button type="button" class="flair-share-btn" ' + (parlay ? "data-flair-parlay" : "data-flair-share") + '="' + esc(pid) + '" aria-label="' + label + '" title="' + label + '">' +
       '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 15V4M8 8l4-4 4 4"/><path d="M5 13v6h14v-6"/></svg></button>';
+  }
+
+  function paintShare(card, p, parlay) {
+    var meta = card.querySelector(".comm-pick-meta");
+    if (!meta) return;
+    var have = meta.querySelector(".flair-share-btn");
+    if (!canShareItem(p)) { if (have) have.remove(); return; }
+    if (!have) { meta.insertAdjacentHTML("beforeend", shareBtn(p.id, p, parlay)); return; }
+    var label = shareLabel(p, parlay);
+    if (have.getAttribute("aria-label") !== label) { have.setAttribute("aria-label", label); have.setAttribute("title", label); }
   }
 
   function paint() {
@@ -124,8 +149,12 @@
       var card = cards[i], p = pickById(card.getAttribute("data-pick-id"));
       if (!p) continue;
       putFlame(card.querySelector(".comm-pick-name"), p.user_id);
-      var meta = card.querySelector(".comm-pick-meta");
-      if (meta && p.status === "won" && me() && me() === p.user_id && !meta.querySelector(".flair-share-btn")) meta.insertAdjacentHTML("beforeend", shareBtn(p.id));
+      paintShare(card, p, false);
+    }
+    var parlays = document.querySelectorAll(".comm-parlay-card[data-parlay-id]");
+    for (var pi = 0; pi < parlays.length; pi++) {
+      var pa = parlayById(parlays[pi].getAttribute("data-parlay-id"));
+      if (pa) paintShare(parlays[pi], pa, true);
     }
     // Leaderboard
     var rows = S.leaderboard || [];
@@ -437,6 +466,7 @@
   }
   function avatarArt(p) {
     var card = cardFor(p);
+    if (!card && p && p.kind === "parlay") card = parlayCardFor(p);
     var img = card && card.querySelector(".comm-avatar img");
     var ok = img && safeImgSrc(img.getAttribute("src"));
     if (ok) return ok;
@@ -462,8 +492,9 @@
   }
 
   // Loads everything the card draws, then draws it. Resolves with the canvas.
-  function preparePickCard(p) {
+  function preparePickCard(p, refreshed) {
     p = p || {};
+    if (!refreshed && isOpen(p)) return refreshItem(p).then(function (q) { return preparePickCard(q, true); });
     var away = teamArt(p, "away"), home = teamArt(p, "home"), av = avatarArt(p);
     var uid = p.user_id;
     var streakReq = (uid && streaks[uid] != null) || !uid ? Promise.resolve(null)
@@ -641,6 +672,136 @@
     x.fillStyle = "#d8d0ff"; x.fillText("Russdex", sx + pw + gap + mw + (mark ? 8 : 0), by);
   }
 
+  // ----- Pending picks and current game scores -----
+  var SHARE_ESPN = { nba: "basketball/nba", nfl: "football/nfl", nhl: "hockey/nhl", mlb: "baseball/mlb", ncaaf: "football/college-football", ncaab: "basketball/mens-college-basketball", ufc: "mma/ufc" };
+  function scoreNum(v) {
+    if (v == null || v === "") return null;
+    var n = Number(v);
+    return isFinite(n) ? n : null;
+  }
+  function hostSafe() {
+    try { return (typeof kit.host === "function" && kit.host()) || {}; } catch (e) { return {}; }
+  }
+  function gameForItem(p) {
+    try {
+      var gid = p && p.game_id;
+      if (!gid) return null;
+      var h = hostSafe();
+      var list = S.demoData && Array.isArray(S.demoData.boardGames) ? S.demoData.boardGames : typeof h.allGames === "function" ? h.allGames() || [] : [];
+      for (var i = 0; i < list.length; i++) {
+        var g = list[i];
+        if (g && (g.game_id === gid || (g.sport + ":" + g.event_id) === gid)) return g;
+      }
+    } catch (e) {}
+    return null;
+  }
+  function espnPath(p) {
+    var sp = String(p.sport || String(p.game_id || "").split(":")[0] || "").toLowerCase();
+    if (sp === "soccer") {
+      var g = gameForItem(p), league = g && g.soccer && g.soccer.league;
+      return league && /^[a-z]{3,5}\.[a-z0-9.-]{1,20}$/.test(league) ? "soccer/" + league : "soccer/all";
+    }
+    return SHARE_ESPN[sp] || "";
+  }
+  function timedJson(url, ms) {
+    if (typeof global.fetch !== "function") return Promise.resolve(null);
+    return new Promise(function (resolve) {
+      var done = false;
+      var timer = setTimeout(function () { if (!done) { done = true; resolve(null); } }, ms || 3500);
+      function finish(v) { if (!done) { done = true; clearTimeout(timer); resolve(v); } }
+      try {
+        global.fetch(url, { credentials: "omit" }).then(function (r) { return r && r.ok ? r.json() : null; }).then(finish, function () { finish(null); });
+      } catch (e) { finish(null); }
+    });
+  }
+  function isOpen(p) { return !!p && (!p.status || p.status === "pending" || p.status === "live"); }
+  function hasStarted(p) {
+    var t = Date.parse(p.start_utc || "");
+    return (isFinite(t) && t <= Date.now()) || !!p.live || /^(live|in_progress|status_in_progress|final|status_final)$/i.test(String(p.game_status || ""));
+  }
+  function currentItem(p, remote) {
+    if (!isOpen(p)) return p;
+    var g = gameForItem(p), ls = null;
+    try {
+      var h = hostSafe();
+      if (S.demoData && S.demoData.liveScores) ls = S.demoData.liveScores[p.game_id] || null;
+      else if (typeof h.liveScores === "function") ls = (h.liveScores() || {})[p.game_id] || null;
+      if (!ls && g) ls = g.now || null;
+    } catch (e) {}
+    var q = Object.assign({}, p);
+    var sc = remote || ls;
+    if (!sc && g && g.result) sc = { a: g.result.away_score, h: g.result.home_score, state: "post", final: true };
+    if (sc) {
+      var a = scoreNum(sc.a), hm = scoreNum(sc.h);
+      if ((sc.final || sc.state === "post") && a != null && hm != null) {
+        q.away_score = a; q.home_score = hm; q.live = false; q.awaitingResult = true;
+        return q;
+      }
+      if (sc.state === "in") {
+        q.live = true; q.live_away_score = a; q.live_home_score = hm;
+        q.shareClock = String(sc.text || "");
+        return q;
+      }
+      if (sc.state === "pre" && !p.live) return Object.assign(q, { live: false });
+    }
+    var gs = String((g && g.status) || p.game_status || "").toLowerCase();
+    if (p.away_score != null && p.home_score != null) { q.awaitingResult = true; return q; }
+    if (gs === "live" || gs.indexOf("in_progress") >= 0 || gs.indexOf("halftime") >= 0) q.live = true;
+    return q;
+  }
+  var scoreRequests = Object.create(null);
+  function fetchGameScore(p) {
+    if (!p || S.demoData || !p.game_id) return Promise.resolve(null);
+    var parts = String(p.game_id).split(":");
+    if (parts.length < 2 || !/^\d+$/.test(parts[1])) return Promise.resolve(null);
+    var path = espnPath(p);
+    if (!path || p.sport === "ufc") return Promise.resolve(null);
+    var hit = scoreRequests[p.game_id];
+    if (hit && Date.now() - hit.at < 15000) return hit.promise;
+    var promise = timedJson("https://site.web.api.espn.com/apis/site/v2/sports/" + path + "/summary?event=" + encodeURIComponent(parts[1]), 3500).then(function (j) {
+      try {
+        if (j && global.RussdexPickHit && typeof global.RussdexPickHit.parseEspnSummary === "function") return global.RussdexPickHit.parseEspnSummary(j);
+      } catch (e) {}
+      return null;
+    });
+    scoreRequests[p.game_id] = { at: Date.now(), promise: promise };
+    return promise;
+  }
+  function refreshItem(p) {
+    if (!isOpen(p)) return Promise.resolve(p);
+    if (!hasStarted(p)) return Promise.resolve(currentItem(p, null));
+    return fetchGameScore(p).then(function (remote) { return currentItem(p, remote); });
+  }
+  function etParts(iso) {
+    if (!iso) return null;
+    try {
+      var d = new Date(iso);
+      if (!isFinite(d.getTime())) return null;
+      return {
+        date: new Intl.DateTimeFormat("en-US", { timeZone: "America/New_York", weekday: "short", month: "short", day: "numeric" }).format(d),
+        time: new Intl.DateTimeFormat("en-US", { timeZone: "America/New_York", hour: "numeric", minute: "2-digit" }).format(d)
+      };
+    } catch (e) { return null; }
+  }
+  function etLabel(iso) {
+    var t = etParts(iso);
+    return t ? t.date + " · " + t.time + " ET" : "";
+  }
+  function unitCount(v) {
+    var n = scoreNum(v);
+    if (n == null || n <= 0) return "";
+    return String(Math.round(n * 100) / 100) + "u";
+  }
+  function potentialWin(units, price) {
+    var u = scoreNum(units), o = scoreNum(price);
+    if (u == null || u <= 0 || o == null || o === 0) return "";
+    var profit = o > 0 ? u * o / 100 : u * 100 / Math.abs(o);
+    return profit.toFixed(2) + "u";
+  }
+  function itemLive(p) {
+    return isOpen(p) && !(p.away_score != null && p.home_score != null) && !!p.live;
+  }
+
   function fmtDate(iso) {
     try { return new Intl.DateTimeFormat("en-US", { timeZone: "America/New_York", month: "short", day: "numeric", year: "numeric" }).format(new Date(iso)); } catch (e) { return ""; }
   }
@@ -651,7 +812,9 @@
     if (st === "lost") return { word: "LOST", color: "#ff6b7d", glow: "#e23b55", units: hasNet ? kit.fmtUnits(net) : "" };
     if (st === "push") return { word: "PUSH", color: "#dfe4f7", glow: "#8f9cc4", units: "0.00u" };
     if (st === "void") return { word: "VOID", color: "#dfe4f7", glow: "#8f9cc4", units: "" };
-    return { word: p.live ? "LIVE" : "PENDING", color: "#c9b8ff", glow: "#7c3aed", units: "" };
+    var size = unitCount(p.units);
+    if (p.live && !p.awaitingResult) return { word: "LIVE", color: "#ff9aa8", glow: "#ec5b86", units: size };
+    return { word: "LOCKED IN", color: "#f6dc82", glow: "#9b6cff", units: size };
   }
   function pickedSide(p) {
     if (p.market === "total" || p.side === "DRAW") return "";
@@ -687,17 +850,7 @@
     x.fillText(ellipsis(x, String(abbr || ""), 290), cx, cy + R + 62);
   }
 
-  // Only public pick details go on the card: username, avatar, record, matchup, selection, odds and result.
-  function drawPickCard(p, assets) {
-    p = p || {};
-    if (assets && typeof assets === "object" && (assets.tagName === "IMG" || typeof assets.src === "string")) assets = { ticket: assets };
-    assets = assets || {};
-    var W = 1080, H = 1440, c = document.createElement("canvas"), x = c.getContext("2d");
-    c.width = W; c.height = H;
-    var res = resultInfo(p);
-    backdrop(x, W, H, res.glow);
-    brandHeader(x, W, assets);
-
+  function memberRow(x, W, p, assets) {
     // Member row
     var ay = 294, ar = 58, ax = 76 + ar;
     x.save(); x.beginPath(); x.arc(ax, ay, ar, 0, Math.PI * 2);
@@ -738,14 +891,34 @@
       x.fillStyle = "#f6dc82"; x.fillText(ellipsis(x, label, Math.max(40, W - 76 - sx0 - 34)), sx0 + 34, sy);
     }
 
+    return uname;
+  }
+
+  // Only public pick details go on the card: username, avatar, record, matchup, selection, odds and result.
+  function drawPickCard(p, assets) {
+    p = p || {};
+    if (assets && typeof assets === "object" && (assets.tagName === "IMG" || typeof assets.src === "string")) assets = { ticket: assets };
+    assets = assets || {};
+    var W = 1080, H = 1440, c = document.createElement("canvas"), x = c.getContext("2d");
+    c.width = W; c.height = H;
+    var res = resultInfo(p);
+    backdrop(x, W, H, res.glow);
+    brandHeader(x, W, assets);
+
+    var uname = memberRow(x, W, p, assets);
+
     // Open scoreboard
     var hasScore = p.away_score != null && p.home_score != null;
+    var openPick = isOpen(p);
     var live = !hasScore && p.live && p.live_away_score != null && p.live_home_score != null;
+    var isLive = live || itemLive(p);
     var sport = SPORT_LABELS[p.sport] || String(p.sport || "").toUpperCase();
-    var status = hasScore ? "FINAL" : live ? "LIVE" : "UPCOMING";
+    var status = hasScore ? "FINAL" : isLive ? "LIVE" : "UPCOMING";
     var caption = [sport.toUpperCase(), status].filter(Boolean).join("   ·   ");
-    x.textAlign = "center"; x.fillStyle = live ? "#ff9aa8" : "#b5aede"; x.font = face("sans", 700, 24);
-    spaced(x, caption, W / 2, 426, 4, "center");
+    if (openPick && isLive && p.shareClock && p.shareClock.length <= 18) caption += "   ·   " + p.shareClock.toUpperCase();
+    x.textAlign = "center"; x.fillStyle = isLive ? "#ff9aa8" : "#b5aede"; x.font = face("sans", 700, 24);
+    var capSpace = spacedWidth(x, caption, 4) > W - 160 ? 1 : 4;
+    spaced(x, caption, W / 2, 426, capSpace, "center");
 
     var pick = pickedSide(p);
     var cy = 578;
@@ -775,6 +948,17 @@
       x.fillStyle = hasScore && Number(h) < Number(a) ? "#bdb8dc" : "#ffffff";
       x.fillText(h, left + aw2 + gap + dw + gap, base);
       x.textAlign = "center";
+    } else if (openPick && etParts(p.start_utc)) {
+      var when = etParts(p.start_utc);
+      x.textAlign = "center";
+      x.fillStyle = "#c1bae5";
+      fitFont(x, "sans", 600, 30, when.date, 350, 20);
+      x.fillText(when.date, W / 2, cy - 52);
+      x.fillStyle = "#ffffff";
+      fitFont(x, "cond", 800, 88, when.time, 350, 40);
+      x.fillText(when.time, W / 2, cy + 36);
+      x.fillStyle = "#c1bae5"; x.font = face("sans", 600, 25);
+      x.fillText("ET", W / 2, cy + 80);
     } else {
       x.fillStyle = "#b5aede"; x.font = face("cond", 800, 80, true); x.fillText("VS", W / 2, cy + 28);
     }
@@ -800,6 +984,14 @@
       x.fillStyle = "rgba(200,185,255,.35)"; x.fillRect(px0 + sw + 31, 828, 3, 60);
       x.font = face("cond", 800, ps * 0.64); x.fillStyle = "#c9b8ff"; x.fillText(price, px0 + sw + pg, 888); }
     var meta = [p.book || "", fmtDate(p.start_utc || p.created_at)].filter(Boolean).join("   ·   ");
+    if (openPick) {
+      var win = potentialWin(p.units, p.price);
+      var details = [p.book || ""];
+      if (hasScore || live || !etParts(p.start_utc)) details.push(etLabel(p.start_utc) || fmtDate(p.start_utc || p.created_at));
+      if (win) details.push("To win " + win);
+      if (hasScore) details.push("Awaiting result");
+      meta = details.filter(Boolean).join("   ·   ");
+    }
     x.textAlign = "center"; x.fillStyle = "#b9b2e0";
     fitFont(x, "sans", 600, 28, meta, W - 160, 20);
     x.fillText(ellipsis(x, meta, W - 160), W / 2, 938);
@@ -863,6 +1055,386 @@
     joinFooter(x, W, H, assets, "Join the club today", siteUrl(profileHash(uname)));
     return c;
   }
+  // ----- Parlay cards -----
+  function parlayCardFor(pa) {
+    try {
+      if (!pa || !pa.id || !document.querySelector) return null;
+      return document.querySelector('.comm-parlay-card[data-parlay-id="' + cssq(pa.id) + '"]');
+    } catch (e) { return null; }
+  }
+  function parlayLegs(pa) { return pa && Array.isArray(pa.legs) ? pa.legs.filter(Boolean) : []; }
+  function parlayName(pa) {
+    var name = String(pa && pa.name || "").trim();
+    return name || (parlayLegs(pa).length || (pa && pa.leg_count) || 0) + "-leg parlay";
+  }
+  function parlaySameGame(pa) {
+    var seen = Object.create(null);
+    return parlayLegs(pa).some(function (l) {
+      if (!l.game_id) return false;
+      var k = String(l.game_id);
+      if (seen[k]) return true;
+      seen[k] = true; return false;
+    });
+  }
+  function parlayPrice(pa) {
+    var changed = pa.status === "won" && pa.effective_price != null && pa.effective_price !== pa.combined_price;
+    var raw = changed ? pa.effective_price : pa.combined_price;
+    if (raw == null || raw === "") return { value: null, text: "", estimated: parlaySameGame(pa) };
+    var est = parlaySameGame(pa);
+    var text = String(kit.fmtPrice(raw) || "");
+    return { value: raw, text: text + (est ? " est." : ""), estimated: est };
+  }
+  function legSelection(l) {
+    if (l.market === "prop") {
+      if (global.RussdexParlays && typeof global.RussdexParlays.fmtLegPick === "function") return String(global.RussdexParlays.fmtLegPick(l) || "");
+      return (String(l.side || "").toLowerCase() === "under" ? "Under" : "Over") + (l.line != null ? " " + l.line : "") + (l.stat_key ? " " + String(l.stat_key).replace(/_/g, " ") : "");
+    }
+    return String(kit.fmtLine(l.market, l.side, l.line) || "");
+  }
+  function parlayLive(pa) {
+    return pa.status === "pending" && parlayLegs(pa).some(itemLive);
+  }
+  function parlayResult(pa) {
+    var r = resultInfo(pa);
+    if (pa.status === "pending" || !pa.status) {
+      var live = parlayLive(pa);
+      return { word: live ? "LIVE" : "LOCKED IN", color: live ? "#ff9aa8" : "#f6dc82", glow: live ? "#ec5b86" : "#9b6cff", units: unitCount(pa.units) };
+    }
+    return r;
+  }
+  function parlayShareText(pa) {
+    pa = pa || {};
+    var who = String(pa.username || "A member");
+    var n = parlayLegs(pa).length || Number(pa.leg_count) || 0;
+    var type = n + "-leg " + (parlaySameGame(pa) ? "same-game parlay" : "parlay");
+    var name = String(pa.name || "").trim();
+    var odds = parlayPrice(pa);
+    var at = odds.text ? " at " + odds.text : "";
+    var line;
+    if (pa.status === "won") {
+      var named = name ? "the " + type + " \"" + name + "\"" : "a " + type;
+      line = who + " cashed " + named + at + (pa.net_units != null && isFinite(Number(pa.net_units)) ? " for " + kit.fmtUnits(Number(pa.net_units)) : "");
+    } else if (pa.status === "lost") {
+      line = who + "'s " + (name ? type + " \"" + name + "\"" : type) + at + " lost" + (pa.net_units != null && Number(pa.net_units) !== 0 ? " " + Math.abs(Number(pa.net_units)).toFixed(2) + "u" : "");
+    } else if (pa.status === "push") {
+      line = who + "'s " + (name ? type + " \"" + name + "\"" : type) + at + " pushed";
+    } else if (pa.status === "void") {
+      line = who + "'s " + (name ? type + " \"" + name + "\"" : type) + at + " was voided";
+    } else {
+      var label = name ? "the " + type + " \"" + name + "\"" : "a " + type;
+      line = who + " locked in " + label + at;
+      var legs = parlayLegs(pa), wins = legs.filter(function (l) { return l.status === "won"; }).length;
+      if (parlayLive(pa)) line += ". It's live now" + (wins ? " with " + wins + " of " + n + " legs won" : "");
+      else if (wins) line += ", and " + wins + " of " + n + " legs " + (wins === 1 ? "has" : "have") + " won";
+      else {
+        var first = firstParlayStart(pa), t = etParts(first);
+        if (t && Date.parse(first) > Date.now()) line += ", with the first game starting " + t.date + " at " + t.time + " ET";
+      }
+    }
+    return line + ". Join the club today.";
+  }
+  function firstParlayStart(pa) {
+    var times = parlayLegs(pa).map(function (l) { return l.start_utc; }).filter(function (t) { return t && isFinite(Date.parse(t)); });
+    times.sort(function (a, b) { return Date.parse(a) - Date.parse(b); });
+    return times[0] || "";
+  }
+
+  function imageFromHtml(html) {
+    html = String(html || "");
+    var m = /<img\b[^>]*?\bsrc\s*=\s*"([^"]*)"/i.exec(html);
+    if (!m) return null;
+    var src = m[1].replace(/&quot;/g, '"').replace(/&#39;/g, "'").replace(/&lt;/g, "<").replace(/&gt;/g, ">").replace(/&amp;/g, "&");
+    return safeImgSrc(src);
+  }
+  function teamLogoSource(l, abbr) {
+    if (!abbr) return null;
+    try {
+      var h = hostSafe();
+      var mark = typeof h.mark === "function" ? h.mark : global.RussdexParlayMarks && global.RussdexParlayMarks.mark;
+      var found = mark ? imageFromHtml(mark(l.sport, abbr)) : null;
+      if (found) return found;
+    } catch (e) {}
+    return safeImgSrc(guessLogo(l.sport, abbr));
+  }
+  var shareRosters = Object.create(null);
+  function rosterHeadshot(l) {
+    if (S.demoData || !l.player_name || !l.player_team) return Promise.resolve(null);
+    try {
+      var h = hostSafe();
+      var html = typeof h.playerMark === "function" ? String(h.playerMark(l.sport, l.player_team, l.player_name) || "") : "";
+      var km = /data-roster="([^"]+)"/.exec(html), pm = /data-person="([^"]+)"/.exec(html);
+      if (!km || !pm) return Promise.resolve(null);
+      var key = km[1], team = key.slice(key.indexOf(":") + 1), path = SHARE_ESPN[l.sport];
+      if (!path || !team) return Promise.resolve(null);
+      if (!shareRosters[key]) {
+        shareRosters[key] = timedJson("https://site.web.api.espn.com/apis/site/v2/sports/" + path + "/teams/" + encodeURIComponent(team.toLowerCase()) + "/roster", 3500).then(function (j) {
+          var names = Object.create(null);
+          function add(n, url) {
+            if (!n || !url) return;
+            var k = String(n).normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase().replace(/['’.]/g, "").replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "");
+            if (k && !names[k]) names[k] = url;
+          }
+          function walk(rows) {
+            (Array.isArray(rows) ? rows : []).forEach(function (row) {
+              if (!row) return;
+              if (Array.isArray(row.items)) { walk(row.items); return; }
+              var a = row.athlete || row;
+              var url = a.headshot && a.headshot.href;
+              if (!url && /^\d+$/.test(String(a.id || ""))) url = "https://a.espncdn.com/i/headshots/" + l.sport + "/players/full/" + a.id + ".png";
+              add(a.fullName, url); add(a.displayName, url); add(a.shortName, url);
+              if (a.firstName && a.lastName) add(a.firstName + " " + a.lastName, url);
+            });
+          }
+          if (j) walk(j.athletes);
+          return names;
+        });
+      }
+      return shareRosters[key].then(function (names) { return safeImgSrc(names[pm[1]]); });
+    } catch (e) { return Promise.resolve(null); }
+  }
+  function loadArt(a) { return a && a.src ? loadImage(a.src, a.cors) : Promise.resolve(null); }
+  function domImage(el) {
+    if (!el) return null;
+    var img = el.tagName === "IMG" ? el : el.querySelector("img");
+    return img ? safeImgSrc(img.getAttribute("src")) : null;
+  }
+  function legArt(pa, l, i) {
+    var card = parlayCardFor(pa), row = null;
+    try { if (card) row = card.querySelectorAll(".comm-parlay-leg")[i] || null; } catch (e) {}
+    function team(which) {
+      var abbr = l[which + "_abbr"], found = null;
+      try {
+        if (row && !(l.market === "prop" && l.player_name)) {
+          var logos = row.querySelectorAll(".match-logo");
+          found = domImage(logos[which === "away" ? 0 : 1]);
+        }
+      } catch (e) {}
+      return loadArt(found || teamLogoSource(l, abbr));
+    }
+    var initials = "";
+    if (l.market === "prop" && (l.player_name || l.player)) {
+      var words = String(l.player_name || l.player).trim().split(/\s+/);
+      initials = (words[0].charAt(0) + (words.length > 1 ? words[words.length - 1].charAt(0) : "")).toUpperCase();
+      var photo = null;
+      try { photo = row ? domImage(row.querySelector(".comm-player-btn")) : null; } catch (e) {}
+      if (!photo) {
+        try {
+          var h = hostSafe();
+          var fn = typeof h.playerMark === "function" ? h.playerMark : global.RussdexParlayMarks && global.RussdexParlayMarks.playerMark;
+          if (fn) photo = imageFromHtml(fn(l.sport, l.player_team || "", l.player_name || l.player));
+        } catch (e) {}
+      }
+      return (photo ? Promise.resolve(photo) : rosterHeadshot(l)).then(loadArt).then(function (img) {
+        if (img) return { images: [img], portrait: true, initials: initials };
+        return loadArt(teamLogoSource(l, l.player_team)).then(function (logo) {
+          return { images: logo ? [logo] : [], portrait: false, initials: initials };
+        });
+      });
+    }
+    if (l.market === "total" || l.side === "DRAW") {
+      return Promise.all([team("away"), team("home")]).then(function (imgs) {
+        return { images: imgs.filter(Boolean), portrait: false, initials: String(l.away_abbr || "?").slice(0, 4) };
+      });
+    }
+    var side = l.side === l.away_abbr ? "away" : l.side === l.home_abbr ? "home" : "";
+    if (!side) {
+      return loadArt(teamLogoSource(l, l.side)).then(function (img) {
+        return { images: [img].filter(Boolean), portrait: false, initials: String(l.side || "?") };
+      });
+    }
+    return team(side).then(function (img) {
+      return { images: img ? [img] : [], portrait: l.sport === "ufc", initials: String(l.side || "?") };
+    });
+  }
+
+  function refreshParlay(pa) {
+    if (!pa || pa.status !== "pending") return Promise.resolve(pa);
+    return Promise.all(parlayLegs(pa).map(function (l) {
+      return isOpen(l) ? refreshItem(l) : Promise.resolve(l);
+    })).then(function (legs) { return Object.assign({}, pa, { legs: legs }); });
+  }
+  function prepareParlayCard(pa) {
+    pa = Object.assign({ kind: "parlay" }, pa || {});
+    return refreshParlay(pa).then(function (q) {
+      var uid = q.user_id, av = avatarArt(q);
+      var streakReq = (uid && streaks[uid] != null) || !uid ? Promise.resolve(null)
+        : rpcRead("get_hot_streaks", { p_user_ids: [uid] }).then(function (rows) { (rows || []).forEach(function (r) { if (r && r.user_id) streaks[r.user_id] = Number(r.streak) || 0; }); return null; });
+      var profReq = q.username ? rpcRead("get_profile", { p_username: q.username }) : Promise.resolve(null);
+      return Promise.all([
+        fontsReady(), loadImage("./dsc-ticket.svg" + version(), false), loadImage("./russdex-mark.png" + version(), false),
+        loadArt(av), Promise.all(parlayLegs(q).map(function (l, i) { return legArt(q, l, i); })), streakReq, profReq
+      ]).then(function (r) {
+        var assets = { ticket: r[1], russdex: r[2], avatar: r[3], legs: r[4], streak: streakOf(uid), record: recordFrom(r[6]) };
+        try { return drawParlayCard(q, assets); }
+        catch (e) {
+          // A tainted or broken image must never stop the share; redraw with initials instead.
+          var fallback = { ticket: assets.ticket, russdex: assets.russdex, avatar: null, streak: assets.streak, record: assets.record,
+            legs: assets.legs.map(function (a) { return { images: [], initials: a.initials }; }) };
+          return drawParlayCard(q, fallback);
+        }
+      });
+    });
+  }
+
+  function drawLegCircle(x, cx, cy, R, img, portrait, initials) {
+    x.save();
+    x.beginPath(); x.arc(cx, cy, R, 0, Math.PI * 2);
+    x.fillStyle = img ? "rgba(255,255,255,.09)" : "#30246e"; x.fill();
+    if (img) {
+      x.save(); x.beginPath(); x.arc(cx, cy, R - 1, 0, Math.PI * 2); x.clip();
+      if (portrait) {
+        var w = img.naturalWidth || img.width || 1, h = img.naturalHeight || img.height || 1;
+        var sc = Math.max(R * 2 / w, R * 2 / h);
+        x.drawImage(img, cx - w * sc / 2, cy - h * sc / 2, w * sc, h * sc);
+      } else drawContain(x, img, cx, cy, R * 1.48);
+      x.restore();
+    } else {
+      var label = String(initials || "?");
+      x.textAlign = "center"; x.fillStyle = "#ffffff";
+      fitFont(x, "cond", 800, Math.round(R * 0.9), label, R * 1.6, 14);
+      x.fillText(ellipsis(x, label, R * 1.6), cx, cy + Math.round(R * 0.28));
+    }
+    x.beginPath(); x.arc(cx, cy, R, 0, Math.PI * 2);
+    x.strokeStyle = "rgba(214,196,255,.42)"; x.lineWidth = 2; x.stroke();
+    x.restore();
+  }
+
+  function legDetail(l) {
+    var matchup = l.away_abbr && l.home_abbr ? l.away_abbr + " @ " + l.home_abbr : "";
+    var parts = [];
+    if (l.market === "prop" && (l.player_name || l.player) && !matchup) parts.push(l.player_team || "");
+    if (l.away_score != null && l.home_score != null && matchup) parts.push(l.away_abbr + " " + l.away_score + " @ " + l.home_abbr + " " + l.home_score + " · Final");
+    else if (itemLive(l) && l.live_away_score != null && l.live_home_score != null && matchup) parts.push(l.away_abbr + " " + l.live_away_score + " @ " + l.home_abbr + " " + l.live_home_score + " · Live");
+    else {
+      parts.push(matchup);
+      var t = etLabel(l.start_utc);
+      if (t) parts.push(t);
+    }
+    return parts.filter(Boolean).join("   ·   ");
+  }
+
+  function drawParlayCard(pa, assets) {
+    pa = pa || {}; assets = assets || {};
+    var legs = parlayLegs(pa), n = legs.length;
+    var W = 1080, H = 1440 + Math.max(0, n - 4) * 92;
+    var c = document.createElement("canvas"), x = c.getContext("2d");
+    c.width = W; c.height = H;
+    var res = parlayResult(pa), odds = parlayPrice(pa), same = parlaySameGame(pa);
+    backdrop(x, W, H, res.glow);
+    brandHeader(x, W, assets);
+    var uname = memberRow(x, W, pa, assets);
+
+    function text(str, px, py, fam, weight, size, room, color, align, italic, min) {
+      str = String(str == null ? "" : str);
+      x.textAlign = align || "left"; x.fillStyle = color;
+      fitFont(x, fam, weight, size, str, room, min || 18, italic);
+      x.fillText(ellipsis(x, str, room), px, py);
+      return x.measureText(str).width;
+    }
+
+    var sports = [];
+    legs.forEach(function (l) { if (l.sport && sports.indexOf(l.sport) < 0) sports.push(l.sport); });
+    var type = n + "-leg " + (same ? "same-game parlay" : "parlay");
+    var caption = [sports.length === 1 ? (SPORT_LABELS[sports[0]] || sports[0]).toUpperCase() : sports.length > 1 ? "MULTI-SPORT" : "", type.toUpperCase()].filter(Boolean).join("   ·   ");
+
+    text(caption, W / 2, 414, "sans", 700, 23, W - 160, "#b5aede", "center", false, 16);
+    var oddsText = odds.text || "—";
+    x.font = face("cond", 800, 80);
+    var oddsW = Math.min(320, x.measureText(oddsText).width);
+    var name = parlayName(pa);
+    // The parlay name and combined odds share one line, separated by a thin divider.
+    var oddsLabel = "COMBINED ODDS";
+    var titleRoom = W - 160 - Math.max(oddsW, 190) - 64;
+    text(name, 80, 493, "cond", 800, 76, titleRoom, "#ffffff", "left", false, 34);
+    text(oddsText, W - 80, 484, "cond", 800, 80, 320, "#c9b8ff", "right", false, 36);
+    text(oddsLabel, W - 80, 516, "sans", 700, 19, 320, "#b5aede", "right", false, 15);
+    var divX = W - 80 - Math.max(oddsW, 190) - 32;
+    x.fillStyle = "rgba(200,185,255,.28)"; x.fillRect(divX, 442, 2, 76);
+
+    var top = 548, bottom = H - 502;
+    var rowH = n ? Math.min(180, (bottom - top) / n) : 0;
+    var listTop = top + Math.max(0, ((bottom - top) - rowH * n) / 2);
+
+    legs.forEach(function (l, i) {
+      var y = listTop + i * rowH, mid = y + rowH / 2;
+      var art = (assets.legs && assets.legs[i]) || {};
+      var imgs = art.images || [];
+      var R = Math.min(49, rowH * 0.36);
+      var cx = 80 + 50;
+      if (imgs.length === 2) {
+        x.save();
+        x.beginPath(); x.arc(cx, mid, R, 0, Math.PI * 2);
+        x.fillStyle = "rgba(255,255,255,.09)"; x.fill();
+        x.strokeStyle = "rgba(214,196,255,.42)"; x.lineWidth = 2; x.stroke();
+        drawContain(x, imgs[0], cx - R * 0.40, mid - R * 0.30, R * 1.02);
+        drawContain(x, imgs[1], cx + R * 0.40, mid + R * 0.30, R * 1.02);
+        x.restore();
+      } else {
+        var fallback = art.initials || (l.market === "prop" ? String(l.player_name || "?").slice(0, 1) : l.market === "total" ? (SPORT_LABELS[l.sport] || "O/U") : l.side) || "?";
+        if (!imgs.length && !art.initials && l.market === "total") fallback = "O/U";
+        drawLegCircle(x, cx, mid, R, imgs[0] || null, !!art.portrait, fallback);
+      }
+
+      var right = W - 80;
+      var legPrice = l.price == null ? "" : String(kit.fmtPrice(l.price) || "");
+      var st = { won: ["WON", "#3ddc84"], lost: ["LOST", "#ff6b7d"], push: ["PUSH", "#dfe4f7"], void: ["VOID", "#dfe4f7"] }[l.status];
+      if (!st && itemLive(l)) st = ["LIVE", "#ff9aa8"];
+      var rightW = 130;
+      if (legPrice) text(legPrice, right, st ? mid - 4 : mid + 12, "cond", 700, rowH >= 100 ? 42 : 36, rightW, "#c9b8ff", "right", false, 22);
+      if (st) text(st[0], right, legPrice ? mid + 29 : mid + 9, "sans", 700, rowH >= 100 ? 22 : 19, rightW, st[1], "right", false, 15);
+
+      var tx = 208, room = right - rightW - 22 - tx;
+      var prop = l.market === "prop" && (l.player_name || l.player);
+      var main = prop ? String(l.player_name || l.player) : legSelection(l);
+      var sub = legDetail(l);
+      if (prop) sub = [legSelection(l), sub].filter(Boolean).join("   ·   ");
+      var mainSize = rowH >= 125 ? 52 : rowH >= 100 ? 46 : 40;
+      text(main, tx, mid - 5, "cond", 800, mainSize, room, "#ffffff", "left", false, 28);
+      text(sub, tx, mid + (rowH >= 100 ? 34 : 29), "sans", 500, rowH >= 100 ? 25 : 22, room, "#b9b2e0", "left", false, 18);
+      if (i < n - 1) {
+        x.fillStyle = "rgba(200,185,255,.14)";
+        x.fillRect(80, y + rowH - 1, W - 160, 1.5);
+      }
+    });
+
+    var summary = [];
+    var wonLegs = legs.filter(function (l) { return l.status === "won"; }).length;
+    if (pa.status === "pending" || !pa.status) {
+      if (wonLegs) summary.push(wonLegs + " of " + n + " legs won");
+      var toWin = potentialWin(pa.units, odds.value);
+      if (toWin) summary.push("To win " + toWin + (odds.estimated ? " est." : ""));
+    } else if (pa.status === "won") {
+      summary.push(wonLegs === n ? "All " + n + " legs won" : wonLegs + " of " + n + " legs won");
+    }
+    var books = [];
+    legs.forEach(function (l) { if (l.book && books.indexOf(l.book) < 0) books.push(l.book); });
+    if (!books.length && pa.book) books.push(pa.book);
+    if (books.length === 1) summary.unshift(books[0]);
+    else if (books.length > 1) summary.unshift("Multiple books");
+    text(summary.join("   ·   "), W / 2, H - 458, "sans", 600, 27, W - 160, "#b9b2e0", "center", false, 18);
+
+    var rs = 112, wordW, unW;
+    do {
+      x.font = face("cond", 800, rs, true); wordW = x.measureText(res.word).width;
+      x.font = face("cond", 800, rs * 0.62, true); unW = res.units ? x.measureText(res.units).width + 36 : 0;
+      if (wordW + unW <= W - 180) break;
+      rs -= 4;
+    } while (rs > 60);
+    var startX = W / 2 - (wordW + unW) / 2;
+    x.textAlign = "left";
+    x.save(); x.shadowColor = rgba(res.glow, 0.55); x.shadowBlur = 36;
+    x.font = face("cond", 800, rs, true); x.fillStyle = res.color;
+    x.fillText(res.word, startX, H - 348);
+    x.restore();
+    if (res.units) {
+      x.font = face("cond", 800, rs * 0.62, true); x.fillStyle = res.color;
+      x.fillText(res.units, startX + wordW + 36, H - 351);
+    }
+    joinFooter(x, W, H, assets, "Join the club today", siteUrl(profileHash(uname)));
+    if (typeof c.toDataURL === "function") c.toDataURL("image/png");
+    return c;
+  }
+
   function weekName(d) { try { return new Intl.DateTimeFormat("en-US", { timeZone: "UTC", month: "short", day: "numeric" }).format(new Date(d + "T12:00:00Z")); } catch (e) { return String(d || ""); } }
 
   function scorePhrase(p, away, home, isLive) {
@@ -906,7 +1478,30 @@
         line += " in " + p.away_abbr + " @ " + p.home_abbr;
         if (!finished && p.status !== "void" && !live) line = who + " picked " + pick + " for " + p.away_abbr + " @ " + p.home_abbr;
         if (live) line = who + " picked " + pick + " for " + p.away_abbr + " @ " + p.home_abbr + ", and " + scorePhrase(p, p.live_away_score, p.live_home_score, true);
+        if (isOpen(p)) {
+          var match = p.away_abbr + " @ " + p.home_abbr;
+          var scheduled = etParts(p.start_utc);
+          if (live) {
+            if (p.market === "total") {
+              var totalNow = Number(p.live_away_score) + Number(p.live_home_score);
+              var noun = p.sport === "soccer" || p.sport === "nhl" ? "goal" : p.sport === "mlb" ? "run" : "point";
+              if (totalNow === 0) line = who + " is riding " + pick + " live in " + match + ", with no " + noun + "s yet";
+              else line = who + " is riding " + pick + " live in " + match + ", with " + totalNow + " combined " + noun + (totalNow === 1 ? "" : "s") + " so far";
+            } else {
+              line = who + " is riding " + pick + " live, and " + scorePhrase(p, p.live_away_score, p.live_home_score, true);
+            }
+          } else if (hasScore) {
+            line = who + " locked in " + pick + " for " + match + ". The game ended " + p.away_abbr + " " + p.away_score + ", " + p.home_abbr + " " + p.home_score + ", and the pick is awaiting a result";
+          } else if (p.live) {
+            line = who + " is riding " + pick + " live in " + match;
+          } else {
+            line = who + " locked in " + pick + " for " + match;
+            if (scheduled) line += (Date.parse(p.start_utc) > Date.now() ? ", starting " : ", scheduled for ") + scheduled.date + " at " + scheduled.time + " ET";
+          }
+        }
       }
+    } else if (isOpen(p)) {
+      line = who + " locked in " + pick;
     }
     return line + ". Join the club today.";
   }
@@ -982,23 +1577,48 @@
 
   var shareBusy = false;
   function openPickShare(p) {
-    if (!p || p.status !== "won" || shareBusy) return;
+    if (!p || (p.status !== "won" && p.status !== "pending") || shareBusy) return;
     shareBusy = true;
-    preparePickCard(p).then(function (c) {
-      shareBusy = false;
-      var sel = kit.fmtLine(p.market, p.side, p.line);
-      showPreview(c, "dsc-" + String(p.username || "pick").replace(/[^A-Za-z0-9_]/g, "") + "-win.png", p.username + " won: " + sel + " " + kit.fmtPrice(p.price),
-        { text: pickShareText(p), url: pickShareUrl(p) });
-    }, function () { shareBusy = false; });
+    refreshItem(p).then(function (q) {
+      return preparePickCard(q, true).then(function (c) {
+        shareBusy = false;
+        var sel = kit.fmtLine(q.market, q.side, q.line);
+        var won = q.status === "won";
+        showPreview(c, "dsc-" + String(q.username || "pick").replace(/[^A-Za-z0-9_]/g, "") + (won ? "-win.png" : "-pick.png"),
+          q.username + (won ? " won: " : " picked ") + sel + " " + kit.fmtPrice(q.price),
+          { text: pickShareText(q), url: pickShareUrl(q) });
+      });
+    }).catch(function () { shareBusy = false; });
+  }
+  function openParlayShare(pa) {
+    if (!pa || (pa.status !== "won" && pa.status !== "pending") || shareBusy) return;
+    shareBusy = true;
+    refreshParlay(Object.assign({ kind: "parlay" }, pa)).then(function (q) {
+      return prepareParlayCard(q).then(function (c) {
+        shareBusy = false;
+        showPreview(c, "dsc-" + String(q.username || "pick").replace(/[^A-Za-z0-9_]/g, "") + "-parlay.png",
+          q.username + " parlay: " + parlayName(q) + " " + parlayPrice(q).text,
+          { text: parlayShareText(q), url: pickShareUrl(q) });
+      });
+    }).catch(function () { shareBusy = false; });
   }
 
   document.addEventListener("click", function (e) {
-    var t = e.target && e.target.closest ? e.target.closest("[data-flair-share],[data-flair-close],[data-flair-send],[data-flair-copy]") : null;
+    var t = e.target && e.target.closest ? e.target.closest("[data-flair-share],[data-flair-parlay],[data-flair-close],[data-flair-send],[data-flair-copy]") : null;
     if (!t) {
       if (e.target && e.target.id === "flairOverlay") closePreview();
       return;
     }
-    if (t.hasAttribute("data-flair-share")) { e.preventDefault(); openPickShare(pickById(t.getAttribute("data-flair-share"))); }
+    if (t.hasAttribute("data-flair-share")) {
+      e.preventDefault();
+      var picked = pickById(t.getAttribute("data-flair-share"));
+      if (canShareItem(picked)) openPickShare(picked);
+    }
+    else if (t.hasAttribute("data-flair-parlay")) {
+      e.preventDefault();
+      var parlay = parlayById(t.getAttribute("data-flair-parlay"));
+      if (canShareItem(parlay)) openParlayShare(parlay);
+    }
     else if (t.hasAttribute("data-flair-close")) closePreview();
     else if (t.hasAttribute("data-flair-send") && preview) shareCanvas(preview.canvas, preview.name, preview.payload);
     else if (t.hasAttribute("data-flair-copy")) copyPreviewLink(t);
@@ -1066,6 +1686,10 @@
     drawWeekCard: drawWeekCard,
     recapLinesFromAlt: recapLinesFromAlt,
     openPickShare: openPickShare,
+    drawParlayCard: drawParlayCard,
+    prepareParlayCard: prepareParlayCard,
+    parlayShareText: parlayShareText,
+    openParlayShare: openParlayShare,
     refresh: schedule,
     _streaks: function () { return streaks; }
   };
