@@ -190,7 +190,7 @@ def summarize(ledger):
         candidate, result = r.get("outcome_only_nfl"), r.get("result")
         if not candidate or not result or r["sport"] != "nfl":
             continue
-        row = {**candidate, "actual_margin": result["home"]-result["away"],
+        row = {**candidate, "block": utc(r["start_utc"]).strftime("%G-%V"), "actual_margin": result["home"]-result["away"],
                "incumbent_margin": r["forecast"]["margin"], "incumbent_win": r["forecast"]["outcome"]}
         paired.setdefault(candidate["version"], []).append(row)
     from research.standalone_nfl import metrics

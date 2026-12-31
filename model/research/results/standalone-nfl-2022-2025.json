@@ -24,7 +24,11 @@
       "winner_accuracy": 0.6426,
       "brier": 0.22339
     },
-    "paired_mae_delta_vs_score_only": -0.1024
+    "paired_mae_delta_vs_score_only": -0.1024,
+    "paired_mae_delta_95pct_week_bootstrap_vs_score_only": [
+      -0.1651,
+      -0.0376
+    ]
   },
   "by_season": {
     "2022": {
@@ -45,7 +49,11 @@
         "winner_accuracy": 0.6489,
         "brier": 0.22686
       },
-      "paired_mae_delta_vs_score_only": -0.0348
+      "paired_mae_delta_vs_score_only": -0.0348,
+      "paired_mae_delta_95pct_week_bootstrap_vs_score_only": [
+        -0.162,
+        0.0984
+      ]
     },
     "2023": {
       "n": 285,
@@ -65,7 +73,11 @@
         "winner_accuracy": 0.6175,
         "brier": 0.22794
       },
-      "paired_mae_delta_vs_score_only": -0.0072
+      "paired_mae_delta_vs_score_only": -0.0072,
+      "paired_mae_delta_95pct_week_bootstrap_vs_score_only": [
+        -0.1014,
+        0.0981
+      ]
     },
     "2024": {
       "n": 285,
@@ -85,7 +97,11 @@
         "winner_accuracy": 0.6561,
         "brier": 0.21697
       },
-      "paired_mae_delta_vs_score_only": -0.1808
+      "paired_mae_delta_vs_score_only": -0.1808,
+      "paired_mae_delta_95pct_week_bootstrap_vs_score_only": [
+        -0.3227,
+        -0.034
+      ]
     },
     "2025": {
       "n": 285,
@@ -105,7 +121,11 @@
         "winner_accuracy": 0.6479,
         "brier": 0.22184
       },
-      "paired_mae_delta_vs_score_only": -0.1864
+      "paired_mae_delta_vs_score_only": -0.1864,
+      "paired_mae_delta_95pct_week_bootstrap_vs_score_only": [
+        -0.3276,
+        -0.0634
+      ]
     }
   },
   "source_blob_sha": "5ce23a8480bccff45f85f203c5518fcd099f57cd",

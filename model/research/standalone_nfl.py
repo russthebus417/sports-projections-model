@@ -188,9 +188,25 @@ def metrics(rows):
                       "winner_n":len(decisions),"winner_accuracy":round(float(np.mean([(r[wp]>=.5)==(r["actual_margin"]>0) for r in decisions])),4) if decisions else None,
                       "brier":round(float(np.mean([(r[wp]-(r["actual_margin"]>0))**2 for r in decisions])),5) if decisions else None}
     if rows:
-        # Paired season-block summary makes it clear that rows aren't independent.
-        delta = [abs(r["qb_margin"]-r["actual_margin"])-abs(r["score_only_margin"]-r["actual_margin"]) for r in rows]
-        out["paired_mae_delta_vs_score_only"] = round(float(np.mean(delta)),4)
+        # Resample weeks (not individual games); avoid falsely precise intervals
+        # from games sharing a week. This is exploratory, not a promotion test.
+        for label, comparator in (("score_only", "score_only_margin"), ("incumbent", "incumbent_margin")):
+            paired = [r for r in rows if comparator in r]
+            if not paired: continue
+            delta = [abs(r["qb_margin"]-r["actual_margin"])-abs(r[comparator]-r["actual_margin"]) for r in paired]
+            out[f"paired_mae_delta_vs_{label}"] = round(float(np.mean(delta)),4)
+            groups = {}
+            for r,d in zip(paired,delta):
+                k = r.get("block")
+                if k is None: continue
+                n,total = groups.get(k,(0,0.))
+                groups[k] = (n+1,total+d)
+            if len(groups)>=10 and sum(n for n,_ in groups.values())==len(paired):
+                values=np.array(list(groups.values()))
+                idx=np.random.default_rng(42).integers(0,len(values),size=(4000,len(values)))
+                sampled=values[idx].sum(axis=1)
+                lo,hi=np.quantile(sampled[:,1]/sampled[:,0],[.025,.975])
+                out[f"paired_mae_delta_95pct_week_bootstrap_vs_{label}"]=[round(float(lo),4),round(float(hi),4)]
     return out
 
 
@@ -204,7 +220,7 @@ def replay(g, begin, end):
         for r in group.itertuples():
             pred=predict(hist, models,r.home_team,r.away_team,r.location=="Neutral")
             if pred:
-                rows.append({**pred,"season":int(s),"game":r.game_id,"actual_margin":float(r.home_score-r.away_score)})
+                rows.append({**pred,"season":int(s),"block":f"{int(s)}-{int(w)}","game":r.game_id,"actual_margin":float(r.home_score-r.away_score)})
     return {"overall":metrics(rows), "by_season":{str(s):metrics([r for r in rows if r["season"]==s]) for s in range(begin,end+1)}}
 
 

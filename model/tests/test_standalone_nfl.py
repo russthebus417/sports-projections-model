@@ -50,6 +50,13 @@ class OutcomeTests(unittest.TestCase):
         self.assertEqual(N.qb_distribution(["H1"],{"H1":1}),{None:1.})
         self.assertEqual(N.qb_distribution(["H1","H2"],{"H1":1,"H2":1}),{None:1.})
 
+    def test_paired_week_bootstrap(self):
+        rows=[{"block": str(w), "actual_margin":3., "qb_margin":4., "score_only_margin":5.,
+               "qb_win":.6, "score_only_win":.6} for w in range(12)]
+        out=N.metrics(rows)
+        self.assertEqual(out["paired_mae_delta_95pct_week_bootstrap_vs_score_only"],[-1.,-1.])
+        self.assertNotIn("paired_mae_delta_95pct_week_bootstrap_vs_score_only",N.metrics(rows[:2]))
+
     def test_current_exact_identity_and_not_target_starter(self):
         g=N.load_games(fixture()); target=g[(g.season==2026)&(g.week==8)].iloc[0]
         start=datetime.combine(target.gameday.date(),datetime.strptime(target.gametime,"%H:%M").time(),N.ET)
