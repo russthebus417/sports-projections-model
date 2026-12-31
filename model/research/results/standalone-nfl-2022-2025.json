@@ -1,0 +1,133 @@
+{
+  "version": "nfl_outcomes_qb_v1",
+  "source": "nflverse/nfldata data/games.csv, scores and previous QB starts only",
+  "method": "prior weeks only, fixed model specification; no archived pregame injuries used; not a comparison to the production model",
+  "period": [
+    2022,
+    2025
+  ],
+  "overall": {
+    "n": 1139,
+    "scores_only": {
+      "n": 1139,
+      "mae": 10.0724,
+      "rmse": 13.0204,
+      "winner_n": 1136,
+      "winner_accuracy": 0.6268,
+      "brier": 0.22653
+    },
+    "qb": {
+      "n": 1139,
+      "mae": 9.97,
+      "rmse": 12.9246,
+      "winner_n": 1136,
+      "winner_accuracy": 0.6426,
+      "brier": 0.22339
+    },
+    "paired_mae_delta_vs_score_only": -0.1024,
+    "paired_mae_delta_95pct_week_bootstrap_vs_score_only": [
+      -0.1651,
+      -0.0376
+    ]
+  },
+  "by_season": {
+    "2022": {
+      "n": 284,
+      "scores_only": {
+        "n": 284,
+        "mae": 9.2494,
+        "rmse": 12.0358,
+        "winner_n": 282,
+        "winner_accuracy": 0.6277,
+        "brier": 0.22923
+      },
+      "qb": {
+        "n": 284,
+        "mae": 9.2146,
+        "rmse": 12.0007,
+        "winner_n": 282,
+        "winner_accuracy": 0.6489,
+        "brier": 0.22686
+      },
+      "paired_mae_delta_vs_score_only": -0.0348,
+      "paired_mae_delta_95pct_week_bootstrap_vs_score_only": [
+        -0.162,
+        0.0984
+      ]
+    },
+    "2023": {
+      "n": 285,
+      "scores_only": {
+        "n": 285,
+        "mae": 10.4106,
+        "rmse": 13.4879,
+        "winner_n": 285,
+        "winner_accuracy": 0.6211,
+        "brier": 0.22894
+      },
+      "qb": {
+        "n": 285,
+        "mae": 10.4033,
+        "rmse": 13.5108,
+        "winner_n": 285,
+        "winner_accuracy": 0.6175,
+        "brier": 0.22794
+      },
+      "paired_mae_delta_vs_score_only": -0.0072,
+      "paired_mae_delta_95pct_week_bootstrap_vs_score_only": [
+        -0.1014,
+        0.0981
+      ]
+    },
+    "2024": {
+      "n": 285,
+      "scores_only": {
+        "n": 285,
+        "mae": 10.3312,
+        "rmse": 13.4031,
+        "winner_n": 285,
+        "winner_accuracy": 0.6421,
+        "brier": 0.22124
+      },
+      "qb": {
+        "n": 285,
+        "mae": 10.1504,
+        "rmse": 13.2497,
+        "winner_n": 285,
+        "winner_accuracy": 0.6561,
+        "brier": 0.21697
+      },
+      "paired_mae_delta_vs_score_only": -0.1808,
+      "paired_mae_delta_95pct_week_bootstrap_vs_score_only": [
+        -0.3227,
+        -0.034
+      ]
+    },
+    "2025": {
+      "n": 285,
+      "scores_only": {
+        "n": 285,
+        "mae": 10.2955,
+        "rmse": 13.1001,
+        "winner_n": 284,
+        "winner_accuracy": 0.6162,
+        "brier": 0.22672
+      },
+      "qb": {
+        "n": 285,
+        "mae": 10.1091,
+        "rmse": 12.8835,
+        "winner_n": 284,
+        "winner_accuracy": 0.6479,
+        "brier": 0.22184
+      },
+      "paired_mae_delta_vs_score_only": -0.1864,
+      "paired_mae_delta_95pct_week_bootstrap_vs_score_only": [
+        -0.3276,
+        -0.0634
+      ]
+    }
+  },
+  "source_blob_sha": "5ce23a8480bccff45f85f203c5518fcd099f57cd",
+  "input_columns": "explicit score, starting QB and schedule allowlist; market columns discarded"
+}

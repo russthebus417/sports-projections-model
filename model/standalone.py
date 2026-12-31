@@ -65,7 +65,7 @@ def forecast(g):
     return {"margin": margin if sport != "ufc" else None, "total": total, "outcome": win}
 
 
-def update(dashboard, ledger, now):
+def update(dashboard, ledger, now, nfl_candidates=None):
     if (dashboard.get("meta") or {}).get("automation", {}).get("mode") != "standalone":
         raise ValueError("Refusing a dashboard that was not created in standalone mode")
     if ledger.get("version", VERSION) != VERSION or not isinstance(ledger.get("games", {}), dict):
@@ -86,12 +86,21 @@ def update(dashboard, ledger, now):
         p = forecast(g)
         if p is None:
             continue
-        games.setdefault(key, {"sport": g["sport"], "teams": list(teams),
+        record = {"sport": g["sport"], "teams": list(teams),
                                "start_utc": start.isoformat(), "captured_at": captured.isoformat(),
                                "model_version": g.get("model_version") or "unrecorded", "forecast": p,
                                "quality_reasons": [str(x) for x in (g.get("data_quality_reasons") or [])],
                                "availability": (g.get("availability_coverage") or {}).get("status"),
-                               "injury_report_present": g.get("injury_report") is not None})
+                               "injury_report_present": g.get("injury_report") is not None}
+        # Do not add a newly calculated candidate to an already frozen record.
+        # Both predictions are first-observed pregame outputs from the same run.
+        if g["sport"] == "nfl":
+            candidate = (nfl_candidates or {}).get(str(g["event_id"]))
+            if candidate and (all(finite(candidate.get(k)) for k in ("score_only_margin", "qb_margin"))
+                              and all(prob(candidate.get(k)) for k in ("score_only_win", "qb_win"))
+                              and isinstance(candidate.get("version"), str)):
+                record["outcome_only_nfl"] = {**candidate, "captured_at": now.isoformat()}
+        games.setdefault(key, record)
     for g in (dashboard.get("slate") or []) + (dashboard.get("recent") or []):
         ident = identity(g)
         if not ident:
@@ -174,7 +183,20 @@ def summarize(ledger):
                          "rmse": round(math.sqrt(s[name+"_sq"]/n), 4) if n else None}
         row["largest_misses"] = {m: sorted(v, key=lambda x: -abs(x["error"]))[:5] for m,v in misses[sport].items()}
         out[sport] = row
+    # Paired on the exact same frozen and subsequently graded games. Separate
+    # model versions so a future challenger cannot rewrite an older record.
+    paired = {}
+    for r in ledger["games"].values():
+        candidate, result = r.get("outcome_only_nfl"), r.get("result")
+        if not candidate or not result or r["sport"] != "nfl":
+            continue
+        row = {**candidate, "block": utc(r["start_utc"]).strftime("%G-%V"), "actual_margin": result["home"]-result["away"],
+               "incumbent_margin": r["forecast"]["margin"], "incumbent_win": r["forecast"]["outcome"]}
+        paired.setdefault(candidate["version"], []).append(row)
+    from research.standalone_nfl import metrics
+    comparison = {v: metrics(rows) for v, rows in paired.items()}
     return {"version": VERSION, "updated_at": ledger["updated_at"], "sports": out,
+            "nfl_outcome_only_challengers": comparison,
             "method": "first observed runtime-odds-free pregame forecast; final result grading; historical fit may have used lines; soccer uses three-way half Brier; not a betting return or market benchmark"}
 
 
@@ -193,7 +215,17 @@ def main():
     a = p.parse_args()
     dash = json.loads(a.dashboard.read_text())
     state = json.loads(a.ledger.read_text()) if a.ledger.exists() else {}
-    state = update(dash, state, datetime.now(timezone.utc))
+    now = datetime.now(timezone.utc)
+    candidates = {}
+    if any(g.get("sport") == "nfl" and g.get("status") == "STATUS_SCHEDULED" for g in dash.get("slate") or []):
+        try:
+            from data.advanced import nflverse_games
+            from research.standalone_nfl import load_games, current_candidates
+            candidates = current_candidates(load_games(nflverse_games()), dash, now)
+        except Exception as exc:
+            print(f"WARNING: independent NFL outcome-only challenger unavailable: {type(exc).__name__}")
+    # A slow data request must not allow a prediction that crossed kickoff.
+    state = update(dash, state, datetime.now(timezone.utc), nfl_candidates=candidates)
     summary = summarize(state)
     write(a.ledger, state)
     write(a.summary, summary)
@@ -203,3 +235,4 @@ def main():
 
 if __name__ == "__main__":
     main()
+

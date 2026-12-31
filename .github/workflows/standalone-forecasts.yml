@@ -28,7 +28,7 @@ jobs:
         env:
           SPORTS_MODEL_OFFLINE: '1'
         run: |
-          python -m unittest tests.test_standalone tests.test_standalone_integration
+          python -m unittest tests.test_standalone tests.test_standalone_integration tests.test_standalone_nfl
           python -m tests.test_college
           python -m unittest tests.test_soccer tests.test_ufc tests.test_automation_cycle
 
@@ -113,3 +113,4 @@ jobs:
             git -C "$dest" commit -m 'Record standalone pregame forecasts and official finals'
             git -C "$dest" push origin HEAD:refs/heads/standalone-data
           fi
+
