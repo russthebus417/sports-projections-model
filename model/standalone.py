@@ -65,7 +65,7 @@ def forecast(g):
     return {"margin": margin if sport != "ufc" else None, "total": total, "outcome": win}
 
 
-def update(dashboard, ledger, now, nfl_candidates=None):
+def update(dashboard, ledger, now, nfl_candidates=None, nfl_totals=None):
     if (dashboard.get("meta") or {}).get("automation", {}).get("mode") != "standalone":
         raise ValueError("Refusing a dashboard that was not created in standalone mode")
     if ledger.get("version", VERSION) != VERSION or not isinstance(ledger.get("games", {}), dict):
@@ -100,6 +100,11 @@ def update(dashboard, ledger, now, nfl_candidates=None):
                               and all(prob(candidate.get(k)) for k in ("score_only_win", "qb_win"))
                               and isinstance(candidate.get("version"), str)):
                 record["outcome_only_nfl"] = {**candidate, "captured_at": now.isoformat()}
+            total_candidate = (nfl_totals or {}).get(str(g["event_id"]))
+            if (total_candidate and isinstance(total_candidate.get("version"), str)
+                    and all(finite(total_candidate.get(k)) and total_candidate[k] >= 0
+                            for k in ("elo", "opponent", "blend"))):
+                record["outcome_only_nfl_totals"] = {**total_candidate, "captured_at": now.isoformat()}
         first = games.setdefault(key, record)
         # Preserve the opening forecast. Only replace the separate late sample
         # with a newer pregame observation for the same fixture and model.
@@ -203,6 +208,22 @@ def summarize(ledger, include_updates=True):
         paired.setdefault(candidate["version"], []).append(row)
     from research.standalone_nfl import metrics
     comparison = {v: metrics(rows) for v, rows in paired.items()}
+    total_pairs = {}
+    for r in ledger["games"].values():
+        candidate, result = r.get("outcome_only_nfl_totals"), r.get("result")
+        if not candidate or not result or r["sport"] != "nfl":
+            continue
+        outcome = result["home"] + result["away"]
+        total_pairs.setdefault(candidate["version"], []).append(
+            {**candidate, "incumbent":r["forecast"]["total"], "actual":outcome})
+    total_comparison = {}
+    for version, rows in total_pairs.items():
+        row = {"n":len(rows)}
+        for name in ("incumbent","elo","opponent","blend"):
+            errors = [r[name]-r["actual"] for r in rows]
+            row[name] = {"mae":round(sum(abs(e) for e in errors)/len(errors),4),
+                         "rmse":round(math.sqrt(sum(e*e for e in errors)/len(errors)),4)}
+        total_comparison[version] = row
     timing = {}
     if include_updates:
         matched = {k:r for k,r in ledger["games"].items() if r.get("latest") and r.get("result")}
@@ -215,6 +236,7 @@ def summarize(ledger, include_updates=True):
     return {"version": VERSION, "updated_at": ledger["updated_at"], "sports": out,
             "paired_pregame_updates": timing,
             "nfl_outcome_only_challengers": comparison,
+            "nfl_outcome_only_total_challengers": total_comparison,
             "method": "first observed runtime-odds-free pregame forecast; final result grading; historical fit may have used lines; soccer uses three-way half Brier; not a betting return or market benchmark"}
 
 
@@ -234,16 +256,19 @@ def main():
     dash = json.loads(a.dashboard.read_text())
     state = json.loads(a.ledger.read_text()) if a.ledger.exists() else {}
     now = datetime.now(timezone.utc)
-    candidates = {}
+    candidates, total_candidates = {}, {}
     if any(g.get("sport") == "nfl" and g.get("status") == "STATUS_SCHEDULED" for g in dash.get("slate") or []):
         try:
             from data.advanced import nflverse_games
             from research.standalone_nfl import load_games, current_candidates
-            candidates = current_candidates(load_games(nflverse_games()), dash, now)
+            raw = nflverse_games()
+            candidates = current_candidates(load_games(raw), dash, now)
+            from research.standalone_team import live_nfl_totals
+            total_candidates = live_nfl_totals(raw, dash, candidates, now)
         except Exception as exc:
             print(f"WARNING: independent NFL outcome-only challenger unavailable: {type(exc).__name__}")
     # A slow data request must not allow a prediction that crossed kickoff.
-    state = update(dash, state, datetime.now(timezone.utc), nfl_candidates=candidates)
+    state = update(dash, state, datetime.now(timezone.utc), nfl_candidates=candidates, nfl_totals=total_candidates)
     summary = summarize(state)
     write(a.ledger, state)
     write(a.summary, summary)

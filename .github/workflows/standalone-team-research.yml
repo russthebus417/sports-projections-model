@@ -1,0 +1,59 @@
+name: Standalone opponent-adjusted research
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - 'model/research/standalone_team.py'
+      - '.github/workflows/standalone-team-research.yml'
+permissions:
+  contents: read
+jobs:
+  study:
+    runs-on: ubuntu-latest
+    timeout-minutes: 18
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - sport: nfl
+            begin: 2022
+            end: 2025
+          - sport: nba
+            begin: 2024
+            end: 2026
+          - sport: nhl
+            begin: 2024
+            end: 2026
+          - sport: mlb
+            begin: 2024
+            end: 2026
+    env:
+      RUSSDEX_STANDALONE: '1'
+      ODDS_API_KEY: ''
+      OPENBLAS_NUM_THREADS: '1'
+      OMP_NUM_THREADS: '1'
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/setup-python@v6
+        with:
+          python-version: '3.13'
+          cache: pip
+          cache-dependency-path: model/requirements.txt
+      - run: python -m pip install --disable-pip-version-check -r model/requirements.txt
+      - name: Test chronology and ratings
+        working-directory: model
+        run: python -m unittest tests.test_standalone_team
+      - name: Run historical replay from scores only
+        working-directory: model
+        run: |
+          python -m research.standalone_team --sport ${{ matrix.sport }} --begin ${{ matrix.begin }} --end ${{ matrix.end }} --out output/opponent-study-${{ matrix.sport }}.json
+          echo '## Historical score-only comparison' >> "$GITHUB_STEP_SUMMARY"
+          echo '\u0060\u0060\u0060json' >> "$GITHUB_STEP_SUMMARY"
+          cat output/opponent-study-${{ matrix.sport }}.json >> "$GITHUB_STEP_SUMMARY"
+          echo '\u0060\u0060\u0060' >> "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: opponent-study-${{ matrix.sport }}
+          path: model/output/opponent-study-${{ matrix.sport }}.json
+          if-no-files-found: error
