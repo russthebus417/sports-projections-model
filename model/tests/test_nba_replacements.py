@@ -1,6 +1,6 @@
 import unittest
 import pandas as pd
-from research.nba_replacement_study import report_utc, snapshot, rating_before, replay
+from research.nba_replacement_study import report_utc, snapshot, rating_before, replay, prior_stat_rates
 import numpy as np
 from models.nba_lineup import TeamHistory, expected_minutes
 from models.nba_replacements import regulation_minutes, replacement_minutes
@@ -60,7 +60,7 @@ class ReplacementTests(unittest.TestCase):
 
     def test_full_replay_aggregates_and_grades(self):
         h = self.history()
-        games, mins, reports = [], {}, {}
+        games, mins, reports, box = [], {}, {}, {}
         for i, g in enumerate(h.minutes + [h.minutes[1]]):
             d = (pd.Timestamp("2026-01-01") + pd.Timedelta(days=i)).isoformat()[:10]
             games.append(dict(game_id=i, game_date=d, abbr_home="LAL", abbr_away="BOS",
@@ -68,16 +68,26 @@ class ReplacementTests(unittest.TestCase):
                               pace=100, start_time_verified=True, scheduled_start_utc=d+"T23:00:00Z"))
             mins[i,"LAL"] = g
             mins[i,"BOS"] = {p+100:m for p,m in h.minutes[0].items()}
+            for t in ("LAL","BOS"):
+                box[i,t] = {p:np.array([m*.5,m*.2,m*.1]) for p,m in mins[i,t].items() if m>0}
             reports[i] = pd.DataFrame([
                 dict(team_id=1,person_id=1,current_status="Out",utc=pd.Timestamp(d+"T14:00:00Z")),
                 dict(team_id=2,person_id=101,current_status="Available",utc=pd.Timestamp(d+"T14:00:00Z")),
             ])
         ratings={p:(np.array(["2025-12-01"]),np.array([1.])) for p in list(range(1,10))+list(range(101,110))}
-        result = replay((2026,pd.DataFrame(games),mins,reports,ratings),60)
+        result = replay((2026,pd.DataFrame(games),mins,reports,ratings,box),60)
         self.assertEqual(result["counts"]["pregame_reports_both_teams"],5)
         self.assertGreater(result["team_changed"]["n"],0)
         self.assertIn("delta",result["team_changed"]["minute_reallocation_mae"])
         self.assertGreater(result["margin_changed"]["n"],0)
+        self.assertGreater(result["player_stats_changed"]["n"],0)
+
+    def test_player_rates_exclude_today_and_future(self):
+        history=[(0,30,np.array([15,6,3.])),(1,30,np.array([15,6,3.])),
+                 (2,30,np.array([15,6,3.])),(3,30,np.array([100,100,100.])),
+                 (4,30,np.array([100,100,100.]))]
+        np.testing.assert_allclose(prior_stat_rates(history,3),[.5,.2,.1])
+        self.assertIsNone(prior_stat_rates(history,1))
 
     def test_inactive_player_not_revived(self):
         h = self.history()
