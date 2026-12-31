@@ -169,6 +169,18 @@
     return [];
   }
 
+  function canMakePregamePick(g, phase) {
+    var P = global.RussdexPregame;
+    if (S.demoData || !P) return phase === "upcoming";
+    var t = Date.parse(g.start_utc || "");
+    if (P.closed(g)) return false;
+    if (isFinite(t) && t <= Date.now()) return P.delayed(g);
+    return phase === "upcoming";
+  }
+  if (global.RussdexPregame) global.RussdexPregame.subscribe(function () {
+    if (S && !S.demoData && S.tab === "games" && typeof redraw === "function") redraw();
+  });
+
   function liveScoreMap() {
     if (S.demoData && S.demoData.liveScores) return S.demoData.liveScores;
     var h = host();
@@ -995,7 +1007,7 @@
       "</div>" +
       '<div class="cg-card-foot">' +
         '<button type="button" class="cg-foot-btn primary" data-cg-act="open-game" data-gid="' + esc(gid) + '">Game hub</button>' +
-        (phase === "upcoming" ? '<button type="button" class="cg-foot-btn" data-cg-act="make-pick" data-gid="' + esc(gid) + '">+ Pick</button>' : "") +
+        (canMakePregamePick(g, phase) ? '<button type="button" class="cg-foot-btn" data-cg-act="make-pick" data-gid="' + esc(gid) + '">+ Pick</button>' : "") +
         '<button type="button" class="cg-foot-btn" data-cg-act="open-chat" data-gid="' + esc(gid) + '">Chat</button>' +
       "</div>" +
     "</article>";
@@ -1206,7 +1218,7 @@
         "</button>" +
       "</div>" +
       '<div class="cg-hero-actions">' +
-        (phase === "upcoming"
+        (canMakePregamePick(g, phase)
           ? '<button type="button" class="btn primary cg-make-pick" data-cg-act="make-pick" data-gid="' + esc(gid) + '">+ Make a pick</button>'
           : '<span class="muted small">' + (phase === "live" ? "Game in progress \u2014 pregame picks locked" : "Final \u2014 picks graded") + "</span>") +
         (isMine ? '<span class="cg-mine-tag">You picked this game</span>' : "") +
