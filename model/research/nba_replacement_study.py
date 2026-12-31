@@ -116,7 +116,7 @@ def summarize(rows, key):
     a = [r for r in rows if key(r)]
     if not a:
         return {"n": 0}
-    fields = [("minutes", "minute_reallocation_mae"), ("impact", "lineup_impact_mae")]
+    fields = [("minute", "minute_reallocation_mae"), ("impact", "lineup_impact_mae")]
     out = {"n": len(a)}
     for p, name in fields:
         pairs = np.array([(r[p+"_base"], r[p+"_new"]) for r in a], dtype=float)

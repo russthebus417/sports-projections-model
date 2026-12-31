@@ -1,6 +1,6 @@
 import unittest
 import pandas as pd
-from research.nba_replacement_study import report_utc, snapshot, rating_before
+from research.nba_replacement_study import report_utc, snapshot, rating_before, replay
 import numpy as np
 from models.nba_lineup import TeamHistory, expected_minutes
 from models.nba_replacements import regulation_minutes, replacement_minutes
@@ -57,6 +57,27 @@ class ReplacementTests(unittest.TestCase):
     def test_strictly_prior_rating(self):
         ratings={1:(np.array(["2026-01-01","2026-01-02"]),np.array([1.,10.]))}
         self.assertEqual(rating_before(ratings,{1,2},"2026-01-02"),{1:1.})
+
+    def test_full_replay_aggregates_and_grades(self):
+        h = self.history()
+        games, mins, reports = [], {}, {}
+        for i, g in enumerate(h.minutes + [h.minutes[1]]):
+            d = (pd.Timestamp("2026-01-01") + pd.Timedelta(days=i)).isoformat()[:10]
+            games.append(dict(game_id=i, game_date=d, abbr_home="LAL", abbr_away="BOS",
+                              team_id_home=1, team_id_away=2, pts_home=110, pts_away=105,
+                              pace=100, start_time_verified=True, scheduled_start_utc=d+"T23:00:00Z"))
+            mins[i,"LAL"] = g
+            mins[i,"BOS"] = {p+100:m for p,m in h.minutes[0].items()}
+            reports[i] = pd.DataFrame([
+                dict(team_id=1,person_id=1,current_status="Out",utc=pd.Timestamp(d+"T14:00:00Z")),
+                dict(team_id=2,person_id=101,current_status="Available",utc=pd.Timestamp(d+"T14:00:00Z")),
+            ])
+        ratings={p:(np.array(["2025-12-01"]),np.array([1.])) for p in list(range(1,10))+list(range(101,110))}
+        result = replay((2026,pd.DataFrame(games),mins,reports,ratings),60)
+        self.assertEqual(result["counts"]["pregame_reports_both_teams"],5)
+        self.assertGreater(result["team_changed"]["n"],0)
+        self.assertIn("delta",result["team_changed"]["minute_reallocation_mae"])
+        self.assertGreater(result["margin_changed"]["n"],0)
 
     def test_inactive_player_not_revived(self):
         h = self.history()
