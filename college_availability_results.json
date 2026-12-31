@@ -1,1 +1,1 @@
-{"games": {}}
+{"games": {"ncaaf:401874429": {"sport": "ncaaf", "captured": "2026-12-31T13:06:29+00:00", "start": "2026-12-31T17:00:00+00:00", "version": "college_absences_v4", "baseline_margin_error": 2.88, "adjusted_margin_error": 2.6100000000000003, "baseline_total_error": 8.700000000000003, "adjusted_total_error": 9.369999999999997, "baseline_brier": 0.22108803999999996, "adjusted_brier": 0.21436899999999998}}}
