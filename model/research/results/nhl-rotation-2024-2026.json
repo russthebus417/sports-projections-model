@@ -1,0 +1,328 @@
+{
+  "version": "nhl_rotation_v1",
+  "market_inputs": false,
+  "method": "Prior-only season vs recent position-normalized minutes; conditional actual-absence scenario is hindsight, not a pregame test. Actual minutes normalized to 300, stats include OT. Not a game-score model.",
+  "results": [
+    {
+      "season_end": 2024,
+      "schedule_finals": 1400,
+      "matched_games": 1394,
+      "prior_only": {
+        "team_games": 2532,
+        "minute_reallocation_mae": {
+          "season": 53.026,
+          "recent": 45.0593,
+          "replacement": 45.0593
+        },
+        "recent_vs_season_ci95": [
+          -8.5248,
+          -7.3568
+        ],
+        "replacement_vs_season_ci95": [
+          -8.5248,
+          -7.3568
+        ],
+        "player_games": 48448,
+        "player_stat_mae": {
+          "shots_on_goal": {
+            "season": 1.09398,
+            "recent": 1.05645,
+            "replacement": 1.05645
+          },
+          "points": {
+            "season": 0.49019,
+            "recent": 0.48369,
+            "replacement": 0.48369
+          },
+          "assists": {
+            "season": 0.36585,
+            "recent": 0.3623,
+            "replacement": 0.3623
+          }
+        }
+      },
+      "actual_absence_oracle": {
+        "team_games": 2231,
+        "minute_reallocation_mae": {
+          "season": 43.8052,
+          "recent": 35.6528,
+          "replacement": 34.2989
+        },
+        "recent_vs_season_ci95": [
+          -8.7992,
+          -7.4982
+        ],
+        "replacement_vs_season_ci95": [
+          -10.2101,
+          -8.7801
+        ],
+        "player_games": 39108,
+        "player_stat_mae": {
+          "shots_on_goal": {
+            "season": 1.10548,
+            "recent": 1.0717,
+            "replacement": 1.06759
+          },
+          "points": {
+            "season": 0.51551,
+            "recent": 0.51042,
+            "replacement": 0.50971
+          },
+          "assists": {
+            "season": 0.38852,
+            "recent": 0.38583,
+            "replacement": 0.38542
+          }
+        }
+      },
+      "actual_absence_oracle_analog_changed": {
+        "team_games": 1002,
+        "minute_reallocation_mae": {
+          "season": 40.5645,
+          "recent": 32.3005,
+          "replacement": 29.2858
+        },
+        "recent_vs_season_ci95": [
+          -8.9457,
+          -7.5386
+        ],
+        "replacement_vs_season_ci95": [
+          -12.1469,
+          -10.3675
+        ],
+        "player_games": 17917,
+        "player_stat_mae": {
+          "shots_on_goal": {
+            "season": 1.09841,
+            "recent": 1.06615,
+            "replacement": 1.05717
+          },
+          "points": {
+            "season": 0.5159,
+            "recent": 0.51087,
+            "replacement": 0.5093
+          },
+          "assists": {
+            "season": 0.3922,
+            "recent": 0.38958,
+            "replacement": 0.3887
+          }
+        }
+      }
+    },
+    {
+      "season_end": 2025,
+      "schedule_finals": 1398,
+      "matched_games": 1387,
+      "prior_only": {
+        "team_games": 2518,
+        "minute_reallocation_mae": {
+          "season": 54.3523,
+          "recent": 45.395,
+          "replacement": 45.395
+        },
+        "recent_vs_season_ci95": [
+          -9.8219,
+          -8.13
+        ],
+        "replacement_vs_season_ci95": [
+          -9.8219,
+          -8.13
+        ],
+        "player_games": 47533,
+        "player_stat_mae": {
+          "shots_on_goal": {
+            "season": 1.07176,
+            "recent": 1.03107,
+            "replacement": 1.03107
+          },
+          "points": {
+            "season": 0.48694,
+            "recent": 0.47883,
+            "replacement": 0.47883
+          },
+          "assists": {
+            "season": 0.36405,
+            "recent": 0.35945,
+            "replacement": 0.35945
+          }
+        }
+      },
+      "actual_absence_oracle": {
+        "team_games": 2216,
+        "minute_reallocation_mae": {
+          "season": 45.1653,
+          "recent": 35.9764,
+          "replacement": 34.3834
+        },
+        "recent_vs_season_ci95": [
+          -10.2192,
+          -8.2386
+        ],
+        "replacement_vs_season_ci95": [
+          -11.8566,
+          -9.7662
+        ],
+        "player_games": 38251,
+        "player_stat_mae": {
+          "shots_on_goal": {
+            "season": 1.08721,
+            "recent": 1.05055,
+            "replacement": 1.04692
+          },
+          "points": {
+            "season": 0.51195,
+            "recent": 0.50565,
+            "replacement": 0.505
+          },
+          "assists": {
+            "season": 0.38742,
+            "recent": 0.38393,
+            "replacement": 0.38352
+          }
+        }
+      },
+      "actual_absence_oracle_analog_changed": {
+        "team_games": 997,
+        "minute_reallocation_mae": {
+          "season": 43.1676,
+          "recent": 33.4462,
+          "replacement": 29.9055
+        },
+        "recent_vs_season_ci95": [
+          -10.8734,
+          -8.6124
+        ],
+        "replacement_vs_season_ci95": [
+          -14.5009,
+          -12.0083
+        ],
+        "player_games": 17602,
+        "player_stat_mae": {
+          "shots_on_goal": {
+            "season": 1.07842,
+            "recent": 1.03992,
+            "replacement": 1.03204
+          },
+          "points": {
+            "season": 0.5117,
+            "recent": 0.50521,
+            "replacement": 0.5038
+          },
+          "assists": {
+            "season": 0.38602,
+            "recent": 0.38256,
+            "replacement": 0.38165
+          }
+        }
+      }
+    },
+    {
+      "season_end": 2026,
+      "schedule_finals": 1394,
+      "matched_games": 1385,
+      "prior_only": {
+        "team_games": 2514,
+        "minute_reallocation_mae": {
+          "season": 55.9489,
+          "recent": 46.8604,
+          "replacement": 46.8604
+        },
+        "recent_vs_season_ci95": [
+          -9.874,
+          -8.2929
+        ],
+        "replacement_vs_season_ci95": [
+          -9.874,
+          -8.2929
+        ],
+        "player_games": 48239,
+        "player_stat_mae": {
+          "shots_on_goal": {
+            "season": 1.05571,
+            "recent": 1.01711,
+            "replacement": 1.01711
+          },
+          "points": {
+            "season": 0.49172,
+            "recent": 0.4835,
+            "replacement": 0.4835
+          },
+          "assists": {
+            "season": 0.36962,
+            "recent": 0.36481,
+            "replacement": 0.36481
+          }
+        }
+      },
+      "actual_absence_oracle": {
+        "team_games": 2260,
+        "minute_reallocation_mae": {
+          "season": 45.7006,
+          "recent": 36.7287,
+          "replacement": 35.3417
+        },
+        "recent_vs_season_ci95": [
+          -9.7932,
+          -8.1134
+        ],
+        "replacement_vs_season_ci95": [
+          -11.2367,
+          -9.4325
+        ],
+        "player_games": 39759,
+        "player_stat_mae": {
+          "shots_on_goal": {
+            "season": 1.06261,
+            "recent": 1.02972,
+            "replacement": 1.02651
+          },
+          "points": {
+            "season": 0.51461,
+            "recent": 0.50851,
+            "replacement": 0.50788
+          },
+          "assists": {
+            "season": 0.3904,
+            "recent": 0.3868,
+            "replacement": 0.38633
+          }
+        }
+      },
+      "actual_absence_oracle_analog_changed": {
+        "team_games": 1051,
+        "minute_reallocation_mae": {
+          "season": 44.0263,
+          "recent": 34.4737,
+          "replacement": 31.4912
+        },
+        "recent_vs_season_ci95": [
+          -10.4836,
+          -8.628
+        ],
+        "replacement_vs_season_ci95": [
+          -13.5077,
+          -11.45
+        ],
+        "player_games": 19011,
+        "player_stat_mae": {
+          "shots_on_goal": {
+            "season": 1.05198,
+            "recent": 1.01828,
+            "replacement": 1.01156
+          },
+          "points": {
+            "season": 0.51341,
+            "recent": 0.50716,
+            "replacement": 0.50584
+          },
+          "assists": {
+            "season": 0.38917,
+            "recent": 0.38548,
+            "replacement": 0.38449
+          }
+        }
+      }
+    }
+  ]
+}

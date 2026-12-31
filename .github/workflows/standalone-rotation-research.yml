@@ -1,0 +1,52 @@
+name: Standalone player and NHL rotation research
+on:
+  workflow_dispatch:
+  pull_request:
+    paths:
+      - 'model/standalone_nba_players.py'
+      - 'model/research/nba_player_smoke.py'
+      - 'model/models/nhl_rotation.py'
+      - 'model/research/nhl_rotation_study.py'
+      - 'model/tests/test_nhl_rotation.py'
+      - 'model/tests/test_standalone_nba_players.py'
+      - '.github/workflows/standalone-rotation-research.yml'
+permissions:
+  contents: read
+jobs:
+  study:
+    runs-on: ubuntu-latest
+    timeout-minutes: 18
+    strategy:
+      fail-fast: false
+      matrix:
+        test: [nba-source, nhl-replay]
+    env:
+      RUSSDEX_STANDALONE: '1'
+      ODDS_API_KEY: ''
+      OPENBLAS_NUM_THREADS: '1'
+      OMP_NUM_THREADS: '1'
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/setup-python@v6
+        with:
+          python-version: '3.13'
+          cache: pip
+          cache-dependency-path: model/requirements.txt
+      - run: python -m pip install --disable-pip-version-check -r model/requirements.txt
+      - name: Regression tests
+        working-directory: model
+        run: python -m unittest tests.test_standalone_nba_players tests.test_nhl_rotation
+      - name: Verify NBA real box-score source
+        if: matrix.test == 'nba-source'
+        working-directory: model
+        run: python -m research.nba_player_smoke
+      - name: Replay NHL prior-only rotations and separate oracle scenarios
+        if: matrix.test == 'nhl-replay'
+        working-directory: model
+        run: python -m research.nhl_rotation_study
+      - uses: actions/upload-artifact@v4
+        if: matrix.test == 'nhl-replay'
+        with:
+          name: nhl-rotation-study
+          path: model/output/nhl-rotation-study.json
+          if-no-files-found: error

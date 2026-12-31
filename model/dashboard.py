@@ -523,6 +523,8 @@ def build_card(con, g: dict, snap: dict | None, downgrade: bool, results: dict) 
     card["uncertainty"] = _uncertainty(sport, proj)
     card["scenarios"] = _scenarios(proj)
     card["injury_report"] = _injury_report(ctx)
+    if sport == "nba" and config.standalone_predictions():
+        card["nba_official_availability"] = (ctx.get("extra") or {}).get("nba_official_availability") or {}
     candidate = (ctx.get("extra") or {}).get("opponent_score_research")
     if candidate:
         card["opponent_score_research"] = candidate

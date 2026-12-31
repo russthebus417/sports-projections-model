@@ -6,6 +6,7 @@ on:
     paths:
       - '.github/workflows/standalone-forecasts.yml'
       - 'model/research/standalone_team.py'
+      - 'model/standalone_nba_players.py'
   pull_request:
     paths:
       - 'model/**'
@@ -33,7 +34,7 @@ jobs:
         env:
           SPORTS_MODEL_OFFLINE: '1'
         run: |
-          python -m unittest tests.test_standalone tests.test_standalone_integration tests.test_standalone_nfl tests.test_standalone_team tests.test_nba_replacements
+          python -m unittest tests.test_standalone tests.test_standalone_integration tests.test_standalone_nfl tests.test_standalone_team tests.test_nba_replacements tests.test_standalone_nba_players tests.test_nhl_rotation
           python -m tests.test_college
           python -m unittest tests.test_soccer tests.test_ufc tests.test_automation_cycle
 
@@ -103,6 +104,8 @@ jobs:
           (cd model && timeout 180 python ufc.py --dashboard "$RUNNER_TEMP/standalone-dashboard.json" --data-dir "$dest") || echo "::warning::UFC standalone data unavailable"
           (cd model && PITCHAPI_API_KEY='' timeout 300 python soccer.py --dashboard "$RUNNER_TEMP/standalone-dashboard.json" --data-dir "$dest") || echo "::warning::Soccer standalone data unavailable"
           python model/standalone.py --dashboard "$RUNNER_TEMP/standalone-dashboard.json" --ledger "$dest/standalone_ledger.json" --summary "$dest/standalone_summary.json"
+          # Separate player ledger; a feed outage must never stop game forecasts.
+          (cd model && timeout 240 python standalone_nba_players.py --dashboard "$RUNNER_TEMP/standalone-dashboard.json" --game-ledger "$dest/standalone_ledger.json" --ledger "$dest/nba_player_ledger.json" --summary "$dest/nba_player_summary.json") || echo "::warning::Independent NBA player forecasts unavailable"
           cp "$RUNNER_TEMP/standalone-dashboard.json" "$dest/dashboard.json"
       - name: Publish research only (never the live site)
         shell: bash
@@ -111,7 +114,7 @@ jobs:
           dest="$RUNNER_TEMP/standalone-data"
           git -C "$dest" config user.name 'github-actions[bot]'
           git -C "$dest" config user.email '41898282+github-actions[bot]@users.noreply.github.com'
-          for p in dashboard.json standalone_ledger.json standalone_summary.json college.json college_football_start.json college_availability_results.json college_unit_study.json conference_history ufc.json soccer.json soccer_players.json; do
+          for p in dashboard.json standalone_ledger.json standalone_summary.json nba_player_ledger.json nba_player_summary.json college.json college_football_start.json college_availability_results.json college_unit_study.json conference_history ufc.json soccer.json soccer_players.json; do
             if test -e "$dest/$p"; then git -C "$dest" add -- "$p"; fi
           done
           if ! git -C "$dest" diff --cached --quiet; then
