@@ -66,6 +66,38 @@ class StandaloneTests(unittest.TestCase):
         self.assertEqual(row["total"]["rmse"],2)
         self.assertEqual(row["brier"],.16)
 
+    def test_late_forecast_paired_and_frozen(self):
+        g=card(); state=standalone.update(dash([g]),{},NOW)
+        late=deepcopy(g); late["proj"]["margin_home"]=7
+        late["snapshot_captured_at"]=(NOW+timedelta(hours=1)).isoformat()
+        standalone.update(dash([late]),state,NOW+timedelta(hours=2))
+        for patch_data in ({"model_version":"other"}, {"start_utc":(START+timedelta(hours=1)).isoformat()},
+                           {"carried_snapshot":True}, {"alerts":["price"]}):
+            invalid={**g,**patch_data,"snapshot_captured_at":(NOW+timedelta(hours=2)).isoformat()}
+            standalone.update(dash([invalid]),state,NOW+timedelta(hours=3))
+        standalone.update(dash([g]),state,START)
+        g.update(status="STATUS_FINAL",result={"home_score":110,"away_score":103})
+        standalone.update(dash(recent=[g]),state,START+timedelta(hours=4))
+        report=standalone.summarize(state)
+        pair=report["paired_pregame_updates"]["nba"]
+        self.assertEqual(pair["first"]["margin"]["mae"],4)
+        self.assertEqual(pair["latest"]["margin"]["mae"],0)
+        self.assertEqual(report["sports"]["nba"]["margin"]["mae"],4)
+
+    def test_final_status_survives_recent_export(self):
+        import dashboard
+        from unittest.mock import Mock
+        from datetime import date
+        g=card(); g.update(event_id="1",status="STATUS_SCHEDULED",markets=[])
+        con=Mock(); con.execute.return_value.fetchall.return_value=[g]
+        results={("nba","1"):{"result_state":"final","home_score":110,"away_score":103}}
+        with patch.object(dashboard,"_latest_snapshot",return_value=None), patch.object(dashboard,"build_card",return_value={**g,"result":results[("nba","1")]}):
+            recent=dashboard._recent_finals(con,["nba"],date(2027,1,1),{},results)
+        self.assertEqual(recent[0]["status"],"STATUS_FINAL")
+        state=standalone.update(dash([g]),{},NOW)
+        standalone.update(dash(recent=recent),state,START+timedelta(hours=4))
+        self.assertEqual(state["games"]["nba:1"]["result"]["home"],110)
+
     def test_soccer_draw_and_ufc_rounds(self):
         s=card("soccer"); s["proj"]={"margin_home":0,"total":2.3,"home_win_prob":.3,"draw_prob":.4,"away_win_prob":.3}
         u=card("ufc"); u["proj"]={"margin_home":None,"total":2,"home_win_prob":.7}
@@ -80,3 +112,4 @@ class StandaloneTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
