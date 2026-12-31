@@ -1,6 +1,10 @@
 name: Standalone forecasts (no sportsbook inputs)
 on:
   workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - '.github/workflows/standalone-forecasts.yml'
   pull_request:
     paths:
       - 'model/**'
@@ -48,7 +52,7 @@ jobs:
       POSTED_PROPS: ''
       PROP_HISTORY: ''
       PAST_LINES: ''
-      SPORTS_MODEL_DB: ${{ runner.temp }}/standalone.sqlite
+      SPORTS_MODEL_DB: ${{ github.workspace }}/standalone.sqlite
       OPENBLAS_NUM_THREADS: '2'
       OMP_NUM_THREADS: '2'
     steps:
@@ -63,7 +67,7 @@ jobs:
       - uses: actions/cache@v4
         with:
           path: |
-            ${{ runner.temp }}/standalone.sqlite
+            ${{ github.workspace }}/standalone.sqlite
             model/storage/cache
             model/output/hist_cache
           key: standalone-v1-${{ github.run_id }}-${{ github.run_attempt }}

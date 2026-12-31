@@ -100,7 +100,15 @@ def update(dashboard, ledger, now, nfl_candidates=None):
                               and all(prob(candidate.get(k)) for k in ("score_only_win", "qb_win"))
                               and isinstance(candidate.get("version"), str)):
                 record["outcome_only_nfl"] = {**candidate, "captured_at": now.isoformat()}
-        games.setdefault(key, record)
+        first = games.setdefault(key, record)
+        # Preserve the opening forecast. Only replace the separate late sample
+        # with a newer pregame observation for the same fixture and model.
+        previous = first.get("latest") or first
+        if (utc(first["start_utc"]) == start and first["teams"] == list(teams)
+                and first["model_version"] == record["model_version"]
+                and not first.get("result") and utc(previous["captured_at"]) < captured):
+            first["latest"] = {k: record[k] for k in ("captured_at", "forecast", "availability",
+                                                      "injury_report_present", "quality_reasons")}
     for g in (dashboard.get("slate") or []) + (dashboard.get("recent") or []):
         ident = identity(g)
         if not ident:
@@ -124,7 +132,7 @@ def update(dashboard, ledger, now, nfl_candidates=None):
     return ledger
 
 
-def summarize(ledger):
+def summarize(ledger, include_updates=True):
     sports = {}
     for r in ledger["games"].values():
         s = sports.setdefault(r["sport"], {"recorded": 0, "graded": 0, "wins": 0, "winner_n": 0,
@@ -195,7 +203,17 @@ def summarize(ledger):
         paired.setdefault(candidate["version"], []).append(row)
     from research.standalone_nfl import metrics
     comparison = {v: metrics(rows) for v, rows in paired.items()}
+    timing = {}
+    if include_updates:
+        matched = {k:r for k,r in ledger["games"].items() if r.get("latest") and r.get("result")}
+        if matched:
+            for label, rows in (("first", matched), ("latest", {k:{**r, **r["latest"]} for k,r in matched.items()})):
+                sample = summarize({"games":rows, "updated_at":ledger["updated_at"]}, False)["sports"]
+                for sport, stats in sample.items():
+                    if stats["graded"]:
+                        timing.setdefault(sport, {})[label] = {k:v for k,v in stats.items() if k != "largest_misses"}
     return {"version": VERSION, "updated_at": ledger["updated_at"], "sports": out,
+            "paired_pregame_updates": timing,
             "nfl_outcome_only_challengers": comparison,
             "method": "first observed runtime-odds-free pregame forecast; final result grading; historical fit may have used lines; soccer uses three-way half Brier; not a betting return or market benchmark"}
 
