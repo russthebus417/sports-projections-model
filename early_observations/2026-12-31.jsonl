@@ -247,3 +247,12 @@
 {"game":"ncaab:401911834","recorded":"2026-12-31T02:03:13+00:00","score":[77,69]}
 {"game":"ncaab:401919214","recorded":"2026-12-31T02:03:13+00:00","score":[72,57]}
 {"game":"ncaab:401927334","recorded":"2026-12-31T02:03:13+00:00","score":[57,85]}
+{"game":"nba:401910225","start":"2026-12-31T03:00:00+00:00","away":"HOU","home":"GS","recorded":"2026-12-31T02:07:02+00:00","spread":{"line":-4.5,"ours":-4.96,"pairs":[["Caesars",-4.5,-108,-110,"2026-12-31T02:05:16+00:00",null],["DraftKings",-4.5,-111,-109,"2026-12-31T02:05:16+00:00",null],["FanDuel",-4.5,-110,-110,"2026-12-31T02:05:16+00:00",null]],"version":"nba_netrtg_v2_altitude+elo_v22","projection_at":"2026-12-31T02:06:10+00:00","book":"DraftKings","price":-109,"opposite":-111,"captured_at":"2026-12-31T02:05:16+00:00","updated_at":null,"open":-6.5,"p_high":0.49999442120096976,"t":"2026-12-31T02:05:16+00:00","left":0.912,"id":295677,"min_games":0,"eligible":false,"fresh":false}}
+{"game":"nhl:401893034","start":"2026-12-31T03:00:00+00:00","away":"TOR","home":"LA","recorded":"2026-12-31T02:07:02+00:00","total":{"line":6.5,"ours":6.26,"pairs":[["BetMGM",6.5,100,-120,"2026-12-31T02:06:08+00:00",null],["Caesars",6.5,100,-121,"2026-12-31T02:06:08+00:00",null],["DraftKings",6.5,100,-120,"2026-12-31T02:06:08+00:00",null],["FanDuel",6.5,104,-128,"2026-12-31T02:06:08+00:00",null]],"version":"nhl_xg_gsax_v1+elo_v22","projection_at":"2026-12-31T02:06:10+00:00","book":"BetMGM","price":-120,"opposite":100,"captured_at":"2026-12-31T02:06:08+00:00","updated_at":null,"open":6.5,"p_high":0.4731783594972903,"t":"2026-12-31T02:06:08+00:00","left":0.898,"id":293939,"min_games":0,"eligible":false,"fresh":false}}
+{"game":"ncaab:401919215","recorded":"2026-12-31T02:07:02+00:00","score":[80,86]}
+{"game":"ncaab:401919217","recorded":"2026-12-31T02:07:02+00:00","score":[78,79]}
+{"game":"ncaab:401919218","recorded":"2026-12-31T02:07:02+00:00","score":[66,100]}
+{"game":"ncaab:401919219","recorded":"2026-12-31T02:07:02+00:00","score":[59,65]}
+{"game":"ncaab:401927336","recorded":"2026-12-31T02:07:02+00:00","score":[81,66]}
+{"game":"ncaab:401927337","recorded":"2026-12-31T02:07:02+00:00","score":[75,62]}
+{"game":"ncaab:401927338","recorded":"2026-12-31T02:07:02+00:00","score":[87,74]}
