@@ -152,7 +152,9 @@ def summarize(rows):
     result = {"games":len(rows)}
     if not rows:
         return result
-    for m in ("elo", "opponent", "blend"):
+    for m in ("elo", "opponent", "blend", "incumbent"):
+        if not all(m in row for row in rows):
+            continue
         r = {}
         for k in ("margin", "total"):
             errors = np.array([x[m][k]-x[k] for x in rows])
@@ -174,6 +176,35 @@ def nfl_frame(raw):
     return pd.DataFrame({"game_id":raw.game_id, "season":raw.season, "date":raw.gameday,
                          "home":raw.home_team, "away":raw.away_team, "hs":raw.home_score,
                          "as":raw.away_score, "neutral":raw.location.map({"Home":False,"Neutral":True})})
+
+
+def fit_existing_scores(sport, frame, as_of_day):
+    """Reuse the already loaded public history in a live standalone scan.
+    Require recent score coverage and a minimum of ten games for each matchup
+    team; the available season history can be shorter than the historical study."""
+    g = clean(frame)
+    g = g[g["date"] < pd.Timestamp(as_of_day)]
+    if g.empty or (pd.Timestamp(as_of_day)-g["date"].max()).days > 7:
+        return None
+    model = OpponentScores(sport)
+    count = {}
+    for day, group in g.groupby("date",sort=True):
+        model.advance(day)
+        for _,_,_,h,a,hs,a_score,neutral in group.itertuples(index=False,name=None):
+            model.update(h,a,hs,a_score,bool(neutral))
+            count[h] = count.get(h,0)+1
+            count[a] = count.get(a,0)+1
+    model.advance(as_of_day)
+    return model,count,g["date"].max().date().isoformat()
+
+
+def existing_score_frame(sport, f, season):
+    if sport == "nba":
+        return pd.DataFrame({"game_id":f.game_id,"season":f.season_end,"date":f.game_date,
+                         "home":f.abbr_home,"away":f.abbr_away,"hs":f.pts_home,
+                         "as":f.pts_away,"neutral":f.neutral})
+    return pd.DataFrame({"game_id":f.game_id,"season":season,"date":f.game_date,
+                         "home":f.home_abbr,"away":f.away_abbr,"hs":f.home_score,"as":f.away_score,"neutral":False})
 
 
 def live_nfl_totals(raw, dashboard, verified, now):

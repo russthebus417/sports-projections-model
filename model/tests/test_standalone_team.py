@@ -81,6 +81,60 @@ class TestOpponentScores(unittest.TestCase):
         self.assertEqual(result["opponent"]["mae"],0)
         self.assertEqual(result["incumbent"]["mae"],1)
 
+    def test_live_score_history_and_frozen_team_comparison(self):
+        from unittest.mock import patch
+        from types import SimpleNamespace
+        from tests.test_standalone import card,dash,NOW,START
+        from datetime import timedelta
+        import run, standalone
+        frame=pd.DataFrame([dict(game_id=str(i),season_end=2027,game_date=f"2026-12-{i+11:02d}",
+                    abbr_home="H",abbr_away="A",pts_home=110,pts_away=100,neutral=False) for i in range(20)])
+        frame.loc[len(frame)]={"game_id":"future","season_end":2027,"game_date":"2026-12-31",
+                    "abbr_home":"H","abbr_away":"A","pts_home":999,"pts_away":999,"neutral":False}
+        run._LIVE_ELO_CACHE.clear()
+        g=SimpleNamespace(home=SimpleNamespace(abbr="H"),away=SimpleNamespace(abbr="A"),neutral_site=False)
+        try:
+            with patch("backtest.historical_data.load_nba_historical",return_value=frame) as load, patch("config.standalone_predictions",return_value=True):
+                prediction,*_=run._live_elo_pred("nba",g,NOW.date())
+                self.assertEqual(load.call_count,1)
+            cand=prediction["opponent_research"]
+            self.assertEqual(cand["last_history_date"],"2026-12-30")
+            self.assertEqual(cand["games"],[20,20])
+            self.assertLess(cand["opponent"]["total"],250)
+            c=card();c["opponent_score_research"]=cand
+            state=standalone.update(dash([c]),{},NOW)
+            changed={**cand,"opponent":{**cand["opponent"],"total":999}}
+            c["opponent_score_research"]=changed
+            standalone.update(dash([c]),state,NOW+timedelta(minutes=5))
+            self.assertNotEqual(state["games"]["nba:1"]["opponent_score_research"]["opponent"]["total"],999)
+            c["status"]="STATUS_FINAL";c["result"]={"home_score":110,"away_score":100}
+            standalone.update(dash(recent=[c]),state,START+timedelta(hours=4))
+            paired=standalone.summarize(state)["opponent_score_challengers"]["nba"][cand["version"]]
+            self.assertEqual(paired["games"],1)
+            self.assertEqual(paired["incumbent"]["total_mae"],10)
+        finally:
+            run._LIVE_ELO_CACHE.clear()
+
+    def test_expiring_score_cache_and_fetch_failure(self):
+        import tempfile,os,time
+        from unittest.mock import patch,Mock
+        from pathlib import Path
+        from backtest.historical_data import _download_cached
+        with tempfile.TemporaryDirectory() as d:
+            p=Path(d)/"score.csv";p.write_text("old")
+            with patch("backtest.historical_data.requests.get") as get:
+                _download_cached("https://example.invalid",p,max_age_seconds=3600)
+                get.assert_not_called()
+                os.utime(p,(time.time()-8000,)*2)
+                get.return_value=Mock(content=b"new")
+                _download_cached("https://example.invalid",p,max_age_seconds=3600)
+                self.assertEqual(p.read_text(),"new")
+                os.utime(p,(time.time()-8000,)*2)
+                get.side_effect=RuntimeError("test outage")
+                with patch("backtest.historical_data.time.sleep"):
+                    _download_cached("https://example.invalid",p,max_age_seconds=3600)
+                self.assertEqual(p.read_text(),"new")
+
     def test_ambiguous_duplicate_and_incomplete_games_removed(self):
         g=fixtures();g.loc[0,"hs"]=None
         g=pd.concat([g,g.iloc[[1]]])

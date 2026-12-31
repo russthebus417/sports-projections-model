@@ -5,6 +5,7 @@ on:
     branches: [main]
     paths:
       - '.github/workflows/standalone-forecasts.yml'
+      - 'model/research/standalone_team.py'
   pull_request:
     paths:
       - 'model/**'
