@@ -1109,7 +1109,7 @@
   function playKinds() { return Object.assign({}, (state.propResults || {}).kinds, ((state.data || {}).price_watch || {}).kinds); }
   // Same rule as earned() in model/price_watch.py: 100 closed plays judged, worth at least 1% at the closing price.
   function earnedKind(k) { var x = playKinds()[k] || {}; return x.status === "on" && x.avg >= 0.01; }
-  function pausedKind(k) { return (playKinds()[k] || {}).status === "paused"; }
+  function pausedKind(k) { return /^(paused|retired)$/.test((playKinds()[k] || {}).status); }
   function kindName(k) {
     var p = k.split(":"), s = sportLabel(p[1]);
     return p[0] === "price" ? s + " better prices" : p[0] === "early" ? "Early " + s + " totals" : p[0] === "wind" ? "Windy " + s + " unders" : p[0] === "prop_price" ? s + " better prop prices" : sportLabel(p[0]) + " " + (p[1] === "pra" ? "pts+reb+ast" : statName(p[1]));
@@ -1118,9 +1118,9 @@
     var K = playKinds(), keys = Object.keys(K).filter(function (k) { return K[k].n && (sport === "all" || k.split(":").indexOf(sport) >= 0); }).sort(function (a, b) { return K[b].n - K[a].n; });
     if (!keys.length) return "";
     return '<h3 class="kinds-head">By kind of play</h3><table class="data record kinds"><thead><tr><th>Kind</th><th>Used to judge</th><th>Worth at close</th><th>Status</th></tr></thead><tbody>' + keys.map(function (k) {
-      var x = K[k], left = x.status === "learning" ? "Too early" : x.status === "paused" ? '<b class="down">Paused</b>' : '<b class="up">Holding up</b>';
+      var x = K[k], left = x.status === "learning" ? "Too early" : x.status === "retired" ? '<b class="down">Stopped</b>' : x.status === "paused" ? '<b class="down">Paused</b>' : '<b class="up">Holding up</b>';
       return "<tr><td>" + esc(kindName(k)) + "</td><td>" + x.n + '</td><td class="' + (x.status === "learning" ? "" : x.avg > 0 ? "up" : x.avg < 0 ? "down" : "") + '">' + signedPct(x.avg) + "</td><td>" + left + "</td></tr>";
-    }).join("") + '</tbody></table><p class="muted small">Each kind is judged after ' + K[keys[0]].need[0] + " closed plays over " + K[keys[0]].need[1] + " days. If it's clearly losing to the closing price, it stops being a play. Its record stays right here, we keep tracking it, and it comes back if it recovers." + "</p>";
+    }).join("") + '</tbody></table><p class="muted small">Each kind is judged after ' + K[keys[0]].need[0] + " closed plays over " + K[keys[0]].need[1] + " days. If it's clearly losing to the closing price, it stops being a play. Its record stays right here, we keep tracking it, and it comes back if it recovers. A stopped kind doesn't come back by itself." + "</p>";
   }
   // NFL unders in the wind. The rule, and what it was tested on, is find_wind() in model/price_watch.py.
   var WIND = { mph: 10, hours: 6, price: -115 };
@@ -3897,7 +3897,7 @@ facts+='<p><b>'+esc(q.name)+'</b> '+(q.confirmed===false?'should start':'starts'
       html += safely("+EV Parlays", function () {
         var pool = state.sport === "all" ? games() : games().filter(function (g) { return g.sport === state.sport; });
         var kinds = playKinds(), paused = {};
-        Object.keys(kinds).forEach(function (k) { if (kinds[k] && kinds[k].status === "paused") paused[k] = 1; });
+        Object.keys(kinds).forEach(function (k) { if (pausedKind(k)) paused[k] = 1; });
         return window.RussdexParlays.renderEvSection(pool.map(function (g) { return window.RussdexParlays.publishedGame ? window.RussdexParlays.publishedGame(g) : g; }), { snapshotAgeMin: snapshotAge(), pausedKinds: paused, props: parlayPublishedProps(state.props), propsAgeMin: parlayPublishedPropsAge() });
       });
     }
@@ -3919,7 +3919,7 @@ facts+='<p><b>'+esc(q.name)+'</b> '+(q.confirmed===false?'should start':'starts'
   }
   function glossary() {
     return '<details class="more"' + (state.open["m:help"] ? " open" : "") + '><summary data-act="more" data-id="help">How to read this</summary><dl>' +
-      [["Plays", "Bets that fit a rule we tested on past games: NBA and NHL props, early NBA totals, and prices that beat the other sportsbooks. A play disappears if its line moves or the price drops too far."],
+      [["Plays", "Bets that fit a rule we tested on past games: NBA and NHL props, and prices that beat the other sportsbooks. A play disappears if its line moves or the price drops too far."],
         ["Strength", "The color on each play runs from dark red (weakest) to dark green (strongest). It compares plays with each other. Even dark green isn't a sure thing."],
         ["−130 or better", "The worst odds still worth taking. −125 or +100 would be better than −130, and −140 would be worse. If your sportsbook pays less, pass."],
         ["Russdex", "Our independent projection. The sportsbooks' numbers are shown beside it. A gap between them is not a proven edge."],
@@ -5661,7 +5661,7 @@ facts+='<p><b>'+esc(q.name)+'</b> '+(q.confirmed===false?'should start':'starts'
     }); });
     // Tracked, but not plays: the log shows them with the reason.
     (((W.aside || {}).latest) || []).forEach(function (b) { take(function () {
-      if (sport === "all" || b.sport === sport) out.push({ aside: b.why === "paused" ? "Paused kind" : "Not a play, untested", kind: b.kind === "prop_price" ? "prop_gap" : b.kind === "early" || b.kind === "wind" ? b.kind : "gap", strength: 0, start: b.start_utc, name: b.player ? b.player + " " + titleCase(b.side) + " " + lineFmt(b.line) + " " + statName(b.stat) : String(b.matchup || "").replace(" @ ", " at ") + " " + pickName(b), price: b.price, book: b.book, at: b.flagged_at, line: b.line, market: b.market, close: b.close, status: b.status === "open" ? "" : b.status === "void" ? "V" : b.status, beat: b.beat_close, note: b.score || "" });
+      if (sport === "all" || b.sport === sport) out.push({ aside: b.why === "retired" ? "Stopped kind" : b.why === "paused" ? "Paused kind" : "Not a play, untested", kind: b.kind === "prop_price" ? "prop_gap" : b.kind === "early" || b.kind === "wind" ? b.kind : "gap", strength: 0, start: b.start_utc, name: b.player ? b.player + " " + titleCase(b.side) + " " + lineFmt(b.line) + " " + statName(b.stat) : String(b.matchup || "").replace(" @ ", " at ") + " " + pickName(b), price: b.price, book: b.book, at: b.flagged_at, line: b.line, market: b.market, close: b.close, status: b.status === "open" ? "" : b.status === "void" ? "V" : b.status, beat: b.beat_close, note: b.score || "" });
     }); });
     Object.keys((R || {}).paused_plays || {}).forEach(function (k) {
       var s = k.split(":")[0], g = R.paused_plays[k]; if (sport !== "all" && s !== sport) return;
@@ -5673,7 +5673,7 @@ facts+='<p><b>'+esc(q.name)+'</b> '+(q.confirmed===false?'should start':'starts'
     var R = state.propResults || {}, W = state.data.price_watch || {}, list = ledger(sport), zero = { w: 0, l: 0, p: 0, units: 0, beat: 0, closed: 0 }, rows = [];
     var fromWatch = function (x) { return x ? { w: x.w, l: x.l, p: x.p, units: x.units, beat: x.beat_close || 0, closed: x.close_n || 0 } : zero; };
     ["nba", "nhl"].forEach(function (k) { if (sport === "all" || sport === k) rows.push([sportLabel(k) + " props", (R.posted_record || {})[k] || zero]); });
-    if (sport === "all" || sport === "nba" || (sport === "ncaab" && earnedKind("early:ncaab"))) rows.push([earnedKind("early:ncaab") ? "Early totals" : "Early NBA totals", fromWatch(W.early)]);
+    if (sport === "all" || sport === "nba" || (sport === "ncaab" && earnedKind("early:ncaab"))) rows.push([earnedKind("early:ncaab") ? "Early totals" : pausedKind("early:nba") ? "Early NBA totals (stopped)" : "Early NBA totals", fromWatch(W.early)]);
     if (W.wind && (sport === "all" || sport === "nfl")) rows.push(["Windy NFL unders", fromWatch(W.wind)]);
     rows.push(["Better prices", fromWatch(sport === "all" ? W.all : (W.by_sport || {})[sport])]);
     var wp = W.props || {};
@@ -5740,7 +5740,7 @@ facts+='<p><b>'+esc(q.name)+'</b> '+(q.confirmed===false?'should start':'starts'
     var put = function (k, x, why) {
       if (sport !== "all" && k.split(":").indexOf(sport) < 0) return;
       any = true; ["w", "l", "p", "units"].forEach(function (f) { sum[f] += x[f] || 0; });
-      rows.push(line(kindName(k), x, (why === "paused" ? "Paused for losing to the closing price" : k === "early:ncaab" ? "Did well on past games. Being checked live before it counts as a play" : "Never tested, so not shown as plays") + (x.open ? ", " + x.open + " waiting" : "")));
+      rows.push(line(kindName(k), x, (why === "retired" ? "Stopped Dec 31. It ignored what we learned from the books’ earlier lines. Recorded, not a play" : why === "paused" ? "Paused for losing to the closing price" : k === "early:ncaab" ? "Did well on past games. Being checked live before it counts as a play" : "Never tested, so not shown as plays") + (x.open ? ", " + x.open + " waiting" : "")));
     };
     Object.keys(H).forEach(function (k) { put(k, H[k], "paused"); }); Object.keys(A).forEach(function (k) { put(k, A[k], A[k].why); });
     if (any) rows.push(line("Plays plus everything tracked", sum));

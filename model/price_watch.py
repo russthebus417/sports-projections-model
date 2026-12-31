@@ -58,6 +58,9 @@ except Exception:  # pragma: no cover
 # The edge was gone by the close, so a book must still offer the opening number, or up to a point better, at -115 or better.
 EARLY_GAP, EARLY_BETTER, EARLY_PRICE = 3.65, 1.0, -115
 EARLY_GAPS = {"nba": EARLY_GAP, "ncaab": 5.0}      # college (research/cbb_live.py): recorded only, until earned() says otherwise
+# Stopped Dec 31, 2026: still recorded out of sight, never a play or an alert. The rule takes the books' earlier lines back out of our number, so its biggest gaps
+# are often teams we already know we rate wrong. The opening lines study (early_record.py) uses the full number and decides what comes next.
+RETIRED = {"early:nba"}
 EARN = {"early:ncaab": 0.01}      # did well on past games: becomes a play once clv_gate has judged it (100 closed plays, 7 days) at this much value or more
 # NFL unders in the wind (research/wind_check.py). With the forecast for kickoff at 10 mph or more, the under at the closing number won 60.5% of 266 games
 # since 2021 (+16% at real prices). Measured wind says the same back to 2006: 54.9% of 709, then 57.8% of 379. A day-old forecast did worse (56.9% of 160),
@@ -570,7 +573,7 @@ def update(ledger, dash, now, props_board=None, prop_results=None, ahead=None):
     key = lambda g: f"{g['sport']}:{g['event_id']}"
     games = {key(g): g for g in [*(dash.get("recent") or []), *slate]}
     logged = {(b["game"], b["market"]) for b in bets}
-    off = clv_gate.paused(ledger.get("kinds")); held = lambda k: {} if earned(ledger.get("kinds"), k) else {"held": True, "why": "untested"} if k.split(":")[1] in NO_PLAYS else {"held": True, "why": "paused"} if k in off else {}      # recorded, but never a play or an alert
+    off = clv_gate.paused(ledger.get("kinds")); held = lambda k: {"held": True, "why": "retired"} if k in RETIRED else {} if earned(ledger.get("kinds"), k) else {"held": True, "why": "untested"} if k.split(":")[1] in NO_PLAYS else {"held": True, "why": "paused"} if k in off else {}      # recorded, but never a play or an alert
     for g in slate:
         if not pregame(g, now):
             continue
@@ -760,7 +763,7 @@ def summary(ledger):
     versions = sorted({b.get("rule_version") or LEGACY_RULE_VERSION for b in bets})
     return {
         "rule_version": RULE_VERSION,
-        "kinds": ledger.get("kinds") or {},
+        "kinds": {**(ledger.get("kinds") or {}), **{k: {**((ledger.get("kinds") or {}).get(k) or {}), "status": "retired"} for k in sorted(RETIRED)}},
         "aside": {"by_kind": {k: {**stats(x), "open": sum(b["status"] == "open" for b in x), "why": x[-1].get("why") or "paused"}
                               for k in sorted({f"{n}:{b['sport']}" for n, b in aside}) for x in [[b for n, b in aside if f"{n}:{b['sport']}" == k]]},
                   "latest": [{**{f: b.get(f) for f in dict.fromkeys(public + prop_public + ("why", "open", "ours"))}, "kind": n, "beat_close": beat_close(b) if b["status"] != "open" else None} for n, b in reversed(aside[-500:])]},

@@ -726,12 +726,15 @@ PREVIEW_DAYS = {"ncaaf": 7, "ncaab": 3}
 
 
 def preview(sport: str, r, today: date, now: datetime, saved: dict, state: dict, raw, season: int, done: pd.DataFrame | None = None, sources=()) -> dict | None:
-    """Full cards for the coming days, for the site only: never recorded, graded or offered as plays. None if it was done under AHEAD_MINUTES ago."""
-    at = (saved.get("checked") or {}).get(sport)
-    if at and saved.get("date") == today.isoformat() and now - when(at) < timedelta(minutes=AHEAD_MINUTES): return None
-    checks = [c for c in saved.get("checks", []) if c["sport"] != sport]
-    out, kept = [], [c for c in saved.get("games") or [] if c["sport"] == sport]
-    for n in range(1, PREVIEW_DAYS[sport] + 1):
+    """Full cards for the coming days, for the site only: never recorded, graded or offered as plays. None if it was done under AHEAD_MINUTES ago.
+    When most basketball lines go up, tomorrow's games alone are looked at in between (QUICK_MINUTES, QUICK_HOURS in ahead.py)."""
+    import ahead
+    at = (saved.get("checked") or {}).get(sport); full = not at or saved.get("date") != today.isoformat() or now - when(at) >= timedelta(minutes=AHEAD_MINUTES)
+    if not full and not (sport == "ncaab" and ahead.quick((saved.get("quick") or {}).get(sport) or at, now, ahead.QUICK_MINUTES)): return None
+    later = lambda c: not full and when(c["start_utc"]).astimezone(ET).date() > today + timedelta(days=1)      # a short check leaves these as they were
+    checks = [c for c in saved.get("checks", []) if c["sport"] != sport or later(c)]
+    out, kept = [], [c for c in saved.get("games") or [] if c["sport"] == sport]; out += [c for c in kept if later(c)]
+    for n in range(1, (PREVIEW_DAYS[sport] if full else 1) + 1):
         day = today + timedelta(days=n)
         try:
             games = [g for g in scoreboard(sport, day) if g["start"].astimezone(ET).date() == day and g["start"] > now and not any(x in g["status"].upper() for x in DEAD)]
@@ -759,7 +762,7 @@ def preview(sport: str, r, today: date, now: datetime, saved: dict, state: dict,
         except Exception as e:      # that day keeps its last forecast, with its own time on it
             print(f"WARNING: no {sport} look-ahead for {day}: {e!r}"); out += [c for c in kept if when(c["start_utc"]).astimezone(ET).date() == day]
     same = [c for c in saved.get("games") or [] if c["sport"] != sport and when(c["start_utc"]).astimezone(ET).date() > today]
-    return {"date": today.isoformat(), "checks": checks, "checked": {**(saved.get("checked") or {}), sport: now.isoformat(timespec="seconds")}, "games": sorted({(c["sport"], c["event_id"]): c for c in same + out}.values(), key=lambda c: c["start_utc"])}
+    return {"date": today.isoformat(), "checks": checks, "checked": {**(saved.get("checked") or {}), **({sport: now.isoformat(timespec="seconds")} if full else {})}, "quick": {**(saved.get("quick") or {}), sport: now.isoformat(timespec="seconds")}, "games": sorted({(c["sport"], c["event_id"]): c for c in same + out}.values(), key=lambda c: c["start_utc"])}
 
 
 def main(argv=None) -> None:

@@ -2,7 +2,9 @@
 
 **Changed Dec 30, 2026, before any new line had been counted.** The study line is now the nearest one a book really offers. Before, two books at 220 and 221 were saved as 220.5, which nobody could bet, so the game could never count (about a third of NBA totals when checked). Ties go to the line more books have, then to the one closer to our number, which never flatters us. Nothing else in the rules changed; the old state is in `early_lines_v2.json`. The observation log now holds changes only, and finished days are compressed.
 
-This is a prospective test. A quote in a free feed does not guarantee a sportsbook would accept a bet. All observations use the existing refresh schedule. No alerts, model changes or real bets come from this study.
+**Checks sped up Dec 31, 2026, before any line we saw go up had been graded.** Coming days were checked about every 29 minutes. From 3 to 10 PM Eastern, tomorrow's NBA and college basketball games are now also checked in between, about every 10 minutes. No rule, cutoff or sample size changed. Lines first seen before the change were seen up to about 20 minutes later than they would be now, and the median wait to the next check will fall. On the first day, 5 of 8 NBA totals and 12 of 36 college totals had already moved off the feed's listed opener when we first saw them.
+
+This is a prospective test. A quote in a free feed does not guarantee a sportsbook would accept a bet. All observations use the site's refresh schedule (see the Dec 31 note). No alerts, model changes or real bets come from this study.
 
 ## Which lines count?
 

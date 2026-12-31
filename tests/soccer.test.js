@@ -333,6 +333,7 @@ test("early college totals show as a test until they earn it", () => {
   const html = t.earlyCollege(); assert.match(html, /ULM at &lt;OU&gt;: Over 144\.5/); assert.match(html, /we have 150\.2, it opened at 144\.5/); assert.match(html, /0 of 100 checked/); assert.equal(html.split("<li>").length, 2);
   const q = (l) => ({ line: l, price: -110 }), g = { sport: "ncaab", event_id: "9", start_utc: "2099-01-02T18:00:00Z", data_quality_badge: "good", pricedAt: Date.now(), home: { abbr: "OU" }, away: { abbr: "ULM" }, movement: { total_open: 144.5 }, proj: { total: 150.2 }, markets: [{ market: "total", side_labels: { a: "over", b: "under" }, consensus: { line: 144.5 }, books: [{ book: "FanDuel", a: q(144.5), b: q(144.5) }] }] };
   t.state.data.meta.total_probability_order = "over_under"; assert.equal(t.earlyTotal(g), null); t.state.data.price_watch.kinds = { "early:ncaab": { status: "on", avg: 0.02, n: 120, days: 9 } }; assert.equal(t.earlyTotal(g).side, "over");
+  const n = { ...g, sport: "nba" }; t.state.data.price_watch.kinds = {}; assert.equal(t.earlyTotal(n).side, "over"); t.state.data.price_watch.kinds = { "early:nba": { status: "retired" } }; assert.equal(t.earlyTotal(n), null);      // stopped Dec 31, 2026
 });
 
 test("an open page swaps itself for a newer version, once", async () => {

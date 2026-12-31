@@ -5,6 +5,7 @@ import tempfile
 import unittest
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
+from unittest import mock
 
 import price_watch as pw
 
@@ -91,6 +92,12 @@ class PriceWatchTests(unittest.TestCase):
         for bad in (dict(ours=230.0), dict(line=233.0), dict(line=235.0), dict(price=-118), dict(sport="nhl"), dict(quality="degraded"), dict(hours=-1), dict(opened=None)):
             self.assertEqual(pw.update({"bets": []}, self.early(**bad), NOW)["early"], [], bad)
 
+    def test_stopped_early_nba_totals_are_kept_but_never_plays(self):
+        old = {"game": "nba:0", "sport": "nba", "matchup": "A @ B", "start_utc": NOW.isoformat(), "status": "L", "line": 220.5, "open": 220.5, "ours": 212.0, "side": "under", "price": -110, "close": None}
+        led = pw.update({"bets": [], "early": [old]}, self.early(), NOW); new = led["early"][-1]; s = pw.summary(led)
+        self.assertEqual((new["held"], new["why"], new["status"]), (True, "retired", "open")); self.assertEqual((s["early"]["l"], s["early"]["open"], s["kinds"]["early:nba"]["status"]), (1, 0, "retired"))
+
+    @mock.patch.object(pw, "RETIRED", set())
     def test_early_totals_are_logged_once_and_graded_apart(self):
         led = pw.update({"bets": []}, self.early(), NOW)
         led = pw.update(led, self.early(line=234.0), NOW + timedelta(minutes=30))

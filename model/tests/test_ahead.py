@@ -25,6 +25,21 @@ class Ahead(unittest.TestCase):
         c = out["games"][0]; self.assertEqual((c["alerts"], c["suspects"], c["top_tier"], c["ahead"]), ([], [], "none", True)); self.assertNotIn("line_history", c)
         self.assertEqual(len({id(x) for x in cons}), 1); self.assertEqual(sum(1 for _ in cons), 7 + 2 * 3)
 
+    def test_short_check_only_in_the_hours_lines_go_up(self):
+        at = lambda h, m=0: datetime(2026, 12, 27, h, m, tzinfo=timezone.utc)      # Eastern is five hours behind
+        self.assertTrue(ahead.quick(at(20).isoformat(), at(20, 9), 8)); self.assertFalse(ahead.quick(at(20).isoformat(), at(20, 5), 8)); self.assertFalse(ahead.quick(at(18).isoformat(), at(18, 30), 8)); self.assertFalse(ahead.quick(None, at(20), 8))
+
+    def test_short_check_touches_tomorrows_nba_games_only(self):
+        card = lambda i, s, d: {"sport": s, "event_id": i, "start_utc": f"{d}T23:00:00+00:00", "proj": {"total": 220.0}, "snapshot_captured_at": "old"}; asked = []
+        def collect(sport, day, *a, **k): asked.append((sport, day.isoformat())); return {"game_results": []}
+        saved = {"date": "2026-12-27", "checked_at": "2026-12-27T17:50:00+00:00", "games": [card("t", "nba", "2026-12-28"), card("gone", "nba", "2026-12-28"), card("later", "nba", "2026-12-29"), card("f", "nfl", "2026-12-28")]}
+        with mock.patch.object(ahead.run, "collect", collect), mock.patch.object(ahead.dashboard, "build_dashboard", lambda *a, **k: {"slate": [card("t", "nba", "2026-12-28")]}):
+            out = ahead.build(TODAY, NOW, saved, ahead.QUICK)
+        self.assertEqual(asked, [("nba", "2026-12-28")]); seen = {c["event_id"]: c["snapshot_captured_at"] for c in out["games"]}
+        self.assertEqual(set(seen), {"t", "later", "f"}); self.assertEqual((seen["later"], seen["f"]), ("old", "old")); self.assertNotEqual(seen["t"], "old")
+        self.assertEqual(out["checked_at"], saved["checked_at"])      # so the full check still comes round on time
+        self.assertEqual(out["quick_at"], NOW.isoformat(timespec="seconds"))
+
 
 if __name__ == "__main__":
     unittest.main()

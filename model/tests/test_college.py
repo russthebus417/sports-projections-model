@@ -262,5 +262,21 @@ def test_rosters():
     g, _ = season(); a, b = R.CollegeRating("ncaab", g, "2026-10-01"), R.CollegeRating("ncaab", g, "2026-10-01", None, {"101": 30.}); assert b.m["101"] > a.m["101"]
 
 
+
+def test_short_basketball_check():
+    """Between full checks, when lines go up, only tomorrow is looked at again and everything else is left alone."""
+    from unittest import mock
+    now, today = datetime(2026, 12, 26, 21, tzinfo=timezone.utc), TODAY; card = lambda s, i, day: {"sport": s, "event_id": i, "start_utc": f"2026-12-{day}T20:00:00+00:00"}; asked = []
+    ago = lambda m: (now - timedelta(minutes=m)).isoformat(); saved = {"date": today.isoformat(), "checked": {"ncaab": ago(12)}, "games": [card("ncaab", "a", 27), card("ncaab", "b", 28), card("ncaaf", "f", 28)], "checks": [card("ncaab", "x", 27), card("ncaab", "y", 28), card("ncaaf", "z", 27)]}
+    def board(sport, day): asked.append(day.isoformat()); return []
+    run = lambda s, at: C.preview("ncaab", object(), today, at, s, {}, None, 2027)
+    with mock.patch.object(C, "scoreboard", board):
+        out = run(saved, now); assert asked == ["2026-12-27"], asked
+        assert sorted(c["event_id"] for c in out["games"]) == ["b", "f"] and sorted(c["event_id"] for c in out["checks"]) == ["y", "z"]      # tomorrow was read again and had nothing
+        assert out["checked"]["ncaab"] == ago(12) and out["quick"]["ncaab"] == now.isoformat(timespec="seconds"); assert run(out, now + timedelta(minutes=5)) is None
+        asked.clear(); full = run(out, now + timedelta(minutes=14)); assert len(asked) == C.PREVIEW_DAYS["ncaab"] and [c["event_id"] for c in full["games"]] == ["f"]
+        assert run({**saved, "checked": {"ncaab": (now - timedelta(hours=4, minutes=12)).isoformat()}}, now - timedelta(hours=4)) is None      # noon in the East
+
+
 if __name__ == "__main__":
-    test_teams(); test_outs(); test_who_is_already_missing(); test_situations(); test_weather(); test_moved_bowls(); test_coach_news(); test_rosters(); print("college tests passed")
+    test_short_basketball_check(); test_teams(); test_outs(); test_who_is_already_missing(); test_situations(); test_weather(); test_moved_bowls(); test_coach_news(); test_rosters(); print("college tests passed")
