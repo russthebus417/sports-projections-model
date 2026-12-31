@@ -66,10 +66,10 @@ test("Flames show only for 3 or more wins in a row, with the count", () => {
   assert.match(src, /PGRST202/);
 });
 
-test("Share action appears only on your own winning picks, as a small icon", () => {
+test("Share action appears only on your own winning and pending picks, as a small icon", () => {
   const src = read("community-flair.js");
-  assert.match(src, /p\.status === "won" && me\(\) && me\(\) === p\.user_id/);
-  assert.match(src, /aria-label="Share this win"/);
+  assert.match(src, /!!me\(\) && me\(\) === p\.user_id/);
+  assert.match(src, /return p && p\.status === "pending" \? "Share this pick" : "Share this win"/);
   assert.match(src, /navigator\.canShare/);
   assert.match(src, /a\.download = name/);
   assert.doesNotMatch(src, /email/i);
@@ -143,7 +143,7 @@ test("Share cards cover won, lost, push, void and pending picks with a join call
     [{ status: "lost", net_units: -1 }, "LOST", "-1.00u", "Join the club today"],
     [{ status: "push", net_units: 0 }, "PUSH", "0.00u", "Join the club today"],
     [{ status: "void" }, "VOID", null, "Join the club today"],
-    [{ status: "pending", away_score: null, home_score: null }, "PENDING", null, "Join the club today"],
+    [{ status: "pending", away_score: null, home_score: null }, "LOCKED IN", null, "Join the club today"],
     [{ status: "pending", live: true, live_away_score: 7, live_home_score: 3, away_score: null, home_score: null }, "LIVE", null, "Join the club today"]
   ];
   for (const [extra, word, units, cta] of cases) {
@@ -156,7 +156,7 @@ test("Share cards cover won, lost, push, void and pending picks with a join call
     assert.ok(env.drawn.includes(cta), cta);
     assert.ok(all.includes("3–1") && all.includes("4 wins in a row"), "record and streak");
     assert.ok(!all.includes("COMMUNITY PICK"), "no header tag crowding the wordmark");
-    if (extra.status === "pending" && !extra.live) assert.ok(env.drawn.includes("VS"));
+    if (extra.status === "pending" && !extra.live) { assert.ok(env.drawn.includes("ET")); assert.ok(!env.drawn.includes("VS")); }
     if (extra.live) assert.ok(env.drawn.includes("LIVE"));
   }
   // Totals don't single out a team as the pick.
@@ -220,7 +220,7 @@ test("Share text reads naturally for totals, losses, pushes, draws and upcoming 
   assert.equal(f.pickShareText(Object.assign({}, p, { side: "under", line: 50.5, status: "lost", net_units: -1 })), "Russ_The_Bus lost 1.00u on Under 50.5 (-110) as HOU and ORE combined for 54 points. Join the club today.");
   assert.equal(f.pickShareText(Object.assign({}, p, { sport: "soccer", away_abbr: "HUL", home_abbr: "LEE", away_score: 1, home_score: 1, market: "moneyline", side: "DRAW", line: null, price: 240, net_units: 2.4 })), "Russ_The_Bus cashed DRAW ML (+240) for +2.40u as HUL and LEE drew 1–1. Join the club today.");
   assert.equal(f.pickShareText(Object.assign({}, p, { line: 54, status: "push", net_units: 0 })), "Russ_The_Bus pushed on Over 54 (-110) as HOU and ORE combined for 54 points. Join the club today.");
-  assert.equal(f.pickShareText(Object.assign({}, p, { status: "pending", away_score: null, home_score: null })), "Russ_The_Bus picked Over 49.5 (-110) for HOU @ ORE. Join the club today.");
+  assert.equal(f.pickShareText(Object.assign({}, p, { status: "pending", away_score: null, home_score: null })), "Russ_The_Bus locked in Over 49.5 (-110) for HOU @ ORE. Join the club today.");
   assert.equal(f.pickShareText(Object.assign({}, p, { sport: "soccer", away_score: 1, home_score: 0, line: 0.5 })), "Russ_The_Bus cashed Over 0.5 (-110) for +1.21u as HOU and ORE combined for 1 goal. Join the club today.");
   assert.equal(f.pickShareText(Object.assign({}, p, { status: "void" })), "Russ_The_Bus's Over 49.5 (-110) pick for HOU @ ORE was voided. Join the club today.");
 });
