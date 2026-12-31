@@ -116,6 +116,7 @@ def _get_live_elo(sport: str, as_of_day: date):
     from models.elo import EloRatingEngine
     elo = EloRatingEngine(sport)
     iso = as_of_day.isoformat()
+    score_history = None
     try:
         if sport == "nfl":
             from data import advanced
@@ -134,6 +135,7 @@ def _get_live_elo(sport: str, as_of_day: date):
             sy = as_of_day.year + 1 if as_of_day.month >= 9 else as_of_day.year
             df = load_nba_historical((sy - 1, sy), neutral=True)
             df = df[df["game_date"] < iso].sort_values("game_date")
+            score_history = df, sy
             for _, r in df.iterrows():
                 elo.update(str(r["abbr_home"]), str(r["abbr_away"]), float(r["pts_home"]), float(r["pts_away"]), neutral=bool(r["neutral"]))
         elif sport == "nhl":
@@ -141,12 +143,14 @@ def _get_live_elo(sport: str, as_of_day: date):
             sy = as_of_day.year + 1 if as_of_day.month >= 9 else as_of_day.year
             sched, _ = load_nhl_historical((sy,))
             sched = sched[sched["game_date"] < iso].sort_values("game_date")
+            score_history = sched, sy
             for _, r in sched.iterrows():
                 elo.update(str(r["home_abbr"]), str(r["away_abbr"]), float(r["home_score"]), float(r["away_score"]))
         elif sport == "mlb":
             from backtest.historical_data import load_mlb_historical
             df = load_mlb_historical((as_of_day.year,))
             df = df[df["game_date"] < iso].sort_values("game_date")
+            score_history = df, as_of_day.year
             for _, r in df.iterrows():
                 elo.update(str(r["home_abbr"]), str(r["away_abbr"]), float(r["home_score"]), float(r["away_score"]))
             # Independent MLB research: remove historical home park exposure from
@@ -158,6 +162,13 @@ def _get_live_elo(sport: str, as_of_day: date):
                 pass
     except Exception:
         pass
+    if config.standalone_predictions() and score_history is not None:
+        try:
+            from research.standalone_team import fit_existing_scores, existing_score_frame
+            frame, season = score_history
+            elo.opponent_research = fit_existing_scores(sport, existing_score_frame(sport,frame,season),as_of_day)
+        except Exception as exc:
+            print(f"WARNING: {sport} opponent score research unavailable: {type(exc).__name__}")
     _LIVE_ELO_CACHE[key] = elo
     return elo
 
@@ -171,6 +182,21 @@ def _live_elo_pred(sport: str, g: Game, as_of_day: date, margin_delta: float = 0
     ga = int(elo.games_played.get(a_ab, 0))
     pf = config.MLB_PARK_FACTORS.get(h_ab, (1.0, 0.0))[0] if sport == "mlb" else 1.0
     prediction = elo.predict(h_ab, a_ab, neutral=g.neutral_site, park_factor=pf, player_margin_delta=margin_delta, player_total_delta=float((shared or {}).get("delta") or 0.0))
+    if config.standalone_predictions() and getattr(elo,"opponent_research",None):
+        try:
+            from research.standalone_team import VERSION
+            opponent,counts,last = elo.opponent_research
+            if min(counts.get(h_ab,0),counts.get(a_ab,0)) >= 10:
+                # Pure score history benchmark. Preserve explicit versions and
+                # do not mix current-player adjustments into either challenger.
+                prior = elo.predict(h_ab,a_ab,neutral=g.neutral_site)
+                base = {"margin":prior["proj_margin"],"total":prior["proj_total"],"win":prior["home_win_prob"]}
+                candidate = opponent.predict(h_ab,a_ab,g.neutral_site)
+                prediction["opponent_research"]={"version":VERSION+"_live_existing_history",
+                    "last_history_date":last,"games":[counts[h_ab],counts[a_ab]],
+                    "elo":base,"opponent":candidate,"blend":{k:(base[k]+candidate[k])*.5 for k in base}}
+        except Exception as exc:
+            print(f"WARNING: {sport} opponent forecast unavailable: {type(exc).__name__}")
     if shared and prediction.get("total_parts"):
         prediction["total_parts"]["pieces"] += [(k, float(v)) for k, v in shared.get("pieces") or [(shared["key"], shared["delta"])]]
     if sport == "mlb" and not g.neutral_site:
@@ -323,6 +349,8 @@ def collect(
         qb = ((proj.adjustments or {}).get("internal_weight_research") or {}).get("qb_elo_margin") if sport == "nfl" else None
         if sport in ("nfl", "nhl"): qb = (qb or 0.0) + (((proj.adjustments or {}).get("internal_weight_research") or {}).get("hurt_elo_margin") or 0.0)      # missing players
         elo_pred, gh, ga = _live_elo_pred(sport, g, day, qb or 0.0, (proj.adjustments or {}).get("shared_total"))
+        if standalone and isinstance(elo_pred, dict) and elo_pred.get("opponent_research"):
+            ctx.extra["opponent_score_research"] = elo_pred["opponent_research"]
         past = None
         try: past = past_lines.expect(sport, day.isoformat(), g.home.abbr, g.away.abbr, g.neutral_site) if pregame_only else None
         except Exception as e: print(f"WARNING: no past lines for {g.label}: {e!r}")
@@ -709,3 +737,4 @@ def main(argv=None) -> int:
 
 if __name__ == "__main__":
     sys.exit(main())
+

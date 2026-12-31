@@ -103,8 +103,9 @@ def norm_team(sport: str, abbr: str) -> str:
     return a
 
 
-def _download_cached(url: str, dest: Path, *, timeout: int = 60, params: dict | None = None) -> Path:
-    if dest.exists() and dest.stat().st_size > 0:
+def _download_cached(url: str, dest: Path, *, timeout: int = 60, params: dict | None = None, max_age_seconds: float | None = None) -> Path:
+    cached = dest.exists() and dest.stat().st_size > 0
+    if cached and (max_age_seconds is None or 0 <= time.time()-dest.stat().st_mtime <= max_age_seconds):
         return dest
     dest.parent.mkdir(parents=True, exist_ok=True)
     last_err: Exception | None = None
@@ -119,6 +120,9 @@ def _download_cached(url: str, dest: Path, *, timeout: int = 60, params: dict | 
         except Exception as exc:
             last_err = exc
             time.sleep(0.5 * (attempt + 1))
+    if cached:
+        print(f"WARNING: score history refresh failed; keeping prior cache {dest.name}")
+        return dest
     raise RuntimeError(f"Failed to download {url}: {last_err}")
 
 
@@ -395,7 +399,8 @@ def load_nba_historical(seasons: tuple[int, ...] = (2026,), *, neutral: bool = F
     frames: list[pd.DataFrame] = []
     for yr in seasons:
         dest = HIST_CACHE_DIR / f"nba_team_game_logs_{yr}.csv"
-        _download_cached(SDV_NBA_TEAM_LOGS.format(season=yr), dest, timeout=45)
+        _download_cached(SDV_NBA_TEAM_LOGS.format(season=yr), dest, timeout=45,
+                         max_age_seconds=4*3600 if yr == config.resolve_season_end_year("nba") else None)
         df = pd.read_csv(dest)
         df["season_end"] = yr
         frames.append(df)
@@ -441,7 +446,8 @@ def load_nhl_historical(seasons: tuple[int, ...] = (2026,)) -> tuple[pd.DataFram
     sched_frames: list[pd.DataFrame] = []
     for yr in seasons:
         dest = HIST_CACHE_DIR / f"nhl_schedule_{yr}.csv"
-        _download_cached(SDV_NHL_SCHEDULE.format(season=yr), dest, timeout=45)
+        _download_cached(SDV_NHL_SCHEDULE.format(season=yr), dest, timeout=45,
+                         max_age_seconds=4*3600 if yr == config.resolve_season_end_year("nhl") else None)
         df = pd.read_csv(dest)
         df["season_end"] = yr
         sched_frames.append(df)
@@ -507,7 +513,7 @@ def load_mlb_historical(seasons: tuple[int, ...] = (2026,)) -> pd.DataFrame:
             MLB_SCHEDULE_URL,
             sched_path,
             params={"sportId": 1, "season": yr, "gameType": "R"},
-            timeout=60,
+            timeout=60, max_age_seconds=4*3600 if yr == config.resolve_season("mlb") else None,
         )
         sched_data = json.loads(sched_path.read_text())
         for dblk in sched_data.get("dates") or []:
@@ -1042,3 +1048,4 @@ def load_multiseason_mlb(
         df = df.drop_duplicates(subset=["game_id"]).sort_values(["scheduled_start_utc", "game_id"]).reset_index(drop=True)
         df = assign_v25_splits(df, "mlb")
     return df
+

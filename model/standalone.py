@@ -105,6 +105,13 @@ def update(dashboard, ledger, now, nfl_candidates=None, nfl_totals=None):
                     and all(finite(total_candidate.get(k)) and total_candidate[k] >= 0
                             for k in ("elo", "opponent", "blend"))):
                 record["outcome_only_nfl_totals"] = {**total_candidate, "captured_at": now.isoformat()}
+        alternative = g.get("opponent_score_research")
+        if (g["sport"] in ("nba","nhl","mlb") and isinstance(alternative,dict)
+                and isinstance(alternative.get("version"),str)
+                and all(isinstance(alternative.get(k),dict) and finite(alternative[k].get("margin"))
+                        and finite(alternative[k].get("total")) and alternative[k]["total"] >= 0
+                        and prob(alternative[k].get("win")) for k in ("elo","opponent","blend"))):
+            record["opponent_score_research"] = alternative
         first = games.setdefault(key, record)
         # Preserve the opening forecast. Only replace the separate late sample
         # with a newer pregame observation for the same fixture and model.
@@ -224,6 +231,19 @@ def summarize(ledger, include_updates=True):
             row[name] = {"mae":round(sum(abs(e) for e in errors)/len(errors),4),
                          "rmse":round(math.sqrt(sum(e*e for e in errors)/len(errors)),4)}
         total_comparison[version] = row
+    # Compare all three score-only predictions and the standalone incumbent on
+    # identical first-observed games. Model versions never share a sample.
+    team_pairs = {}
+    for r in ledger["games"].values():
+        candidate, result = r.get("opponent_score_research"), r.get("result")
+        if not candidate or not result:
+            continue
+        h,a = result["home"],result["away"]
+        row = {**candidate,"block":utc(r["start_utc"]).strftime("%G-%V"),"margin":h-a,"total":h+a,
+               "incumbent":{"margin":r["forecast"]["margin"],"total":r["forecast"]["total"],"win":r["forecast"]["outcome"]}}
+        team_pairs.setdefault(r["sport"],{}).setdefault(candidate["version"],[]).append(row)
+    from research.standalone_team import summarize as summarize_team
+    team_comparison = {sport:{v:summarize_team(rows) for v,rows in versions.items()} for sport,versions in team_pairs.items()}
     timing = {}
     if include_updates:
         matched = {k:r for k,r in ledger["games"].items() if r.get("latest") and r.get("result")}
@@ -237,6 +257,7 @@ def summarize(ledger, include_updates=True):
             "paired_pregame_updates": timing,
             "nfl_outcome_only_challengers": comparison,
             "nfl_outcome_only_total_challengers": total_comparison,
+            "opponent_score_challengers": team_comparison,
             "method": "first observed runtime-odds-free pregame forecast; final result grading; historical fit may have used lines; soccer uses three-way half Brier; not a betting return or market benchmark"}
 
 

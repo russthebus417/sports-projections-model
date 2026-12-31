@@ -523,6 +523,9 @@ def build_card(con, g: dict, snap: dict | None, downgrade: bool, results: dict) 
     card["uncertainty"] = _uncertainty(sport, proj)
     card["scenarios"] = _scenarios(proj)
     card["injury_report"] = _injury_report(ctx)
+    candidate = (ctx.get("extra") or {}).get("opponent_score_research")
+    if candidate:
+        card["opponent_score_research"] = candidate
     # Read-only context for the separate line movement insights step.
     line_ctx = {}
     if isinstance(ctx.get("weather"), dict) and ctx.get("weather"):

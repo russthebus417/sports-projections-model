@@ -14,6 +14,7 @@ on:
       - 'model/tests/test_standalone_nfl.py'
       - 'model/tests/test_standalone_team.py'
       - 'model/research/standalone_team.py'
+      - 'model/backtest/historical_data.py'
       - 'model/research/standalone_nfl.py'
       - 'model/standalone.py'
       - 'model/tests/test_props.py'
