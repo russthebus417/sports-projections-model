@@ -1,0 +1,70 @@
+import unittest
+import pandas as pd
+from research.nba_replacement_study import report_utc, snapshot, rating_before
+import numpy as np
+from models.nba_lineup import TeamHistory, expected_minutes
+from models.nba_replacements import regulation_minutes, replacement_minutes
+
+
+class ReplacementTests(unittest.TestCase):
+    def history(self):
+        regular = {1: 36, 2: 16, 3: 20, 4: 32, 5: 32, 6: 32, 7: 32, 8: 24, 9: 16}
+        absent = {**regular, 1: 0, 2: 40, 3: 32}
+        # In a real absence, 2 and 3 share the missing role.
+        absent.pop(1)
+        return TeamHistory(minutes=[regular, absent, regular, absent, regular, absent, regular, regular])
+
+    def test_analog_learns_real_backup(self):
+        h = self.history()
+        base = expected_minutes(h, {1: 1.})
+        mins, evidence = replacement_minutes(h, {1: 1.}, base)
+        self.assertGreater(evidence["analog_games"], 1)
+        self.assertGreater(mins[2], base[2])
+        self.assertEqual(mins[1], 0.)
+        self.assertAlmostEqual(sum(mins.values()), sum(base.values()))
+        self.assertTrue(all(0 <= m <= 48 for m in mins.values()))
+
+    def test_no_confirmed_absence_or_no_prior_analog(self):
+        h = self.history()
+        for miss in ({}, {1:.5}, {4:1.}, {1:1., 4:1.}):
+            m, e = replacement_minutes(h, miss)
+            self.assertEqual(m, expected_minutes(h, miss))
+            self.assertEqual(e["weight"], 0.)
+
+    def test_uncertain_player_unchanged(self):
+        h = self.history()
+        base = expected_minutes(h, {1:1., 9:.5})
+        mins, _ = replacement_minutes(h, {1:1., 9:.5}, base)
+        self.assertEqual(mins[9], base[9])
+
+    def test_incomplete_and_overtime(self):
+        self.assertEqual(regulation_minutes({1: 30}), {})
+        ot = {p: 26.5 for p in range(10)}
+        self.assertAlmostEqual(sum(regulation_minutes(ot).values()), 240)
+        self.assertEqual(regulation_minutes({p: 0. for p in range(10)}), {})
+
+    def test_pregame_cutoff_and_timestamp_convention(self):
+        tip = pd.Timestamp("2026-01-02T01:00:00Z")
+        rows = pd.DataFrame([
+            {"team_id": 1, "person_id": 5, "current_status": "Questionable", "utc": report_utc("2026-01-01 17:00")},
+            {"team_id": 1, "person_id": 5, "current_status": "Out", "utc": report_utc("2026-01-01 19:30")},
+            {"team_id": 2, "person_id": 6, "current_status": "Available", "utc": report_utc("2026-01-01T22:00:00Z")},
+        ])
+        self.assertEqual(snapshot(rows, tip, [1,2], 60), {1:{5:.5},2:{6:0.}})
+        self.assertIsNone(snapshot(rows,tip,[1,3],60))
+        self.assertIsNone(snapshot(rows,tip,[1,2],360))
+
+    def test_strictly_prior_rating(self):
+        ratings={1:(np.array(["2026-01-01","2026-01-02"]),np.array([1.,10.]))}
+        self.assertEqual(rating_before(ratings,{1,2},"2026-01-02"),{1:1.})
+
+    def test_inactive_player_not_revived(self):
+        h = self.history()
+        base = expected_minutes(h, {1:1.})
+        base[99] = 0.
+        mins, _ = replacement_minutes(h, {1:1.}, base)
+        self.assertEqual(mins[99], 0.)
+
+
+if __name__ == "__main__":
+    unittest.main()
