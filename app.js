@@ -6502,9 +6502,10 @@ facts+='<p><b>'+esc(q.name)+'</b> '+(q.confirmed===false?'should start':'starts'
 
   function onClick(ev) {
     if (ev.target && ev.target.id === "globalSearch") { closeGlobalSearch(); return; }
-    var t = ev.target.closest("[data-act], .tab, #refreshBtn, #searchBtn, #headerAuthBtn");
+    var t = ev.target.closest("[data-act], .tab, #refreshBtn, #searchBtn, #askBtn, #headerAuthBtn");
     if (!t) return;
     if (t.id === "searchBtn") { openGlobalSearch(); return; }
+    if (t.id === "askBtn") { if (window.RussdexAsk && typeof window.RussdexAsk.open === "function") window.RussdexAsk.open(); return; }
     if (t.id === "headerAuthBtn") { handleHeaderAuthClick(); return; }
     if (t.id === "refreshBtn" || t.getAttribute("data-act") === "refresh") {
       loadData(true); newerApp();
@@ -10488,6 +10489,28 @@ facts+='<p><b>'+esc(q.name)+'</b> '+(q.confirmed===false?'should start':'starts'
       btn.textContent = "Log in";
     }
   }
+  if (typeof window !== "undefined") window.RussdexAskHost = {
+    getData: function () { return { dashboard: state.data, props: state.props, propResults: state.propResults, dailyFive: state.dailyFive }; },
+    ensureProps: function () {
+      var tasks = [];
+      if (!state.props) tasks.push(loadProps(false));
+      else if (!state.propResults) tasks.push(loadPropResults(false));
+      return Promise.all(tasks);
+    },
+    getSession: function () { return (headerAuthState && headerAuthState.session) || null; },
+    signIn: function () {
+      ensureCommunityLoaded(function (c) {
+        if (c && typeof c.signIn === "function") c.signIn();
+        else setView("community");
+      });
+    },
+    teamLogo: function (sport, abbr) { try { return matchLogo({ sport: sport }, { abbr: abbr }, "ask-logo"); } catch (e) { return ""; } },
+    playerPhoto: function (sport, team, name) { try { return playerPicture(sport, team, name); } catch (e) { return ""; } },
+    openGame: goGame,
+    openTeam: goTeam,
+    openPlayer: goPlayer,
+    hydrate: queueParlayMedia
+  };
   if (typeof window !== "undefined") window.RussdexWelcomeHost = {
     isSignedIn: function () { return !!(headerAuthState && headerAuthState.session); },
     signIn: function () {
@@ -10523,7 +10546,7 @@ facts+='<p><b>'+esc(q.name)+'</b> '+(q.confirmed===false?'should start':'starts'
   // ---------- Community picks (lazy-loaded only when opened) ----------
   var communityLoadPromise = null;
   function ensureCommunityLoaded(cb) {
-    window.RussdexCommunityHost = { toast: showToast, openUser: openCommunityUser, openTeam: goTeam, tabChanged: communityTabChanged, authChanged: function (info) { headerAuthState = info || { session: null, profile: null, avatarHtml: "" }; renderHeaderAuth(); if (window.RussdexWelcome && typeof window.RussdexWelcome.onAuthChange === "function") window.RussdexWelcome.onAuthChange(headerAuthState); }, colors: function (sport, abbr) { return (TEAM_COLORS[sport] || {})[mediaTeam(sport, abbr)] || null; }, logo: function (sport, abbr) { try { return matchLogo({ sport: sport }, { abbr: abbr }, "gp-logo"); } catch (e) { return ""; } },
+    window.RussdexCommunityHost = { toast: showToast, openUser: openCommunityUser, openTeam: goTeam, tabChanged: communityTabChanged, authChanged: function (info) { headerAuthState = info || { session: null, profile: null, avatarHtml: "" }; renderHeaderAuth(); if (window.RussdexWelcome && typeof window.RussdexWelcome.onAuthChange === "function") window.RussdexWelcome.onAuthChange(headerAuthState); if (window.RussdexAsk && typeof window.RussdexAsk.onAuthChange === "function") window.RussdexAsk.onAuthChange(headerAuthState); }, colors: function (sport, abbr) { return (TEAM_COLORS[sport] || {})[mediaTeam(sport, abbr)] || null; }, logo: function (sport, abbr) { try { return matchLogo({ sport: sport }, { abbr: abbr }, "gp-logo"); } catch (e) { return ""; } },
       go: function (tab) { state.commUser = null; state.commTab = tab; setView("community"); }, openGame: goGame, teams: communityTeams, gameInfo: function(id) { var g = gameFor(id); return g ? {game_id:id, sport:g.sport, away_name:g.away.name || g.away.abbr, home_name:g.home.name || g.home.abbr, away_abbr:g.away.abbr, home_abbr:g.home.abbr, away_record:g.away.record || "", home_record:g.home.record || "", away_rank:g.away.rank || null, home_rank:g.home.rank || null, start_utc:g.start_utc,status:g.status} : null; },
       mark: function (sport, abbr) { try { return matchLogo({ sport: sport }, { abbr: abbr }, "comm-logo"); } catch (e) { return ""; } },
       sportMark: function (sport) { try { return sportLogo(sport); } catch (e) { return ""; } },
