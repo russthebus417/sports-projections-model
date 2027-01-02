@@ -264,6 +264,7 @@ jobs:
           node tests/community-moderation.test.js
           node --test tests/parlays.test.js
           node --test tests/pregame-picks.test.js
+          node --test tests/ask-russdex.test.js
           node --test tests/parlay-sgp.test.js
           node tests/community-flair.test.js
           node tests/community-competition.test.js

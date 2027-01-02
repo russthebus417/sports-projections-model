@@ -14,25 +14,26 @@
 <meta name="application-name" content="Degenerate Sports Club">
 <meta property="og:site_name" content="Degenerate Sports Club">
 <meta property="og:title" content="Degenerate Sports Club">
-<link rel="manifest" href="./manifest.json?v=r0102145236">
-<link rel="icon" href="./dsc-ticket.svg?v=r0102145236" type="image/svg+xml">
-<link rel="icon" href="./icon-96.png?v=r0102145236" type="image/png" sizes="96x96">
-<link rel="apple-touch-icon" href="./apple-touch-icon.png?v=r0102145236">
+<link rel="manifest" href="./manifest.json?v=r0102152000">
+<link rel="icon" href="./dsc-ticket.svg?v=r0102152000" type="image/svg+xml">
+<link rel="icon" href="./icon-96.png?v=r0102152000" type="image/png" sizes="96x96">
+<link rel="apple-touch-icon" href="./apple-touch-icon.png?v=r0102152000">
 <link rel="preconnect" href="https://raw.githubusercontent.com" crossorigin>
 <link rel="preconnect" href="https://a.espncdn.com" crossorigin>
 <link rel="preload" href="./fonts/archivo.woff" as="font" type="font/woff" crossorigin>
-<link rel="stylesheet" href="./styles.css?v=r0102145236">
+<link rel="stylesheet" href="./styles.css?v=r0102152000">
 </head>
 <body>
 <header class="topbar">
   <div class="brand">
-    <img class="brand-mark" src="./dsc-ticket.svg?v=r0102145236" alt="" width="64" height="46">
+    <img class="brand-mark" src="./dsc-ticket.svg?v=r0102152000" alt="" width="64" height="46">
     <div>
       <h1 class="brand-name"><span class="bw-main">Degenerate</span><span class="bw-sub">Sports Club</span></h1>
       <div class="sub" id="updated">Loading data…</div>
     </div>
   </div>
   <div class="top-actions">
+    <button id="askBtn" class="top-ask-btn" type="button" aria-label="Ask Russdex" title="Ask Russdex"><img class="top-ask-mark" src="./russdex-mark.png?v=r0102152000" alt="" width="18" height="18"><span class="top-ask-label">Ask</span></button>
     <button id="searchBtn" class="top-search-btn" type="button" aria-label="Search games, teams, and players" title="Search"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="M20 20l-3.8-3.8"/></svg><span>Search</span></button>
     <button id="headerAuthBtn" class="top-auth-btn" type="button" aria-label="Log in with Google">Log in</button>
   </div>
@@ -42,7 +43,7 @@
 <nav class="tabs" aria-label="Views">
   <button class="tab active" data-view="slate" type="button"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6h16v4a2 2 0 0 0 0 4v4H4v-4a2 2 0 0 0 0-4z"/><path d="M14 6v12" stroke-dasharray="2 2.6"/></svg>Today</button>
   <button class="tab" data-view="props" type="button"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="8" r="3.6"/><path d="M5 20c.6-4 3.4-6 7-6s6.400 2 7 6"/></svg>Props</button>
-  <button class="tab" data-view="results" type="button"><img class="tab-rx-mark" src="./russdex-mark.png?v=r0102145236" alt="" width="23" height="23">Russdex</button>
+  <button class="tab" data-view="results" type="button"><img class="tab-rx-mark" src="./russdex-mark.png?v=r0102152000" alt="" width="23" height="23">Russdex</button>
   <button class="tab" data-view="community" type="button"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="9" cy="8.500" r="3.200"/><path d="M3 19.500c.5-3.500 2.800-5.200 6-5.200s5.500 1.700 6 5.200"/><path d="M15.500 5.600a3.200 3.200 0 0 1 0 5.800M17.600 14.900c2 .7 3.100 2.200 3.400 4.600"/></svg>Community</button>
   <button class="tab" data-view="stats" type="button"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 20v-7M12 20V5M19 20v-10"/></svg>Stats</button>
 </nav>
@@ -54,12 +55,14 @@
 <footer class="site-footer"><p>For information only. 21+. Not affiliated with any league, team or sportsbook.</p><a href="./sources.html">Data sources</a><a href="./privacy.html">Privacy</a></footer>
 
 <div id="globalSearch" class="gsearch-overlay" role="dialog" aria-modal="true" aria-label="Search games, teams, and players" hidden></div>
+<div id="askOverlay" class="ask-overlay" role="dialog" aria-modal="true" aria-label="Ask Russdex" hidden></div>
 <div id="shareToast" class="share-toast" role="status" aria-live="polite" hidden></div>
 
 <noscript><p style="padding:16px">This app needs JavaScript to show the projections.</p></noscript>
-<script src="./pick-hit-chance.js?v=r0102145236"></script>
-<script src="./parlays.js?v=r0102145236"></script>
-  <script src="./app.js?v=r0102145236"></script>
-<script src="./welcome-signup.js?v=r0102145236"></script>
+<script src="./pick-hit-chance.js?v=r0102152000"></script>
+<script src="./parlays.js?v=r0102152000"></script>
+  <script src="./app.js?v=r0102152000"></script>
+<script src="./ask-russdex.js?v=r0102152000"></script>
+<script src="./welcome-signup.js?v=r0102152000"></script>
 </body>
 </html>
