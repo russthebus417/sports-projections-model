@@ -3070,7 +3070,7 @@ facts+='<p><b>'+esc(q.name)+'</b> '+(q.confirmed===false?'should start':'starts'
     }
     if (act === "russdex-open" || act === "note") { goGame(id); return true; }
     if (act === "view") { setView(t.getAttribute("data-v")); return true; }
-    if (act === "top5") { showTop5(); setView("results"); return true; }
+    if (act === "top5") { showTop5(); setView("results"); jumpToTop5(); return true; }
     if (act === "more") { state.open["m:" + id] = !state.open["m:" + id]; return true; }
     if (act === "log-tab") { state.logTab = k; state.open.donelist = false; render(); return true; }
     if (act === "book") {
@@ -5607,10 +5607,10 @@ facts+='<p><b>'+esc(q.name)+'</b> '+(q.confirmed===false?'should start':'starts'
     var monitor = safely("Performance",function(){return resultsMonitorBlock(sport);});
     if (monitor && state.rxDrill && !state.rxDrillLoaded) { state.rxDrillLoaded = true; setTimeout(rxdLoadLedgers, 0); }
     var html = '<div class="results-page">' + header + '<div class="rc-results-sports">' + pagePills("result-sport", sport, true) + "</div>" +
-      safely("Top 5 record", function () { return dailyFive(sport, true); }) +
       (monitor || ((COLLEGE[sport] ? '<p class="results-college">No ' + COLLEGE[sport] + " plays yet. Below is how close Russdex came on every game.</p>" :
         safely("Our plays", function () { return proofBlock(sport, "summary"); })) +
-      safely("Results dashboard", function () { return resultsDashboard(sport, "summary"); })));
+      safely("Results dashboard", function () { return resultsDashboard(sport, "summary"); }))) +
+      '<div id="top5Record">' + safely("Top 5 record", function () { return dailyFive(sport, true); }) + "</div>";
 
     html += '<section class="results-details" aria-label="Detailed results"><h2>More details</h2>'+(monitor?'<p class="rc-note">The sections below show the full recent game log and lifetime research, independent of the date filter above.</p>':"");
     if(monitor)html+=fold("recent-performance","Recent game accuracy","Last saved numbers, by game and market",safely("Results dashboard",function(){return resultsDashboard(sport,"summary");}));
@@ -6265,6 +6265,7 @@ facts+='<p><b>'+esc(q.name)+'</b> '+(q.confirmed===false?'should start':'starts'
     renderTicker();
     hydrateMedia();
     animateView();
+    jumpToTop5();
     syncScrollHints();
     document.querySelectorAll(".tab").forEach(function (t) {
       var active = t.getAttribute("data-view") === (state.view === "moves" || state.view === "game" ? "slate" : state.view === "audit" ? "results" : state.view === "calc" || state.view === "team" || state.view === "player" ? "stats" : state.view);
@@ -6660,8 +6661,15 @@ facts+='<p><b>'+esc(q.name)+'</b> '+(q.confirmed===false?'should start':'starts'
     else if (act === "slate-sort") { state.slateSort = t.value === "plays" || t.value === "gap" ? t.value : "time"; render(); }
   }
 
-  // The Top 5 record is the first thing on Results. Also opened by the link #top5.
-  function showTop5() { state.view = "results"; state.resultsTab = "russdex"; state.resultSport = "all"; state.open["m:five-history"] = true; }
+  // The Top 5 record sits under Performance on Results, so its link (also #top5) goes straight to it. What's above it can still be
+  // loading, so it stays in place for a few seconds or until someone touches the page.
+  function jumpToTop5() {
+    if (!(state.top5Until > Date.now())) return;
+    var el = state.view === "results" && document.getElementById("top5Record");
+    if (el && el.firstChild) el.scrollIntoView();
+  }
+  ["touchstart", "wheel", "keydown", "mousedown"].forEach(function (k) { if (typeof window !== "undefined" && window.addEventListener) window.addEventListener(k, function () { state.top5Until = 0; }, { passive: true }); });
+  function showTop5() { state.top5Until = Date.now() + 6000; state.view = "results"; state.resultsTab = "russdex"; state.resultSport = "all"; state.open["m:five-history"] = true; }
   function openHash(hash) {
     try { hash = decodeURIComponent(hash); } catch (e) {}
     var t = /^team\/([a-z0-9]{2,12})\/([A-Z0-9&-]{1,6})$/.exec(hash);

@@ -4833,6 +4833,7 @@ button.rx-hero-tile:focus-visible, .rx-vs-row:focus-visible { outline: 2px solid
 .daily-five button { padding-top:10px; font-size:.88rem; }
 .daily-five .five-record { display:flex; align-items:center; justify-content:space-between; gap:12px; width:100%; min-height:52px; margin-top:14px; padding:10px 0 0; border:0; border-top:1px solid var(--line); background:none; color:var(--ink); text-align:left; cursor:pointer; }
 .daily-five .five-record small { margin:0; } .daily-five .five-record b { font-size:1.05rem; } .daily-five .five-record > span:last-child { color:var(--blue); font-weight:650; }
+#top5Record { scroll-margin-top:calc(80px + env(safe-area-inset-top, 0px)); }
 .daily-five .five-total { display:block; margin-top:8px; font-size:1.35rem; }
 .daily-five .five-days { display:flex; gap:8px; margin:12px 0 4px; padding:0; list-style:none; overflow-x:auto; } .daily-five .five-days li { flex:none; min-width:72px; margin:0; padding:8px 10px; border:1px solid var(--line2); border-radius:10px; text-align:center; } .daily-five .five-days small { margin:0; }
 /* Club members and the daily email switch */
