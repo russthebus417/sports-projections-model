@@ -3070,6 +3070,7 @@ facts+='<p><b>'+esc(q.name)+'</b> '+(q.confirmed===false?'should start':'starts'
     }
     if (act === "russdex-open" || act === "note") { goGame(id); return true; }
     if (act === "view") { setView(t.getAttribute("data-v")); return true; }
+    if (act === "top5") { showTop5(); setView("results"); jumpToTop5(); return true; }
     if (act === "more") { state.open["m:" + id] = !state.open["m:" + id]; return true; }
     if (act === "log-tab") { state.logTab = k; state.open.donelist = false; render(); return true; }
     if (act === "book") {
@@ -3837,8 +3838,8 @@ facts+='<p><b>'+esc(q.name)+'</b> '+(q.confirmed===false?'should start':'starts'
 
   function dailyFive(sport, results) {
     var d = state.dailyFive;
-    if (!d || !d.records || !d.records[sport] || (!results && d.day !== etDay(Date.now()))) return "";
-    var r = d.records[sport], list = (results ? d.recent : d.today).filter(function (t) { return sport === "all" || t.sport === sport; });
+    if (!d || !d.records || !d.records[sport]) return "";
+    var r = d.records[sport], list = (results ? d.recent : d.day === etDay(Date.now()) ? d.today : []).filter(function (t) { return sport === "all" || t.sport === sport; });
     var title = results ? "Top 5 record" : "Today's Top 5";
     var html = '<section class="daily-five"><div class="five-head"><h2>' + title + '</h2><span>Testing</span></div>';
     var rows = '<ul>' + list.map(function (t) { return fiveRow(t, results); }).join("") + '</ul>';
@@ -3846,12 +3847,23 @@ facts+='<p><b>'+esc(q.name)+'</b> '+(q.confirmed===false?'should start':'starts'
       var reason = list.length ? rows : '<p>No picks locked here yet.</p>';
       return html + '<p>Up to five NBA and NHL props across all books. We lock picks on the first fresh update within an hour of 11 am, 5:30 pm and 8:30 pm ET.</p>' +
         reason +
-        '<button class="text-link" data-act="view" data-v="results">See the Top 5 record</button></section>';
+        '<button type="button" class="five-record" data-act="top5"><span><small>Record</small><b>' + esc(r.w + r.l + r.p ? recordText(r) + " · " + (r.units > 0 ? "+" : "") + fixed(r.units, 2) + " units" : "No results yet") + '</b></span><span>See all picks →</span></button></section>';
     }
-    html += '<p>' + esc(recordText(r) + " · " + r.void + " void · " + fixed(r.units, 2) + " units · Return " + signedPct(r.roi) +
+    html += '<b class="five-total">' + esc(recordText(r) + " · " + (r.units > 0 ? "+" : "") + fixed(r.units, 2) + " units") + "</b>" + fiveDays(list) + '<p>' + esc(r.void + " void · Return " + signedPct(r.roi) +
         " · Closing value " + signedPct(r.cv) + " (" + r.closed + " comparisons)") + '</p><p>Since ' + esc(formatET(d.since)) +
         '. Each pick counts once at the locked price. No replacements. The full prop record is separate.</p></section>';
-    if (list.length) html += fold("five-history", "Recent locked picks", "Latest 50 across sports", '<div class="daily-five">' + rows + '</div>');
+    return html + (list.length ? fold("five-history", "Recent locked picks", "Latest 50 across sports", '<div class="daily-five">' + rows + '</div>') : "");
+  }
+  // Wins and losses by day, newest first, from the picks the file still lists.
+  function fiveDays(list) {
+    var days = {}, order = [];
+    list.forEach(function (t) { var i = "WLP".indexOf(t.status || "-"); if (i < 0) return; if (!days[t.day]) { days[t.day] = { w: 0, l: 0, p: 0 }; order.push(t.day); } days[t.day]["wlp"[i]]++; });
+    order.sort().reverse();
+    return order.length ? '<ul class="five-days" aria-label="Record by day">' + order.slice(0, 7).map(function (k) { return "<li><small>" + esc(shortDay(k)) + "</small><b>" + esc(recordText(days[k])) + "</b></li>"; }).join("") + "</ul>" : "";
+  }
+  function fiveAccuracy(sport) {
+    var d = state.dailyFive;
+    if (!d || !d.records || !d.records[sport]) return "";
     var groups = Object.keys(d.calibration).filter(function (k) { return sport === "all" || k.split(":")[0] === sport; }).sort();
     var body = '<p class="muted small">The first two-book forecast for each player and stat counts, including props outside the Top 5. We start with 25% of the model’s difference from the market and learn a weight after 100 results over 20 game days. Pushes and missing results are excluded. Lower Brier scores mean smaller probability errors. Ranges use game days and appear after 20 days.</p>';
     groups.forEach(function (k) {
@@ -3867,7 +3879,7 @@ facts+='<p><b>'+esc(q.name)+'</b> '+(q.confirmed===false?'should start':'starts'
             (range ? '<br><small>' + pct(Math.max(0,range[0])) + "–" + pct(Math.min(1,range[1])) + '</small>' : "") + '</td><td>' + esc(x.n) + '</td></tr>';
         }).join("") + '</tbody></table></div>';
     });
-    return html + fold("five-calibration", "How accurate are our prop chances?", groups.length ? "Testing" : "Waiting for results", body);
+    return fold("five-calibration", "How accurate are our prop chances?", groups.length ? "Testing" : "Waiting for results", body);
   }
 
   function renderSlate() {
@@ -5597,13 +5609,14 @@ facts+='<p><b>'+esc(q.name)+'</b> '+(q.confirmed===false?'should start':'starts'
     var html = '<div class="results-page">' + header + '<div class="rc-results-sports">' + pagePills("result-sport", sport, true) + "</div>" +
       (monitor || ((COLLEGE[sport] ? '<p class="results-college">No ' + COLLEGE[sport] + " plays yet. Below is how close Russdex came on every game.</p>" :
         safely("Our plays", function () { return proofBlock(sport, "summary"); })) +
-      safely("Results dashboard", function () { return resultsDashboard(sport, "summary"); })));
+      safely("Results dashboard", function () { return resultsDashboard(sport, "summary"); }))) +
+      '<div id="top5Record">' + safely("Top 5 record", function () { return dailyFive(sport, true); }) + "</div>";
 
-    html += safely("Locked props", function () { return dailyFive(sport, true); });
     html += '<section class="results-details" aria-label="Detailed results"><h2>More details</h2>'+(monitor?'<p class="rc-note">The sections below show the full recent game log and lifetime research, independent of the date filter above.</p>':"");
     if(monitor)html+=fold("recent-performance","Recent game accuracy","Last saved numbers, by game and market",safely("Results dashboard",function(){return resultsDashboard(sport,"summary");}));
     if (!COLLEGE[sport]) html += safely("Play details", function () { return proofBlock(sport, "details"); });
     html += safely("Results details", function () { return resultsDashboard(sport, "details"); });
+    html += safely("Prop chances", function () { return fiveAccuracy(sport); });
 
     var every = "", dayHtml = "";
     if (list.length) {
@@ -6252,6 +6265,7 @@ facts+='<p><b>'+esc(q.name)+'</b> '+(q.confirmed===false?'should start':'starts'
     renderTicker();
     hydrateMedia();
     animateView();
+    jumpToTop5();
     syncScrollHints();
     document.querySelectorAll(".tab").forEach(function (t) {
       var active = t.getAttribute("data-view") === (state.view === "moves" || state.view === "game" ? "slate" : state.view === "audit" ? "results" : state.view === "calc" || state.view === "team" || state.view === "player" ? "stats" : state.view);
@@ -6648,6 +6662,15 @@ facts+='<p><b>'+esc(q.name)+'</b> '+(q.confirmed===false?'should start':'starts'
     else if (act === "slate-sort") { state.slateSort = t.value === "plays" || t.value === "gap" ? t.value : "time"; render(); }
   }
 
+  // The Top 5 record sits under Performance on Results, so its link (also #top5) goes straight to it. What's above it can still be
+  // loading, so it stays in place for a few seconds or until someone touches the page.
+  function jumpToTop5() {
+    if (!(state.top5Until > Date.now())) return;
+    var el = state.view === "results" && document.getElementById("top5Record");
+    if (el && el.firstChild) el.scrollIntoView();
+  }
+  ["touchstart", "wheel", "keydown", "mousedown"].forEach(function (k) { if (typeof window !== "undefined" && window.addEventListener) window.addEventListener(k, function () { state.top5Until = 0; }, { passive: true }); });
+  function showTop5() { state.top5Until = Date.now() + 6000; state.view = "results"; state.resultsTab = "russdex"; state.resultSport = "all"; state.open["m:five-history"] = true; }
   function openHash(hash) {
     try { hash = decodeURIComponent(hash); } catch (e) {}
     var t = /^team\/([a-z0-9]{2,12})\/([A-Z0-9&-]{1,6})$/.exec(hash);
@@ -6659,6 +6682,7 @@ facts+='<p><b>'+esc(q.name)+'</b> '+(q.confirmed===false?'should start':'starts'
     else if (/^u\/[A-Za-z0-9_]{3,20}$/.test(hash)) { state.view = "community"; state.commUser = hash.slice(2); }
     else if (/^games(\/(streak|pickem|groups|rivals|leaders|g\/[0-9a-f-]{36}))?$/.test(hash) || /^join\/[A-Za-z0-9]{8}$/.test(hash)) { state.view = "community"; state.commUser = null; state.commTab = hash.slice(0, 5) === "games" ? hash : "games"; if (hash.slice(0, 5) === "join/") state.commJoin = hash.slice(5); }
     else if (hash === "members") { state.view = "community"; state.commUser = null; state.commTab = "members"; }
+    else if (hash === "top5") showTop5();
     else if (hash === "community") { state.view = "community"; state.commUser = null; state.commTab = null; }
     else if (["slate", "props", "results", "stats", "calc", "audit", "moves"].indexOf(hash) !== -1) state.view = hash;
   }

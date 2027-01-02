@@ -4831,6 +4831,11 @@ button.rx-hero-tile:focus-visible, .rx-vs-row:focus-visible { outline: 2px solid
 .daily-five small, .daily-five p { color:var(--muted); display:block; font-size:.84rem; margin-top:5px; }
 .daily-five li { padding:12px 0 4px; border-top:1px solid var(--line); margin-top:10px; overflow-wrap:anywhere; }
 .daily-five button { padding-top:10px; font-size:.88rem; }
+.daily-five .five-record { display:flex; align-items:center; justify-content:space-between; gap:12px; width:100%; min-height:52px; margin-top:14px; padding:10px 0 0; border:0; border-top:1px solid var(--line); background:none; color:var(--ink); text-align:left; cursor:pointer; }
+.daily-five .five-record small { margin:0; } .daily-five .five-record b { font-size:1.05rem; } .daily-five .five-record > span:last-child { color:var(--blue); font-weight:650; }
+#top5Record { scroll-margin-top:calc(80px + env(safe-area-inset-top, 0px)); }
+.daily-five .five-total { display:block; margin-top:8px; font-size:1.35rem; }
+.daily-five .five-days { display:flex; gap:8px; margin:12px 0 4px; padding:0; list-style:none; overflow-x:auto; } .daily-five .five-days li { flex:none; min-width:72px; margin:0; padding:8px 10px; border:1px solid var(--line2); border-radius:10px; text-align:center; } .daily-five .five-days small { margin:0; }
 /* Club members and the daily email switch */
 .comm-members-card { display: grid; gap: 12px; } .comm-members-card h2, .comm-daily h2 { margin: 0; font-size: 1.1rem; } .comm-members-card input { width: 100%; min-height: 44px; font-size: 16px; }
 .comm-member-sort { width: 100%; flex-wrap: wrap; border-radius: 16px; } .comm-member-end { display: flex; align-items: center; gap: 10px; flex: none; } .comm-member-rec { display: grid; text-align: right; }

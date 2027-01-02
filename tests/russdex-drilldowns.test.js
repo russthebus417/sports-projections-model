@@ -138,6 +138,7 @@ test("Bottom Russdex tab uses the Russdex logo instead of the checkmark", () => 
   const css = fs.readFileSync(path.join(root, "styles.css"), "utf8");
   assert.match(css, /\.tab\.active \.tab-rx-mark \{ opacity: 1/);
   assert.match(css, /\.tab \.tab-rx-mark \{[^}]*opacity: \.55/);
-  const keys = [...(idx + fs.readFileSync(path.join(root, "manifest.json"), "utf8")).matchAll(/\?v=(r\d+)/g)].map(m => Number(m[1].slice(1)));
-  assert.ok(keys.every(k => k > 1230022300));
+  // The version is a month-day-time stamp, so it can't be compared by size: January sorts below December.
+  const keys = [...(idx + fs.readFileSync(path.join(root, "manifest.json"), "utf8")).matchAll(/\?v=([a-z0-9-]+)/g)].map(m => m[1]);
+  assert.ok(keys.length > 5); assert.match(keys[0], /^r\d{10}$/); assert.equal(new Set(keys).size, 1, "every site file carries the same version");
 });

@@ -294,4 +294,4 @@ Checked and left alone: rematches, weekends, recent form, a team's own home edge
 
 ### Daily Top 5 and college reports
 
-Today displays up to five locked NBA and NHL props, labeled **Testing**. Results keeps a separate record and shows how often prop forecasts in each probability range came true. College game cards now identify matching public conference availability reports. See [selection rules, probability comparisons and conference coverage](docs/daily-five.md).
+Today displays up to five locked NBA and NHL props, labeled **Testing**. The card shows the running record, and tapping it (or the link `#top5`) goes straight to the full record on Results, just under Performance. Results also shows how often prop forecasts in each probability range came true. College game cards now identify matching public conference availability reports. See [selection rules, probability comparisons and conference coverage](docs/daily-five.md).
